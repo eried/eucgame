@@ -1,0 +1,53 @@
+# How EUC riding maps to the game
+
+Status: first notes. Sources 1-8 were read as search summaries only: those sites answer automated visits with a bot check, so the pages themselves were not opened. Sources 9-11 were opened. Items marked (design) are game choices, not facts.
+
+## Riding
+- Accelerate: lean forward, the motor drives to catch you. Brake: lean/sit back ("invisible chair"). [1][9]
+- Fast stance: feet forward on the pedals, knees bent, low; pads to push against. [1][2]
+- Turn: tilt the wheel under a loose upper body, sink into the lean, push back upright (carving). [2]
+- Wobble: starts small and can grow with speed. Riders fix it by slowing down, relaxing the knees or carving. Whether gripping the wheel helps is disputed. [3][4]
+- Cutout: at 100 % PWM no torque is left to hold the rider, who goes down forward. Tiltback itself needs torque, so a sudden hard lean can beat it. A lower battery lowers the limit. [5][6]
+
+## Controls (design)
+| Action | Keys | Phone |
+|---|---|---|
+| Punch | Up / W | hold upper half |
+| Brake | Down / S / Space | hold lower half |
+| Turn, carve | Left / Right | tilt (gyro) |
+
+iOS asks permission for motion sensors after a tap, and only on HTTPS. Whether they work inside a claude.ai artifact frame is untested.
+
+## Risk loop (design)
+- Load = speed + punch + hill + low battery. Beeps, then tiltback, then cutout and ragdoll.
+- Holding a straight line at high speed builds wobble; a carve or a gentle brake clears it.
+- Hard braking downhill also uses up the margin.
+
+## Ways to fall (design)
+Cutout: forward, over the wheel. Wobble: thrown sideways. Pedal scrape in a deep lean: low side. Car or rail: as in Low Sun. The wheel tumbles on its own.
+
+## Physics
+- Forward/back: an inverted pendulum on a motor with a torque limit. Past the limit the rider can't be caught, which is the cutout. [9]
+- Turning: a rolling wheel steered by moving the centre of gravity sideways. [10]
+
+## Wheels (not confirmed on the official pages)
+| | V14 | P6 |
+|---|---|---|
+| Top speed | 43 mph at launch, 50 mph Pro | 93 mph claimed |
+| Weight | 39 kg | 51 kg |
+| Suspension travel | 85 mm | 90 mm |
+| Size | 48 x 23 x 68 cm | 53.5 x 20.9 x 71 cm |
+| Tire | 16 x 3 in (12 in rim) | sources conflict: 20 in or 80/90-14 |
+
+## Sources
+1. https://forum.electricunicycle.org/topic/20568-getting-comfortable-with-speed/
+2. https://forum.electricunicycle.org/topic/18002-changing-riding-style-carving/
+3. https://forum.electricunicycle.org/topic/14027-speed-wobble-problem/
+4. https://forum.electricunicycle.org/topic/27314-how-to-deal-with-wobbles-anything-to-reduceavoid-them/
+5. https://forum.electricunicycle.org/topic/8041-overspeed-cutoffs/
+6. https://forum.electricunicycle.org/topic/28126-the-power-margin-of-an-euc-must-be-better-communicated-while-riding-heres-some-ideas/
+7. V14: https://inmotionworld.com/products/inmotionadventure
+8. P6: https://inmotionworld.com/products/inmotion-p6
+9. https://arxiv.org/abs/1511.04171 (On the Control of Self-Balancing Unicycles)
+10. https://arxiv.org/abs/2307.08387 (Steering Control of an Autonomous Unicycle)
+11. Textures, HDRIs and models, CC0: https://polyhaven.com/license
