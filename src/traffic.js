@@ -1,6 +1,6 @@
 // Cars: smooth bodies cut from three outlines, windows and lamps painted by position. They keep their lane and brake for riders.
 import * as THREE from 'three/webgpu'
-import { positionGeometry as pg, normalGeometry as ng, vec2, vec3, float, mix, smoothstep, step, abs, saturate, max, min, uniform, normalize } from 'three/tsl'
+import { positionGeometry as pg, normalGeometry as ng, vec2, vec3, float, mix, smoothstep, step, abs, saturate, max, min, uniform, normalize, length } from 'three/tsl'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { surfaceNets, smax } from './sdf.js'
 import * as R from './road.js'
@@ -20,15 +20,33 @@ function carGeo(kind) {
   const f = (x, y, z) => {
     const over = Math.max(0, y - K.belt + .04), e = Math.max(0, Math.abs(z) - len + .75) / .75, w = K.hw - over * .42 - over * over * .10 - .17 * e * e - Math.max(0, .55 - y) * .10 + .018 * Math.cos((y - .72) * 5) + (y > K.belt - .02 && y < K.belt + .02 ? -.004 : 0)
     let d = smax(P(z, y) - .02, Math.abs(x) - w, .11)
-    for (const a of K.axle) { const q = Math.hypot(z - a, y - K.wr) - K.wr * 1.17; d = Math.max(d, -Math.max(q, K.hw - .34 - Math.abs(x))); const lip = Math.abs(q) - .02; if (Math.abs(x) > w - .06) d = Math.min(d, Math.max(lip, Math.abs(x) - w - .012, y - 1.0, .22 - y)) }
+    for (const a of K.axle) { const q = Math.hypot(z - a, y - K.wr) - K.wr * 1.17; d = smax(d, -Math.max(q, K.hw - .34 - Math.abs(x)), .03) }
     return d
   }
-  const body = surfaceNets(f, [-1.04, .14, -len - .1], [1.04, K.roof + .1, len + .1], .042)
-  const wheel = new THREE.CylinderGeometry(K.wr, K.wr, .22, 28).rotateZ(Math.PI / 2), rim = new THREE.CylinderGeometry(K.wr * .66, K.wr * .62, .232, 20).rotateZ(Math.PI / 2)
-  return cache[kind] = { body, wheel, rim, K, len }
+  const body = surfaceNets(f, [-1.04, .14, -len - .1], [1.04, K.roof + .1, len + .1], .036)
+  // tyre with round shoulders and a sidewall, five double spokes, dark drum behind them
+  const wr = K.wr, side = [[.62, .088], [.68, .108], [.80, .116], [.92, .110], [.985, .092], [1, .070]], prof = [...side.map(([r, x]) => [r, -x]), ...side.slice().reverse()].map(([r, x]) => new THREE.Vector2(r * wr, x))
+  const wheel = new THREE.LatheGeometry(prof, 44).rotateZ(Math.PI / 2), drum = new THREE.CylinderGeometry(wr * .62, wr * .62, .10, 28).rotateZ(Math.PI / 2), alloy = []
+  for (const s of [-1, 1]) {
+    alloy.push(new THREE.TorusGeometry(wr * .635, .011, 8, 44).rotateY(Math.PI / 2).translate(s * .092, 0, 0), new THREE.CylinderGeometry(wr * .15, wr * .17, .03, 20).rotateZ(Math.PI / 2).translate(s * .080, 0, 0))
+    for (let i = 0; i < 5; i++) for (const o of [-.11, .11]) alloy.push(new THREE.BoxGeometry(.022, wr * .52, .026).translate(s * .078, wr * .37, 0).rotateX(i / 5 * Math.PI * 2 + o))
+  }
+  // black arch trims, mirrors
+  const trim = [], mirror = []
+  for (const s of [-1, 1]) {
+    for (const a of K.axle) trim.push(new THREE.TorusGeometry(wr * 1.17, .024, 8, 40, Math.PI * 1.06).rotateZ(-Math.PI * .03).rotateY(Math.PI / 2).scale(1.7, 1, 1).translate(s * (K.hw - .028), wr, a))
+    mirror.push(new THREE.SphereGeometry(1, 18, 12).scale(.105, .068, .062).translate(s * (K.hw + .045), K.belt + .085, K.ws[0] + .40)); trim.push(new THREE.BoxGeometry(.12, .022, .04).translate(s * (K.hw - .04), K.belt + .045, K.ws[0] + .41))
+  }
+  return cache[kind] = { body, wheel, drum, rim: mergeGeometries(alloy.map(g => g.toNonIndexed())), trim: mergeGeometries(trim.map(g => g.toNonIndexed())), mirror: mergeGeometries(mirror), K, len }
 }
-function paint(kind, color, brake) {
-  const K = KINDS[kind], { len } = carGeo(kind), m = new THREE.MeshPhysicalNodeMaterial({ metalness: .25, roughness: .34, clearcoat: 1, clearcoatRoughness: .05 })
+// one material per kind of car, so the browser builds each only once; colour and brake light come from the car itself
+const own = (v, k) => uniform(v).onObjectUpdate(({ object }) => object.userData[k]), paints = {}
+let shell
+const gloss = () => { const m = new THREE.MeshPhysicalNodeMaterial({ metalness: 0, roughness: .5, clearcoat: 1, clearcoatRoughness: .04 }); m.specularIntensity = .35; return m }
+function mirrorPaint() { if (!shell) { shell = gloss(); shell.colorNode = own(new THREE.Color(), 'color') } return shell }
+function paint(kind) {
+  if (paints[kind]) return paints[kind]
+  const K = KINDS[kind], { len } = carGeo(kind), m = paints[kind] = gloss(), brake = own(0, 'brake')
   const x = abs(pg.x), y = pg.y, z = pg.z, sideW = step(.62, abs(ng.x)), lin = (a, b) => { const t = y.sub(K.belt).div(K.roof - K.belt); return mix(float(a), float(b), t) }
   const s = (a, b, e = .008) => smoothstep(a - e, a + e, b), rng2 = (v, a, b) => s(a, v).mul(float(1).sub(s(b, v)))
   const wsz = lin(...K.ws), rsz = lin(...K.rs), midz = (K.ws[1] + K.rs[1]) / 2 + .02
@@ -38,18 +56,22 @@ function paint(kind, color, brake) {
   const glass = saturate(sideGlass.add(endGlass)), sill = smoothstep(.46, .44, y).add(smoothstep(.10, .09, abs(y.sub(.52))).mul(smoothstep(len - .16, len - .10, abs(z)))).clamp().mul(.85)
   const door = [K.ws[0] + .28, midz, K.rs[0] - .35].reduce((a, v) => a.add(smoothstep(.009, .004, abs(z.sub(v)))), float(0)).mul(sideW).mul(rng2(y, .42, K.belt + .02)).clamp()
   const hy = K.belt - .16, head = smoothstep(-len + .30, -len + .26, z).mul(rng2(y, hy - .075, hy + .055)).mul(smoothstep(K.hw * .52, K.hw * .54, x)), tail = smoothstep(len - .26, len - .22, z).mul(rng2(y, hy - .08, hy + .07)).mul(smoothstep(K.hw * .58, K.hw * .60, x)), grille = smoothstep(-len + .16, -len + .12, z).mul(rng2(y, hy - .20, hy + .03)).mul(smoothstep(K.hw * .5, K.hw * .48, x)), plate = smoothstep(len - .16, len - .12, z).mul(rng2(y, .62, .74)).mul(smoothstep(.27, .25, x))
-  const c = vec3(...new THREE.Color(color).toArray()); let col = mix(c, vec3(.02), max(sill, max(door.mul(.8), grille))); col = mix(col, vec3(.012, .015, .018), glass); col = mix(col, vec3(.7), head); col = mix(col, vec3(.35, .01, .01), tail); col = mix(col, vec3(.6), plate)
-  m.colorNode = col; m.roughnessNode = mix(mix(float(.34), float(.05), glass), float(.75), sill); m.metalnessNode = mix(float(.25), float(0), max(sill, glass)); m.emissiveNode = vec3(1, .93, .8).mul(head.mul(4.5)).add(vec3(1, .03, .01).mul(tail.mul(brake.mul(5).add(.5))))
+  const c = own(new THREE.Color(), 'color'); let col = mix(c, vec3(.02), max(sill, max(door.mul(.8), grille))); col = mix(col, vec3(.012, .015, .018), glass); 
+  // lamps: two bright cores in a dark housing, a thin day light under them; rows of red at the back
+  const core = max(smoothstep(.050, .036, length(vec2(x.sub(K.hw * .66), y.sub(hy - .005)))), smoothstep(.050, .036, length(vec2(x.sub(K.hw * .82), y.sub(hy - .005))))), day = smoothstep(.012, .007, abs(y.sub(hy - .062))), rows = smoothstep(.25, .6, abs(y.mul(52).fract().sub(.5)).mul(2))
+  col = mix(col, vec3(.09, .095, .10), head); col = mix(col, vec3(.30, .012, .012), tail); col = mix(col, vec3(.55, .54, .50), plate)
+  const dust = smoothstep(.95, .28, y).mul(.34); col = mix(col, vec3(.27, .22, .165), dust.mul(float(1).sub(max(head, tail))))
+  m.colorNode = col; m.roughnessNode = mix(mix(float(.5), float(.05), glass), float(.75), max(sill, dust)); m.clearcoatNode = float(1).sub(max(sill, dust.mul(1.6))).clamp(); m.emissiveNode = vec3(1, .95, .86).mul(head.mul(core.mul(7).add(day.mul(2)))).add(vec3(1, .03, .01).mul(tail.mul(rows.mul(.8).add(.2)).mul(brake.mul(5).add(.35))))
   return m
 }
 const COLORS = [0xb9bdc0, 0x7c1518, 0x1d3557, 0xe6e3da, 0x2b2d30, 0x47614a, 0xb57b28, 0x5d7f9c]
 
 export class Traffic {
   constructor(scene, n = 7) {
-    const tyre = new THREE.MeshStandardNodeMaterial({ color: 0x131313, roughness: .9 }), alloy = new THREE.MeshStandardNodeMaterial({ color: 0x8c8f92, roughness: .35, metalness: .8 }), r = this.r = rng(42)
+    const tyre = new THREE.MeshStandardNodeMaterial({ color: 0x131313, roughness: .9 }), alloy = new THREE.MeshStandardNodeMaterial({ color: 0x9a9da0, roughness: .32, metalness: .85 }), dark = new THREE.MeshStandardNodeMaterial({ color: 0x0c0c0d, roughness: .7 }), plastic = new THREE.MeshStandardNodeMaterial({ color: 0x17181a, roughness: .72 }), r = this.r = rng(42)
     this.cars = Array.from({ length: n }, (_, i) => {
-      const kind = ['sedan', 'suv', 'pickup'][i % 3], g = carGeo(kind), brake = uniform(0), o = new THREE.Group(), body = new THREE.Mesh(g.body, paint(kind, COLORS[i % COLORS.length], brake)); body.castShadow = body.receiveShadow = true; o.add(body)
-      const wheels = []; for (const z of g.K.axle) for (const s of [-1, 1]) { const w = new THREE.Group(), a = new THREE.Mesh(g.wheel, tyre), b = new THREE.Mesh(g.rim, alloy); a.castShadow = true; w.add(a, b); w.position.set(s * (g.K.hw - .12), g.K.wr, z); o.add(w); wheels.push(w) }
+      const kind = ['sedan', 'suv', 'pickup'][i % 3], g = carGeo(kind), o = new THREE.Group(), body = new THREE.Mesh(g.body, paint(kind)), color = new THREE.Color(COLORS[i % COLORS.length]), brake = { get value() { return body.userData.brake }, set value(v) { body.userData.brake = v } }; body.userData.color = color; body.userData.brake = 0; body.castShadow = body.receiveShadow = true; const trim = new THREE.Mesh(g.trim, plastic), mirror = new THREE.Mesh(g.mirror, mirrorPaint()); mirror.userData.color = color; mirror.castShadow = trim.receiveShadow = true; o.add(body, trim, mirror)
+      const wheels = []; for (const z of g.K.axle) for (const s of [-1, 1]) { const w = new THREE.Group(), a = new THREE.Mesh(g.wheel, tyre), b = new THREE.Mesh(g.rim, alloy); a.castShadow = true; w.add(a, b, new THREE.Mesh(g.drum, dark)); w.position.set(s * (g.K.hw - .12), g.K.wr, z); o.add(w); wheels.push(w) }
       scene.add(o); return { o, wheels, brake, kind, K: g.K, hw: g.K.hw, hl: g.len, hh: g.K.roof, dir: i % 5 < 2 ? 1 : -1, s: 0, lat: 0, v: 14, base: 12 + r() * 4, spin: 0, horn: 0, x: 0, y: 0, z: 0, h: 0, vx: 0, vz: 0 }
     })
   }

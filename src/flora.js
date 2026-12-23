@@ -55,11 +55,11 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1 } = {}) {
   const rocks = await Promise.all(['rock_a', 'rock_b', 'rock_c'].map(async id => { const [g, d, n] = await Promise.all([gl.loadAsync(`assets/plants/${id}.glb`), tex(`assets/plants/${id}_d.jpg`, true), tex(`assets/plants/${id}_n.jpg`)]); return { geo: mesh(g, 'rock'), d, n } }))
 
   const rot = q => cameraViewMatrix.transformDirection(q)
-  const leafMat = (p, tint, through, sway, cut = .42) => {
+  const leafMat = (p, tint, through, sway, cut = .42, deepest = .42) => {
     // baked pictures are stored bottom-up in card space
     const m = new LeafMaterial({ side: THREE.DoubleSide }, through), at = attribute('color', 'vec3'), t = texture(p.d, vec2(uv().x, uv().y.oneMinus())).bias(-.8)
     const deep = varying(at.x), rnd = varying(hash(instanceIndex))
-    m.colorNode = vec4(t.rgb.mul(tint).mul(mix(.42, 1.12, deep)).mul(mix(vec3(.82, .86, .8), vec3(1.2, 1.1, .92), rnd)), 1)
+    m.colorNode = vec4(t.rgb.mul(tint).mul(mix(deepest, 1.12, deep)).mul(mix(vec3(.82, .86, .8), vec3(1.2, 1.1, .92), rnd)), 1)
     m.opacityNode = saturate(t.a.sub(cut).div(max(fwidth(t.a), .06)).add(.5)); m.alphaTest = .02; m.alphaToCoverage = true
     const nm = texture(p.n, vec2(uv().x, uv().y.oneMinus())).xyz.mul(2).sub(1)
     const soft = normalize(varying(normalLocal))                 // crown direction, turned by the instance matrix
@@ -69,8 +69,8 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1 } = {}) {
     m.positionNode = positionLocal.add(vec3(w, w.mul(.3), w.mul(.6)))
     return m
   }
-  const barkMat = (p, tint) => { const m = new THREE.MeshLambertNodeMaterial(), t = texture(p.bd, uv()); m.colorNode = t.rgb.mul(tint); m.emissiveNode = m.colorNode.mul(hemi(normalize(varying(normalLocal)))).mul(.8); return m }
-  const kind = (p, tint, through, sway, bark, cut = .45) => [{ geo: p.cards, mat: leafMat(p, tint, through, sway, cut) }, ...(p.trunk ? [{ geo: p.trunk, mat: barkMat(p, bark), reach: 420 }] : [])]
+  const barkMat = (p, tint) => { const m = new THREE.MeshStandardNodeMaterial({ roughness: .95 }); m.map = p.bd; m.normalMap = p.bn; m.normalScale.set(1.4, 1.4); m.colorNode = texture(p.bd, uv()).rgb.mul(tint).mul(1.75); m.emissiveNode = m.colorNode.mul(hemi(normalize(varying(normalLocal)))).mul(.35); return m }
+  const kind = (p, tint, through, sway, bark, cut = .45) => [{ geo: p.cards, mat: leafMat(p, tint, through, sway, cut, p.trunk ? .5 : .8) }, ...(p.trunk ? [{ geo: p.trunk, mat: barkMat(p, bark), reach: 420 }] : [])]
   const fir = vec3(.80, .92, .52), oak = vec3(1.02, .92, .44)
   const K = {
     firA: kind(firA, fir, vec3(.9, 1, .35), .05, vec3(.9, .78, .66), .5), firB: kind(firB, fir, vec3(.9, 1, .35), .05, vec3(.9, .78, .66), .5),

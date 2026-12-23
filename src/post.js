@@ -14,7 +14,7 @@ export class Post {
     const pInv = uniform(camera.projectionMatrixInverse), cw = uniform(camera.matrixWorld), prev = this.prev = uniform(new THREE.Matrix4()), shutter = this.shutter = uniform(1), aspect = this.aspect = uniform(1.7)
     // things that move with their own speed: capsule foot (xyz, radius), top offset by height, and velocity * frame time
     this.mp = Array.from({ length: MOVERS }, () => new THREE.Vector4(0, -999, 0, 1)); this.mv = Array.from({ length: MOVERS }, () => new THREE.Vector4()); this.mg = Array.from({ length: MOVERS }, () => new THREE.Vector4()); const mp = uniformArray(this.mp, 'vec4'), mv = uniformArray(this.mv, 'vec4'), mg = uniformArray(this.mg, 'vec4')
-    this.sun = uniform(new THREE.Vector3()); this.fade = uniform(1); this.hurt = uniform(0); this.expo = uniform(1.06); this.dof = uniform(0); this.focus = uniform(new THREE.Vector2(.55, 2.6)) // sharp up to x metres, fully soft from y
+    this.sun = uniform(new THREE.Vector3()); this.fade = uniform(1); this.hurt = uniform(0); this.expo = uniform(1.06); this.dof = uniform(0); this.dofN = uniform(28, 'int'); this.focus = uniform(new THREE.Vector2(.55, 2.6)) // sharp up to x metres, fully soft from y
 
     // rgb + how much this pixel belongs to the player (kept sharp), velocity in the second picture
     const vel = Fn(() => {
@@ -32,7 +32,7 @@ export class Post {
       Loop(taps, ({ i }) => { const t = float(i).add(.5).add(j).div(taps).sub(.5), p = q.add(v.xy.mul(t)), o = V.sample(p), k = float(1).sub(max(o.z, 0).mul(float(1).sub(v.z))); s.addAssign(lit.sample(p).rgb.min(vec3(24)).mul(k)); n.addAssign(k) })
       If(this.dof.greaterThan(.001), () => { // soft background behind the phone: only far points spread
         const far = p => smoothstep(this.focus.x, this.focus.y, getViewPosition(p, dep.sample(p).r, pInv).z.negate()), here = far(q).toVar(), c = s.div(n).toVar(), m = float(1).toVar(), a0 = j.mul(6.283)
-        If(here.greaterThan(.01), () => { Loop(28, ({ i }) => { const f = float(i).add(.5).div(28), a = float(i).mul(2.39996).add(a0), p = q.add(vec2(cos(a), sin(a).mul(aspect)).mul(f.sqrt().mul(here).mul(this.dof).mul(.011))), w = far(p); c.addAssign(lit.sample(p).rgb.min(vec3(16)).mul(w)); m.addAssign(w) }) })
+        If(here.greaterThan(.01), () => { Loop({ start: int(0), end: this.dofN, type: 'int', condition: '<' }, ({ i }) => { const f = float(i).add(.5).div(float(this.dofN)), a = float(i).mul(2.39996).add(a0), p = q.add(vec2(cos(a), sin(a).mul(aspect)).mul(f.sqrt().mul(here).mul(this.dof).mul(.011))), w = far(p); c.addAssign(lit.sample(p).rgb.min(vec3(16)).mul(w)); m.addAssign(w) }) })
         s.assign(c.div(m)); n.assign(1)
       })
       return vec4(s.div(n), 1)
@@ -67,6 +67,7 @@ export class Post {
     this.shutter.value = Math.min(3, (1 / 72) / Math.max(dt, 1e-3)) ; this.aspect.value = c.aspect
     for (let i = 0; i < MOVERS; i++) { const m = movers[i]; if (m) { this.mp[i].set(m.x, m.y, m.z, m.r); this.mv[i].set(m.vx * dt, m.vy * dt, m.vz * dt, m.h); this.mg[i].set(m.gx, m.gz, m.r > 2 ? .10 : .045, 0) } else this.mp[i].y = -999 }
     const v = this.v3.copy(SUN).multiplyScalar(5000).add(c.position).project(c), ahead = c.getWorldDirection(new THREE.Vector3()).dot(SUN); this.sun.value.set(v.x * .5 + .5, .5 - v.y * .5, THREE.MathUtils.smoothstep(ahead, .35, .8))
+    this.dofN.value = this.dof.value > .5 ? 28 : 10 // the ride only needs a few pixels of softness
     this.pipe.render(); this.prev.value.copy(this.now)
   }
   cut() { this.first = true }
