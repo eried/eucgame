@@ -1,0 +1,147 @@
+<!DOCTYPE html><meta charset="utf-8"><script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
+import { MeshoptSimplifier } from '/node_modules/meshoptimizer/meshopt_simplifier.js'
+
+await MeshoptSimplifier.ready
+const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, preserveDrawingBuffer: true })
+const b64 = u8 => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result.split(',')[1]); f.readAsDataURL(new Blob([u8])) })
+const load = url => new GLTFLoader().loadAsync(url)
+
+function simplify(geo, target, err = 0.05) {
+  const g = mergeVertices(geo, 1e-4)
+  const [idx] = MeshoptSimplifier.simplify(new Uint32Array(g.index.array), new Float32Array(g.attributes.position.array), 3, target * 3, err, [])
+  let out = idx
+  if (idx.length > target * 3.6) out = MeshoptSimplifier.simplifySloppy(new Uint32Array(g.index.array), new Float32Array(g.attributes.position.array), 3, null, target * 3, 1)[0]
+  const [remap, n] = MeshoptSimplifier.compactMesh(out)
+  const r = new THREE.BufferGeometry()
+  for (const k of ['position', 'normal', 'uv']) {
+    const a = g.attributes[k], o = new Float32Array(n * a.itemSize)
+    for (let i = 0; i < remap.length; i++) if (remap[i] !== 0xffffffff) for (let j = 0; j < a.itemSize; j++) o[remap[i] * a.itemSize + j] = a.array[i * a.itemSize + j]
+    r.setAttribute(k, new THREE.BufferAttribute(o, a.itemSize))
+  }
+  r.setIndex(new THREE.BufferAttribute(new Uint32Array(out), 1))
+  return r
+}
+const strip = g => { const r = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'uv']) r.setAttribute(k, new THREE.BufferAttribute(new Float32Array(g.attributes[k].array), g.attributes[k].itemSize)); r.setIndex(new THREE.BufferAttribute(new Uint32Array(g.index.array), 1)); return r }
+
+function eigen(m) { // Jacobi, symmetric 3x3
+  const a = m.map(r => r.slice()), v = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
+  for (let s = 0; s < 20; s++) for (const [p, q] of [[0, 1], [0, 2], [1, 2]]) {
+    if (Math.abs(a[p][q]) < 1e-12) continue
+    const t = 0.5 * Math.atan2(2 * a[p][q], a[q][q] - a[p][p]), c = Math.cos(t), n = Math.sin(t)
+    for (let k = 0; k < 3; k++) { const x = a[k][p], y = a[k][q]; a[k][p] = c * x - n * y; a[k][q] = n * x + c * y }
+    for (let k = 0; k < 3; k++) { const x = a[p][k], y = a[q][k]; a[p][k] = c * x - n * y; a[q][k] = n * x + c * y }
+    for (let k = 0; k < 3; k++) { const x = v[k][p], y = v[k][q]; v[k][p] = c * x - n * y; v[k][q] = n * x + c * y }
+  }
+  return [0, 1, 2].sort((i, j) => a[j][j] - a[i][i]).map(i => new THREE.Vector3(v[0][i], v[1][i], v[2][i]))
+}
+
+window.rock = async (url, tris) => {
+  const g = await load(url); let geo
+  g.scene.updateMatrixWorld(true)
+  g.scene.traverse(o => { if (o.isMesh && !geo) geo = strip(o.geometry).applyMatrix4(o.matrixWorld) })
+  const s = simplify(geo, tris, 0.2); s.computeBoundingBox()
+  return { glb: await glb({ rock: s }), tris: s.index.count / 3, box: s.boundingBox }
+}
+async function glb(parts) {
+  const root = new THREE.Group()
+  for (const k in parts) { const m = new THREE.Mesh(parts[k], new THREE.MeshBasicMaterial()); m.name = k; root.add(m) }
+  return b64(new Uint8Array(await new GLTFExporter().parseAsync(root, { binary: true })))
+}
+
+window.plant = async ({ url, node, cards: K, grid, tile, trunk, trunkTris = 900 }) => {
+  const g = await load(url); g.scene.updateMatrixWorld(true)
+  const src = g.scene.getObjectByName(node), meshes = []
+  src.traverse(o => o.isMesh && meshes.push(o))
+  const leaf = [], wood = []
+  for (const m of meshes) (m.material.name === trunk ? wood : leaf).push(m)
+  // cluster the foliage
+  const all = leaf.map(m => ({ m, pos: m.geometry.attributes.position.array, idx: m.geometry.index.array, tex: m.material.map }))
+  const cen = all.map(({ pos, idx }) => { const c = new Float32Array(idx.length); for (let i = 0; i < idx.length; i += 3) for (let k = 0; k < 3; k++) c[i + k] = (pos[idx[i] * 3 + k] + pos[idx[i + 1] * 3 + k] + pos[idx[i + 2] * 3 + k]) / 3; return c })
+  let rnd = 7; const R = () => (rnd = (rnd * 16807) % 2147483647) / 2147483647
+  const S = []; for (let i = 0; i < 30000; i++) { const c = cen[0], j = Math.floor(R() * c.length / 3) * 3; S.push([c[j], c[j + 1], c[j + 2]]) }
+  let C = [S[0].slice()]
+  const dd = S.map(() => 1e9)
+  while (C.length < K) { const l = C[C.length - 1]; let sum = 0; S.forEach((s, i) => { const d = (s[0] - l[0]) ** 2 + (s[1] - l[1]) ** 2 + (s[2] - l[2]) ** 2; if (d < dd[i]) dd[i] = d; sum += dd[i] }); let r = R() * sum, i = 0; while ((r -= dd[i]) > 0 && i < S.length - 1) i++; C.push(S[i].slice()) }
+  const near = (x, y, z) => { let b = 0, bd = 1e9; for (let i = 0; i < K; i++) { const c = C[i], d = (x - c[0]) ** 2 + (y - c[1]) ** 2 + (z - c[2]) ** 2; if (d < bd) { bd = d; b = i } } return b }
+  for (let it = 0; it < 8; it++) { const a = C.map(() => [0, 0, 0, 0]); for (const s of S) { const q = a[near(...s)]; q[0] += s[0]; q[1] += s[1]; q[2] += s[2]; q[3]++ } C = C.map((c, i) => a[i][3] ? a[i].slice(0, 3).map(v => v / a[i][3]) : c) }
+  // sort triangles by cluster
+  const sorted = all.map(({ idx }, m) => {
+    const n = idx.length / 3, own = new Uint16Array(n), cnt = new Uint32Array(K + 1), c = cen[m]
+    for (let i = 0; i < n; i++) { own[i] = near(c[i * 3], c[i * 3 + 1], c[i * 3 + 2]); cnt[own[i] + 1]++ }
+    for (let i = 0; i < K; i++) cnt[i + 1] += cnt[i]
+    const at = cnt.slice(), out = new Uint32Array(idx.length)
+    for (let i = 0; i < n; i++) { const o = at[own[i]]++ * 3; out[o] = idx[i * 3]; out[o + 1] = idx[i * 3 + 1]; out[o + 2] = idx[i * 3 + 2] }
+    return { out, start: cnt }
+  })
+  // two cards per cluster
+  const quads = []
+  for (let k = 0; k < K; k++) {
+    const P = []
+    all.forEach(({ pos }, m) => { const { out, start } = sorted[m], a = start[k] * 3, b = start[k + 1] * 3, st = Math.max(1, Math.floor((b - a) / 4000)); for (let i = a; i < b; i += st) { const j = out[i] * 3; P.push([pos[j], pos[j + 1], pos[j + 2]]) } })
+    if (P.length < 12) continue
+    const mu = [0, 1, 2].map(i => P.reduce((s, p) => s + p[i], 0) / P.length)
+    const cov = [0, 1, 2].map(i => [0, 1, 2].map(j => P.reduce((s, p) => s + (p[i] - mu[i]) * (p[j] - mu[j]), 0) / P.length))
+    const [a1, a2, a3] = eigen(cov)
+    for (const [u, v] of [[a1, a2], [a1, a3]]) {
+      const n = new THREE.Vector3().crossVectors(u, v), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9], q = new THREE.Vector3()
+      for (const p of P) { q.set(p[0] - mu[0], p[1] - mu[1], p[2] - mu[2]);[u, v, n].forEach((ax, i) => { const d = q.dot(ax); lo[i] = Math.min(lo[i], d); hi[i] = Math.max(hi[i], d) }) }
+      quads.push({ k, u, v, n, mu: new THREE.Vector3(...mu), lo, hi })
+    }
+  }
+  const SS = 2, W = grid * tile * SS
+  const rt = new THREE.WebGLRenderTarget(W, W, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter })
+  const mk = () => all.map(({ m, tex }) => new THREE.ShaderMaterial({
+    side: THREE.DoubleSide, uniforms: { map: { value: tex }, mode: { value: 0 }, view: { value: new THREE.Vector3() }, cut: { value: m.material.alphaMode === 'OPAQUE' || !(m.material.transparent || m.material.alphaTest) ? 0 : 0.4 } },
+    vertexShader: 'varying vec2 u;varying vec3 n;void main(){u=uv;n=normal;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}',
+    fragmentShader: 'uniform sampler2D map;uniform int mode;uniform float cut;uniform vec3 view;varying vec2 u;varying vec3 n;void main(){vec4 t=texture2D(map,u);if(t.a<cut)discard;vec3 k=normalize(n);if(dot(k,view)<0.)k=-k;gl_FragColor=mode==0?vec4(pow(t.rgb,vec3(1./2.2)),1.):vec4(k*.5+.5,1.);}'
+  }))
+  const mats = mk(), scene = new THREE.Scene()
+  const geos = all.map(({ m }, i) => { const h = new THREE.BufferGeometry(); h.setAttribute('position', m.geometry.attributes.position); h.setAttribute('uv', m.geometry.attributes.uv); h.setAttribute('normal', m.geometry.attributes.normal); h.setIndex(new THREE.BufferAttribute(sorted[i].out, 1)); return h })
+  geos.forEach((h, i) => { const o = new THREE.Mesh(h, mats[i]); o.frustumCulled = false; scene.add(o) })
+  const cam = new THREE.OrthographicCamera(); renderer.autoClear = false
+  const shots = []
+  for (const mode of [0, 1]) {
+    renderer.setRenderTarget(rt); renderer.setClearColor(0, 0); rt.viewport.set(0, 0, W, W); rt.scissorTest = false; renderer.clear()
+    quads.forEach((q, i) => {
+      const w = q.hi[0] - q.lo[0], h = q.hi[1] - q.lo[1], pad = 1 + 4 / tile
+      const c = q.mu.clone().addScaledVector(q.u, (q.hi[0] + q.lo[0]) / 2).addScaledVector(q.v, (q.hi[1] + q.lo[1]) / 2)
+      q.c = c; q.w = w * pad; q.h = h * pad
+      Object.assign(cam, { left: -q.w / 2, right: q.w / 2, top: q.h / 2, bottom: -q.h / 2, near: 0, far: 100 }); cam.updateProjectionMatrix()
+      cam.matrixAutoUpdate = false
+      cam.matrix.makeBasis(q.u, q.v, q.n).setPosition(c.clone().addScaledVector(q.n, 50)); cam.matrixWorld.copy(cam.matrix); cam.matrixWorldInverse.copy(cam.matrix).invert(); cam.matrixWorldAutoUpdate = false
+      const x = (i % grid) * tile * SS, y = Math.floor(i / grid) * tile * SS
+      rt.viewport.set(x, y, tile * SS, tile * SS); rt.scissor.set(x, y, tile * SS, tile * SS); rt.scissorTest = true
+      renderer.setRenderTarget(rt)
+      geos.forEach((geo, m) => { geo.setDrawRange(sorted[m].start[q.k] * 3, (sorted[m].start[q.k + 1] - sorted[m].start[q.k]) * 3); mats[m].uniforms.mode.value = mode; mats[m].uniforms.view.value.copy(q.n); mats[m].uniformsNeedUpdate = true })
+      renderer.render(scene, cam)
+    })
+    const px = new Uint8Array(W * W * 4); renderer.readRenderTargetPixels(rt, 0, 0, W, W, px)
+    shots.push(await b64(px))
+  }
+  // cards mesh; crown depth goes to vertex colour
+  const P = [], N = [], U = [], CO = [], I = []
+  const box = new THREE.Box3(); quads.forEach(q => box.expandByPoint(q.c)); const mid = box.getCenter(new THREE.Vector3())
+  const maxR = y => Math.max(.3, ...quads.filter(q => Math.abs(q.c.y - y) < (box.max.y - box.min.y) * .12).map(q => Math.hypot(q.c.x - mid.x, q.c.z - mid.z)))
+  quads.forEach((q, i) => {
+    const cx = i % grid, cy = Math.floor(i / grid), out = new THREE.Vector3(q.c.x - mid.x, (q.c.y - mid.y) * .35 + .4, q.c.z - mid.z).normalize()
+    const deep = Math.min(1, Math.hypot(q.c.x - mid.x, q.c.z - mid.z) / maxR(q.c.y))
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      const p = q.c.clone().addScaledVector(q.u, a * q.w / 2).addScaledVector(q.v, b * q.h / 2)
+      P.push(p.x, p.y, p.z); N.push(out.x, out.y, out.z); U.push((cx + (a + 1) / 2) / grid, (cy + (b + 1) / 2) / grid); CO.push(deep, (p.y - box.min.y) / (box.max.y - box.min.y), (i * .618) % 1)
+    }
+    const o = i * 4; I.push(o, o + 1, o + 2, o, o + 2, o + 3)
+  })
+  const cards = new THREE.BufferGeometry()
+  cards.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); cards.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); cards.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); cards.setAttribute('color', new THREE.Float32BufferAttribute(CO, 3)); cards.setIndex(I)
+  const parts = { cards }
+  if (wood.length) parts.trunk = simplify(mergeGeometries(wood.map(m => strip(m.geometry))), trunkTris)
+  geos.forEach(h => h.dispose()); rt.dispose()
+  return { glb: await glb(parts), albedo: shots[0], normal: shots[1], size: W, quads: quads.length, trunk: parts.trunk ? parts.trunk.index.count / 3 : 0 }
+}
+window.ready = true
+</script>

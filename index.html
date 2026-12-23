@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>EUC ride</title>
+<meta name="claude:search" content="A playable prototype of a realistic electric unicycle ride on a mountain road at golden hour. Lean to punch and brake, carve the bends, watch the motor load, race a rival, and crash with a ragdoll. Runs in the browser with WebGPU.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./src/style.css"></head>
+<body class="menu">
+<canvas id="c"></canvas>
+<div id="hud">
+  <div id="race"><b id="clock">0.0</b><span id="gap"></span><span id="left"></span></div>
+  <div id="dash">
+    <div id="speed"><b id="num">0</b><span id="unit">mph</span></div>
+    <div id="load"><i id="bar"></i><u style="left:72.7%"></u><u style="left:81.8%"></u><u style="left:90.9%"></u></div>
+    <div id="small"><span>Load <b id="lnum">0</b>%</span><span>Battery <b id="bat">100</b>%</span></div>
+  </div>
+  <div id="say" role="status"></div>
+</div>
+<main id="menu">
+  <h1>EUC ride</h1>
+  <p id="tag">One lap, 3.8 km. Beat Nova. Don't outride the motor.</p>
+  <div id="pick" role="radiogroup" aria-label="Wheel"></div>
+  <button id="go" disabled>Loading</button>
+  <p id="keys"><kbd>↑</kbd> punch <kbd>↓</kbd> brake <kbd>←</kbd> <kbd>→</kbd> carve</p>
+  <p id="gpu"></p>
+  <p id="how">Tilt to carve. Hold the upper half to punch, the lower half to brake.</p>
+</main>
+<section id="end" hidden><h2 id="ewhy"></h2><p id="etip"></p><dl id="esum"></dl><div><button id="again">Ride on</button><button id="home" class="ghost">Change wheel</button></div></section>
+<pre id="stats" hidden></pre>
+<script type="module" src="./src/main.js"></script>
+</body></html>

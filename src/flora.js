@@ -1,0 +1,181 @@
+// Trees, bushes, grass, rocks, guard rails, posts.
+import * as THREE from 'three/webgpu'
+import { Fn, float, vec2, vec3, vec4, attribute, texture, positionLocal, positionWorld, normalLocal, normalView, normalWorld, cameraViewMatrix, cameraPosition, positionViewDirection, normalize, dot, pow, max, min, mix, smoothstep, saturate, sin, cos, time, varying, length, uv, uniform, instanceIndex, diffuseColor, modelWorldMatrix, mat3, hash, fwidth } from 'three/tsl'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import * as R from './road.js'
+import { rng, clamp, lerp, smooth, noise } from './util.js'
+import { STATIC, sunDir } from './sky.js'
+import { groundLook } from './terrain.js'
+
+/** sky light for leaves and grass: blue from above, warm bounce from below */
+export const hemi = n => mix(vec3(.30, .24, .16), vec3(.50, .62, .80), n.y.mul(.5).add(.5)).mul(.62)
+
+/** leaves: soft wrapped light in front, sun shining through from behind */
+class Leaf extends THREE.PhongLightingModel {
+  constructor(through) { super(false); this.through = through }
+  direct({ lightDirection, lightColor, reflectedLight }) {
+    const nl = dot(normalView, lightDirection), front = saturate(nl.mul(.75).add(.25)), back = saturate(nl.negate().mul(.6).add(.4))
+    const toSun = pow(saturate(dot(positionViewDirection.negate(), lightDirection)), 5).mul(1.6).add(.35)
+    const c = diffuseColor.rgb.mul(1 / Math.PI)
+    reflectedLight.directDiffuse.addAssign(lightColor.mul(c).mul(front.add(back.mul(toSun).mul(this.through))))
+  }
+}
+export class LeafMaterial extends THREE.MeshLambertNodeMaterial {
+  constructor(p, through = vec3(1, .95, .5)) { super(p); this.through = through }
+  setupLightingModel() { return new Leaf(this.through) }
+}
+
+const gl = new GLTFLoader()
+const mesh = (g, n) => { const m = g.scene.getObjectByName(n); return m && m.geometry }
+
+/** scatter -> instanced meshes in square cells, so whole cells can be culled */
+function cells(scene, items, size, parts, { cast = true, still = true, reach = 1e9 } = {}) {
+  const by = new Map(), M = new THREE.Matrix4(), out = []
+  for (const it of items) { const k = Math.floor(it.x / size) + ',' + Math.floor(it.z / size); (by.get(k) || by.set(k, []).get(k)).push(it) }
+  const q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3()
+  for (const list of by.values()) for (const p of parts) {
+    const im = new THREE.InstancedMesh(p.geo, p.mat, list.length)
+    list.forEach((it, i) => { M.compose(v.set(it.x, it.y, it.z), q.setFromEuler(e.set(it.rx || 0, it.r, it.rz || 0, 'YXZ')), s.set(it.s, it.s * (it.sy || 1), it.s)); im.setMatrixAt(i, M) })
+    im.castShadow = cast; im.receiveShadow = true; im.matrixAutoUpdate = false; im.computeBoundingSphere()
+    if (still) im.layers.enable(STATIC)
+    im.userData.reach = p.reach || reach; scene.add(im); out.push(im)
+  }
+  return out
+}
+
+export async function makeFlora(scene, T, load, { grass = 1, trees = 1 } = {}) {
+  const tex = async (u, s) => { const t = await load(u, s); t.flipY = false; t.anisotropy = 4; return t }
+  const P = async (id, bark) => {
+    const [g, d, n, bd, bn] = await Promise.all([gl.loadAsync(`assets/plants/${id}.glb`), tex(`assets/plants/${id}_d.webp`, true), tex(`assets/plants/${id}_n.jpg`), bark && tex(`assets/plants/${id}_bd.jpg`, true), bark && tex(`assets/plants/${id}_bn.jpg`)])
+    if (bark) for (const t of [bd, bn]) t.wrapS = t.wrapT = THREE.RepeatWrapping
+    return { cards: mesh(g, 'cards'), trunk: mesh(g, 'trunk'), d, n, bd, bn }
+  }
+  const [firA, firB, oakA, oakB, bushA, bushB, bushC] = await Promise.all([P('fir_a', 1), P('fir_b', 1), P('oak_a', 1), P('oak_b', 1), P('bush_a'), P('bush_b'), P('bush_c')])
+  const rocks = await Promise.all(['rock_a', 'rock_b', 'rock_c'].map(async id => { const [g, d, n] = await Promise.all([gl.loadAsync(`assets/plants/${id}.glb`), tex(`assets/plants/${id}_d.jpg`, true), tex(`assets/plants/${id}_n.jpg`)]); return { geo: mesh(g, 'rock'), d, n } }))
+
+  const rot = q => cameraViewMatrix.transformDirection(q)
+  const leafMat = (p, tint, through, sway, cut = .42) => {
+    // baked pictures are stored bottom-up in card space
+    const m = new LeafMaterial({ side: THREE.DoubleSide }, through), at = attribute('color', 'vec3'), t = texture(p.d, vec2(uv().x, uv().y.oneMinus())).bias(-.8)
+    const deep = varying(at.x), rnd = varying(hash(instanceIndex))
+    m.colorNode = vec4(t.rgb.mul(tint).mul(mix(.42, 1.12, deep)).mul(mix(vec3(.82, .86, .8), vec3(1.2, 1.1, .92), rnd)), 1)
+    m.opacityNode = saturate(t.a.sub(cut).div(max(fwidth(t.a), .06)).add(.5)); m.alphaTest = .02; m.alphaToCoverage = true
+    const nm = texture(p.n, vec2(uv().x, uv().y.oneMinus())).xyz.mul(2).sub(1)
+    const soft = normalize(varying(normalLocal))                 // crown direction, turned by the instance matrix
+    m.normalNode = rot(normalize(mix(soft, nm, .35)))
+    m.emissiveNode = m.colorNode.rgb.mul(hemi(soft)).mul(mix(.35, 1, deep))
+    const w = sin(time.mul(1.7).add(positionWorld.x.mul(.21)).add(at.z.mul(6.28))).mul(sway).mul(at.y).mul(at.x.add(.2))
+    m.positionNode = positionLocal.add(vec3(w, w.mul(.3), w.mul(.6)))
+    return m
+  }
+  const barkMat = (p, tint) => { const m = new THREE.MeshLambertNodeMaterial(), t = texture(p.bd, uv()); m.colorNode = t.rgb.mul(tint); m.emissiveNode = m.colorNode.mul(hemi(normalize(varying(normalLocal)))).mul(.8); return m }
+  const kind = (p, tint, through, sway, bark, cut = .45) => [{ geo: p.cards, mat: leafMat(p, tint, through, sway, cut) }, ...(p.trunk ? [{ geo: p.trunk, mat: barkMat(p, bark), reach: 420 }] : [])]
+  const fir = vec3(.80, .92, .52), oak = vec3(1.02, .92, .44)
+  const K = {
+    firA: kind(firA, fir, vec3(.9, 1, .35), .05, vec3(.9, .78, .66), .5), firB: kind(firB, fir, vec3(.9, 1, .35), .05, vec3(.9, .78, .66), .5),
+    oakA: kind(oakA, oak, vec3(1.5, 1.35, .4), .05, vec3(.8, .72, .62)), oakB: kind(oakB, oak, vec3(1.5, 1.35, .4), .05, vec3(.8, .72, .62)),
+    bushA: kind(bushA, vec3(.95, .82, .42), vec3(1.5, 1.3, .4), .03), bushB: kind(bushB, vec3(1.0, .82, .5), vec3(1.5, 1.2, .4), .03), bushC: kind(bushC, vec3(1.25, .95, .55), vec3(1.6, 1.2, .4), .02)
+  }
+
+  // ---- where things grow
+  const r = rng(11), L = { firA: [], firB: [], oakA: [], oakB: [], bushA: [], bushB: [], bushC: [], r0: [], r1: [], r2: [] }
+  const solid = []                                              // things you can hit: {x,z,r,kind}
+  const put = (k, x, z, s, o = {}) => { const it = { x, z, y: (o.y ?? R.height(x, z)) - (o.sink || 0), r: o.r ?? r() * 6.283, s, ...o.extra }; L[k].push(it); return it }
+  const slope = (x, z) => { const e = 2, a = R.height(x + e, z) - R.height(x - e, z), b = R.height(x, z + e) - R.height(x, z - e); return Math.hypot(a, b) / (2 * e) }
+  // forest and lone trees, denser near the road
+  const step = 7.2 / Math.sqrt(trees)
+  for (let x = -1100; x < 1100; x += step) for (let z = -1000; z < 1000; z += step) {
+    const px = x + (r() - .5) * step * .95, pz = z + (r() - .5) * step * .95, roll = r()
+    const f = R.forest(px, pz), want = f * .8 + .012; if (roll > want) continue
+    const p = R.project(px, pz), d = Math.abs(p.lat) - R.HALF; if (d < 4.6 || (d > 150 && roll > want * .33) || (d > 420 && roll > want * .2)) continue
+    const y = R.height(px, pz, p); if (y < R.WATER + .8) continue
+    const st = slope(px, pz); if (st > .85) continue
+    const pine = r() < (f > .3 ? .86 : .3)
+    if (pine) { const s = .62 + r() * .5; put(r() < .55 ? 'firA' : 'firB', px, pz, s, { y, sink: .25 }); if (d < 40) solid.push({ x: px, z: pz, r: .3 * s, kind: 'tree' }) }
+    else { const a = r() < .5, s = a ? 1.7 + r() * 1.3 : 1.4 + r() * .9; put(a ? 'oakA' : 'oakB', px, pz, s, { y, sink: .2 }); if (d < 40) solid.push({ x: px, z: pz, r: a ? .32 : .25, kind: 'tree' }) }
+  }
+  // roadside: bushes, stones, broken rock on the cut faces
+  const o = {}
+  for (let s = 0; s < R.N; s += 1.1) for (const side of [-1, 1]) {
+    R.frame(s, o); const e = 2.6 + r() * r() * 34, l = side * (R.HALF + e), x = o.x - o.tz * l, z = o.z + o.tx * l, roll = r()
+    if (roll > .5) continue
+    const p = R.project(x, z, s); if (Math.abs(p.lat) - R.HALF < 2.3) continue
+    const y = R.height(x, z, p); if (y < R.WATER + .3) continue
+    const st = slope(x, z), n = noise(x * .05 + 9, z * .05)
+    if (st > .5 && e < 22) { if (roll < .07) { const s2 = 1.2 + r() * 1.8; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .35 }) } else if (roll < .3) put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, .3 + r() * r() * 1.1, { y, sink: .12 }) }
+    else if (roll < .19 * (n + .4)) { const k = r(), s2 = k < .4 ? .55 + r() * .55 : k < .7 ? .5 + r() * .5 : 1.2 + r() * 1.3; put(k < .4 ? 'bushA' : k < .7 ? 'bushB' : 'bushC', x, z, s2, { y, sink: .05 }) }
+    else if (roll < .25 && n > .45) { const s2 = .15 + r() * r() * 1.0; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .15 }); if (s2 > .5) solid.push({ x, z, r: s2 * .7, kind: 'rock' }) }
+  }
+  const all = []
+  for (const k of ['firA', 'firB', 'oakA', 'oakB']) all.push(...cells(scene, L[k], 200, K[k]))
+  for (const k of ['bushA', 'bushB', 'bushC']) all.push(...cells(scene, L[k], 120, K[k], { reach: 260 }))
+  const rockMats = rocks.map(q => { const m = new THREE.MeshStandardNodeMaterial({ roughness: .95 }); m.map = q.d; m.normalMap = q.n; m.color.set(0xcdbca6); return m })
+  ;['r0', 'r1', 'r2'].forEach((k, i) => all.push(...cells(scene, L[k], 160, [{ geo: rocks[i].geo, mat: rockMats[i] }], { reach: 320 })))
+
+  // ---- grass: clumps of bent blades
+  const blades = (n, rad, hgt, seed) => {
+    const q = rng(seed), P = [], N = [], C = [], I = []
+    for (let i = 0; i < n; i++) {
+      const a = q() * 6.283, d = Math.sqrt(q()) * rad, bx = Math.cos(a) * d, bz = Math.sin(a) * d, h = hgt * (.5 + q() * .6), t = q() * 6.283, w = .006 + q() * .007, bend = h * (.15 + q() * .55), dx = Math.cos(t), dz = Math.sin(t), v = P.length / 3, hue = q()
+      for (const [k, wk] of [[0, 1], [.45, .85], [.8, .5]]) for (const sd of [-1, 1]) { P.push(bx + dx * bend * k * k - dz * w * wk * sd, h * k * (1 - .12 * k), bz + dz * bend * k * k + dx * w * wk * sd); N.push(dx * .4, .9, dz * .4); C.push(k, hue, 0) }
+      P.push(bx + dx * bend, h * .88, bz + dz * bend); N.push(dx * .4, .9, dz * .4); C.push(1, hue, 0)
+      I.push(v, v + 1, v + 2, v + 1, v + 3, v + 2, v + 2, v + 3, v + 4, v + 3, v + 5, v + 4, v + 4, v + 5, v + 6)
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I); return g
+  }
+  const gm = new LeafMaterial({ side: THREE.DoubleSide }, vec3(1.25, 1.0, .55)), c = attribute('color', 'vec3'), rnd = varying(hash(instanceIndex))
+  const wp = positionWorld.xz, big = varying(texture(T.noise, wp.mul(1 / 90)).level(0).g), k = varying(c.x)
+  const dry = mix(vec3(.40, .27, .11), vec3(.98, .74, .38), k), green = mix(vec3(.14, .17, .05), vec3(.52, .52, .20), k)
+  gm.colorNode = mix(dry, green, smoothstep(.45, .75, big).mul(.75).add(rnd.sub(.5).mul(.35)).clamp()).mul(mix(.75, 1.15, varying(c.y)))
+  const gn = normalize(varying(normalLocal)); gm.normalNode = rot(gn); gm.emissiveNode = gm.colorNode.mul(hemi(gn)).mul(k.mul(.8).add(.2))
+  const gust = sin(time.mul(2.1).add(wp.x.mul(.35)).add(wp.y.mul(.22))).add(sin(time.mul(5.3).add(rnd.mul(20))).mul(.35)).mul(.05).mul(c.x.mul(c.x))
+  const fade = smoothstep(uniform(86), uniform(58), length(positionWorld.xz.sub(cameraPosition.xz)))
+  gm.positionNode = positionLocal.mul(vec3(1, fade, 1)).add(vec3(gust, 0, gust.mul(.5)))
+  const G = [[], []], G2 = rng(5)
+  for (let s = 0; s < R.N; s += .25 / grass) for (const side of [-1, 1]) for (let j = 0; j < 9; j++) {
+    const e = 1.25 + Math.pow(G2(), 1.5) * 26, ss = s + G2() * .5; R.frame(ss, o); const l = side * (R.HALF + e), x = o.x - o.tz * l, z = o.z + o.tx * l
+    if (noise(x * .28, z * .28) < .22 + (e < 2.2 ? .36 : 0)) continue
+    const p = R.project(x, z, ss); if (Math.abs(p.lat) < R.HALF + 1.15) continue
+    const y = R.height(x, z, p); if (y < R.WATER + .2) continue
+    const y2 = R.height(x - o.tz * side * .6, z + o.tx * side * .6); if (Math.abs(y2 - y) / .6 > .95) continue
+    const f = R.forest(x, z), tall = lerp(.55, 1.25, noise(x * .06, z * .06 + 30)) * (1 - f * .45) * (e < 2.2 ? .55 : 1)
+    G[G2() < .5 ? 0 : 1].push({ x, y: y - .03, z, r: G2() * 6.283, s: .75 + G2() * .6, sy: tall })
+  }
+  const gg = [blades(11, .20, .52, 3), blades(9, .26, .68, 4)]
+  G.forEach((l, i) => all.push(...cells(scene, l, 32, [{ geo: gg[i], mat: gm }], { cast: false, still: false, reach: 100 })))
+
+  // ---- guard rail and marker posts
+  const steel = new THREE.MeshStandardNodeMaterial({ color: 0x9a9892, metalness: .75, roughness: .48 }), wood = new THREE.MeshLambertNodeMaterial({ color: 0x5d4a37 }); wood.emissiveNode = vec3(.018, .016, .014)
+  const rail = [], posts = []
+  const prof = [[0, .47], [-.075, .505], [-.075, .56], [0, .60], [0, .63], [-.075, .67], [-.075, .725], [0, .76]]  // W-beam: offset toward the road, height
+  for (const sd of [0, 1]) { const side = sd ? 1 : -1; for (let a = 0; a < R.N; a++) if (R.RAIL[sd][a] && !R.RAIL[sd][(a + R.N - 1) % R.N]) {
+    let len = 0; while (R.RAIL[sd][(a + len) % R.N]) len++
+    for (let c0 = 0; c0 < len; c0 += 80) {
+      const P = [], N = [], I = [], n = prof.length, end = Math.min(len, c0 + 80)
+      for (let i = c0, row = 0; i <= end; i += 2, row++) {
+        R.frame(a + i, o); const l = side * R.RAIL_LAT, x = o.x - o.tz * l, z = o.z + o.tx * l, y = o.y + o.bank * side * R.HALF - .06, drop = Math.min(1, Math.min(i, len - i) / 6 + .15)
+        prof.forEach(([dx, h], q) => { P.push(x - o.tz * side * dx, y + h * drop, z + o.tx * side * dx); const pa = prof[Math.max(0, q - 1)], pb = prof[Math.min(n - 1, q + 1)], ny = -(pb[0] - pa[0]), nx = pb[1] - pa[1], l2 = Math.hypot(nx, ny); N.push(o.tz * side * nx / l2, -ny / l2, -o.tx * side * nx / l2) })
+        if (row) for (let q = 0; q < n - 1; q++) { const v = row * n + q; I.push(v - n, v, v - n + 1, v, v + 1, v - n + 1) }
+        if (i % 4 === 0) { const l3 = side * (R.RAIL_LAT + .13); posts.push({ x: o.x - o.tz * l3, z: o.z + o.tx * l3, y: y - .5, r: -Math.atan2(o.tz, o.tx), s: 1, sy: drop }) }
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setIndex(I); rail.push(g)
+    }
+  } }
+  steel.side = THREE.DoubleSide
+  for (const g of rail) { const m = new THREE.Mesh(g, steel); m.castShadow = m.receiveShadow = true; m.layers.enable(STATIC); m.matrixAutoUpdate = false; m.userData.reach = 900; g.computeBoundingSphere(); scene.add(m); all.push(m) }
+  const pg = new THREE.BoxGeometry(.15, 1.3, .13).translate(0, .62, 0); all.push(...cells(scene, posts, 160, [{ geo: pg, mat: wood }], { reach: 260 }))
+  const marks = []; for (let s = 0; s < R.N; s += 40) for (const side of [-1, 1]) if (!R.railAt(s, side)) { R.frame(s, o); const l = side * (R.HALF + 1.35), x = o.x - o.tz * l, z = o.z + o.tx * l; marks.push({ x, z, y: R.height(x, z), r: -Math.atan2(o.tz, o.tx), s: 1 }) }
+  const mg = new THREE.BoxGeometry(.04, 1.0, .11).translate(0, .5, 0), mm = new THREE.MeshStandardNodeMaterial({ roughness: .6 }); mm.colorNode = mix(vec3(.75, .74, .70), vec3(.85, .16, .04), smoothstep(.78, .785, positionLocal.y).mul(smoothstep(.92, .915, positionLocal.y)))
+  all.push(...cells(scene, marks, 300, [{ geo: mg, mat: mm }], { reach: 260 }))
+
+  // hits: small hash of solid things
+  const H = new Map(); for (const q of solid) { const kx = Math.floor(q.x / 8), kz = Math.floor(q.z / 8); (H.get(kx + ',' + kz) || H.set(kx + ',' + kz, []).get(kx + ',' + kz)).push(q) }
+  const near = (x, z) => { const a = []; const kx = Math.floor(x / 8), kz = Math.floor(z / 8); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const c = H.get((kx + i) + ',' + (kz + j)); if (c) a.push(...c) } return a }
+  const cen = new THREE.Vector3()
+  return {
+    all, near, counts: Object.fromEntries(Object.entries(L).map(([k, v]) => [k, v.length]).concat([['grass', G[0].length + G[1].length]])),
+    /** hide cells out of reach */
+    cull(eye, scale = 1) { for (const m of all) { const b = m.boundingSphere || m.geometry.boundingSphere; m.visible = cen.copy(b.center).distanceTo(eye) - b.radius < m.userData.reach * scale } }
+  }
+}

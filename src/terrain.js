@@ -1,0 +1,162 @@
+// Land, road surface, lake and far mountains.
+import * as THREE from 'three/webgpu'
+import { Fn, float, vec2, vec3, vec4, uv, attribute, texture, positionWorld, normalWorld, normalLocal, normalGeometry, cameraViewMatrix, cameraPosition, normalize, dot, pow, max, min, mix, smoothstep, saturate, abs, fract, step, time, varying, length, sin, reflect, pmremTexture, normalView } from 'three/tsl'
+import * as R from './road.js'
+import { clamp, smooth, noise, fbm } from './util.js'
+import { STATIC, sunDir, hazeColor } from './sky.js'
+
+const toView = n => cameraViewMatrix.transformDirection(n)
+const nrm = (t, p, k) => texture(t, p).xy.mul(2).sub(1).mul(k)
+
+/** small tiling noise picture, cheaper than noise in the shader */
+export function noiseTexture(size = 256) {
+  const d = new Uint8Array(size * size * 4), w = (x, y, f, o) => { // wrap by blending
+    const u = x / size, v = y / size, n = (a, b) => fbm(a * f + o, b * f + o * 1.7, 4)
+    return n(u, v) * (1 - u) * (1 - v) + n(u - 1, v) * u * (1 - v) + n(u, v - 1) * (1 - u) * v + n(u - 1, v - 1) * u * v
+  }
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { const i = (y * size + x) * 4;[[5, 11], [9, 47], [22, 83], [40, 5]].forEach(([f, o], k) => { d[i + k] = clamp((w(x, y, f, o) - .5) * 1.7 + .5) * 255 }) }
+  const t = new THREE.DataTexture(d, size, size); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true
+  return t
+}
+
+export async function loadGround(load) {
+  const names = ['road', 'crack', 'gravel', 'straw', 'floor', 'rock'], T = { noise: noiseTexture() }
+  await Promise.all(names.flatMap(n => [load(`assets/tex/${n}_d.jpg`, true).then(t => T[n + 'D'] = t), load(`assets/tex/${n}_n.jpg`).then(t => T[n + 'N'] = t)]))
+  for (const k in T) if (k !== 'noise') { T[k].wrapS = T[k].wrapT = THREE.RepeatWrapping; T[k].anisotropy = /road|crack/.test(k) ? 16 : 8 }
+  return T
+}
+
+/** colour + world normal of the open ground; w = (road distance, forest) */
+export const groundLook = (T, w, N) => {
+  const p = positionWorld.xz, big = texture(T.noise, p.mul(1 / 90)), mid = texture(T.noise, p.mul(1 / 17))
+  const slope = float(1).sub(N.y), rockW = smoothstep(.16, .34, slope.add(mid.r.sub(.5).mul(.22)))
+  const woods = saturate(w.y.add(mid.g.sub(.5).mul(.7))), near = smoothstep(4.5, 1.2, w.x.add(mid.b.sub(.5).mul(3)))
+  const straw = mix(texture(T.strawD, p.mul(1 / 2.6)).rgb, texture(T.strawD, p.yx.mul(1 / 9.7)).rgb, .4)
+  // dry gold on top, greener in the dips
+  const grass = straw.mul(mix(vec3(1.02, .80, .47), vec3(.62, .66, .36), smoothstep(.45, .75, big.g))).mul(mix(.72, 1.12, big.r))
+  const floor = texture(T.floorD, p.mul(1 / 3.1)).rgb.mul(vec3(.62, .55, .42))
+  const gravel = texture(T.gravelD, p.mul(1 / 1.7)).rgb.mul(vec3(.74, .66, .54)).mul(mix(.7, 1.05, mid.r))
+  const soil = mix(mix(grass, floor, woods.mul(.85)), gravel, near)
+  // rock from two sides
+  const q = positionWorld, wx = saturate(abs(N.x).sub(abs(N.z)).mul(3).add(.5))
+  const ra = texture(T.rockD, q.zy.mul(1 / 6.5)).rgb, rb = texture(T.rockD, q.xy.mul(1 / 6.5)).rgb
+  const rock = mix(rb, ra, wx).mul(mix(.75, 1.25, big.b)).mul(vec3(1.05, .95, .84))
+  const na = nrm(T.rockN, q.zy.mul(1 / 6.5), 1.5), nb = nrm(T.rockN, q.xy.mul(1 / 6.5), 1.5)
+  const nr = mix(vec3(nb.x, nb.y, 0), vec3(0, na.y, na.x), wx), ng = nrm(T.strawN, p.mul(1 / 2.6), 1.1)
+  return { col: mix(soil, rock, rockW), n: normalize(N.add(mix(vec3(ng.x, 0, ng.y), nr, rockW))), rockW, near }
+}
+
+export function makeLand(scene, T) {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0 })
+  const w = varying(attribute('w', 'vec2')), g = groundLook(T, w, normalize(varying(normalLocal)))
+  m.colorNode = g.col; m.normalNode = toView(g.n); m.roughnessNode = float(.96)
+  m.envMapIntensity = 1
+
+  const SEG = 48, group = new THREE.Group(); group.name = 'land'
+  const idx = []
+  for (let j = 0; j < SEG; j++) for (let i = 0; i < SEG; i++) { const a = j * (SEG + 1) + i, b = a + 1, c = a + SEG + 1, d = c + 1; (i + j) & 1 ? idx.push(a, c, b, b, c, d) : idx.push(a, c, d, a, d, b) }
+  const ring = []; for (let i = 0; i <= SEG; i++) ring.push(i); for (let j = 1; j <= SEG; j++) ring.push(j * (SEG + 1) + SEG); for (let i = SEG - 1; i >= 0; i--) ring.push(SEG * (SEG + 1) + i); for (let j = SEG - 1; j > 0; j--) ring.push(j * (SEG + 1))
+  const V = (SEG + 1) ** 2; ring.forEach((a, k) => { const b = ring[(k + 1) % ring.length], c = V + k, d = V + (k + 1) % ring.length; idx.push(a, b, c, b, d, c) })
+  const index = new THREE.Uint16BufferAttribute(idx, 1)
+
+  const tile = (x0, z0, size) => {
+    const st = size / SEG, M = SEG + 3, H = new Float32Array(M * M), D = new Float32Array(M * M)
+    const mid = R.project(x0 + size / 2, z0 + size / 2), close = Math.abs(mid.lat) < size * .71 + 130
+    for (let j = 0; j < M; j++) { let hint; for (let i = 0; i < M; i++) {
+      const x = x0 + (i - 1) * st, z = z0 + (j - 1) * st, k = j * M + i
+      if (close) {
+        const p = R.project(x, z, hint !== undefined && st < 5 ? hint : undefined); hint = Math.abs(p.lat) < 60 ? p.s : undefined
+        const e = Math.abs(p.lat) - R.HALF - R.SHOULDER; D[k] = e
+        H[k] = R.height(x, z, p) - (e < -.2 ? .35 : .02)
+      } else { D[k] = 999; H[k] = R.land(x, z) }
+    } }
+    const P = new Float32Array((V + ring.length) * 3), N = new Float32Array(P.length), Wt = new Float32Array((V + ring.length) * 2)
+    for (let j = 0; j <= SEG; j++) for (let i = 0; i <= SEG; i++) {
+      const v = j * (SEG + 1) + i, k = (j + 1) * M + i + 1, x = x0 + i * st, z = z0 + j * st
+      P[v * 3] = x; P[v * 3 + 1] = H[k]; P[v * 3 + 2] = z
+      const nx = H[k - 1] - H[k + 1], nz = H[k - M] - H[k + M], l = Math.hypot(nx, 2 * st, nz); N[v * 3] = nx / l; N[v * 3 + 1] = 2 * st / l; N[v * 3 + 2] = nz / l
+      Wt[v * 2] = D[k]; Wt[v * 2 + 1] = R.forest(x, z)
+    }
+    ring.forEach((a, k) => { const v = V + k; for (let c = 0; c < 3; c++) { P[v * 3 + c] = P[a * 3 + c]; N[v * 3 + c] = N[a * 3 + c] } P[v * 3 + 1] -= size * .035; Wt[v * 2] = Wt[a * 2]; Wt[v * 2 + 1] = Wt[a * 2 + 1] })
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3)); geo.setAttribute('w', new THREE.BufferAttribute(Wt, 2)); geo.setIndex(index)
+    const mesh = new THREE.Mesh(geo, m); mesh.castShadow = mesh.receiveShadow = true; mesh.layers.enable(STATIC); mesh.matrixAutoUpdate = false; group.add(mesh)
+  }
+  const split = (x, z, size) => {
+    const d = Math.abs(R.project(x + size / 2, z + size / 2).lat)
+    if (size > 100 && d < size * .71 + (size > 200 ? 60 : 25)) { const h = size / 2; for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) split(x + i * h, z + j * h, h) } else tile(x, z, size)
+  }
+  for (let i = -3; i < 3; i++) for (let j = -3; j < 3; j++) split(i * 400, j * 400, 400)
+
+  // mountains around: polar grid
+  const A = 200, B = 34, P = [], N = [], Wt = [], I = [], rr = j => 1150 * Math.pow(6200 / 1150, j / (B - 1))
+  const hf = (a, r) => { const x = Math.sin(a) * r, z = Math.cos(a) * r; return R.land(x, z, r > 1300) - (Math.max(Math.abs(x), Math.abs(z)) < 1210 ? 14 : 0) }
+  for (let j = 0; j < B; j++) for (let i = 0; i <= A; i++) {
+    const a = i / A * Math.PI * 2, r = rr(j), y = hf(a, r), e = r * .02, ya = hf(a + .02, r), yr = hf(a, r + e)
+    const T1 = [Math.cos(a) * e, ya - y, -Math.sin(a) * e], T2 = [Math.sin(a) * e, yr - y, Math.cos(a) * e]
+    const n = [T2[1] * T1[2] - T2[2] * T1[1], T2[2] * T1[0] - T2[0] * T1[2], T2[0] * T1[1] - T2[1] * T1[0]], l = Math.hypot(...n)
+    P.push(Math.sin(a) * r, y, Math.cos(a) * r); N.push(n[0] / l, n[1] / l, n[2] / l); Wt.push(999, .25)
+    if (j < B - 1 && i < A) { const k = j * (A + 1) + i; I.push(k, k + A + 1, k + 1, k + 1, k + A + 1, k + A + 2) }
+  }
+  const far = new THREE.BufferGeometry(); far.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); far.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); far.setAttribute('w', new THREE.Float32BufferAttribute(Wt, 2)); far.setIndex(I)
+  const mf = new THREE.MeshLambertNodeMaterial(); { const bn = texture(T.noise, positionWorld.xz.mul(1 / 900)), n2 = texture(T.noise, positionWorld.xz.mul(1 / 160)); const nn = normalize(varying(normalLocal)); mf.colorNode = mix(mix(vec3(.30, .23, .12), vec3(.10, .13, .06), smoothstep(.42, .6, bn.r.add(n2.g.sub(.5).mul(.5)))), vec3(.27, .23, .19), smoothstep(.25, .45, float(1).sub(nn.y))) ; mf.emissiveNode = mf.colorNode.mul(vec3(.34, .42, .55)).mul(nn.y.mul(.5).add(.5)) }
+  const ringMesh = new THREE.Mesh(far, mf); ringMesh.frustumCulled = false; ringMesh.receiveShadow = false; group.add(ringMesh)
+  scene.add(group); return { group, material: m }
+}
+
+export function makeRoad(scene, T) {
+  // strips of 60 m; across: gravel edge, tarmac, gravel edge
+  const across = [-R.HALF - R.SHOULDER - .7, -R.HALF - R.SHOULDER, -R.HALF - 1.2, -R.HALF, -2.7, -1.3, 0, 1.3, 2.7, R.HALF, R.HALF + 1.2, R.HALF + R.SHOULDER, R.HALF + R.SHOULDER + .7]
+  const m = new THREE.MeshStandardNodeMaterial({ metalness: 0 })
+  const q = varying(attribute('q', 'vec2')), lat = q.x, s = q.y, N = normalize(varying(normalLocal)), tan = normalize(varying(attribute('t', 'vec3')))
+  const n1 = texture(T.noise, vec2(lat.mul(.11), s.mul(.035))), n2 = texture(T.noise, vec2(lat.mul(.45), s.mul(.4))), n3 = texture(T.noise, vec2(lat.mul(.02).add(.3), s.mul(.011)))
+  const al = abs(lat), edge = al.sub(R.HALF).add(n2.g.sub(.5).mul(.34)).add(n1.b.sub(.5).mul(.3)), gw = smoothstep(-.02, .1, edge)
+  const pr = vec2(lat, s).mul(1 / 3.2), pc = vec2(lat.mul(1 / 4.1).add(.37), s.mul(1 / 4.1)), crackW = smoothstep(.5, .62, n3.r)
+  const tar = mix(texture(T.roadD, pr).rgb.mul(vec3(.40, .385, .37)), texture(T.crackD, pc).rgb.mul(vec3(.92, .88, .84)), crackW.mul(.85))
+  const polish = smoothstep(.42, .12, abs(abs(al.sub(R.LANE)).sub(.78)))                             // where car tyres run
+  const patch = smoothstep(.56, .565, n3.b).mul(step(.3, lat.mul(n3.g.sub(.5).sign())))              // newer, darker repairs
+  const wear = smoothstep(.25, .62, n2.b.mul(.6).add(n2.r.mul(.4)).add(polish.mul(-.05)))
+  const line = (c, h) => smoothstep(h.add(.012), h.sub(.004), abs(al.sub(c)))
+  const yellow = line(float(.115), float(.052)).mul(wear.mul(.55).add(.4)), white = line(float(3.62), float(.055)).mul(wear.mul(.6).add(.35))
+  const base = tar.mul(mix(.86, 1.16, n1.r)).mul(polish.mul(-.13).add(1)).mul(patch.mul(-.28).add(1))
+  const painted = mix(mix(base, vec3(.70, .42, .06), yellow), vec3(.72, .70, .66), white)
+  const p = positionWorld.xz, gravel = texture(T.gravelD, p.mul(1 / 1.7)).rgb.mul(vec3(.74, .66, .54)).mul(mix(.7, 1.05, texture(T.noise, p.mul(1 / 17)).r))
+  m.colorNode = mix(painted, gravel, gw)
+  const tn = mix(nrm(T.roadN, pr, .75), nrm(T.crackN, pc, 1), crackW), gn = nrm(T.gravelN, p.mul(1 / 1.7), 1.3), side = normalize(tan.cross(N))
+  m.normalNode = toView(normalize(N.add(mix(side.mul(tn.x).add(tan.mul(tn.y)), vec3(gn.x, 0, gn.y), gw))))
+  m.roughnessNode = mix(float(.80).sub(polish.mul(.14)).sub(n1.g.mul(.1)).sub(yellow.add(white).mul(.12)), float(1), gw)
+
+  const L = 60, count = Math.ceil(R.N / L), o = {}, W = across.length, group = new THREE.Group(); group.name = 'road'
+  for (let c = 0; c < count; c++) {
+    const P = [], N = [], Q = [], Tn = [], I = [], a = c * L, b = Math.min(R.N, a + L)
+    for (let i = a; i <= b; i += 1.5) {
+      const st = Math.min(i, b); R.frame(st, o); const rx = -o.tz, rz = o.tx
+      const row = across.map(l => { const x = o.x + rx * l, z = o.z + rz * l; return [x, R.height(x, z, { s: o.s, lat: l, f: o }) - (Math.abs(l) > R.HALF + R.SHOULDER ? .28 : 0), z] })
+      row.forEach((v, k) => {
+        const u = row[Math.max(0, k - 1)], w = row[Math.min(W - 1, k + 1)], ax = [w[0] - u[0], w[1] - u[1], w[2] - u[2]], t = [o.tx, o.grade, o.tz]
+        const n = [ax[1] * t[2] - ax[2] * t[1], ax[2] * t[0] - ax[0] * t[2], ax[0] * t[1] - ax[1] * t[0]], l = Math.hypot(...n)
+        P.push(...v); N.push(n[0] / l, n[1] / l, n[2] / l); Q.push(across[k], st); Tn.push(...t)
+      })
+      if (st === b) break
+    }
+    const rows = P.length / 3 / W
+    for (let j = 0; j < rows - 1; j++) for (let k = 0; k < W - 1; k++) { const v = j * W + k; I.push(v, v + 1, v + W, v + 1, v + W + 1, v + W) }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('q', new THREE.Float32BufferAttribute(Q, 2)); g.setAttribute('t', new THREE.Float32BufferAttribute(Tn, 3)); g.setIndex(I)
+    const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; group.add(mesh)
+  }
+  scene.add(group); return group
+}
+
+export function makeLake(scene, T, skyTex) {
+  const m = new THREE.NodeMaterial(); m.fog = true
+  m.colorNode = Fn(() => {
+    const p = positionWorld.xz, v = normalize(positionWorld.sub(cameraPosition)), d = length(positionWorld.sub(cameraPosition))
+    const w = (f, a, b) => texture(T.noise, p.mul(f).add(vec2(time.mul(a), time.mul(b)))).rg.sub(.5)
+    const k = float(1).div(d.mul(.004).add(1)), n = normalize(vec3(w(.09, .012, .02).add(w(.31, -.03, .017)).add(w(.021, .004, -.005)).mul(k.mul(.32).add(.05)), 1).xzy)
+    const r = reflect(v, n), up = vec3(r.x, abs(r.y).add(.02), r.z).normalize(), F = pow(float(1).sub(saturate(dot(v.negate(), n))), 5).mul(.96).add(.04)
+    const sky = mix(vec3(.30, .47, .72), hazeColor(up), pow(saturate(float(1).sub(up.y)), 2.6))
+    const glint = pow(saturate(dot(up, sunDir)), 420).mul(38).add(pow(saturate(dot(up, sunDir)), 60).mul(1.6))
+    return vec4(mix(vec3(.018, .045, .052), sky, F).add(vec3(1, .72, .42).mul(glint)), 1)
+  })()
+  const g = new THREE.CircleGeometry(700, 48).rotateX(-Math.PI / 2), mesh = new THREE.Mesh(g, m); mesh.position.set(R.LAKE.x, R.WATER, R.LAKE.z); mesh.matrixAutoUpdate = false; mesh.updateMatrix()
+  scene.add(mesh); return mesh
+}

@@ -1,0 +1,18 @@
+{
+  "v14": {
+    "name": "InMotion V14 Pro", "model": null,
+    "size": { "length": 0.480, "width": 0.229, "height": 0.681 },
+    "tire": { "radius": 0.213, "width": 0.078, "knobby": true },
+    "pedal": { "height": 0.165, "x": 0.185 }, "travel": 0.085,
+    "mass": 39, "battery": 2400, "torque": 276, "peak": 9000,
+    "topMph": 50, "freeSpinMph": 74, "wobbleMph": 33
+  },
+  "p6": {
+    "name": "InMotion P6", "model": null,
+    "size": { "length": 0.535, "width": 0.209, "height": 0.710 },
+    "tire": { "radius": 0.250, "width": 0.080, "knobby": false },
+    "pedal": { "height": 0.180, "x": 0.180 }, "travel": 0.090,
+    "mass": 51, "battery": 4200, "torque": 300, "peak": 20000,
+    "topMph": 93, "freeSpinMph": 124, "wobbleMph": 47
+  }
+}

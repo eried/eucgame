@@ -1,0 +1,72 @@
+// Sky, sun, haze and the two shadow maps: one big map baked once for the still world, one small map that follows the rider.
+import * as THREE from 'three/webgpu'
+import { Fn, float, vec2, vec3, vec4, color, uniform, texture, positionWorld, cameraPosition, normalize, dot, pow, max, min, mix, exp, smoothstep, saturate, fog, equirectUV, positionLocal, shadow, length, clamp, abs } from 'three/tsl'
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
+
+const AZ = 0.672, EL = 13.5 * Math.PI / 180  // where the sky photo is brightest
+export const SUN = new THREE.Vector3(Math.cos(EL) * Math.cos(AZ), Math.sin(EL), Math.cos(EL) * Math.sin(AZ))
+export const sunDir = uniform(SUN)
+export const STATIC = 2 // layer of everything that never moves
+
+/** haze colour looking along a direction: warm toward the sun, blue-grey away from it */
+export const hazeColor = Fn(([dir]) => {
+  const c = saturate(dot(dir, sunDir))
+  return mix(vec3(.50, .60, .72), vec3(.95, .80, .62), pow(c, 2.5).mul(.85)).add(vec3(1.5, .95, .48).mul(pow(c, 14).mul(.55)))
+})
+/** share of haze between the camera and a point; thicker low down */
+export const hazeAmount = Fn(([p]) => {
+  const d = length(p.sub(cameraPosition)), h = p.y.add(cameraPosition.y).mul(.5).sub(12).max(0)
+  return float(1).sub(exp(d.mul(-.00042).mul(exp(h.mul(-.006)).mul(1.0).add(.18))))
+})
+
+export async function makeSky(scene, renderer, load) {
+  const tex = await load('assets/sky.jpg', true); tex.wrapS = THREE.RepeatWrapping; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter
+  const hdr = await new HDRLoader().loadAsync('assets/sky_1k.hdr'); hdr.mapping = THREE.EquirectangularReflectionMapping
+  scene.environment = hdr; scene.environmentIntensity = .62
+
+  const m = new THREE.NodeMaterial(); m.side = THREE.BackSide; m.depthWrite = false; m.fog = false
+  m.colorNode = Fn(() => {
+    const d = normalize(positionWorld.sub(cameraPosition)), uv = equirectUV(d)
+    const v = uv.y.oneMinus().mul(4096 / 2176)                          // the picture is the top 2176 of 4096 rows
+    const c = texture(tex, vec2(uv.x, v.clamp(.001, .985).oneMinus())).level(0).rgb
+    const s = saturate(dot(d, sunDir))
+    const sky = pow(c, vec3(1.12)).mul(1.35)
+    const hot = vec3(1.0, .72, .42).mul(pow(s, 90).mul(.9)).add(vec3(1.0, .82, .58).mul(pow(s, 900).mul(5))).add(vec3(1, .9, .72).mul(smoothstep(.99982, .99992, s).mul(60)))
+    const low = exp(max(d.y, 0).mul(-9))                                // haze band on the horizon
+    return vec4(mix(sky, hazeColor(d), low.mul(.72)).add(hot), 1)
+  })()
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(7000, 48, 24), m); dome.frustumCulled = false; dome.renderOrder = 10
+  scene.add(dome)
+  scene.fogNode = fog(hazeColor(normalize(positionWorld.sub(cameraPosition))), hazeAmount(positionWorld))
+  return { dome, tex }
+}
+
+class Proxy extends THREE.Object3D { constructor() { super(); this.target = new THREE.Object3D() } }
+
+export function makeSun(scene, { near = 2048, far = 8192 } = {}) {
+  const sun = new THREE.DirectionalLight(0xffc98f, 5.6); sun.castShadow = true
+  scene.add(sun, sun.target)
+  const mk = (w, h, r, t, n, f) => {
+    const p = new Proxy(); p.castShadow = true
+    const s = new THREE.DirectionalLight().shadow; s.mapSize.set(w, h); Object.assign(s.camera, { left: -r, right: r, top: t, bottom: -t, near: n, far: f }); s.camera.updateProjectionMatrix()
+    p.shadow = s; scene.add(p, p.target); return p
+  }
+  const N = mk(near, near, 27, 27, 1, 420), F = mk(far, far / 4, 1000, 250, 1, 2600)
+  N.shadow.bias = -.0004; N.shadow.normalBias = .02; N.shadow.radius = 1.6
+  F.shadow.bias = -.0012; F.shadow.normalBias = .35; F.shadow.radius = 1.2
+  F.shadow.camera.layers.set(STATIC); F.shadow.autoUpdate = false; F.shadow.needsUpdate = true
+  F.position.copy(SUN).multiplyScalar(1300).add(new THREE.Vector3(0, 45, 0)); F.target.position.set(0, 45, 0); F.target.updateMatrixWorld(); F.updateMatrixWorld()
+  sun.position.copy(SUN).multiplyScalar(100); sun.shadow.shadowNode = min(shadow(N, N.shadow), shadow(F, F.shadow))
+
+  const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), SUN).normalize(), up = new THREE.Vector3().crossVectors(SUN, right), q = new THREE.Vector3()
+  return {
+    sun, N, F,
+    /** keep the small map on the rider, snapped to its own texels so edges don't crawl */
+    follow(p) {
+      const t = 54 / near, a = Math.round(p.dot(right) / t) * t, b = Math.round(p.dot(up) / t) * t, c = p.dot(SUN)
+      q.set(0, 0, 0).addScaledVector(right, a).addScaledVector(up, b).addScaledVector(SUN, c)
+      N.target.position.copy(q); N.position.copy(q).addScaledVector(SUN, 330); N.target.updateMatrixWorld(); N.updateMatrixWorld()
+    },
+    rebake() { F.shadow.needsUpdate = true }
+  }
+}
