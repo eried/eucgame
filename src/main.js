@@ -181,13 +181,13 @@ function look(dt) {
   }
   if (me.doll) {
     const p = me.doll.b[1].p, v = me.doll.b[0].v; if (c.mode !== 'doll') { c.mode = 'doll'; c.t.copy(p); c.a = Math.atan2(camera.position.x - p.x, camera.position.z - p.z); c.dd = camera.position.distanceTo(p); c.hh = camera.position.y - p.y }
-    c.a += dt * .16 * (S.side || 1); c.dd = damp(c.dd, 4.6, 1.2, dt); c.hh = damp(c.hh, 1.25, 1.5, dt); c.t.x = damp(c.t.x, p.x, 9, dt); c.t.y = damp(c.t.y, p.y, 7, dt); c.t.z = damp(c.t.z, p.z, 9, dt)
-    camera.position.set(c.t.x + Math.sin(c.a) * c.dd, c.t.y + c.hh, c.t.z + Math.cos(c.a) * c.dd); camera.position.y = Math.max(camera.position.y, R.height(camera.position.x, camera.position.z) + .45); c.roll = damp(c.roll, 0, 3, dt); c.fov = damp(c.fov, 52, 2, dt); tmp.copy(c.t); void v
+    c.a += dt * .16 * (S.side || 1); c.dd = damp(c.dd, 6, 1.2, dt); c.hh = damp(c.hh, 1.25, 1.5, dt); c.t.x = damp(c.t.x, p.x, 9, dt); c.t.y = damp(c.t.y, p.y, 7, dt); c.t.z = damp(c.t.z, p.z, 9, dt)
+    camera.position.set(c.t.x + Math.sin(c.a) * c.dd, c.t.y + c.hh, c.t.z + Math.cos(c.a) * c.dd); camera.position.y = Math.max(camera.position.y, R.height(camera.position.x, camera.position.z) + .45); c.roll = damp(c.roll, 0, 3, dt); c.fov = damp(c.fov, 40, 2, dt); tmp.copy(c.t); void v
   } else {
     if (c.mode !== 'ride') { c.mode = 'ride'; c.hard = true } const k = clamp(r.v / 32); if (c.hard) { c.yaw = r.heading; c.y = r.y; c.lat = 0 }
     c.yaw += wrapAngle(r.heading + r.yawRate * .10 - c.yaw) * (1 - Math.exp(-dt * 6.5)); c.y = c.hard ? r.y : damp(c.y, r.y, 14, dt); c.lat = damp(c.lat, -r.roll * .55, 4, dt); c.lean = damp(c.lean || 0, r.lean, 3, dt)
-    const d = 3.55 + k * .35 + c.lean * .35, sx = Math.sin(c.yaw), sz = -Math.cos(c.yaw), px = r.x - sx * d - sz * c.lat, pz = r.z - sz * d + sx * c.lat; c.hard = false
-    camera.position.set(px, Math.max(c.y + 1.52 - k * .22, R.height(px, pz) + .5), pz); tmp.set(r.x + sx * 5, c.y + .98 + R.frame(r.s + 6).grade * 3, r.z + sz * 5); c.fov = damp(c.fov, 57 + k * 34 + Math.max(0, r.lean) * 4, 3, dt); c.roll = damp(c.roll, -r.roll * .30, 6, dt); c.shake = Math.max(c.shake, r.wobble * .30, k * k * .05, r.surf !== 'road' ? clamp(r.v / 14) * .22 : 0, r.scraping ? .18 : 0)
+    const d = 5.5 + k * .5 + c.lean * .35, sx = Math.sin(c.yaw), sz = -Math.cos(c.yaw), px = r.x - sx * d - sz * c.lat, pz = r.z - sz * d + sx * c.lat; c.hard = false
+    camera.position.set(px, Math.max(c.y + 1.86 - k * .24, R.height(px, pz) + .5), pz); tmp.set(r.x + sx * 5, c.y + .98 + R.frame(r.s + 6).grade * 3, r.z + sz * 5); c.fov = damp(c.fov, 38 + k * 13 + Math.max(0, r.lean) * 3, 3, dt); c.roll = damp(c.roll, -r.roll * .30, 6, dt); c.shake = Math.max(c.shake, r.wobble * .30, k * k * .05, r.surf !== 'road' ? clamp(r.v / 14) * .22 : 0, r.scraping ? .18 : 0)
   }
   let fov = c.fov
   if (S.intro < 1 && !me.doll) { // swing out over the right shoulder
@@ -202,7 +202,7 @@ function draw(dt) {
   const r = me.ride, f = foe.ride, p = me.doll ? me.doll.b[0].p : r; sun.follow(tmp2.set(p.x + Math.sin(r.heading) * 11, p.y, p.z - Math.cos(r.heading) * 11)); flora.cull(camera.position, TIER.reach); sky.dome.position.copy(camera.position)
   const vel = (q, h) => ({ x: q.x, y: q.y, z: q.z, r: .72, h, vx: Math.sin(q.heading) * q.v, vy: 0, vz: -Math.cos(q.heading) * q.v, ...tiltAt(q.x, q.z) }); mv.length = 0
   if (me.doll) { const b = me.doll.b[0]; mv.push({ x: b.p.x, y: Math.max(b.p.y - .9, R.height(b.p.x, b.p.z)), z: b.p.z, r: 1.15, h: 1.2, vx: b.v.x, vy: b.v.y, vz: b.v.z, ...tiltAt(b.p.x, b.p.z) }) } else mv.push(vel(r, 1.7)); mv.push(vel(f, 1.7)); for (const c of [...traffic.cars].sort((a, b) => Math.hypot(a.x - r.x, a.z - r.z) - Math.hypot(b.x - r.x, b.z - r.z)).slice(0, 3)) mv.push({ x: c.x, y: c.y, z: c.z, r: 2.5, h: .5, vx: c.vx, vy: 0, vz: c.vz, ...tiltAt(c.x, c.z) })
-  post.dof.value = S.mode === 'menu' ? 1 : S.intro < 1 ? 1 - smooth(0, .35, S.intro) : 0; post.hurt.value = damp(post.hurt.value, S.mode === 'crash' ? 1 : 0, 3, dt); post.render(dt, mv)
+  { const near = S.mode === 'menu' || S.intro < .35; post.dof.value = S.mode === 'menu' ? 1 : near ? 1 - smooth(0, .35, S.intro) : .17 * smooth(.35, 1, S.intro); near ? post.focus.value.set(.55, 2.6) : post.focus.value.set(9, 90) } post.hurt.value = damp(post.hurt.value, S.mode === 'crash' ? 1 : 0, 3, dt); post.render(dt, mv)
 }
 let tour = null
 function frame(raw) { tour?.step(raw); const dt = raw * S.slow; tick(dt); look(raw); draw(raw); sound.frame(me.ride, S.mode === 'ride' || S.mode === 'done', traffic.cars, me.doll ? me.doll.slide : 0) }
