@@ -22,6 +22,7 @@ R restart, N menu, U mph or km/h, F frame rate.
 
 - Phone: `npm run phone`, open the `https://` network address, accept the certificate, tap Ride, allow motion.
 - Benchmark: http://localhost:5173/?bench rides alone for 40 s and shows the result.
+- Tour: http://localhost:5173/?tour causes each kind of crash, then rides a lap. `?tour=crashes` skips the lap.
 - Quality: add `?q=high`, `?q=medium` or `?q=low`.
 - Laptop with two GPUs: Windows may give the browser the small one. Settings > System > Display > Graphics > browser > High performance, then restart the browser. F shows the GPU in use.
 

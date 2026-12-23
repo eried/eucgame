@@ -14,6 +14,7 @@ import { Sound } from './audio.js'
 import { Input } from './input.js'
 import { Post } from './post.js'
 import { Meter, bench } from './meter.js'
+import { Tour } from './tour.js'
 
 const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
 const phone = matchMedia('(pointer: coarse)').matches, tier = Q.get('q') || (phone ? 'low' : 'high')
@@ -46,6 +47,7 @@ async function boot() {
   buildMenu(); $('gpu').textContent = /^intel/i.test(meter.gpu) && !phone ? 'Running on Intel graphics. If this computer has a bigger GPU, set the browser to High performance in the Windows graphics settings.' : meter.gpu.startsWith('WebGL') ? 'No WebGPU here, so this runs on WebGL and is slower.' : ''; setWheel(S.wheel); size(); toMenu(); ready = true
   await step('Warming up'); frame(1 / 60); await renderer.backend.device?.queue.onSubmittedWorkDone(); $('go').textContent = 'Ride'; $('go').disabled = false
   window.ready = true; if (!Q.has('manual')) renderer.setAnimationLoop(loop)
+  if (Q.has('tour')) tour = new Tour({ S, me, start, setWheel, want: S.wheel, solids: (x, z) => flora.near(x, z), report: t => { meter.toggle(false); $('stats').hidden = false; $('stats').textContent = t } }, Q.get('tour'))
   if (Q.has('bench')) bench({ S, start, post, renderer, meter, tier, el: $('stats'), seconds: +(Q.get('bench') || 40) })
 }
 function size() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, TIER.px)); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); post?.cut() }
@@ -62,9 +64,9 @@ function setWheel(k) {
   S.wheel = k; document.querySelectorAll('#pick button').forEach(b => b.setAttribute('aria-checked', b.dataset.k === k)); me.w = wheels[k]; foe.w = wheels2[k]
   for (const j in wheels) { wheels[j].root.visible = j === k; wheels2[j].root.visible = j === k } me.ride = new Ride(specs[k]); foe.ride = new Ride(specs[k]); place(START)
 }
-function place(s) { me.ride.soc = foe.ride.soc = 1; me.ride.reset(s, R.LANE); foe.ride.reset(s + 5, R.LANE * .3); me.doll = null; for (const a of [me, foe]) { a.poser = new Poser(); for (let i = 0; i < 60; i++) a.poser.update(a.ride, 1 / 60) } traffic.reset(s); S.cam.hard = true }
+function place(s, lat = R.LANE, v = 0, heading) { me.ride.soc = foe.ride.soc = 1; me.ride.reset(s, lat, v); if (heading !== undefined) me.ride.heading = heading; foe.ride.reset(s + 5, R.LANE * .3); me.doll = null; for (const a of [me, foe]) { a.poser = new Poser(); for (let i = 0; i < 60; i++) a.poser.update(a.ride, 1 / 60) } traffic.reset(s); S.cam.hard = true }
 function toMenu() { S.mode = 'menu'; document.body.className = 'menu'; $('end').hidden = true; place(START); post?.cut() }
-function start() { sound.start(); sound.next = 0; place(START); S.mode = 'ride'; S.clock = 0; S.meT = S.foeT = 0; S.crashes = 0; S.slow = 1; S.dist0 = 0; document.body.className = ''; $('end').hidden = true; document.activeElement?.blur(); say('') }
+function start(s = START, lat, v, heading) { sound.start(); sound.next = 0; place(s, lat, v, heading); S.mode = 'ride'; S.clock = S.t = 0; S.meT = S.foeT = 0; S.crashes = 0; S.slow = 1; S.dist0 = 0; document.body.className = ''; $('end').hidden = true; document.activeElement?.blur(); say('') }
 /** get up where you fell, on the lane */
 function again() { if (S.mode === 'done') return start(); const d = me.ride.dist, soc = me.ride.soc, s = me.ride.s; me.ride.reset(s, R.LANE); me.ride.dist = d; me.ride.soc = soc; me.doll = null; me.poser = new Poser(); for (let i = 0; i < 30; i++) me.poser.update(me.ride, 1 / 60); traffic.reset(s); S.mode = 'ride'; S.slow = 1; S.cam.hard = true; document.body.className = ''; $('end').hidden = true; document.activeElement?.blur() }
 input.on.key = c => {
@@ -91,24 +93,25 @@ function tick(dt) {
   const r = me.ride, f = foe.ride; S.t += dt
   const riding = S.mode === 'ride' || S.mode === 'done', n = Math.max(1, Math.ceil(dt * 120 - 1e-6)), h = dt / n
   let inp = S.force || input.read(dt); if (S.auto || S.mode === 'done') { me.pilot ||= new Pilot({ skill: .78 }); inp = me.pilot.drive(r, dt, traffic.cars) }
+  if (S.script) { me.guide ||= new Pilot({ skill: .8, calm: false }); me.guide.lane = S.lane; inp = S.script(r, S.t, me.guide.drive(r, dt, [])) }
   if (S.mode !== 'menu') {
     if (S.mode === 'ride') S.clock += dt
     for (let i = 0; i < n; i++) {
       if (riding && !r.crash) {
-        r.step(h, inp); if (!r.crash) { const c = traffic.hit(r); if (c) { r.fall('car', { cv: V(c.vx, 0, c.vz) }) } }
+        r.step(h, inp); if (!r.crash) { const c = S.solo ? null : traffic.hit(r); if (c) { r.fall('car', { cv: V(c.vx, 0, c.vz) }) } }
         if (!r.crash && Math.abs(r.lat) > R.HALF + 2) for (const q of flora.near(r.x, r.z)) if (Math.hypot(q.x - r.x, q.z - r.z) < q.r + .28 && r.v > 2.5) { r.fall(q.kind); break }
       }
       if (!f.crash) f.step(h, foeIn)
     }
     foeIn = foe.pilot.drive(f, dt, traffic.cars); const lead = f.dist - r.dist; foe.pilot.top = Math.min(f.spec.topMph * MPH * .92, lead > 45 ? 11 + 9 * smooth(140, 45, lead) : 99); foe.pilot.skill = lead < -25 ? .92 : .74
     if (f.crash) { foe.down = (foe.down || 0) + dt; if (foe.down > 2) { const d = f.dist, soc = f.soc; f.reset(f.s, R.LANE * .5, 5); f.dist = d; f.soc = soc; foe.down = 0 } }
-    if (!f.crash && !r.crash && riding) { const dx = r.x - f.x, dz = r.z - f.z, d = Math.hypot(dx, dz); if (d < .72 && d > .01) { r.x += dx / d * (.72 - d) * .5; r.z += dz / d * (.72 - d) * .5; f.x -= dx / d * (.72 - d) * .5; f.z -= dz / d * (.72 - d) * .5; r.wobble = Math.min(.9, r.wobble + dt * 1.5) } }
+    if (!f.crash && !r.crash && riding && !S.solo) { const dx = r.x - f.x, dz = r.z - f.z, d = Math.hypot(dx, dz); if (d < .72 && d > .01) { r.x += dx / d * (.72 - d) * .5; r.z += dz / d * (.72 - d) * .5; f.x -= dx / d * (.72 - d) * .5; f.z -= dz / d * (.72 - d) * .5; r.wobble = Math.min(.9, r.wobble + dt * 1.5) } }
     if (!S.foeT && f.dist >= LAP) S.foeT = S.clock; if (S.mode === 'ride' && r.dist >= LAP) { S.meT = S.clock; S.mode = 'done'; S.t = 0; summary() }
-    traffic.step(dt, r, [f], S.mode === 'crash'); if (S.mode === 'ride' && r.crash) crash(r.crash); else if (S.mode === 'done' && r.crash) { r.reset(r.s, R.LANE, 4) }
+    traffic.step(dt, r, [f], S.mode === 'crash'); if (S.solo) for (const c of traffic.cars) c.o.visible = false; if (S.mode === 'ride' && r.crash) crash(r.crash); else if (S.mode === 'done' && r.crash) { r.reset(r.s, R.LANE, 4) }
   }
   // bodies
   if (me.doll) {
-    near.length = 0; for (const c of traffic.cars) if (Math.hypot(c.x - r.x, c.z - r.z) < 90) near.push(c); const p = me.doll.b[0].p
+    near.length = 0; if (!S.solo) for (const c of traffic.cars) if (Math.hypot(c.x - r.x, c.z - r.z) < 90) near.push(c); const p = me.doll.b[0].p
     me.doll.step(dt, near, flora.near(p.x, p.z)); me.doll.out(me.poser.pose); me.doll.wheelTo(me.w.root)
     for (const k of me.doll.hits) { sound.hit(k.v, k.part === 'wheel'); if (k.v > 3) S.cam.shake = Math.min(1, S.cam.shake + k.v * .035); const pr = R.project(k.p.x, k.p.z, r.s); if (Math.abs(pr.lat) > R.HALF) fx.dust(k.p.x, k.p.y, k.p.z, 5, 1.5, 1.2); else if (k.part === 'wheel') fx.sparks(k.p.x, k.p.y, k.p.z, 8, me.doll.wheel.v.x, me.doll.wheel.v.z); else fx.dust(k.p.x, k.p.y, k.p.z, 2, .6, .6) }
     if (me.doll.slide > 3 && Math.random() < dt * 24) fx.dust(p.x, R.height(p.x, p.z), p.z, 1, .8, .9)
@@ -119,7 +122,7 @@ function tick(dt) {
     if (riding && r.surf !== 'road' && r.v > 3 && Math.random() < dt * r.v * 4) fx.dust(r.x, r.y, r.z, 1, .7, .8); if (r.landed) { if (r.landed > 1.5) { fx.dust(r.x, r.y, r.z, 5, .8, .7); sound.hit(r.landed, false) } r.landed = 0 }
   }
   me.mesh.apply(me.poser.pose); foe.poser.update(f, dt); foe.mesh.apply(foe.poser.pose); foe.w.root.position.set(f.x, f.y, f.z); foe.w.root.quaternion.copy(f.wheelQ); foe.w.set(f.spin, f.squash, f.lean < -.1 ? 1 : .1)
-  const gone = S.mode === 'menu' || !!f.crash; foe.mesh.group.visible = foe.w.root.visible = !gone
+  const gone = S.mode === 'menu' || S.solo || !!f.crash; foe.mesh.group.visible = foe.w.root.visible = !gone
   fx.step(dt); hud(dt, r, f)
 }
 let foeIn = { punch: 0, brake: 0, steer: 0 }
@@ -156,11 +159,12 @@ function draw(dt) {
   if (me.doll) { const b = me.doll.b[0]; mv.push({ x: b.p.x, y: b.p.y - .6, z: b.p.z, r: 1.15, h: .9, vx: b.v.x, vy: b.v.y, vz: b.v.z }) } else mv.push(vel(r, 1.7)); mv.push(vel(f, 1.7)); for (const c of [...traffic.cars].sort((a, b) => Math.hypot(a.x - r.x, a.z - r.z) - Math.hypot(b.x - r.x, b.z - r.z)).slice(0, 3)) mv.push({ x: c.x, y: c.y + .1, z: c.z, r: 2.5, h: .5, vx: c.vx, vy: 0, vz: c.vz })
   post.hurt.value = damp(post.hurt.value, S.mode === 'crash' ? 1 : 0, 3, dt); post.render(dt, mv)
 }
-function frame(raw) { const dt = raw * S.slow; tick(dt); look(raw); draw(raw); sound.frame(me.ride, S.mode === 'ride' || S.mode === 'done', traffic.cars, me.doll ? me.doll.slide : 0) }
+let tour = null
+function frame(raw) { tour?.step(raw); const dt = raw * S.slow; tick(dt); look(raw); draw(raw); sound.frame(me.ride, S.mode === 'ride' || S.mode === 'done', traffic.cars, me.doll ? me.doll.slide : 0) }
 let last = 0, held = false
 addEventListener('visibilitychange', () => { held = document.hidden; last = 0; if (sound.c) document.hidden ? sound.c.suspend() : sound.c.resume() })
 function loop(t) { if (held) return; const raw = last ? Math.min((t - last) / 1000, .1) : 1 / 60; const real = last ? t - last : 0; last = t; meter.begin(); frame(Math.min(raw, 1 / 20)); meter.end(real) }
 
 /** hooks for tools/ride-test.mjs and for screenshots */
-window.game = { S, me, foe, get traffic() { return traffic }, R, start, again, toMenu, setWheel, camera, frame, tick, look, draw, renderer, get post() { return post }, run(sec, inp, dt = 1 / 60) { S.force = inp || null; for (let t = 0; t < sec; t += dt) { tick(dt * S.slow); look(dt) } S.force = null }, async shot(n = 2) { for (let i = 0; i < n; i++) { await new Promise(requestAnimationFrame); frame(1 / 60) } await renderer.backend.device?.queue.onSubmittedWorkDone() } }
+window.game = { S, me, foe, get traffic() { return traffic }, get tour() { return tour }, R, start, again, toMenu, setWheel, camera, frame, tick, look, draw, renderer, get post() { return post }, run(sec, inp, dt = 1 / 60) { S.force = inp || null; for (let t = 0; t < sec; t += dt) { tick(dt * S.slow); look(dt) } S.force = null }, async shot(n = 2) { for (let i = 0; i < n; i++) { await new Promise(requestAnimationFrame); frame(1 / 60) } await renderer.backend.device?.queue.onSubmittedWorkDone() } }
 boot().catch(fail)
