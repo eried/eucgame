@@ -31,4 +31,9 @@ if (only !== 'laps' && only !== 'keys') for (const k in CASES) {
   for (let i = 0; i < 420; i++) { T?.step(1 / 60, r, [], true); d.step(1 / 60, T ? T.cars : [], []); for (const j of d.joints) gap = Math.max(gap, d.b[j.p].at(j.a0, new THREE.Vector3()).distanceTo(d.b[j.i].at(j.a1, new THREE.Vector3()))); for (const b of d.all) { if (!isFinite(b.p.x + b.p.y + b.p.z)) nan = true; low = Math.min(low, b.p.y - R.height(b.p.x, b.p.z)) } }
   const q = d.b[0].p, w2 = d.wheel.p; check(why === k && !nan && gap < .08 && d.b[0].v.length() < 1.5 && low > -.25, k, `${why} after ${t.toFixed(1)} s at ${r.mph | 0} mph, load ${r.load.toFixed(2)}; body slid ${Math.hypot(q.x - r.x, q.z - r.z).toFixed(0)} m, wheel ${Math.hypot(w2.x - r.x, w2.z - r.z).toFixed(0)} m, joint gap ${(gap * 100).toFixed(1)} cm, lowest ${low.toFixed(2)}, end speed ${d.b[0].v.length().toFixed(2)}, ${((performance.now() - t0) / 420).toFixed(1)} ms/step`)
 }
+// the ride must not depend on the frame rate
+if (!only || only === 'rates') {
+  const { s, v, f, wheel } = CASES.wobble, out = [30, 60, 90, 120, 144, 240].map(fps => { const r = new Ride(specs[wheel]), p = new Pilot({ skill: .8, calm: false }), n = Math.max(1, Math.ceil(120 / fps - 1e-6)); r.reset(s, R.LANE, v); let t = 0, air = 0; for (; !r.crash && t < 30; t += 1 / fps) { const o = f(r, t, p.drive(r, 1 / fps, [])); for (let i = 0; i < n; i++) { r.step(1 / fps / n, o); if (r.airborne) air += 1 / fps / n } } return { why: r.crash?.why, t, air } })
+  check(out.every(o => o.why === 'wobble' && Math.abs(o.t - out[0].t) < .2 && o.air < .1), 'frame rates', out.map(o => `${o.why} ${o.t.toFixed(1)} s`).join(', '))
+}
 console.log(bad ? bad + ' failed' : 'all ok'); process.exit(bad ? 1 : 0)

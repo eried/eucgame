@@ -12,6 +12,7 @@ export class Ride {
     const f = R.frame(s); Object.assign(this, { x: f.x - f.tz * lat, z: f.z + f.tx * lat, y: f.y, v, vy: 0, heading: Math.atan2(f.tx, -f.tz), s: f.s, lat, dist: 0, odo: 0,
       lean: 0, acc: 0, roll: 0, rollV: 0, steer: 0, hold: 0, wheelRoll: 0, wheelYaw: 0, pitch: 0, yawRate: 0, squash: 0, squashV: 0, bump: 0, spin: 0,
       load: 0, over: 0, tilt: 0, fight: 0, spike: 0, wasPunch: 0, wobble: 0, wobPhase: 0, scrape: 0, scraping: false, slip: 0, airborne: false, air: 0, surf: 'road', soc: this.soc ?? 1, ground: { x: 0, y: 1, z: 0 }, event: null, crash: null })
+    { const n = R.normalAt(this.x, this.z, this.s, this.ground); this.vy = -(Math.sin(this.heading) * n.x - Math.cos(this.heading) * n.z) * v / n.y }
     this.scrapeAt = Math.atan(this.spec.pedal.height / (this.spec.pedal.x + .062)); return this
   }
   get mph() { return this.v / MPH }
@@ -71,7 +72,7 @@ export class Ride {
     this.x += fwd[0] * this.v * dt; this.z += fwd[1] * this.v * dt; this.odo += this.v * dt; this.spin += this.v * dt
     const p2 = R.project(this.x, this.z, this.s), gy = R.height(this.x, this.z, p2), rough = off ? (noise(this.x * .8, this.z * .8) - .5) * .07 * off : (noise(this.x * 1.1, this.z * 1.1) - .5) * .012
     const g = gy + rough
-    if (this.airborne) { this.vy -= G * dt; this.y += this.vy * dt; this.air += dt; if (this.y <= g) { const n = R.normalAt(this.x, this.z, this.s, this.ground), hit = -(this.vy * n.y + (fwd[0] * n.x + fwd[1] * n.z) * this.v); this.airborne = false; this.y = g; this.squashV += hit * .9; this.bump += hit * .5; this.wobble = clamp(this.wobble + Math.max(0, hit - 1.5) * .10); if (hit > 6.5) return this.fall('landing'); this.vy = 0; this.landed = hit } }
+    if (this.airborne) { this.vy -= G * dt; this.y += this.vy * dt; this.air += dt; if (this.y <= g) { const n = R.normalAt(this.x, this.z, this.s, this.ground), hit = -(this.vy * n.y + (fwd[0] * n.x + fwd[1] * n.z) * this.v); this.airborne = false; this.y = g; this.squashV += hit * .9; this.bump += hit * .5; this.wobble = clamp(this.wobble + Math.max(0, hit - 1.5) * .10); if (hit > 6.5) return this.fall('landing'); this.vy = -(fwd[0] * n.x + fwd[1] * n.z) * this.v / n.y; this.landed = hit } }
     else { const vy = (g - this.y) / dt, free = this.vy - G * dt; if (vy < free - 1.1 && this.v > 7) { this.airborne = true; this.air = 0; this.y += Math.max(free, -3) * dt; this.vy = free } else { const j = vy - this.vy; this.squashV += clamp(j, -3, 3) * .16; this.bump = clamp(j * .35, -2, 2); this.vy = damp(this.vy, vy, 30, dt); this.y = g } }
     const tr = sp.travel; this.squashV += (-(this.squash) * 420 - this.squashV * 22) * dt; this.squash = clamp(this.squash + this.squashV * dt, -tr * .35, tr * .62)
     this.pitch = damp(this.pitch, clamp(this.lean * .13 - this.tilt * .24 + this.over * .5, -.3, .3), 10, dt); this.wheelRoll = this.roll * 1.10 + Math.sin(this.wobPhase + 1) * wa * .10

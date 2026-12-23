@@ -108,7 +108,7 @@ function build() {
 
 // change these to dress the riders: gloss 0 = matt cloth, 1 = polished leather and lacquer
 export const SKIN = 0xc09179, LOOKS = {
-  black: { main: 0x0b0c0e, trim: 0x202327, light: 0x4a4e54, shell: 0x07080a, pants: 0x0c0d0f, armor: 0x101215, gloss: 1 },
+  black: { main: 0x0b0c0e, trim: 0x202327, light: 0x4a4e54, shell: 0x07080a, sole: 0x17181a, pants: 0x0c0d0f, armor: 0x101215, gloss: 1 },
   white: { main: 0xd8d6cf, trim: 0x0f6f8c, light: 0x16181c, pants: 0x23262b, armor: 0x2f8aa3, skin: 0x7a4d36, gloss: 0 },
 }
 
@@ -124,7 +124,7 @@ export function riderMaterials(T, look) {
     const cs = mix(mix(main, trim, band(along, .045, .125)), light, band(along, .135, .147).mul(smoothstep(.262, .266, ax))); c = mix(c, cs, sleeve)
     c = mix(c, light, band(pg.y, .930, .936)); const seam = band(ax, .1335, .1355).mul(float(1).sub(sleeve)); J.colorNode = c.mul(seam.mul(-.6).add(1)); J.normalNode = cloth(T.leatherN, 9, .55) }
   const P = new THREE.MeshPhysicalNodeMaterial({ roughness: shine(.86, .60), clearcoat: shine(0, .16), clearcoatRoughness: .36 }); { const s = abs(abs(pg.x).sub(.095)), st = smoothstep(.052, .054, s).mul(step(.0, pg.x.abs().sub(.095))).mul(step(pg.y, .93)); P.colorNode = mix(C(look.pants).mul(texture(T.denimD, pg.xy.mul(5)).g.mul(.9).add(.55)), trim, st.mul(band(pg.z, -.018, .012)).mul(.0)); P.normalNode = cloth(T.denimN, 6, .5) }
-  const B = new THREE.MeshStandardNodeMaterial({ roughness: shine(.7, .36) }); B.colorNode = mix(mix(vec3(.022), light.mul(.8), smoothstep(.034, .031, pg.y)), trim, band(pg.y, .150, .165))
+  const B = new THREE.MeshStandardNodeMaterial({ roughness: shine(.7, .36) }); B.colorNode = mix(mix(vec3(.022), C(look.sole ?? look.light).mul(.8), smoothstep(.034, .031, pg.y)), trim, band(pg.y, .150, .165))
   const G = new THREE.MeshStandardNodeMaterial({ roughness: .75 }), noLeft = uniform(0); { const t = dot(vec2(abs(pg.x).sub(aR.c[0]), pg.y.sub(aR.c[1])), vec2(sa, -ca)); G.colorNode = mix(mix(vec3(.016), trim, band(t, .056, .060)), C(look.skin ?? SKIN), smoothstep(.060, .0605, t)); G.alphaTestNode = float(.5); G.opacityNode = float(1).sub(noLeft.mul(step(pg.x, 0))) }
   const H = new THREE.MeshPhysicalNodeMaterial({ roughness: shine(.35, .24), clearcoat: 1, clearcoatRoughness: .06 }); { const ax = abs(pg.x), a = pg.y.sub(1.70 + HU).add(pg.z.mul(-.45)); let c = mix(look.shell === undefined ? light : C(look.shell), main, smoothstep(.028, .0265, ax)); c = mix(c, trim, band(ax, .031, .042)); c = mix(c, trim, band(a, -.075, -.030).mul(step(.042, ax))); c = mix(c, main, smoothstep(-.082, -.084, a).mul(step(.0, pg.z.add(.2)))); H.colorNode = c }
   const VI = new THREE.MeshPhysicalNodeMaterial({ color: 0x0a0b0f, roughness: .06, metalness: .4, clearcoat: 1, clearcoatRoughness: .02 })
