@@ -31,10 +31,11 @@ R restart, N back to the phone, U mph or km/h, F frame rate.
 - `docs/riding.md`: how riding works, sources.
 - `docs/wheels.md`: how to put in a real wheel model.
 - `src/euc.js`: ride physics. `src/ragdoll.js`: crash. `src/road.js`: road and land.
-- `src/app.js`: the EUC Planet screens and the riding panel. `src/phone.js`: phone and hand. `tools/grip.mjs`: finds how the fingers hold it.
+- `src/app.js`: the EUC Planet screens and the riding panel. `src/phone.js`: phone and hand. `src/hand.js`: finger joints. `tools/hand.mjs`: cuts the hand from MakeHuman. `tools/grip.mjs`: finds how the fingers hold the phone.
+- `src/rider.js`: the rider. Colours are in `LOOKS` at the top of the materials.
 - `npm test`: rides laps and causes each kind of crash, no screen needed.
 - `npm run assets`: rebuilds `public/assets` from polyhaven.com. Needs Playwright for the plants.
 
 ## Credits
 
-Sky, textures and plants: [Poly Haven](https://polyhaven.com/license), CC0. App design: [EUC Planet](https://github.com/eried/eucplanet), MIT, redrawn here. Hand: generic hand from [@webxr-input-profiles/assets](https://www.npmjs.com/package/@webxr-input-profiles/assets), MIT, reshaped here. Icons: Material Icons, Apache-2.0. Font: Roboto, OFL-1.1. Everything else is own code. Look inspired by [Low Sun](https://claude.ai/artifact/WfpTw8v4z8oeo58bimeKEn) by @brandongalang; none of its code or assets are used.
+Sky, textures and plants: [Poly Haven](https://polyhaven.com/license), CC0. App design: [EUC Planet](https://github.com/eried/eucplanet), MIT, redrawn here. Hand shape: [MakeHuman](https://github.com/makehumancommunity/makehuman) base mesh, [CC0](https://github.com/makehumancommunity/makehuman/blob/master/LICENSE.ASSETS.md); pose, skin and glove are made here. Icons: Material Icons, Apache-2.0. Font: Roboto, OFL-1.1. Everything else is own code. Look inspired by [Low Sun](https://claude.ai/artifact/WfpTw8v4z8oeo58bimeKEn) by @brandongalang; none of its code or assets are used.

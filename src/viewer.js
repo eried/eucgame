@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu'
 import { makeSky, makeSun, SUN } from './sky.js'
 import { loadSpecs, makeWheel } from './wheel.js'
-import { RiderMesh, riderMaterials, Poser } from './rider.js'
+import { RiderMesh, LOOKS, riderMaterials, Poser } from './rider.js'
 const q = Object.fromEntries(new URLSearchParams(location.search)), n = (k, d) => +(q[k] ?? d)
 const renderer = new THREE.WebGPURenderer({ canvas: document.getElementById('c'), antialias: true }); renderer.setSize(innerWidth, innerHeight, false); renderer.shadowMap.enabled = true; renderer.toneMapping = THREE.ACESFilmicToneMapping; await renderer.init()
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, .1, 9000), tl = new THREE.TextureLoader()
@@ -10,7 +10,7 @@ const load = (u, s) => tl.loadAsync(u).then(t => { if (s) t.colorSpace = THREE.S
 await makeSky(scene, renderer, load); const sun = makeSun(scene, { near: 2048, far: 1024 })
 const T = { leatherN: await load('assets/tex/leather_n.jpg'), denimN: await load('assets/tex/denim_n.jpg'), denimD: await load('assets/tex/denim_d.jpg', true) }; for (const k in T) T[k].wrapS = T[k].wrapT = THREE.RepeatWrapping
 const fl = new THREE.Mesh(new THREE.CircleGeometry(30, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardNodeMaterial({ color: 0x55524e, roughness: .9 })); fl.receiveShadow = true; scene.add(fl)
-const specs = await loadSpecs(), t0 = performance.now(), mats = riderMaterials(T, { main: 0x16181c, trim: 0xf0560c, light: 0xe8e4dc, pants: 0x2a2c31 }), wheels = {}, rm = new RiderMesh(scene, mats)
+const specs = await loadSpecs(), t0 = performance.now(), mats = riderMaterials(T, LOOKS[q.look || 'black']), wheels = {}, rm = new RiderMesh(scene, mats)
 for (const k in specs) { wheels[k] = await makeWheel(k, specs[k]); scene.add(wheels[k].root) }
 console.log('build', performance.now() - t0 | 0, 'tris', rm.meshes.map(m => m.geometry.index.count / 3 | 0).join())
 window.view = async (o) => {

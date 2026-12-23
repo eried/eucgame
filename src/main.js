@@ -5,7 +5,7 @@ import { makeSky, makeSun } from './sky.js'
 import { loadGround, makeLand, makeRoad, makeLake } from './terrain.js'
 import { makeFlora } from './flora.js'
 import { loadSpecs, makeWheel } from './wheel.js'
-import { RiderMesh, riderMaterials, Poser } from './rider.js'
+import { RiderMesh, LOOKS, riderMaterials, Poser } from './rider.js'
 import { Ride, Pilot } from './euc.js'
 import { Ragdoll } from './ragdoll.js'
 import { Traffic } from './traffic.js'
@@ -47,17 +47,22 @@ async function boot() {
   await step('Shaping the land'); makeLand(scene, T); makeRoad(scene, T); makeLake(scene, T, sky.tex)
   await step('Growing trees'); flora = await makeFlora(scene, T, load, TIER)
   await step('Dressing riders'); const cloth = { leatherN: ln, denimN: dn, denimD: dd }
-  me.mesh = new RiderMesh(scene, riderMaterials(cloth, { main: 0x1c1f24, trim: 0xf0560c, light: 0xe8e4dc, pants: 0x34373d, armor: 0xa6adb5 })); foe.mesh = new RiderMesh(scene, riderMaterials(cloth, { main: 0xd8d6cf, trim: 0x0f6f8c, light: 0x16181c, pants: 0x23262b, armor: 0x2f8aa3, skin: 0x7a4d36 }))
+  me.mesh = new RiderMesh(scene, riderMaterials(cloth, LOOKS.black)); foe.mesh = new RiderMesh(scene, riderMaterials(cloth, LOOKS.white))
   for (const k in specs) { wheels[k] = await makeWheel(k, specs[k]); wheels2[k] = await makeWheel(k, specs[k]); scene.add(wheels[k].root, wheels2[k].root) }
   await step('Charging the phone'); await Promise.all([400, 500, 700].map(w => document.fonts.load(w + ' 20px Roboto')))
   app = new App(specs, { play: () => app.go('scan'), connect, sound: () => { S.mute = !S.mute; sound.mute(S.mute); keep({ mute: S.mute }) }, units: () => { units = units === 'mph' ? 'km/h' : 'mph'; keep({ units }) }, quality: () => { const o = Object.keys(TIERS), u = new URL(location.href); keep({ q: o[(o.indexOf(tier) + 1) % o.length] }); u.searchParams.delete('q'); u.href === location.href ? location.reload() : location.assign(u) } }, stats)
   held3 = await makePhone(cloth, app.c, renderer); scene.add(held3.root)
   traffic = new Traffic(scene, phone ? 5 : 7); fx = new Fx(scene); post = new Post(renderer, scene, camera, TIER.post); meter = new Meter(renderer, $('stats'), post, tier)
   $('gpu').textContent = /^intel/i.test(meter.gpu) && !phone ? 'Running on Intel graphics. If this computer has a bigger GPU, set the browser to High performance in the Windows graphics settings.' : meter.gpu.startsWith('WebGL') ? 'No WebGPU here, so this runs on WebGL and is slower.' : ''; setWheel(S.wheel); size(); toMenu(); ready = true
-  await step('Warming up'); frame(1 / 60); await renderer.backend.device?.queue.onSubmittedWorkDone(); document.body.classList.add('ready')
+  await step('Warming up'); if (!Q.has('manual') || Q.has('warm')) warm(); frame(1 / 60); await renderer.backend.device?.queue.onSubmittedWorkDone(); document.body.classList.add('ready')
   window.ready = true; if (!Q.has('manual')) renderer.setAnimationLoop(loop)
   if (Q.has('tour')) tour = new Tour({ S, me, start, setWheel, want: S.wheel, solids: (x, z) => flora.near(x, z), report: t => { meter.toggle(false); $('stats').hidden = false; $('stats').textContent = t } }, Q.get('tour'))
   if (Q.has('bench')) bench({ S, start, post, renderer, meter, tier, el: $('stats'), seconds: +(Q.get('bench') || 40) })
+}
+/** draw everything once, on the road too, so the first launch does not wait for shaders */
+function warm() {
+  const cut = [], vis = []; scene.traverse(o => { if (o.isMesh && o.frustumCulled) { o.frustumCulled = false; cut.push(o) } }); for (const w of [wheels, wheels2]) for (const k in w) { vis.push([w[k].root, w[k].root.visible]); w[k].root.visible = true }
+  S.mode = 'ride'; S.intro = 1; mode(''); tick(1 / 60); look(1 / 60); draw(1 / 60); S.intro = .5; look(1 / 60); draw(1 / 60); for (const o of cut) o.frustumCulled = true; for (const [o, v] of vis) o.visible = v; toMenu()
 }
 function size() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, TIER.px)); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); post?.cut() }
 addEventListener('resize', size)
@@ -76,7 +81,7 @@ function setWheel(k) {
   S.wheel = k; me.w = wheels[k]; foe.w = wheels2[k]
   for (const j in wheels) { wheels[j].root.visible = j === k; wheels2[j].root.visible = j === k } me.ride = new Ride(specs[k]); foe.ride = new Ride(specs[k]); place(START)
 }
-function place(s, lat = R.LANE, v = 0, heading) { me.ride.soc = foe.ride.soc = 1; me.ride.reset(s, lat, v); if (heading !== undefined) me.ride.heading = heading; foe.ride.reset(s + 5, R.LANE * .3); me.doll = null; for (const a of [me, foe]) { a.poser = new Poser(); for (let i = 0; i < 60; i++) a.poser.update(a.ride, 1 / 60) } traffic.reset(s); S.cam.hard = true }
+function place(s, lat = R.LANE, v = 0, heading) { me.ride.soc = foe.ride.soc = 1; me.ride.reset(s, lat, v); if (heading !== undefined) me.ride.heading = heading; foe.ride.reset(s + 5, R.LANE * .3); foe.ride.dist = 5; me.doll = null; for (const a of [me, foe]) { a.poser = new Poser(); for (let i = 0; i < 60; i++) a.poser.update(a.ride, 1 / 60) } traffic.reset(s); S.cam.hard = true }
 const mode = c => { document.body.className = (document.body.classList.contains('ready') ? 'ready ' : '') + c }
 function toMenu() { bank(); S.mode = 'menu'; S.link = null; S.slow = S.intro = 1; mode('menu'); app.go('home'); say(''); $('end').hidden = true; place(START); S.bank = 0; post?.cut() }
 /** from the phone to the road */
