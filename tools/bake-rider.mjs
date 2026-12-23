@@ -68,7 +68,7 @@ const rb = (x, y, cx, cy, hx, hy, r) => { const a = Math.abs(x - cx) - hx + r, b
 const shell2 = (x, y, z) => under(x, y, z) * .4 + worn(x, y, z) * .6
 const plate = (x, y, z) => {
   const ax = Math.abs(x), d = shell2(x, y, z); if (d > .05) return d
-  const front = Math.min(rb(ax, y, .078, 1.338 - ax * .10, .070, .066, .030), rb(ax, y, .050, 1.226, .043, .026, .012), rb(ax, y, .052, 1.162, .045, .026, .012), rb(ax, y, .050, 1.098, .043, .026, .014))
+  const front = Math.min(rb(ax, y, .078, 1.338 - ax * .10, .070, .066, .030), rb(ax, y, .050, 1.226, .043, .026, .017), rb(ax, y, .052, 1.162, .045, .026, .017), rb(ax, y, .050, 1.098, .043, .026, .017))
   return smax(d - .0185, Math.max(front, z + .030), .009)
 }
 const bracer = (x, y, z) => { const [u, o, w] = alongArm(x, y, z), d = under(x, y, z), out = o * .80 + w * .60, e = u - LEN.ua; if (d > .06) return d; return Math.min(smax(d - .0240 + e * e * 2.2, Math.max(Math.abs(e) - .040, -out + .016), .010), smax(d - .0190, Math.max(Math.abs(e - .135) - .080, -out + .002), .010)) }
@@ -92,7 +92,7 @@ const hands = () => {
 
 // takes the stair steps out of the edges of the armour
 const relax = (geo, times) => { const P = geo.attributes.position.array, I = geo.index.array, n = P.length / 3; for (let r = 0; r < times; r++) { const S = new Float32Array(P.length), C = new Float32Array(n); for (let t = 0; t < I.length; t += 3) for (let k = 0; k < 3; k++) { const a = I[t + k], b = I[t + (k + 1) % 3]; for (let c = 0; c < 3; c++) { S[a * 3 + c] += P[b * 3 + c]; S[b * 3 + c] += P[a * 3 + c] } C[a]++; C[b]++ } const f = r % 2 ? -.34 : .33 ; for (let i = 0; i < P.length; i++) P[i] += (S[i] / C[Math.floor(i / 3)] - P[i]) * f } geo.computeVertexNormals(); return geo }
-const G = {}, t = (n, f, lo2, hi2, cell2, w) => { const g0 = surfaceNets(f, lo2, hi2, cell2); G[n] = put(/plates|bracers|guards/.test(n) ? relax(g0, 8) : g0, w); log(n, G[n].attributes.position.count) }, q = +(process.argv[3] || 1)
+const G = {}, t = (n, f, lo2, hi2, cell2, w) => { const g0 = surfaceNets(f, lo2, hi2, cell2); G[n] = put(/plates|bracers|guards/.test(n) ? relax(g0, n === 'guards' ? 20 : 12) : g0, w); log(n, G[n].attributes.position.count) }, q = +(process.argv[3] || 1)
 // cloth: mesh, cut, settle, then note how free each point is to move in the wind
 const cloth = (name, f, lo2, hi2, cell2, cut, w, o, free) => {
   const g0 = surfaceNets(f, lo2, hi2, cell2), m = trim(g0.attributes.position.array, g0.index.array, cut), pat = Float32Array.from(m.P); log(name, 'pattern', pat.length / 3); const M = Array.from({ length: pat.length / 3 }, (_, i) => blend(w(pat[i * 3], pat[i * 3 + 1], pat[i * 3 + 2]))), v = V(), start = Float64Array.from(m.P); M.forEach((e, i) => v.fromArray(pat, i * 3).applyMatrix4(e).toArray(start, i * 3)); let P = drape(m.P, m.I, { ...o, start, body: ride })
@@ -118,7 +118,8 @@ G.gloves = put(hands(), hard([4, 6], 4)); log('gloves', G.gloves.attributes.posi
 // hard pieces with a clean cut edge: helmet with its eye port, the visor set 3 mm back
 const cutOut = (name, f, lo2, hi2, cell2, cut, w) => { const g0 = surfaceNets(f, lo2, hi2, cell2), m = trim(g0.attributes.position.array, g0.index.array, cut), g = new THREE.BufferGeometry(), N = Float32Array.from(m.P), e = .003; for (let i = 0; i < N.length; i += 3) { const [x, y, z] = m.P.subarray(i, i + 3), v = V(f(x + e, y, z) - f(x - e, y, z), f(x, y + e, z) - f(x, y - e, z), f(x, y, z + e) - f(x, y, z - e)).normalize(); v.toArray(N, i) } g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(m.P), 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setIndex(m.I); G[name] = put(g, w); log(name, N.length / 3) }
 cutOut('helmet', shell, [-.16, 1.52 + HU, -.20], [.16, 1.84 + HU, .20], .0066 * q, (x, y, z) => -visorCut(x, y, z), hard([2], 1)); cutOut('visor', (x, y, z) => shell(x, y, z) + .003, [-.16, 1.58 + HU, -.20], [.16, 1.76 + HU, .04], .0066 * q, (x, y, z) => visorCut(x, y, z) - .005, hard([2], 1)); t('neck', neck, [-.12, 1.44, -.12], [.12, 1.68, .12], .0065 * q, (x, y, z) => { const w = new Float32Array(13); w[2] = sst(1.525, 1.620, y - z * .3); w[1] = 1 - w[2]; return w })
-t('plates', plate, [-.19, 1.04, -.26], [.19, 1.49, .22], .0056 * q, hard([0, 1], 9)); t('bracers', bracer, [-.64, .96, -.12], [.64, 1.30, .13], .0050 * q, hard([4, 6], 4)); t('guards', guard, [-.20, .18, -.16], [.20, .65, .03], .0056 * q, hard([8, 11], 4))
+t('plates', plate, [-.19, 1.04, -.26], [.19, 1.49, .22], .0046 * q, (x, y) => { const w = new Float32Array(13); w[1] = y > 1.194 ? 1 : y > 1.130 ? .5 : 0; w[0] = 1 - w[1]; return w })   // every row moves as one piece
+t('bracers', bracer, [-.64, .96, -.12], [.64, 1.30, .13], .0042 * q, hard([4, 6], 4)); t('guards', guard, [-.20, .18, -.16], [.20, .65, .03], .0044 * q, hard([8, 11], 4))
 
 // ---------- one file: JSON header, then positions 16 bit, normals 8 bit, bones, weights, triangles
 const head = {}, buf = []; let off = 0; const add = a => { const b = Buffer.from(a.buffer, a.byteOffset, a.byteLength), pad = (4 - b.length % 4) % 4; buf.push(b, Buffer.alloc(pad)); const o = off; off += b.length + pad; return o }

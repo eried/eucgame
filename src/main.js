@@ -132,7 +132,7 @@ function tick(dt) {
       }
       if (!f.crash) f.step(h, foeIn)
     }
-    foeIn = foe.pilot.drive(f, dt, traffic.cars); const lead = f.dist - r.dist; foe.pilot.top = Math.min(f.spec.topMph * MPH * .92, lead > 45 ? 11 + 9 * smooth(140, 45, lead) : 99); foe.pilot.skill = lead < -25 ? .92 : .74
+    const lead = f.dist - r.dist; foe.pilot.mate = S.solo || r.crash ? null : r; foeIn = foe.pilot.drive(f, dt, traffic.cars); foe.pilot.top = Math.min(f.spec.topMph * MPH * .92, lead > 45 ? 11 + 9 * smooth(140, 45, lead) : 99); foe.pilot.skill = lead < -25 ? .92 : .74
     if (f.crash) { foe.down = (foe.down || 0) + dt; if (foe.down > 2) { const d = f.dist, soc = f.soc; f.reset(f.s, R.LANE * .5, 5); f.dist = d; f.soc = soc; foe.down = 0 } }
     if (!f.crash && !r.crash && riding && !S.solo) { const dx = r.x - f.x, dz = r.z - f.z, d = Math.hypot(dx, dz); if (d < .72 && d > .01) { r.x += dx / d * (.72 - d) * .5; r.z += dz / d * (.72 - d) * .5; f.x -= dx / d * (.72 - d) * .5; f.z -= dz / d * (.72 - d) * .5; r.wobble = Math.min(.9, r.wobble + dt * 1.5) } }
     if (!S.foeT && f.dist >= LAP) S.foeT = S.clock; if (S.mode === 'ride' && r.dist >= LAP) { S.meT = S.clock; S.mode = 'done'; S.t = 0; bank(); log(p => S.auto || S.solo ? p : { last: S.meT, best: { ...p.best, [S.wheel]: Math.min(S.meT, p.best?.[S.wheel] || 1e9) } }); summary() }

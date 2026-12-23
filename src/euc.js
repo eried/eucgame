@@ -113,6 +113,11 @@ export class Pilot {
       if ((free && bend < 3) || (out && d < 7)) { want = cars.some(q => { const e = gapTo(q); return q.dir !== side0 && e > -6 && e < 90 }) ? 0 : -.4 * side0; if (!out && d > 0) slow = Math.min(slow, Math.sqrt(vc * vc + 2 * 3.2 * Math.max(0, d - 5))) }
       else if (d > 0) slow = Math.min(slow, d < 8 ? vc * .85 : Math.sqrt(vc * vc + 2 * 3.0 * (d - 8)))
     }
+    // another rider beside: stay an arm's length apart, or drop back when there is no room
+    const m = this.mate, ahead = m ? m.dist - r.dist : 99; if (ahead > -4 && ahead < 14) {
+      if (!this.side || (this.side < 0 && m.lat < 1.2) || (this.side > 0 && m.lat > 1.75)) this.side = m.lat > 1.45 ? -1 : 1
+      if (want === this.lane && m.lat > .2) want = clamp(m.lat + this.side * 1.65, .1, 3.05); const near = Math.min(Math.abs(r.lat - m.lat), Math.abs(want - m.lat)); if (near < 1.4 && ahead > -1.6) slow = Math.min(slow, Math.max(2, m.v - 4 * clamp((5 - ahead) / 2)))
+    } else this.side = 0
     vmax = Math.min(vmax, slow); this.want += clamp(want - this.want, -2.6 * dt, 2.6 * dt)
     if (r.wobble > .22 && this.calm) this.weave = 1.6; this.weave = Math.max(0, this.weave - dt)
     const tgt = this.want + (this.weave > 0 ? Math.sin(r.odo * .16) * 1.0 : 0), look = Math.max(5, r.v * this.ahead), q = R.frame(r.s + look, f)

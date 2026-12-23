@@ -47,7 +47,7 @@ export async function loadRider(url = 'assets/rider/rider.bin') {
 
 // change these to dress the riders: gloss 0 = matt cloth, 1 = polished leather and lacquer
 export const SKIN = 0xb9917f, LOOKS = {
-  black: { main: 0x0b0d11, trim: 0x1b1e23, light: 0x4a4f57, shell: 0x07080a, sole: 0x17181a, pants: 0x0c0e12, armor: 0x101215, gloss: 1 },
+  black: { main: 0x16181d, trim: 0x262930, light: 0x5a6069, shell: 0x07080a, sole: 0x17181a, pants: 0x17191e, armor: 0x101215, gloss: 1 },
   white: { main: 0xd8d6cf, trim: 0x0f6f8c, light: 0x16181c, pants: 0x23262b, armor: 0x2f8aa3, skin: 0x7a4d36, gloss: 0 },
 }
 
@@ -62,7 +62,7 @@ export function riderMaterials(T, look) {
   // ---- cloth in the wind: waves run down the loose parts, the tail and the open front stream back
   const wind = uniform(new THREE.Vector3(0, 0, 4)), blow = uniform(0), mid = uniform(new THREE.Vector3())
   const flutter = Fn(() => {
-    const loose = attribute('loose', 'float'), q = positionLocal.sub(mid).toVar(), n = normalize(normalLocal).toVar(), sp = length(wind).toVar(), W = wind.div(sp.max(.01)).toVar(), k = saturate(sp.div(20)).toVar(), X = normalize(cross(W, vec3(0, 1, .001))).toVar()
+    const loose = attribute('loose', 'float'), q = positionLocal.sub(mid).toVar(), n = normalize(normalLocal).toVar(), sp = length(wind).toVar(), W = wind.div(sp.max(.01)).toVar(), k = saturate(sp.div(20)).pow(.55).toVar(), X = normalize(cross(W, vec3(0, 1, .001))).toVar()
     const lee = smoothstep(-.75, .15, dot(n, W)).mul(.8).add(.2), amp = loose.mul(k.mul(.020).add(.003)).mul(lee).toVar(), a = dot(q, W), b = dot(q, X)
     const wave = p => { const u = dot(p, W), v = dot(p, X); return mx_noise_float(vec3(u.mul(5.5).sub(blow), v.mul(6), p.y.mul(6.5).add(blow.mul(.35)))).add(mx_noise_float(vec3(u.mul(13).sub(blow.mul(2.3)), v.mul(13), p.y.mul(16).add(blow.mul(.7)))).mul(.42)) }
     const e = .012, h = wave(q).toVar(), g = X.mul(wave(q.add(X.mul(e))).sub(h)).add(W.mul(wave(q.add(W.mul(e))).sub(h))).add(vec3(0, 1, 0).mul(wave(q.add(vec3(0, e, 0))).sub(h))).div(e).mul(amp)
