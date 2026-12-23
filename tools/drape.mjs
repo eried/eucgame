@@ -1,0 +1,36 @@
+// Cloth for the bake: cuts a garment open along its hems and lets it settle on the body, so the wrinkles are real ones.
+const edge = (a, b) => a < b ? a * 1e6 + b : b * 1e6 + a
+/** keeps the part of a triangle mesh where cut(x, y, z) < 0, with clean edges */
+export function trim(P, I, cut) {
+  P = Array.from(P); const n = P.length / 3, c = new Float64Array(n); for (let i = 0; i < n; i++) c[i] = cut(P[i * 3], P[i * 3 + 1], P[i * 3 + 2])
+  const E = new Set(); for (let t = 0; t < I.length; t += 3) for (let k = 0; k < 3; k++) E.add(edge(I[t + k], I[t + (k + 1) % 3]))
+  for (const e of E) { const a = Math.floor(e / 1e6), b = e % 1e6; if (c[a] * c[b] >= 0) continue; const s = c[a] / (c[a] - c[b]); const [i, j, f] = s < .3 ? [a, b, s] : s > .7 ? [b, a, 1 - s] : [-1]; if (i >= 0) { for (let k = 0; k < 3; k++) P[i * 3 + k] += (P[j * 3 + k] - P[i * 3 + k]) * f; c[i] = 0 } }
+  const mid = new Map(), C = Array.from(c), O = [], at = (a, b) => { const e = edge(a, b); if (!mid.has(e)) { const s = C[a] / (C[a] - C[b]); mid.set(e, P.length / 3); for (let k = 0; k < 3; k++) P.push(P[a * 3 + k] + (P[b * 3 + k] - P[a * 3 + k]) * s); C.push(0) } return mid.get(e) }
+  for (let t = 0; t < I.length; t += 3) { const f = [I[t], I[t + 1], I[t + 2]]; if (f.every(i => C[i] >= 0)) continue; const poly = []; for (let k = 0; k < 3; k++) { const a = f[k], b = f[(k + 1) % 3]; if (C[a] <= 0) poly.push(a); if (C[a] * C[b] < 0) poly.push(at(a, b)) } for (let k = 2; k < poly.length; k++) O.push(poly[0], poly[k - 1], poly[k]) }
+  const id = new Map(), Q = [], J = O.map(i => { if (!id.has(i)) { id.set(i, Q.length / 3); Q.push(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]) } return id.get(i) }); return { P: Float64Array.from(Q), I: J }
+}
+export function borders(I) { const m = new Map(); for (let t = 0; t < I.length; t += 3) for (let k = 0; k < 3; k++) { const e = edge(I[t + k], I[t + (k + 1) % 3]); m.set(e, (m.get(e) || 0) + 1) } const s = new Set(); for (const [e, k] of m) if (k === 1) { s.add(Math.floor(e / 1e6)); s.add(e % 1e6) } return s }
+export function normals(P, I) { const N = new Float64Array(P.length); for (let t = 0; t < I.length; t += 3) { const [a, b, c] = [I[t] * 3, I[t + 1] * 3, I[t + 2] * 3], x = P[b] - P[a], y = P[b + 1] - P[a + 1], z = P[b + 2] - P[a + 2], u = P[c] - P[a], v = P[c + 1] - P[a + 1], w = P[c + 2] - P[a + 2], p = y * w - z * v, q = z * u - x * w, r = x * v - y * u; for (const i of [a, b, c]) { N[i] += p; N[i + 1] += q; N[i + 2] += r } } for (let i = 0; i < N.length; i += 3) { const l = Math.hypot(N[i], N[i + 1], N[i + 2]) || 1; N[i] /= l; N[i + 1] /= l; N[i + 2] /= l } return N }
+/** shortest way over the cloth to any of the start points */
+export function reach(P, I, from) { const n = P.length / 3, nb = Array.from({ length: n }, () => new Set()); for (let t = 0; t < I.length; t += 3) for (let k = 0; k < 3; k++) { nb[I[t + k]].add(I[t + (k + 1) % 3]); nb[I[t + (k + 1) % 3]].add(I[t + k]) } const D = new Float64Array(n).fill(9); let go = [...from]; for (const i of go) D[i] = 0; while (go.length) { const nx = new Set(); for (const i of go) for (const j of nb[i]) { const d = D[i] + Math.hypot(P[i * 3] - P[j * 3], P[i * 3 + 1] - P[j * 3 + 1], P[i * 3 + 2] - P[j * 3 + 2]); if (d < D[j] - 1e-6) { D[j] = d; nx.add(j) } } go = [...nx] } return D }
+/** slack(mid, dir) stretches the pattern; pin(x,y,z) holds points; body is the distance to stay out of */
+export function drape(P0, I, { start = P0, press = () => 1, slack, pin, body, thick = .006, steps = 260, sub = 14, bend = .10, wind = [0, 0, 0], gravity = 9.8 }) {
+  const n = P0.length / 3, P = Float64Array.from(P0), Q = Float64Array.from(P0), w = new Float64Array(n), A = [], B = [], L = [], K = []; for (let i = 0; i < n; i++) w[i] = pin(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]) ? 0 : 1; const most = Float64Array.from({ length: n }, (_, i) => press(P[i * 3], P[i * 3 + 1], P[i * 3 + 2])), least = Float64Array.from({ length: n }, (_, i) => typeof thick === 'number' ? thick : thick(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]))
+  const add = (a, b, k) => { const x = P[b * 3] - P[a * 3], y = P[b * 3 + 1] - P[a * 3 + 1], z = P[b * 3 + 2] - P[a * 3 + 2], l = Math.hypot(x, y, z); if (!w[a] && !w[b]) return; A.push(a); B.push(b); K.push(k); L.push(l * slack([(P[a * 3] + P[b * 3]) / 2, (P[a * 3 + 1] + P[b * 3 + 1]) / 2, (P[a * 3 + 2] + P[b * 3 + 2]) / 2], [x / (l || 1), y / (l || 1), z / (l || 1)])) }
+  const opp = new Map(); for (let t = 0; t < I.length; t += 3) for (let k = 0; k < 3; k++) { const a = I[t + k], b = I[t + (k + 1) % 3], c = I[t + (k + 2) % 3], e = edge(a, b); if (opp.has(e)) add(opp.get(e), c, bend); else { opp.set(e, c); add(a, b, .95) } }
+  // a second, longer ring of bending so folds are wide, not crumpled
+  const nb = Array.from({ length: n }, () => []); for (let i = 0; i < A.length; i++) if (K[i] > .5) { nb[A[i]].push(B[i]); nb[B[i]].push(A[i]) }
+  for (let i = 0; i < n; i++) for (const j of nb[i]) { let best = -1, bd = -.8; const dx = P[j * 3] - P[i * 3], dy = P[j * 3 + 1] - P[i * 3 + 1], dz = P[j * 3 + 2] - P[i * 3 + 2], l = Math.hypot(dx, dy, dz); for (const k of nb[j]) { if (k === i) continue; const ex = P[k * 3] - P[j * 3], ey = P[k * 3 + 1] - P[j * 3 + 1], ez = P[k * 3 + 2] - P[j * 3 + 2], d = -(dx * ex + dy * ey + dz * ez) / (l * Math.hypot(ex, ey, ez)); if (d < bd) { bd = d; best = k } } if (best > i) add(i, best, bend * .8) }
+  const m = A.length, o = Uint32Array.from({ length: m }, (_, i) => i); let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647; for (let i = m - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)), t = o[i]; o[i] = o[j]; o[j] = t }
+  const a = Uint32Array.from(o, i => A[i]), b = Uint32Array.from(o, i => B[i]), l0 = Float64Array.from(o, i => L[i]), kk = Float64Array.from(o, i => K[i]), dt = 1 / 60 / sub, g = gravity * dt * dt, e = .004
+  P.set(start); Q.set(start)
+  for (let st = 0; st < steps; st++) {
+    const N = normals(P, I), damp = st > steps * .6 ? .985 : .996, gust = Math.min(1, st / 60)
+    for (let q = 0; q < sub; q++) {
+      for (let i = 0; i < n; i++) { if (!w[i]) continue; const j = i * 3, f = (wind[0] * N[j] + wind[1] * N[j + 1] + wind[2] * N[j + 2]) * dt * dt * gust; for (let c = 0; c < 3; c++) { const v = (P[j + c] - Q[j + c]) * damp; Q[j + c] = P[j + c]; P[j + c] += v + N[j + c] * f } P[j + 1] -= g }
+      for (let i = 0; i < m; i++) { const p = a[i] * 3, r = b[i] * 3, wa = w[a[i]], wb = w[b[i]], x = P[r] - P[p], y = P[r + 1] - P[p + 1], z = P[r + 2] - P[p + 2], d = Math.sqrt(x * x + y * y + z * z) || 1e-9, f = (d - l0[i]) / d / (wa + wb) * kk[i]; P[p] += x * f * wa; P[p + 1] += y * f * wa; P[p + 2] += z * f * wa; P[r] -= x * f * wb; P[r + 1] -= y * f * wb; P[r + 2] -= z * f * wb }
+      if (q % 4 === 3) for (let i = 0; i < n; i++) { if (!w[i]) continue; const j = i * 3, x = P[j], y = P[j + 1], z = P[j + 2], at = body(x, y, z), d = at < least[i] ? at - least[i] : Math.max(0, at - Math.max(most[i], least[i])); if (!d) continue; let gx = body(x + e, y, z) - body(x - e, y, z), gy = body(x, y + e, z) - body(x, y - e, z), gz = body(x, y, z + e) - body(x, y, z - e); const l = Math.hypot(gx, gy, gz) || 1, mv = Math.max(-.004, Math.min(-d, .006)) / l; P[j] += gx * mv; P[j + 1] += gy * mv; P[j + 2] += gz * mv; for (let c = 0; c < 3; c++) Q[j + c] += (P[j + c] - Q[j + c]) * .6 }
+    }
+  }
+  return P
+}

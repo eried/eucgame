@@ -8,7 +8,7 @@ const renderer = new THREE.WebGPURenderer({ canvas: document.getElementById('c')
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, .1, 9000), tl = new THREE.TextureLoader()
 const load = (u, s) => tl.loadAsync(u).then(t => { if (s) t.colorSpace = THREE.SRGBColorSpace; return t })
 await makeSky(scene, renderer, load); const sun = makeSun(scene, { near: 2048, far: 1024 })
-const T = { leatherN: await load('assets/tex/leather_n.jpg'), denimN: await load('assets/tex/denim_n.jpg'), denimD: await load('assets/tex/denim_d.jpg', true) }; for (const k in T) T[k].wrapS = T[k].wrapT = THREE.RepeatWrapping
+const T = { leatherN: await load('assets/tex/leather_n.jpg'), linenN: await load('assets/tex/linen_n.jpg'), denimN: await load('assets/tex/denim_n.jpg'), denimD: await load('assets/tex/denim_d.jpg', true) }; for (const k in T) T[k].wrapS = T[k].wrapT = THREE.RepeatWrapping
 const fl = new THREE.Mesh(new THREE.CircleGeometry(30, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardNodeMaterial({ color: 0x55524e, roughness: .9 })); fl.receiveShadow = true; scene.add(fl)
 await loadRider(); const specs = await loadSpecs(), t0 = performance.now(), mats = riderMaterials(T, LOOKS[q.look || 'black']), wheels = {}, rm = new RiderMesh(scene, mats)
 for (const k in specs) { wheels[k] = await makeWheel(k, specs[k]); scene.add(wheels[k].root) }
@@ -16,7 +16,7 @@ console.log('build', performance.now() - t0 | 0, 'tris', rm.meshes.map(m => m.ge
 window.view = async (o) => {
   const w = wheels[o.wheel || 'v14'], P = new Poser(), r = { spec: w.spec, v: 10, lean: 0, roll: 0, wheelRoll: 0, wheelYaw: 0, wobble: 0, wobPhase: 0, yawRate: 0, bump: 0, squash: 0, pitch: 0, heading: 0, x: 0, y: 0, z: 0, airborne: false, ...o }
   for (let i = 0; i < 200; i++) P.update(r, 1 / 60)
-  rm.apply(P.pose); rm.group.visible = !o.bare; for (const k in wheels) wheels[k].root.visible = wheels[k] === w; w.root.quaternion.copy(r.wheelQ)
+  rm.apply(P.pose); rm.air.wind.value.set(0, 0, r.v); rm.air.blow.value = o.t ?? 3; rm.group.visible = !o.bare; rm.meshes.forEach(m => { m.visible = !(o.hide || []).includes(m.name) && (!o.only || o.only.includes(m.name)) }); for (const k in wheels) wheels[k].root.visible = wheels[k] === w; w.root.quaternion.copy(r.wheelQ)
   const a = o.az ?? .6, d = o.d ?? 4.2, h = o.h ?? 1.2; camera.position.set(Math.sin(a) * d, h, Math.cos(a) * d); camera.lookAt(0, o.ty ?? .85, 0); sun.follow(new THREE.Vector3(0, 0, 0))
   renderer.render(scene, camera); await renderer.backend.device.queue.onSubmittedWorkDone()
 }

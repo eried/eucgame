@@ -2,7 +2,7 @@
 // node tools/bake-rider.mjs <folder of a clone of github.com/makehumancommunity/makehuman>
 globalThis.self ??= globalThis
 import fs from 'node:fs'
-const THREE = await import('three/webgpu'), { PARTS, LEN, arm, leg, SH, HU, sa, ca } = await import('../src/rider.js'), { cone, ball, box, smin, smax, surfaceNets } = await import('../src/sdf.js'), { human } = await import('./human.mjs'), { makeRig, skin: bonesOf, smoothMesh } = await import('../src/hand.js')
+const THREE = await import('three/webgpu'), { PARTS, LEN, arm, leg, SH, HU, sa, ca, Poser } = await import('../src/rider.js'), { cone, ball, box, smin, smax, surfaceNets } = await import('../src/sdf.js'), { human } = await import('./human.mjs'), { makeRig, skin: bonesOf, smoothMesh } = await import('../src/hand.js'), { trim, borders, normals, reach, drape } = await import('./drape.mjs')
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), sst = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x) }, t0 = Date.now(), log = (...a) => console.log(((Date.now() - t0) / 1000).toFixed(1) + ' s', ...a)
 const aR = arm(1), aL = arm(-1), lR = leg(1), lL = leg(-1), ID = Object.fromEntries(PARTS.map((p, i) => [p.n, i]))
 
@@ -19,16 +19,20 @@ const X = []; for (const i of used) { const p = fix(H.v[i]), o = V(); let t = 0;
 log('man', used.length, 'points')
 
 // ---------- distance to his skin on a grid
-const h = .009, L0 = [-.72, -.02, -.27], n3 = [161, 212, 60], at = (i, j, k) => (k * n3[1] + j) * n3[0] + i, BAND = .055, D0 = new Float32Array(n3[0] * n3[1] * n3[2]).fill(BAND), flip = new Uint8Array(D0.length)
-{ const a = V(), b = V(), c = V(), p = V(), tri = new THREE.Triangle(a, b, c), q = V(), tris = H.faces.flatMap(f => f.length === 4 ? [[f[0], f[1], f[2]], [f[0], f[2], f[3]]] : [f])
+const h = .009, BAND = .055, L0 = [-.72, -.02, -.27], n3 = [161, 212, 60], at = (i, j, k) => (k * n3[1] + j) * n3[0] + i, tris = H.faces.flatMap(f => f.length === 4 ? [[f[0], f[1], f[2]], [f[0], f[2], f[3]]] : [f])
+function distances(X, L0, n3) {
+  const at = (i, j, k) => (k * n3[1] + j) * n3[0] + i, D0 = new Float32Array(n3[0] * n3[1] * n3[2]).fill(BAND), flip = new Uint8Array(D0.length), a = V(), b = V(), c = V(), p = V(), tri = new THREE.Triangle(a, b, c), q = V()
   for (const f of tris) { a.copy(X[f[0]]); b.copy(X[f[1]]); c.copy(X[f[2]]); const mn = [0, 1, 2].map(k => Math.max(0, Math.floor((Math.min(a.getComponent(k), b.getComponent(k), c.getComponent(k)) - BAND - L0[k]) / h))), mx = [0, 1, 2].map(k => Math.min(n3[k] - 1, Math.ceil((Math.max(a.getComponent(k), b.getComponent(k), c.getComponent(k)) + BAND - L0[k]) / h)))
     for (let k = mn[2]; k <= mx[2]; k++) for (let j = mn[1]; j <= mx[1]; j++) for (let i = mn[0]; i <= mx[0]; i++) { p.set(L0[0] + i * h, L0[1] + j * h, L0[2] + k * h); tri.closestPointToPoint(p, q); const d = q.distanceTo(p), e = at(i, j, k); if (d < D0[e]) D0[e] = d }
     // crossings of rays along x: odd = inside
     const y0 = Math.min(a.y, b.y, c.y), y1 = Math.max(a.y, b.y, c.y), z0 = Math.min(a.z, b.z, c.z), z1 = Math.max(a.z, b.z, c.z), A2 = (b.y - a.y) * (c.z - a.z) - (b.z - a.z) * (c.y - a.y); if (Math.abs(A2) < 1e-14) continue
-    for (let k = Math.max(0, Math.ceil((z0 - L0[2]) / h - 1)); k <= (z1 - L0[2]) / h + 1 && k < n3[2]; k++) for (let j = Math.max(0, Math.ceil((y0 - L0[1]) / h - 1)); j <= (y1 - L0[1]) / h + 1 && j < n3[1]; j++) { const y = L0[1] + j * h + 1.37e-6, z = L0[2] + k * h + 2.11e-6, s = ((y - a.y) * (c.z - a.z) - (z - a.z) * (c.y - a.y)) / A2, t = ((b.y - a.y) * (z - a.z) - (b.z - a.z) * (y - a.y)) / A2; if (s < 0 || t < 0 || s + t > 1) continue; const x = a.x + (b.x - a.x) * s + (c.x - a.x) * t, i = Math.ceil((x - L0[0]) / h); if (i >= 0 && i < n3[0]) flip[at(i, j, k)] ^= 1 } } }
-for (let k = 0; k < n3[2]; k++) for (let j = 0; j < n3[1]; j++) { let s = 0; for (let i = 0; i < n3[0]; i++) { s ^= flip[at(i, j, k)]; if (s) D0[at(i, j, k)] *= -1 } }
-const blur = (A, r) => { let F = A; for (let q = 0; q < r; q++) for (const st of [1, n3[0], n3[0] * n3[1]]) { const O = F.slice(); for (let e = st; e < O.length - st; e++) O[e] = F[e] * .5 + (F[e - st] + F[e + st]) * .25; F = O } return F }
-const field = F => (x, y, z) => { const a = clamp((x - L0[0]) / h, 0, n3[0] - 1.001), b = clamp((y - L0[1]) / h, 0, n3[1] - 1.001), c = clamp((z - L0[2]) / h, 0, n3[2] - 1.001), i = a | 0, j = b | 0, k = c | 0, u = a - i, v = b - j, w = c - k, e = at(i, j, k), Y = n3[0], Z = n3[0] * n3[1], m = (p, q, t) => p + (q - p) * t; return m(m(m(F[e], F[e + 1], u), m(F[e + Y], F[e + Y + 1], u), v), m(m(F[e + Z], F[e + Z + 1], u), m(F[e + Z + Y], F[e + Z + Y + 1], u), v), w) }
+    for (let k = Math.max(0, Math.ceil((z0 - L0[2]) / h - 1)); k <= (z1 - L0[2]) / h + 1 && k < n3[2]; k++) for (let j = Math.max(0, Math.ceil((y0 - L0[1]) / h - 1)); j <= (y1 - L0[1]) / h + 1 && j < n3[1]; j++) { const y = L0[1] + j * h + 1.37e-6, z = L0[2] + k * h + 2.11e-6, s = ((y - a.y) * (c.z - a.z) - (z - a.z) * (c.y - a.y)) / A2, t = ((b.y - a.y) * (z - a.z) - (b.z - a.z) * (y - a.y)) / A2; if (s < 0 || t < 0 || s + t > 1) continue; const x = a.x + (b.x - a.x) * s + (c.x - a.x) * t, i = Math.ceil((x - L0[0]) / h); if (i >= 0 && i < n3[0]) flip[at(i, j, k)] ^= 1 } }
+  for (let k = 0; k < n3[2]; k++) for (let j = 0; j < n3[1]; j++) { let s = 0; for (let i = 0; i < n3[0]; i++) { s ^= flip[at(i, j, k)]; if (s) D0[at(i, j, k)] *= -1 } }
+  return D0
+}
+const D0 = distances(X, L0, n3)
+const blur = (A, r, n = n3) => { let F = A; for (let q = 0; q < r; q++) for (const st of [1, n[0], n[0] * n[1]]) { const O = F.slice(); for (let e = st; e < O.length - st; e++) O[e] = F[e] * .5 + (F[e - st] + F[e + st]) * .25; F = O } return F }
+const field = (F, L = L0, n = n3) => (x, y, z) => { const a = clamp((x - L[0]) / h, 0, n[0] - 1.001), b = clamp((y - L[1]) / h, 0, n[1] - 1.001), c = clamp((z - L[2]) / h, 0, n[2] - 1.001), i = a | 0, j = b | 0, k = c | 0, u = a - i, v = b - j, w = c - k, Y = n[0], Z = n[0] * n[1], e = k * Z + j * Y + i, m = (p, q, t) => p + (q - p) * t; return m(m(m(F[e], F[e + 1], u), m(F[e + Y], F[e + Y + 1], u), v), m(m(F[e + Z], F[e + Z + 1], u), m(F[e + Z + Y], F[e + Z + Y + 1], u), v), w) }
 const nude = field(blur(D0, 1)), under = field(blur(D0, 7)), worn = field(blur(D0, 14)); log('distances')
 
 // ---------- skin weights: from the man for cloth, by part for hard pieces
@@ -41,42 +45,33 @@ const hard = (bones, power) => (x, y, z) => { const w = new Float32Array(13); fo
 // ---------- clothes
 const near = (c, r) => (x, y, z) => { const d = Math.hypot(x - c[0], y - c[1], z - c[2]) / r; return d < 1 ? (1 - d * d) ** 2 : 0 }, on = (l, t) => [l.a[0] + (l.b[0] - l.a[0]) * t, l.a[1] + (l.b[1] - l.a[1]) * t, l.a[2]]
 const side = x => x > 0 ? 0 : 1, alongArm = (x, y, z) => { const q = x > 0 ? 1 : -1, l = q > 0 ? aR : aL; return [(x - l.a[0]) * q * sa - (y - l.a[1]) * ca, (x - l.a[0]) * q * ca + (y - l.a[1]) * sa, z - l.a[2], q] }
-// a crease: sharp valley, soft ridge
-const crease = t => { const s = .5 + .5 * Math.sin(t); return s * s * (3 - 2 * s) - .5 }, warp = (x, y, z) => Math.sin(19 * x + 7 * z + 3) * .6 + Math.sin(13 * y - 9 * z) * .5 + Math.sin(23 * z + 11 * x - 5 * y) * .4
-const el = [near(aR.b, .115), near(aL.b, .115)], pit = [near([aR.a[0] - .035, aR.a[1] - .085, 0], .12), near([aL.a[0] + .035, aL.a[1] - .085, 0], .12)]
-const jacket = (x, y, z) => {
-  const s = side(x), [u, o, w] = alongArm(x, y, z), w0 = warp(x, y, z), arm1 = sst(-.02, .06, u) * sst(.17, .22, Math.abs(x)), waist = sst(1.17, 1.02, y) * (1 - arm1), hem = sst(1.0, .90, y) * (1 - arm1)
-  let d = under(x, y, z) * (1 - .35 * (1 - arm1)) + worn(x, y, z) * .35 * (1 - arm1) - .0075 - .006 * hem - .0045 * arm1
-  d += crease(u * 150 + w0 * 1.6 + Math.atan2(w, o) * .8) * .0058 * el[s](x, y, z)                                                 // rings at the elbow
-  d += crease(u * 74 + w0 * 2.4 + Math.atan2(w, o) * 1.6) * .0022 * arm1                                                           // slack along the sleeve
-  d += crease((x * (s ? -1 : 1) * 62 + y * 84) + w0 * 1.5) * .0046 * pit[s](x, y, z)                                                // pull at the armpit
-  d += crease(y * 96 + Math.abs(x) * 26 + w0 * 2.2) * .0042 * waist * (.55 + .45 * Math.sin(x * 21 + z * 17))                      // slump above the belt
-  d += crease(y * 41 + x * 33 + w0 * 2.0) * .0013 * (1 - arm1)
-  const band = y < .945 && arm1 < .5 ? -.0022 : 0, cuff = u > .505 && u < .528 ? -.002 : 0
-  const zip = z < 0 && y < 1.53 ? .0022 * Math.exp(-((x / .0055) ** 2)) - .0016 * Math.exp(-(((Math.abs(x) - .014) / .004) ** 2)) : 0, coll = y > 1.47 ? .003 * Math.exp(-(((y - 1.492 - z * .25) / .005) ** 2)) : 0
-  d = smin(d, smax(nude(x, y, z) - .0125, 1.47 - y, .02), .02) + zip * (1 - arm1) + coll                                            // zip, and a collar that stands up
-  return smax(smax(smax(d - band * -1 + cuff, .905 - y, .010), y - 1.549 - z * .30, .006), u - .534, .006)
-}
-const kn = [lR, lL].map(l => near([l.b[0], .50, .02], .13)), an = [lR, lL].map(l => near([l.c[0], .175, .01], .12)), cr = [lR, lL].map(l => near([l.a[0] * .8, .885, -.03], .13)), seat = [lR, lL].map(l => near([l.a[0], .845, .075], .10))
-const pants = (x, y, z) => {
-  const s = side(x), w0 = warp(x * 1.1, y, z), l = s ? lL : lR, ang = Math.atan2(z, x - l.b[0]); let d = under(x, y, z) * .5 + worn(x, y, z) * .5 - .0065 - .004 * sst(.62, .30, y) - .004 * sst(.90, .80, y) * sst(.70, .80, y)
-  d += crease(y * 118 + ang * 1.2 + w0 * 1.8) * .0056 * kn[s](x, y, z); d += crease(y * 128 + ang * .7 + w0 * 2.2) * .0068 * an[s](x, y, z); d += crease(y * 80 - Math.abs(x) * 74 + w0 * 1.6) * .0042 * cr[s](x, y, z); d += crease(y * 104 + Math.abs(x) * 30 + w0 * 1.8) * .0044 * seat[s](x, y, z); d += crease(y * 36 + ang * 1.3 + w0 * 2.4) * .0018
-  return smax(smax(d, .115 - y, .012), y - 1.03, .01)
-}
-const neck = (x, y, z) => smax(smax(nude(x, y, z), 1.455 - y, .004), y - 1.665, .004)
+const crease = t => { const s = .5 + .5 * Math.sin(t); return s * s * (3 - 2 * s) - .5 }
+// a coat hangs from the shoulders: sweep the chest down, a little narrower as it falls
+const HANG = new Float32Array(D0.length), chest = (x, y, z) => smax(worn(x, y, z), Math.abs(x) - .182, .03)
+{ const T2 = new Float32Array(D0.length); for (let k = 0; k < n3[2]; k++) for (let j = 0; j < n3[1]; j++) for (let i = 0; i < n3[0]; i++) T2[at(i, j, k)] = chest(L0[0] + i * h, L0[1] + j * h, L0[2] + k * h); const top = Math.round((1.41 - L0[1]) / h); for (let k = 0; k < n3[2]; k++) for (let i = 0; i < n3[0]; i++) for (let j = 0; j < n3[1]; j++) { let m = T2[at(i, j, k)]; for (let q = 1; j + q <= top && q < 60; q++) m = Math.min(m, T2[at(i, j + q, k)] + q * h * .13); HANG[at(i, j, k)] = m } }
+const hang = field(blur(HANG, 2)), armPart = (x, y, z) => { const [u] = alongArm(x, y, z); return u }
+// he settles into his clothes while riding: knees bent, chest forward, arms low
+const spec = { pedal: { x: .16, height: .165 } }, poser = new Poser(); for (let i = 0; i < 240; i++) poser.update({ spec, v: 11, lean: .15, roll: 0, wheelRoll: 0, wheelYaw: 0, wobble: 0, wobPhase: 0, yawRate: 0, bump: 0, squash: 0, pitch: 0, heading: 0, x: 0, y: 0, z: 0, airborne: false }, 1 / 60)
+const BM = PARTS.map((p, i) => new THREE.Matrix4().compose(poser.pose.p[i], poser.pose.q[i], V(1, 1, 1)).multiply(new THREE.Matrix4().makeTranslation(-p.a[0], -p.a[1], -p.a[2])))
+const blend = w => { const e = new Array(16).fill(0); let t = 0; for (let k = 0; k < 13; k++) t += w[k]; for (let k = 0; k < 13; k++) if (w[k]) for (let q = 0; q < 16; q++) e[q] += BM[k].elements[q] * w[k] / t; return new THREE.Matrix4().fromArray(e) }
+const LP = [-.62, -.02, -.62], nP = [139, 200, 128], XN = X.map(() => V()); for (const f of tris) { const n = V().crossVectors(X[f[1]].clone().sub(X[f[0]]), X[f[2]].clone().sub(X[f[0]])); for (const i of f) XN[i].add(n) }
+const posed = []; for (const i of used) { const { x, y, z } = X[i], [u, o] = alongArm(x, y, z), b = z > 0 ? sst(.115, .085, Math.abs(x)) * sst(1.06, 1.10, y) * sst(1.47, 1.43, y) : 0, sh = Math.abs(x) > .15 ? sst(.085, .05, Math.abs(u - .01)) * sst(-.01, .02, o) : 0; posed[i] = X[i].clone().addScaledVector(XN[i].normalize(), .011 * b + .007 * sh).applyMatrix4(blend(wt[i])) }   // back protector and shoulder pads under the cloth
+const ride = field(blur(distances(posed, LP, nP), 1, nP), LP, nP); log('riding pose')
+const coat = (x, y, z) => { const u = armPart(x, y, z), sl = smax(worn(x, y, z) - .017 - .004 * sst(.10, .30, u), .165 - Math.abs(x), .03); return smin(smin(hang(x, y, z) - .021, sl, .05), smax(worn(x, y, z) - .012, 1.38 - y, .03), .03) }
+const open = y => .030 + .022 * sst(1.52, 1.40, y) + .030 * sst(1.40, .92, y), coatCut = (x, y, z) => { const u = armPart(x, y, z), body = Math.abs(x) < .24 || u < .02; return Math.max(y - 1.548 - z * .30, u > .3 ? u - .512 : -1, body ? (.892 - .062 * sst(-.02, .10, z)) - y : -1, body && z < 0 ? open(y) - Math.abs(x) : -1) }
+const slacks = (x, y, z) => { const l = x > 0 ? lR : lL, d = under(x, y, z) * .35 + worn(x, y, z) * .65 - .017 * sst(.99, .93, y) - .008 * sst(.52, .30, y) * sst(.14, .22, y) - .006 * sst(.90, .75, y) * sst(.02, .08, Math.abs(x)); return y < .90 ? smax(d, .0075 * sst(.885, .835, y) - Math.abs(x) - .03 * sst(.835, .885, y), .012) : d }, slacksCut = (x, y, z) => Math.max(.165 - y, y - 1.015)
+const baseCut = (x, y, z) => Math.max(z + .02, .93 - y, y - 1.500 - z * .25, Math.abs(x) - .150)
+const neck = (x, y, z) => smax(smax(nude(x, y, z) + .020 * sst(1.545, 1.505, y - z * .30) * Math.max(sst(.045, .070, Math.abs(x)), sst(-.02, .01, z)), 1.455 - y, .004), y - 1.665, .004)
 // armour: thick plates that follow the body underneath
 const rb = (x, y, cx, cy, hx, hy, r) => { const a = Math.abs(x - cx) - hx + r, b = Math.abs(y - cy) - hy + r; return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - r }
 const shell2 = (x, y, z) => under(x, y, z) * .4 + worn(x, y, z) * .6
 const plate = (x, y, z) => {
   const ax = Math.abs(x), d = shell2(x, y, z); if (d > .05) return d
   const front = Math.min(rb(ax, y, .078, 1.338 - ax * .10, .070, .066, .030), rb(ax, y, .050, 1.226, .043, .026, .012), rb(ax, y, .052, 1.162, .045, .026, .012), rb(ax, y, .050, 1.098, .043, .026, .014))
-  const back = Math.min(rb(ax, y, .086, 1.358, .056, .070, .028), ...[1.436, 1.379, 1.322, 1.265, 1.208, 1.151, 1.094].map((q, i) => rb(ax, y, 0, q, .024 + (i > 2 ? .026 - (i - 3) * .003 : 0), .0250, .010)))
-  return smax(d - .0185, z < 0 ? Math.max(front, z + .030) : Math.max(back, .030 - z), .009)
+  return smax(d - .0185, Math.max(front, z + .030), .009)
 }
-const cap = (x, y, z) => { const [u, o, w] = alongArm(x, y, z), d = shell2(x, y, z); if (d > .05 || u < -.12 || u > .2) return .05; let m = 1; for (const [t, k, e] of [[-.004, .044, .0175], [.060, .026, .0150], [.103, .023, .0128]]) m = Math.min(m, smax(d - e, Math.max(Math.abs(u - t - .10 * w * w / .05) - k, -o + .014 + Math.abs(w) * .22), .009)); return m }
 const bracer = (x, y, z) => { const [u, o, w] = alongArm(x, y, z), d = under(x, y, z), out = o * .80 + w * .60, e = u - LEN.ua; if (d > .06) return d; return Math.min(smax(d - .0240 + e * e * 2.2, Math.max(Math.abs(e) - .040, -out + .016), .010), smax(d - .0190, Math.max(Math.abs(e - .135) - .080, -out + .002), .010)) }
 const guard = (x, y, z) => { const c = (x > 0 ? lR : lL).b[0], d = under(x, y, z); if (d > .07) return d; const cup = smax(d - .0265 + ((y - .505) ** 2) * 2.2, Math.max(rb(x, y, c, .515, .054, .066, .046), z + .008), .014), ridge = smax(d - .0315 + ((y - .505) ** 2) * 3.4, Math.max(rb(x, y, c, .508, .026, .046, .022), z + .012), .010), shin = smax(d - .023, Math.max(rb(x, y, c, .322, .046, .112, .030), z + .004), .010); return Math.min(cup, ridge, shin) }
-const thigh = (x, y, z) => { const q = x > 0 ? 1 : -1, l = q > 0 ? lR : lL, d = under(x, y, z); return smax(d - .0205, Math.max(rb(x, y, l.a[0] + q * .022, .738, .056, .088, .030), z + .014 - (x - l.a[0]) * q * .5), .010) }
 const boot = (x, y, z) => { const s = x > 0 ? 1 : -1, l = s > 0 ? lR : lL, c = l.c[0] + s * .004
   let d = smin(cone([c, .10, .025], [c, .200, .020], .050, .056)(x, y, z), cone([c, .066, .02], [c + s * .006, .044, -.140], .045, .035)(x, y, z), .05); d = smin(d, ball([c + s * .004, .050, -.125], [.047, .040, .050])(x, y, z), .02)
   d += crease(z * 120 + y * 60) * .0018 * near([c, .075, -.055], .06)(x, y, z); d = Math.min(d, smax(cone([c, .118, .022], [c, .134, .021], .060, .060)(x, y, z), Math.abs(y - .126) - .011, .004)); d = smin(d, box([c + s * .003, .016, -.056], [.047, .016, .131], .014)(x, y, z), .008)
@@ -95,13 +90,31 @@ const hands = () => {
 }
 
 const G = {}, t = (n, f, lo2, hi2, cell2, w) => { G[n] = put(surfaceNets(f, lo2, hi2, cell2), w); log(n, G[n].attributes.position.count) }, q = +(process.argv[3] || 1)
-t('jacket', jacket, [-.68, .87, -.26], [.68, 1.62, .24], .0085 * q, flesh([0, 1, 3, 4, 5, 6])); t('pants', pants, [-.27, .08, -.22], [.27, 1.06, .22], .0085 * q, flesh([0, 7, 8, 10, 11])); t('boots', boot, [-.18, -.01, -.22], [.18, .22, .11], .0075 * q, hard([8, 9, 11, 12], 8))
+// cloth: mesh, cut, settle, then note how free each point is to move in the wind
+const cloth = (name, f, lo2, hi2, cell2, cut, w, o, free) => {
+  const g0 = surfaceNets(f, lo2, hi2, cell2), m = trim(g0.attributes.position.array, g0.index.array, cut), pat = Float32Array.from(m.P); log(name, 'pattern', pat.length / 3); const M = Array.from({ length: pat.length / 3 }, (_, i) => blend(w(pat[i * 3], pat[i * 3 + 1], pat[i * 3 + 2]))), v = V(), start = Float64Array.from(m.P); M.forEach((e, i) => v.fromArray(pat, i * 3).applyMatrix4(e).toArray(start, i * 3)); let P = drape(m.P, m.I, { ...o, start, body: ride })
+  const nb = Array.from({ length: P.length / 3 }, () => new Set()); for (let t = 0; t < m.I.length; t += 3) for (let k = 0; k < 3; k++) { nb[m.I[t + k]].add(m.I[t + (k + 1) % 3]); nb[m.I[t + (k + 1) % 3]].add(m.I[t + k]) }
+  const rim = borders(m.I); for (let r = 0; r < 2; r++) P = P.map((v, i) => { const e = Math.floor(i / 3), c = i % 3; let s = 0, k = 0; for (const j of nb[e]) if (!rim.has(e) || rim.has(j)) { s += P[j * 3 + c]; k++ } return k ? v + (s / k - v) * .35 : v })
+  const N = normals(P, m.I), clear = Float32Array.from(M, (_, i) => ride(P[i * 3], P[i * 3 + 1], P[i * 3 + 2])), n1 = new THREE.Matrix3(); M.forEach((e, i) => { e.clone().invert(); v.fromArray(P, i * 3).applyMatrix4(e.clone().invert()).toArray(P, i * 3); v.fromArray(N, i * 3).applyMatrix3(n1.setFromMatrix4(e).transpose()).normalize().toArray(N, i * 3) })     // back to the standing pose
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(pat), 3)); geo.setIndex(m.I); put(geo, w); geo.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(P), 3)); geo.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from(N), 3)); geo.pat = pat; geo.B = free(clear, m.I, pat, rim); G[name] = geo; log(name, pat.length / 3, 'points')
+}
+const isArm = (x, y, z) => Math.abs(x) > .19 && armPart(x, y, z) > .03
+const strap = (e, a, k) => sst(k, k * .5, Math.abs(e - a))
+cloth('jacket', coat, [-.68, .78, -.26], [.68, 1.66, .26], .0100 * q, coatCut, flesh([0, 1, 3, 4, 5, 6]), { thick: (x, y) => .007 + .013 * sst(1.05, .99, y), bend: .07, wind: [0, 0, 3], pin: (x, y, z) => { const u = armPart(x, y, z); return y > 1.515 + z * .30 || (u > .490 && Math.abs(x) > .4) },
+  press: (x, y, z) => { if (!isArm(x, y, z)) return 1; const e = armPart(x, y, z) - LEN.ua, [, o, w] = alongArm(x, y, z), out = o * .80 + w * .60; return Math.min(1 - .989 * Math.max(strap(e, -.052, .016), strap(e, .062, .016), strap(e, .195, .016)), out > .004 && e > -.05 && e < .22 ? .0135 : 1) },
+  slack: ([x, y, z], [a, b, c]) => { if (isArm(x, y, z)) { const t = Math.abs(a * Math.sign(x) * sa - b * ca); return 1.01 + .095 * t * t } const back = sst(-.02, .04, z); return 1 + (.030 + .055 * back) * b * b * sst(1.45, 1.36, y) * sst(.90, 1.0, y) + .025 * a * a * back * sst(1.42, 1.32, y) } }, (clear, I, pat, rim) => {
+  const ends = [...rim].filter(i => { const x = pat[i * 3], y = pat[i * 3 + 1], z = pat[i * 3 + 2]; return !isArm(x, y, z) && y < 1.42 }), D = reach(pat, I, ends); return Uint8Array.from({ length: D.length }, (_, i) => { const x = pat[i * 3], y = pat[i * 3 + 1], z = pat[i * 3 + 2], c = clear[i], arm1 = isArm(x, y, z), u = armPart(x, y, z); return 255 * clamp(arm1 ? .30 * sst(.008, .032, c) * sst(.50, .44, u) * sst(.03, .10, u) : .34 * sst(.010, .035, c) * sst(1.47, 1.34, y) + .66 * Math.exp(-((D[i] / .085) ** 1.5)) * sst(1.44, 1.25, y)) }) })
+cloth('pants', slacks, [-.29, .10, -.24], [.29, 1.10, .26], .0105 * q, slacksCut, flesh([0, 7, 8, 10, 11]), { thick: .006, bend: .07, wind: [0, 0, 1], pin: (x, y, z) => y > .985 || y < .190,
+  press: (x, y, z) => Math.min(1 - .990 * Math.max(strap(y, .445, .017), strap(y, .275, .017)), z < .0 && y > .21 && y < .59 ? .0125 : 1),
+  slack: ([x, y, z], [a, b, c]) => 1 + (.055 + .06 * sst(.62, .30, y)) * b * b + .02 * (a * a + c * c) * sst(.95, .80, y) }, (clear, I, pat) => Uint8Array.from({ length: pat.length / 3 }, (_, i) => { const y = pat[i * 3 + 1]; return 255 * .42 * sst(.008, .034, clear[i]) * sst(.19, .27, y) * sst(.92, .80, y) }))
+{ const g0 = surfaceNets((x, y, z) => under(x, y, z) - .0035, [-.20, .90, -.24], [.20, 1.56, .06], .0110 * q), m = trim(g0.attributes.position.array, g0.index.array, baseCut), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(m.P), 3)); g.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from(normals(m.P, m.I)), 3)); g.setIndex(m.I); G.base = put(g, flesh([0, 1])) }   // the shirt, only where the jacket is open
+t('boots', boot, [-.18, -.01, -.22], [.18, .22, .11], .0075 * q, hard([8, 9, 11, 12], 8))
 G.gloves = put(hands(), hard([4, 6], 4)); log('gloves', G.gloves.attributes.position.count)
-t('helmet', helmet, [-.16, 1.52 + HU, -.20], [.16, 1.84 + HU, .20], .0060 * q, hard([2], 1)); t('visor', visor, [-.16, 1.58 + HU, -.20], [.16, 1.76 + HU, .0], .0060 * q, hard([2], 1)); t('neck', neck, [-.12, 1.44, -.12], [.12, 1.68, .12], .0065 * q, flesh([1, 2]))
-t('plates', plate, [-.19, 1.04, -.26], [.19, 1.49, .22], .0068 * q, hard([0, 1], 9)); t('caps', cap, [-.42, 1.20, -.14], [.42, 1.56, .15], .0066 * q, hard([3, 5], 4)); t('bracers', bracer, [-.64, .96, -.12], [.64, 1.30, .13], .0068 * q, hard([4, 6], 4)); t('guards', guard, [-.20, .18, -.16], [.20, .65, .03], .0070 * q, hard([8, 11], 4)); t('thighs', thigh, [-.24, .62, -.18], [.24, .85, .04], .0070 * q, hard([7, 10], 4))
+t('helmet', helmet, [-.16, 1.52 + HU, -.20], [.16, 1.84 + HU, .20], .0060 * q, hard([2], 1)); t('visor', visor, [-.16, 1.58 + HU, -.20], [.16, 1.76 + HU, .0], .0060 * q, hard([2], 1)); t('neck', neck, [-.12, 1.44, -.12], [.12, 1.68, .12], .0065 * q, (x, y, z) => { const w = new Float32Array(13); w[2] = sst(1.525, 1.620, y - z * .3); w[1] = 1 - w[2]; return w })
+t('plates', plate, [-.19, 1.04, -.26], [.19, 1.49, .22], .0068 * q, hard([0, 1], 9)); t('bracers', bracer, [-.64, .96, -.12], [.64, 1.30, .13], .0068 * q, hard([4, 6], 4)); t('guards', guard, [-.20, .18, -.16], [.20, .65, .03], .0070 * q, hard([8, 11], 4))
 
 // ---------- one file: JSON header, then positions 16 bit, normals 8 bit, bones, weights, triangles
 const head = {}, buf = []; let off = 0; const add = a => { const b = Buffer.from(a.buffer, a.byteOffset, a.byteLength), pad = (4 - b.length % 4) % 4; buf.push(b, Buffer.alloc(pad)); const o = off; off += b.length + pad; return o }
-for (const k in G) { const g = G[k], P = g.attributes.position, N = g.attributes.normal, n = P.count; g.computeBoundingBox(); const bb = g.boundingBox, mn = bb.min.toArray(), sc = bb.max.clone().sub(bb.min).toArray(), p = new Uint16Array(n * 4), m = new Int8Array(n * 4); for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) { p[i * 4 + c] = Math.round((P.array[i * 3 + c] - mn[c]) / sc[c] * 65535); m[i * 4 + c] = Math.round(N.array[i * 3 + c] * 127) } if (g.B) for (let i = 0; i < n; i++) m[i * 4 + 3] = g.B[i] >> 1
-  const idx = g.index.array, big = n > 65535; head[k] = { n, t: idx.length, mn, sc, big, p: add(p), m: add(m), I: add(g.I), W: add(g.W), i: add(big ? Uint32Array.from(idx) : Uint16Array.from(idx)) } }
+for (const k in G) { const g = G[k]; if (g.pat) { const b = new THREE.Box3().setFromArray(g.pat), mn = b.min.toArray(), sc = b.max.clone().sub(b.min).toArray(), p = new Uint16Array(g.pat.length / 3 * 4); g.pat.forEach((v, i) => { p[Math.floor(i / 3) * 4 + i % 3] = Math.round((v - mn[i % 3]) / sc[i % 3] * 65535) }); g.patAt = { mn, sc, p: add(p) } } const P = g.attributes.position, N = g.attributes.normal, n = P.count; g.computeBoundingBox(); const bb = g.boundingBox, mn = bb.min.toArray(), sc = bb.max.clone().sub(bb.min).toArray(), p = new Uint16Array(n * 4), m = new Int8Array(n * 4); for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) { p[i * 4 + c] = Math.round((P.array[i * 3 + c] - mn[c]) / sc[c] * 65535); m[i * 4 + c] = Math.round(N.array[i * 3 + c] * 127) } if (g.B) for (let i = 0; i < n; i++) m[i * 4 + 3] = g.B[i] >> 1
+  const idx = g.index.array, big = n > 65535; head[k] = { n, t: idx.length, pat: g.patAt, mn, sc, big, p: add(p), m: add(m), I: add(g.I), W: add(g.W), i: add(big ? Uint32Array.from(idx) : Uint16Array.from(idx)) } }
 const hj = Buffer.from(JSON.stringify(head)), hp = Buffer.alloc((4 - hj.length % 4) % 4, 32), out = Buffer.concat([Buffer.from(Uint32Array.of(hj.length + hp.length).buffer), hj, hp, ...buf]); fs.mkdirSync(new URL('../public/assets/rider/', import.meta.url), { recursive: true }); fs.writeFileSync(new URL('../public/assets/rider/rider.bin', import.meta.url), out); log((out.length / 1024 | 0) + ' KB')

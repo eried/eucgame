@@ -42,12 +42,12 @@ async function boot() {
   await renderer.init(); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap
   const tl = new THREE.TextureLoader(), load = (u, s) => tl.loadAsync(u).then(t => { if (s) t.colorSpace = THREE.SRGBColorSpace; return t })
   const step = s => { $('lt').textContent = s; return new Promise(r => setTimeout(r, 0)) }
-  const [T, sp, ln, dn, dd] = await Promise.all([loadGround(load), loadSpecs(), load('assets/tex/leather_n.jpg'), load('assets/tex/denim_n.jpg'), load('assets/tex/denim_d.jpg', true), loadRider()])
+  const [T, sp, ln, dn, dd, , wn] = await Promise.all([loadGround(load), loadSpecs(), load('assets/tex/leather_n.jpg'), load('assets/tex/denim_n.jpg'), load('assets/tex/denim_d.jpg', true), loadRider(), load('assets/tex/linen_n.jpg')])
   for (const t of [ln, dn, dd]) t.wrapS = t.wrapT = THREE.RepeatWrapping; specs = sp
   sky = await makeSky(scene, renderer, load); sun = makeSun(scene, TIER)
   await step('Shaping the land'); makeLand(scene, T); makeRoad(scene, T); makeLake(scene, T, sky.tex)
   await step('Growing trees'); flora = await makeFlora(scene, T, load, TIER)
-  await step('Dressing riders'); const cloth = { leatherN: ln, denimN: dn, denimD: dd }
+  await step('Dressing riders'); const cloth = { leatherN: ln, denimN: dn, denimD: dd, linenN: wn }
   me.mesh = new RiderMesh(scene, riderMaterials(cloth, LOOKS.black)); foe.mesh = new RiderMesh(scene, riderMaterials(cloth, LOOKS.white))
   for (const k in specs) { wheels[k] = await makeWheel(k, specs[k]); wheels2[k] = await makeWheel(k, specs[k]); scene.add(wheels[k].root, wheels2[k].root) }
   await step('Charging the phone'); await Promise.all([400, 500, 700].map(w => document.fonts.load(w + ' 20px Roboto')))
@@ -150,7 +150,7 @@ function tick(dt) {
     if (r.scraping && riding) { const a = r.wheelQ, p = V(Math.sign(r.roll) * .235, r.spec.pedal.height * .9, 0).applyQuaternion(a); fx.sparks(r.x + p.x, r.y + .03, r.z + p.z, 3, Math.sin(r.heading) * r.v, -Math.cos(r.heading) * r.v) }
     if (riding && r.surf !== 'road' && r.v > 3 && Math.random() < dt * r.v * 4) fx.dust(r.x, r.y, r.z, 1, .7, .8); if (r.landed) { if (r.landed > 1.5) { fx.dust(r.x, r.y, r.z, 5, .8, .7); sound.hit(r.landed, false) } r.landed = 0 }
   }
-  me.mesh.apply(me.poser.pose); foe.poser.update(f, dt); foe.mesh.apply(foe.poser.pose); foe.w.root.position.set(f.x, f.y, f.z); foe.w.root.quaternion.copy(f.wheelQ); foe.w.set(f.spin, f.squash, f.lean < -.1 ? 1 : .1)
+  me.mesh.apply(me.poser.pose, dt); foe.poser.update(f, dt); foe.mesh.apply(foe.poser.pose, dt); foe.w.root.position.set(f.x, f.y, f.z); foe.w.root.quaternion.copy(f.wheelQ); foe.w.set(f.spin, f.squash, f.lean < -.1 ? 1 : .1)
   const gone = S.mode === 'menu' || S.solo || !!f.crash; foe.mesh.group.visible = foe.w.root.visible = !gone
   fx.step(dt); hud(dt, r, f)
 }
