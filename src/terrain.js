@@ -36,13 +36,14 @@ export const groundLook = (T, w, N) => {
   const grass = straw.mul(mix(vec3(1.02, .80, .47), vec3(.62, .66, .36), smoothstep(.45, .75, big.g))).mul(mix(.72, 1.12, big.r))
   const floor = texture(T.floorD, p.mul(1 / 3.1)).rgb.mul(vec3(.62, .55, .42))
   const gravel = texture(T.gravelD, p.mul(1 / 1.7)).rgb.mul(vec3(.74, .66, .54)).mul(mix(.7, 1.05, mid.r))
-  const soil = mix(mix(grass, floor, woods.mul(.85)), gravel, near)
+  const spot = texture(T.noise, p.mul(1 / 31)), scrub = smoothstep(.58, .72, spot.b.mul(.6).add(mid.a.mul(.4))).mul(float(1).sub(near)), far = smoothstep(14, 60, length(positionWorld.sub(cameraPosition)))
+  const soil = mix(mix(mix(grass, floor, woods.mul(.85)), vec3(.17, .155, .075).mul(mix(.7, 1.3, mid.r)), scrub.mul(far.mul(.42).add(.12))), gravel, near)
   // rock from two sides
   const q = positionWorld, wx = saturate(abs(N.x).sub(abs(N.z)).mul(3).add(.5))
   const ra = texture(T.rockD, q.zy.mul(1 / 6.5)).rgb, rb = texture(T.rockD, q.xy.mul(1 / 6.5)).rgb
   const rock = mix(rb, ra, wx).mul(mix(.75, 1.25, big.b)).mul(vec3(1.05, .95, .84))
   const na = nrm(T.rockN, q.zy.mul(1 / 6.5), 1.5), nb = nrm(T.rockN, q.xy.mul(1 / 6.5), 1.5)
-  const nr = mix(vec3(nb.x, nb.y, 0), vec3(0, na.y, na.x), wx), ng = nrm(T.strawN, p.mul(1 / 2.6), 1.1)
+  const nr = mix(vec3(nb.x, nb.y, 0), vec3(0, na.y, na.x), wx), ng = nrm(T.strawN, p.mul(1 / 2.6), 1.1).add(vec2(mid.g.sub(texture(T.noise, p.add(vec2(.35, 0)).mul(1 / 17)).g), mid.g.sub(texture(T.noise, p.add(vec2(0, .35)).mul(1 / 17)).g)).mul(far.mul(1.5).add(.5)))
   return { col: mix(soil, rock, rockW), n: normalize(N.add(mix(vec3(ng.x, 0, ng.y), nr, rockW))), rockW, near }
 }
 

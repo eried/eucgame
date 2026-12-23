@@ -19,10 +19,19 @@ export const hazeAmount = Fn(([p]) => {
   return float(1).sub(exp(d.mul(-.00042).mul(exp(h.mul(-.006)).mul(1.0).add(.18))))
 })
 
+/** what shiny things mirror must match what you see: as bright as the visible sky, and golden hills below the horizon instead of pale haze */
+function fitSky(t, gain = .56, cap = 3) {
+  const { data: d, width: W, height: H } = t.image, half = d instanceof Uint16Array, get = half ? THREE.DataUtils.fromHalfFloat : v => v, put = half ? THREE.DataUtils.toHalfFloat : v => v, land = [.27, .205, .115]
+  for (let y = 0, i = 0; y < H; y++) { const el = 90 - (y + .5) / H * 180, g = THREE.MathUtils.smoothstep(-el, -7, -1)
+    for (let x = 0; x < W; x++, i += 4) { const m = Math.max(get(d[i]), get(d[i + 1]), get(d[i + 2])) * gain, k = gain * (m > cap ? cap / m : 1); for (let c = 0; c < 3; c++) d[i + c] = put(get(d[i + c]) * k * (1 - g) + land[c] * g) } }
+  t.needsUpdate = true
+}
+
 export async function makeSky(scene, renderer, load) {
   const tex = await load('assets/sky.jpg', true); tex.wrapS = THREE.RepeatWrapping; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter
   const hdr = await new HDRLoader().loadAsync('assets/sky_1k.hdr'); hdr.mapping = THREE.EquirectangularReflectionMapping
-  scene.environment = hdr; scene.environmentIntensity = .62
+  fitSky(hdr); scene.environment = hdr; scene.environmentIntensity = 1
+  scene.add(new THREE.HemisphereLight(0xa8c2e6, 0x7a6440, .45))         // soft light only, no mirror image
 
   const m = new THREE.NodeMaterial(); m.side = THREE.BackSide; m.depthWrite = false; m.fog = false
   m.colorNode = Fn(() => {
