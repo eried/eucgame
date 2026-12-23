@@ -22,6 +22,9 @@ iOS asks permission for motion sensors after a tap, and only on HTTPS. A claude.
 - Load = speed + punch + hill + low battery. Beeps, then tiltback, then cutout and ragdoll.
 - Holding a straight line at high speed builds wobble; a carve or a gentle brake clears it.
 - Hard braking downhill also uses up the margin.
+- 100 % PWM is a fall, at once. Leaning into tiltback for more than a second gets there.
+- Bends: a card shows the safe speed. A little over it, the wheel leans deeper; about 15 % over, the pedal digs in and the rider goes down.
+- Leaning and braking share the tire's grip. Braking hard in a deep lean slides the tire away: brake first, then turn.
 
 ## Ways to fall (design)
 Cutout: forward, over the wheel. Wobble: thrown sideways. Pedal scrape in a deep lean: low side. Car or rail: as in Low Sun. The wheel tumbles on its own.

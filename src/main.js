@@ -6,7 +6,8 @@ import { loadGround, makeLand, makeRoad, makeLake } from './terrain.js'
 import { makeFlora } from './flora.js'
 import { loadSpecs, makeWheel } from './wheel.js'
 import { RiderMesh, LOOKS, riderMaterials, Poser } from './rider.js'
-import { Ride, Pilot } from './euc.js'
+import { Ride, Pilot, BEEP, bendAhead } from './euc.js'
+import { ICON } from './icons.js'
 import { Ragdoll } from './ragdoll.js'
 import { Traffic } from './traffic.js'
 import { Fx } from './fx.js'
@@ -15,7 +16,7 @@ import { Input } from './input.js'
 import { Post } from './post.js'
 import { Meter, bench } from './meter.js'
 import { Tour } from './tour.js'
-import { App, drawHud, W as AW, H as AH } from './app.js'
+import { App, drawHud, drawRace, drawBend, drawTrip, W as AW, H as AH } from './app.js'
 import { makePhone } from './phone.js'
 
 const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
@@ -35,7 +36,7 @@ const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, .12
 let sky, sun, flora, traffic, fx, post, specs, meter, app, held3, ready = false
 const mats = {}, wheels = {}, wheels2 = {}
 const me = { poser: new Poser() }, foe = { poser: new Poser(), pilot: new Pilot({ skill: .72, lane: R.LANE * .55 }) }
-const S = { mode: 'menu', wheel: Q.get('wheel') === 'p6' ? 'p6' : 'v14', clock: 0, slow: 1, foeT: 0, meT: 0, msg: 0, said: '', cam: { yaw: 0, d: 4, h: 1.5, fov: 60, shake: 0, roll: 0, p: V(), t: V(), hard: true }, crashes: 0, t: 0, best: 0, auto: Q.has('auto'), link: null, intro: 1, hist: [], hudT: 0, histT: 0, topV: 0, bank: 0, mute: !!saved('mute') }
+const S = { mode: 'menu', wheel: Q.get('wheel') === 'p6' ? 'p6' : 'v14', clock: 0, slow: 1, foeT: 0, meT: 0, msg: 0, said: '', cam: { yaw: 0, d: 4, h: 1.5, fov: 60, shake: 0, roll: 0, p: V(), t: V(), hard: true }, crashes: 0, t: 0, best: 0, auto: Q.has('auto'), link: null, intro: 1, hist: [], trip: [], hudT: 0, hudN: 0, histT: 0, topV: 0, bank: 0, mute: !!saved('mute') }
 
 async function boot() {
   await renderer.init(); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap
@@ -86,7 +87,7 @@ const mode = c => { document.body.className = (document.body.classList.contains(
 function toMenu() { bank(); S.mode = 'menu'; S.link = null; S.slow = S.intro = 1; mode('menu'); app.go('home'); say(''); $('end').hidden = true; place(START); S.bank = 0; post?.cut() }
 /** from the phone to the road */
 function launch() { start(); S.intro = 0; mode('intro'); S.cam.hard = true }
-function start(s = START, lat, v, heading) { sound.start(); sound.mute(S.mute); sound.next = 0; bank(); place(s, lat, v, heading); S.bank = 0; log(p => S.auto || S.solo ? p : { rides: (p.rides || 0) + 1 }); S.mode = 'ride'; S.clock = S.t = 0; S.meT = S.foeT = 0; S.crashes = 0; S.slow = S.intro = 1; S.topV = 0; S.hist = []; mode(''); $('end').hidden = true; canvas.focus(); say('') }
+function start(s = START, lat, v, heading) { sound.start(); sound.mute(S.mute); sound.next = 0; bank(); place(s, lat, v, heading); S.bank = 0; log(p => S.auto || S.solo ? p : { rides: (p.rides || 0) + 1 }); S.mode = 'ride'; S.clock = S.t = 0; S.meT = S.foeT = 0; S.crashes = 0; S.slow = S.intro = 1; S.topV = 0; S.hist = []; S.trip = []; S.hudN = S.hudT = 0; mode(''); $('end').hidden = true; canvas.focus(); say('') }
 /** get up where you fell, on the lane */
 function again() { if (S.mode === 'done') return start(); const d = me.ride.dist, soc = me.ride.soc, s = me.ride.s; me.ride.reset(s, R.LANE); me.ride.dist = d; me.ride.soc = soc; me.doll = null; me.poser = new Poser(); for (let i = 0; i < 30; i++) me.poser.update(me.ride, 1 / 60); traffic.reset(s); S.mode = 'ride'; S.slow = 1; S.cam.hard = true; mode(''); $('end').hidden = true; canvas.focus() }
 input.on.key = c => {
@@ -100,16 +101,16 @@ function onScreen(x, y) { ptr.set(x / innerWidth * 2 - 1, 1 - y / innerHeight * 
 addEventListener('pointermove', e => { if (!ready) return; if (S.mode !== 'menu') { canvas.style.cursor = ''; return } if (e.pointerType !== 'mouse') return; look2.x = e.clientX / innerWidth * 2 - 1; look2.y = e.clientY / innerHeight * 2 - 1; canvas.style.cursor = app.hover(...onScreen(e.clientX, e.clientY)) ? 'pointer' : '' })
 canvas.addEventListener('click', e => { if (ready && S.mode === 'menu') app.tap(...onScreen(e.clientX, e.clientY)) })
 input.on.tap = (x, y) => { if (ready && S.mode === 'menu') app.tap(...onScreen(x, y)) }
-function say(t, bad, hold = 1.2) { if (t !== S.said) { $('say').textContent = t; S.said = t } $('say').className = t ? 'on' + (bad ? ' bad' : '') : ''; S.msg = hold }
+function say(t, kind = '', hold = 1.2) { const e = $('say'); if (t !== S.said) { if (t) { e.lastElementChild.textContent = t; e.querySelector('path').setAttribute('d', ICON[kind ? 'warning' : 'play_arrow']) } S.said = t } e.className = t ? 'on ' + kind : ''; S.msg = hold }
 
-const WHY = { cutout: ['Cutout', 'The motor ran out of torque. Ease off at the first beeps.'], wobble: ['Wobble', 'Fast and straight builds wobble. Carve or brake to clear it.'], scrape: ['Pedal scrape', 'Leaned past the pedal. Let the wheel up when it sparks.'], washout: ['Lost grip', 'Too much lean for loose ground.'], rail: ['Guard rail', 'Look through the bend and brake before it.'], car: ['Hit a car', 'Pass only when the other lane is clear.'], tree: ['Hit a tree', 'Stay on the road.'], rock: ['Hit a rock', 'Stay on the road.'], landing: ['Hard landing', 'Slow down before the drop.'] }
+const WHY = { cutout: ['Cutout, 100% PWM', 'The motor had nothing left to hold you. Ease off at the first beeps.'], wobble: ['Wobble', 'Fast and straight builds wobble. Carve or brake to clear it.'], scrape: ['Pedal scrape', 'Leaned past the pedal. Let the wheel up when it sparks.'], bend: ['Too fast for the bend', 'Brake before the bend. The card shows the safe speed.'], slide: ['Tire slid', 'Braked too hard while leaning. Brake first, then turn.'], washout: ['Lost grip', 'Too much lean for loose ground.'], rail: ['Guard rail', 'Look through the bend and brake before it.'], car: ['Hit a car', 'Pass only when the other lane is clear.'], tree: ['Hit a tree', 'Stay on the road.'], rock: ['Hit a rock', 'Stay on the road.'], landing: ['Hard landing', 'Slow down before the drop.'] }
 function crash(c) {
-  S.mode = 'crash'; mode('down'); S.t = 0; bank(); log(p => S.auto || S.solo ? p : { falls: (p.falls || 0) + 1 }); S.crashes++; S.slow = .5; S.why = c.why; const r = me.ride; me.doll = new Ragdoll(r.spec); if (!r.wheelQ) me.poser.update(r, 1 / 60); me.doll.start(me.poser, r, c); say(''); sound.hit(c.why === 'car' || c.why === 'rail' ? 12 : 7, c.why === 'car' || c.why === 'rail'); S.cam.shake = 1; S.side = Math.sign(r.lat) || 1
+  S.mode = 'crash'; mode('down'); S.t = 0; bank(); log(p => S.auto || S.solo ? p : { falls: (p.falls || 0) + 1 }); S.crashes++; S.slow = .5; S.why = c.why === 'scrape' && c.fast ? 'bend' : c.why === 'washout' && c.braking ? 'slide' : c.why; if (c.why === 'cutout') { S.trip.push([show(c.v), 1]); S.hist.push(1) } dash(me.ride); const r = me.ride; me.doll = new Ragdoll(r.spec); if (!r.wheelQ) me.poser.update(r, 1 / 60); me.doll.start(me.poser, r, c); say(''); sound.hit(c.why === 'car' || c.why === 'rail' ? 12 : 7, c.why === 'car' || c.why === 'rail'); S.cam.shake = 1; S.side = Math.sign(r.lat) || 1
 }
 function summary() {
-  const done = S.mode === 'done', r = me.ride, dl = done ? [['Time', S.meT.toFixed(1) + ' s'], ['Nova', S.foeT ? (S.foeT - S.meT > 0 ? '+' : '−') + Math.abs(S.foeT - S.meT).toFixed(1) + ' s' : '+' + (Math.max(0, me.ride.dist - foe.ride.dist) | 0) + ' m'], ['Falls', S.crashes]] : [['Speed', Math.round(show(r.crash.v)) + ' ' + units], ['Load', Math.round(Math.min(1, r.crash.load) * 100) + '%'], ['Battery', Math.round(r.soc * 100) + '%']]
+  const done = S.mode === 'done', r = me.ride, dl = done ? [['Time', S.meT.toFixed(1) + ' s'], ['Nova', S.foeT ? (S.foeT - S.meT > 0 ? '+' : '−') + Math.abs(S.foeT - S.meT).toFixed(1) + ' s' : '+' + (Math.max(0, me.ride.dist - foe.ride.dist) | 0) + ' m'], ['Falls', S.crashes]] : [['Speed', Math.round(show(r.crash.v)) + ' ' + units], ['PWM', Math.round(Math.min(1, r.crash.load) * 100) + '%'], ['Battery', Math.round(r.soc * 100) + '%']]
   $('ewhy').textContent = done ? (!S.foeT || S.foeT > S.meT ? 'You won' : 'Nova won') : WHY[S.why][0]; $('etip').textContent = done ? 'One lap on the ' + r.spec.name + '.' : WHY[S.why][1]
-  $('esum').innerHTML = dl.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join(''); $('again').textContent = done ? 'Ride again' : 'Ride on'; $('end').hidden = false; mode('over')
+  $('esum').innerHTML = dl.map(([a, b]) => `<div class="${a.toLowerCase()}"><dt>${a}</dt><dd>${b}</dd></div>`).join(''); $('again').textContent = done ? 'Ride again' : 'Ride on'; $('end').hidden = false; mode('over'); paint('trip', 372, 112, (g, w, h) => drawTrip(g, w, h, S.trip, Math.max(20, ...S.trip.map(a => a[0])) * 1.05, done ? '' : '#EF5350'))
 }
 
 // ------------------------------------------------------------------ one tick
@@ -165,13 +166,17 @@ function carry(r, k) {
 }
 let foeIn = { punch: 0, brake: 0, steer: 0 }
 
+const paint = (id, w, h, f) => { const c = $(id), q = Math.min(2.5, (devicePixelRatio || 1) * Math.max(1, c.clientWidth / w)); if (c.width !== Math.round(w * q) || c.height !== Math.round(h * q)) { c.width = Math.round(w * q); c.height = Math.round(h * q) } const g = c.getContext('2d'); g.setTransform(q, 0, 0, q, 0, 0); f(g, w, h) }
+const dash = r => paint('dash', 236, 310, (g, w, h) => drawHud(g, w, h, { v: show(r.v), max: Math.round(show(r.spec.topMph * MPH)), units, load: r.load, soc: r.soc, hist: S.hist })), bend = {}
 function hud(dt, r, f) {
-  if (S.mode !== 'ride' || S.intro < .7) return; S.histT += dt; if (S.histT > .1) { S.histT = 0; S.hist.push(clamp(r.load)); if (S.hist.length > 60) S.hist.shift() }
-  const now = performance.now(); if (now - S.hudT > 15) { // at most 60 a second
-    S.hudT = now; const c = $('dash'), q = Math.min(2, (devicePixelRatio || 1) * (innerHeight > 1000 ? 1.2 : 1)), w = Math.round(236 * q); if (c.width !== w) { c.width = w; c.height = Math.round(310 * q) } const g = c.getContext('2d'); g.setTransform(q, 0, 0, q, 0, 0); drawHud(g, 236, 310, { v: show(r.v), max: Math.round(show(r.spec.topMph * MPH)), units, load: r.load, soc: r.soc, hist: S.hist })
+  if (S.mode !== 'ride' || S.intro < .7) return; S.histT += dt; if (S.histT > .1) { S.histT = 0; S.hist.push(clamp(r.load)); if (S.hist.length > 60) S.hist.shift(); S.trip.push([show(r.v), clamp(r.load)]); if (S.trip.length > 200) S.trip.shift() }
+  const now = performance.now(), b = bendAhead(r, bend), close = b && b.d < 20 + r.v * 3.4; if (now - S.hudT > 15) { // at most 60 a second
+    S.hudT = now; dash(r); const left = Math.max(0, LAP - r.dist)
+    if (S.hudN++ % 6 === 0) paint('race', 300, 96, (g, w, h) => drawRace(g, w, h, { t: S.clock, gap: f.dist - r.dist, left: units === 'mph' ? (left / 1609.344).toFixed(1) + ' mi' : (left / 1000).toFixed(1) + ' km', me: r.dist / LAP, foe: f.dist / LAP }))
+    if (close) paint('bend', 196, 88, (g, w, h) => drawBend(g, w, h, { v: Math.floor(show(b.v) / 5) * 5, kmh: b.v * 3.6, units, d: b.d, dir: b.dir, over: b.over })); $('bend').className = close ? 'on' : ''
   }
-  $('clock').textContent = S.clock.toFixed(1); const g = f.dist - r.dist; $('gap').textContent = g > 0 ? `Nova ${g | 0} m ahead` : `Nova ${-g | 0} m behind`; $('left').textContent = `${(Math.max(0, LAP - r.dist) / 1000).toFixed(1)} km to go`
-  S.msg -= dt; if (r.tilt > .25) say('Tiltback, ease off', true, .3); else if (r.wobble > .35) say('Wobble, carve it out', true, .3); else if (r.scraping) say('Pedal scrape', true, .3); else if (S.clock < 4 && r.v < 1) say(input.phone ? 'Hold the upper half' : 'Hold ↑ to punch', false, .3); else if (S.msg < 0) say('', false)
+  const late = close && b.over > 1.05 && b.d < Math.max(8, (r.v * r.v - b.v * b.v) / (2 * 4.2) + r.v * .5)
+  S.msg -= dt; if (r.tilt > .25) say('Tiltback, ease off', 'bad', .3); else if (late) say('Too fast, brake now', 'bad', .3); else if (r.load > BEEP + .05) say(`PWM ${Math.round(r.load * 100)}%, ease off`, r.load > .92 ? 'bad' : 'warn', .3); else if (r.wobble > .35) say('Wobble, carve it out', 'warn', .3); else if (r.scraping) say('Pedal scraping, stand it up', 'bad', .3); else if (r.grip > .9) say('Tire sliding, ease the brake', 'bad', .3); else if (S.clock < 4 && r.v < 1) say(input.phone ? 'Hold the upper half to go' : 'Hold ↑ to go', '', .3); else if (S.msg < 0) say('')
 }
 
 // ------------------------------------------------------------------ camera

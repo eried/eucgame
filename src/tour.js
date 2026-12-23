@@ -4,6 +4,8 @@ const straight = (() => { let best = 0, at = 0, n = 0; for (let s = 0; s < R.N *
 const railed = R.RAIL[1].findIndex((v, i) => v && R.RAIL[1][(i + 40) % R.N])
 const open = (() => { for (let s = 0; s < R.N; s += 5) { let ok = true; for (let k = 0; k < 70 && ok; k++) ok = !R.railAt((s + k) % R.N, 6) && Math.abs(R.frame(s + k).curv) < .01; if (ok) return s } return 0 })()
 
+const tight = (() => { let m = 0, at = 0; for (let s = 0; s < R.N; s++) { const c = Math.abs(R.frame(s).curv); if (c > m) { m = c; at = s } } return (at - 70 + R.N) % R.N })()
+
 /** name: wheel, start (m), side (m), speed (m/s), input(ride, time, what a careful rider would do) */
 export const CASES = {
   cutout: { wheel: 'v14', s: straight, v: 8, f: (r, t, p) => ({ steer: p.steer, punch: 1, brake: 0 }) },
@@ -11,6 +13,7 @@ export const CASES = {
   scrape: { wheel: 'v14', s: straight, v: 4.8, lat: 3.9, f: r => ({ punch: r.v < 4.8 ? .5 : 0, brake: 0, steer: -1 }) },
   washout: { wheel: 'v14', s: open, v: 9, f: r => ({ punch: r.v < 9 ? .4 : 0, brake: 0, steer: r.lat < 7 && !r.turned ? .35 : (r.turned = 1) }) },
   rail: { wheel: 'v14', s: railed, v: 12, f: (r, t) => ({ punch: .3, brake: 0, steer: t < .5 ? .8 : 0 }) },
+  bend: { wheel: 'v14', s: tight, v: 20, why: 'scrape', f: (r, t, p) => ({ steer: p.steer, punch: .5, brake: 0 }) },
   car: { wheel: 'v14', s: 60, v: 8, lat: -R.LANE, cars: true, f: (r, t, p) => ({ ...p }) }
 }
 

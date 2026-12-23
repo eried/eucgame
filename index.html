@@ -7,11 +7,12 @@
 <body class="menu">
 <canvas id="c" tabindex="0" aria-label="EUC ride. On the phone: Enter plays, arrows choose a wheel, Enter connects."></canvas>
 <div id="hud">
-  <div id="race"><b id="clock">0.0</b><span id="gap"></span><span id="left"></span></div>
+  <canvas id="race"></canvas>
+  <canvas id="bend"></canvas>
   <canvas id="dash"></canvas>
-  <div id="say" role="status"></div>
+  <div id="say" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg><span></span></div>
 </div>
-<section id="end" hidden><h2 id="ewhy"></h2><p id="etip"></p><dl id="esum"></dl><div class="row"><button id="home" class="ghost">Change wheel</button><button id="again">Ride on</button></div></section>
+<section id="end" hidden><h2 id="ewhy"></h2><p id="etip"></p><canvas id="trip" aria-hidden="true"></canvas><dl id="esum"></dl><div class="row"><button id="home" class="ghost">Change wheel</button><button id="again">Ride on</button></div></section>
 <p id="load"><b>EUC ride</b><span id="lt">Loading</span></p>
 <p id="gpu"></p>
 <pre id="stats" hidden></pre>

@@ -11,7 +11,7 @@ export class Ride {
   reset(s, lat = R.LANE, v = 0) {
     const f = R.frame(s); Object.assign(this, { x: f.x - f.tz * lat, z: f.z + f.tx * lat, y: f.y, v, vy: 0, heading: Math.atan2(f.tx, -f.tz), s: f.s, lat, dist: 0, odo: 0,
       lean: 0, acc: 0, roll: 0, rollV: 0, steer: 0, hold: 0, wheelRoll: 0, wheelYaw: 0, pitch: 0, yawRate: 0, squash: 0, squashV: 0, bump: 0, spin: 0,
-      load: 0, over: 0, tilt: 0, fight: 0, spike: 0, wasPunch: 0, wobble: 0, wobPhase: 0, scrape: 0, scraping: false, slip: 0, airborne: false, air: 0, surf: 'road', soc: this.soc ?? 1, ground: { x: 0, y: 1, z: 0 }, event: null, crash: null })
+      load: 0, over: 0, tilt: 0, fight: 0, spike: 0, wasPunch: 0, wobble: 0, wobPhase: 0, scrape: 0, scraping: false, slip: 0, grip: 0, need: 0, airborne: false, air: 0, surf: 'road', soc: this.soc ?? 1, ground: { x: 0, y: 1, z: 0 }, event: null, crash: null })
     { const n = R.normalAt(this.x, this.z, this.s, this.ground); this.vy = -(Math.sin(this.heading) * n.x - Math.cos(this.heading) * n.z) * v / n.y }
     this.scrapeAt = Math.atan(this.spec.pedal.height / (this.spec.pedal.x + .062)); return this
   }
@@ -37,28 +37,30 @@ export class Ride {
 
     // --- motor: duty = speed share + torque share, both worse on a low battery
     const grade = f.grade * (fwd[0] * f.tx + fwd[1] * f.tz), volt = .78 + .22 * Math.pow(this.soc, .8), v0 = sp.freeSpinMph * MPH * volt, stall = sp.torque / r * volt, sag = sp.peak > 15000 ? .34 : .55
-    const drag = .36 * this.v * this.v, roll = m * G * (.014 + .05 * off), F = m * (a + G * grade) + drag + roll
+    const drag = .36 * this.v * this.v, roll = m * G * (.014 + .05 * off), F = m * (a + G * grade) / Math.cos(this.roll) + drag + roll
     const load = F >= 0 ? this.v / v0 + sag * F / stall : this.v / v0 * .80 + sag * 1.05 * -F / stall     // hard braking downhill uses the margin too
     this.load = damp(this.load, this.airborne ? this.v / v0 : load, 14, dt); this.force = F
     this.tilt = clamp(this.tilt + (this.load > TILTBACK && this.lean > -.2 ? dt * 1.5 : -dt * 1.2)); if (this.tilt > .3 && punch > .5) this.fight += dt; else this.fight = Math.max(0, this.fight - dt * 2)
     if (this.fight > 1.3) this.load += (this.fight - 1.3) * .05                              // design: leaning into tiltback ends in a cutout
-    this.over = this.load >= 1 ? this.over + dt : Math.max(0, this.over - dt * 3); if (this.over > .12) return this.fall('cutout')
+    this.over = this.load >= 1 ? this.over + dt : 0; if (this.over > .03) { this.load = 1; return this.fall('cutout') }   // 100 % PWM: nothing left to hold the rider
     this.soc = clamp(this.soc - Math.max(F * this.v, F * this.v * .5) * dt / (sp.battery * 3600) * 5, .05, 1)   // design: battery drains 5x faster
     this.acc = a; if (!this.airborne) this.v = Math.max(0, this.v + a * dt * (off && a > 0 ? 1 - off * .4 : 1) - off * dt * .05 * this.v)
 
     // --- turning: lean the wheel, the curve follows
     const st = clamp(inp.steer, -1, 1); this.steer += clamp(st - this.steer, -dt * 5, dt * 5)
     this.hold = Math.abs(st) > .9 && Math.sign(st) === Math.sign(this.roll || st) ? this.hold + dt : 0
-    const deep = smooth(2, 3.8, this.hold) * .24, lim = Math.min(this.scrapeAt - .06 + deep, Math.atan(this.v * this.v / (G * 3.2)) + .10)
+    const base = this.scrapeAt - .06, need = Math.abs(this.v * this.v * f.curv / G) / Math.tan(base), into = Math.abs(this.lat) < R.HALF && f.curv * (this.steer || this.roll) > 0   // need > 1: faster than this bend allows
+    this.need = need; const deep = Math.max(smooth(2, 3.8, this.hold), into ? smooth(1.02, 1.30, need) : 0) * .24, lim = Math.min(this.scrapeAt - .06 + deep, Math.atan(this.v * this.v / (G * 3.2)) + .10)
     const track = Math.abs(this.lat) < R.HALF + .8 ? Math.atan(this.v * this.v * f.curv / G) * HELP : 0      // design: a little help to follow the bend
     const tgt = clamp(this.steer * lim + track * (1 - Math.abs(this.steer) * .8), -lim, lim)
     this.rollV += ((tgt - this.roll) * 62 - this.rollV * 14) * dt; this.rollV = clamp(this.rollV, -2.4, 2.4); this.roll += this.rollV * dt
     const ar = Math.abs(this.roll), grip = (surf === 'road' ? 1.16 : surf === 'gravel' ? .62 : .66)
     this.yawRate = this.airborne ? this.yawRate * .98 : this.v > 2.2 ? G * Math.tan(this.roll) / this.v : lerp(this.steer * 1.9, G * Math.tan(this.roll) / 2.2, this.v / 2.2)
     this.heading += this.yawRate * dt
-    if (this.v > 4 && Math.tan(ar) > grip && !this.airborne) { this.slip += dt; if (this.slip > .3) return this.fall('washout') } else this.slip = Math.max(0, this.slip - dt)
+    const push = Math.hypot(Math.tan(ar), Math.min(0, this.acc) / G * 1.35); this.grip = push / grip      // leaning and braking share the same grip
+    if (this.v > 4 && push > grip && !this.airborne) { this.slip += dt; if (this.slip > .3) return this.fall('washout', { braking: this.acc < -2.5 }) } else this.slip = Math.max(0, this.slip - dt)
     this.scraping = ar > this.scrapeAt && this.v > 2 && !this.airborne; this.scrape = this.scraping ? this.scrape + dt * (1 + (ar - this.scrapeAt) * 14) : Math.max(0, this.scrape - dt * 2)
-    if (this.scraping) this.v -= dt * 1.6; if (this.scrape > .85) return this.fall('scrape')
+    if (this.scraping) this.v -= dt * 1.6; if (this.scrape > .85) return this.fall('scrape', { fast: need > 1.02 })
 
     // --- wobble: grows on a fast straight line, a carve or slowing down clears it
     const vw = sp.wobbleMph * MPH, fast = this.v / vw - 1, straight = 1 - smooth(.10, .28, ar), busy = this.lean < -.12 ? 0 : 1
@@ -87,6 +89,13 @@ export class Ride {
     }
   }
   fall(why, info = {}) { this.crash = { why, v: this.v, load: this.load, roll: this.roll, ...info }; return this.crash }
+}
+
+/** the next bend that asks for less speed: { d metres to it, v safe speed, dir -1 left 1 right, over = speed now / safe speed there } */
+export function bendAhead(r, o = {}) {
+  const f = {}, k = G * Math.tan(r.scrapeAt - .06) * .86, far = 40 + r.v * 4.5; let best = null
+  for (let d = 0; d < far; d += 4) { const c = R.frame(r.s + d, f).curv, v = Math.sqrt(k / Math.max(1e-5, Math.abs(c))); if (v > r.spec.topMph * MPH * .92) { if (best) break; continue } if (!best) best = Object.assign(o, { d, v, dir: Math.sign(c) }); else if (Math.sign(c) !== best.dir) break; else if (v < best.v) best.v = v }
+  if (best) best.over = r.v / best.v; return best
 }
 
 /** Steers a ride like a careful rider: used by the rival, the benchmark and the tests. */

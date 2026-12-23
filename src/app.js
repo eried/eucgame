@@ -78,7 +78,7 @@ export class App {
   help() {
     const g = this.g; this.bar('How to ride'); const ph = this.get().phone
     const L = ph ? [['Punch', 'Hold the upper half of the screen'], ['Brake', 'Hold the lower half'], ['Carve', 'Tilt the phone']] : [['Punch', 'Up or W'], ['Brake', 'Down, S or Space'], ['Carve', 'Left and Right'], ['Restart', 'R'], ['Frame rate', 'F']]
-    const M = [['Beeps', 'PWM over 80%. Ease off.'], ['Tiltback', 'Over 90%. The wheel pushes back.'], ['Cutout', '100%. No torque left. You fall.'], ['Wobble', 'Fast and straight builds it. Carve or brake.']]
+    const M = [['Beeps', 'PWM over 80%. Ease off.'], ['Tiltback', 'Over 90%. The wheel pushes back.'], ['Cutout', '100%. No torque left. You fall.'], ['Wobble', 'Fast and straight builds it. Carve or brake.'], ['Bends', 'The card shows the safe speed. Brake first.']]
     let y = 130; for (const [h, l] of [['Controls', L], ['Limits', M]]) { text(g, h, 16, y, 21, C.dim, { w: 700 }); y += 24; for (const [a, b] of l) { rect(g, 16, y, 373, 54, 12, C.tile); text(g, a, 32, y + 28, 16, C.text, { w: 500 }); text(g, b, 374, y + 28, 13, C.dim, { a: 'right' }); y += 62 } y += 26 }
   }
 }
@@ -88,4 +88,24 @@ export function drawHud(g, w, h, s) {
   g.clearRect(0, 0, w, h); rect(g, 0, 0, w, h, 22, C.bg, .74); const col = s.load > .9 ? C.red : s.load > .8 ? C.orange : C.green
   dial(g, w / 2, 122, s.max > 99 ? 226 : 240, { v: s.v, max: s.max, color: col, ink: '#c9c9c9', track: '#3a3a3a' }); text(g, s.units, w / 2, 214, 26, '#c9c9c9', { a: 'center' })
   const tw = (w - 32) / 2; tile(g, 12, 240, tw, 58, 'BATTERY', Math.round(s.soc * 100) + '%', s.soc < .25 ? C.red : s.soc < .5 ? C.orange : C.green); tile(g, 20 + tw, 240, tw, 58, 'PWM', Math.round(clamp(s.load, 0, 1) * 100) + '%', col, s.hist)
+}
+
+/** time, rival and distance, with the lap as a bar */
+export function drawRace(g, w, h, s) {
+  g.clearRect(0, 0, w, h); rect(g, 0, 0, w, h, 22, C.bg, .74); const tw = (w - 40) / 3, m = Math.floor(s.t / 60), t = m ? `${m}:${(s.t % 60).toFixed(0).padStart(2, '0')}` : s.t.toFixed(1)
+  tile(g, 12, 12, tw, 58, 'TIME', t, C.blue); tile(g, 20 + tw, 12, tw, 58, 'NOVA', (s.gap > 0 ? '+' : '−') + Math.abs(s.gap | 0) + ' m', s.gap > 0 ? C.orange : C.green); tile(g, 28 + tw * 2, 12, tw, 58, 'TO GO', s.left, C.green)
+  rect(g, 14, h - 15, w - 28, 5, 2.5, C.line); rect(g, 14, h - 15, Math.max(5, (w - 28) * clamp(s.me)), 5, 2.5, C.teal); g.fillStyle = C.orange; g.beginPath(); g.arc(14 + (w - 28) * clamp(s.foe), h - 12.5, 4.5, 0, 7); g.fill()
+}
+/** the next bend: arrow, safe speed, distance. Red when it is time to brake */
+export function drawBend(g, w, h, s) {
+  g.clearRect(0, 0, w, h); const col = s.over > 1.18 ? C.red : s.over > 1.02 ? C.orange : C.green; rect(g, 0, 0, w, h, 22, C.bg, .74); rect(g, 10, 10, 66, h - 20, 14, col, s.over > 1.02 ? .26 : .14)
+  g.save(); g.translate(43, h / 2); g.scale(s.dir, 1); const k = clamp((60 - s.kmh) / 45); g.strokeStyle = col; g.lineWidth = 7; g.lineCap = g.lineJoin = 'round'; const a = .5 + k * 1.0, r = 22; g.beginPath(); g.moveTo(-9, 24); g.lineTo(-9, 8); const cx = -9 + r, ex = cx - Math.cos(a) * r, ey = 8 - Math.sin(a) * r; g.arc(cx, 8, r, Math.PI, Math.PI + a); g.stroke(); g.translate(ex, ey); g.rotate(a); g.beginPath(); g.moveTo(-9, -1); g.lineTo(0, -10); g.lineTo(9, -1); g.stroke(); g.restore()
+  text(g, String(s.v), 90, h * .42, 38, col, { w: 700 }); g.font = `700 38px ${FONT}`; const n = g.measureText(String(s.v)).width; text(g, s.units, 96 + n, h * .48, 15, C.dim); text(g, s.d > 4 ? `Bend in ${Math.round(s.d / 5) * 5} m` : 'Hold the line', 91, h * .76, 13, C.dim, { w: 500 })
+}
+/** speed and PWM of the last seconds, like the app's trip chart */
+export function drawTrip(g, w, h, a, top, end) {
+  g.clearRect(0, 0, w, h); rect(g, 0, 0, w, h, 12, C.tile); if (a.length < 2) return; const x = i => 12 + (w - 24) * i / (a.length - 1), y = v => h - 12 - clamp(v) * (h - 44)
+  g.strokeStyle = C.red; g.globalAlpha = .5; g.lineWidth = 1; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(12, y(1)); g.lineTo(w - 12, y(1)); g.stroke(); g.setLineDash([]); g.globalAlpha = 1
+  for (const [k, col, m] of [[0, C.teal, top], [1, C.orange, 1]]) { g.beginPath(); a.forEach((v, i) => g[i ? 'lineTo' : 'moveTo'](x(i), y(v[k] / m))); g.strokeStyle = col; g.lineWidth = 2; g.lineJoin = 'round'; g.stroke(); g.lineTo(x(a.length - 1), h - 12); g.lineTo(12, h - 12); g.globalAlpha = .12; g.fillStyle = col; g.fill(); g.globalAlpha = 1 }
+  text(g, 'SPEED', 12, 15, 11, C.teal, { w: 500 }); text(g, 'PWM', 62, 15, 11, C.orange, { w: 500 }); text(g, '100%', w - 12, 15, 11, C.red, { w: 500, a: 'right' }); if (end) { const l = a[a.length - 1]; for (const [v, col] of [[l[0] / top, C.teal], [l[1], end]]) { g.fillStyle = col; g.beginPath(); g.arc(w - 12, y(v), 4.5, 0, 7); g.fill() } }
 }

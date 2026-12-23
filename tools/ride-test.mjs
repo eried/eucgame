@@ -29,7 +29,7 @@ if (only !== 'laps' && only !== 'keys') for (const k in CASES) {
   if (!r.crash) { check(false, k, `no crash, ${r.mph | 0} mph, wobble ${r.wobble.toFixed(2)}, lat ${r.lat.toFixed(1)}`); continue }
   const why = r.crash.why, d = new Ragdoll(r.spec); d.start(po, r, r.crash); let nan = false, gap = 0, t0 = performance.now(), low = 9
   for (let i = 0; i < 420; i++) { T?.step(1 / 60, r, [], true); d.step(1 / 60, T ? T.cars : [], []); for (const j of d.joints) gap = Math.max(gap, d.b[j.p].at(j.a0, new THREE.Vector3()).distanceTo(d.b[j.i].at(j.a1, new THREE.Vector3()))); for (const b of d.all) { if (!isFinite(b.p.x + b.p.y + b.p.z)) nan = true; low = Math.min(low, b.p.y - R.height(b.p.x, b.p.z)) } }
-  const q = d.b[0].p, w2 = d.wheel.p; check(why === k && !nan && gap < .08 && d.b[0].v.length() < 1.5 && low > -.25, k, `${why} after ${t.toFixed(1)} s at ${r.mph | 0} mph, load ${r.load.toFixed(2)}; body slid ${Math.hypot(q.x - r.x, q.z - r.z).toFixed(0)} m, wheel ${Math.hypot(w2.x - r.x, w2.z - r.z).toFixed(0)} m, joint gap ${(gap * 100).toFixed(1)} cm, lowest ${low.toFixed(2)}, end speed ${d.b[0].v.length().toFixed(2)}, ${((performance.now() - t0) / 420).toFixed(1)} ms/step`)
+  const q = d.b[0].p, w2 = d.wheel.p; check(why === (CASES[k].why || k) && !nan && gap < .08 && d.b[0].v.length() < 1.5 && low > -.25, k, `${why} after ${t.toFixed(1)} s at ${r.mph | 0} mph, load ${r.load.toFixed(2)}; body slid ${Math.hypot(q.x - r.x, q.z - r.z).toFixed(0)} m, wheel ${Math.hypot(w2.x - r.x, w2.z - r.z).toFixed(0)} m, joint gap ${(gap * 100).toFixed(1)} cm, lowest ${low.toFixed(2)}, end speed ${d.b[0].v.length().toFixed(2)}, ${((performance.now() - t0) / 420).toFixed(1)} ms/step`)
 }
 // the ride must not depend on the frame rate
 if (!only || only === 'rates') {
