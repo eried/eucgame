@@ -7,7 +7,7 @@ export class Input {
     this.k = new Set(); this.touch = new Map(); this.x0 = new Map(); this.drag = 0; this.steer = 0; this.tilt = 0; this.gyro = false; this.on = {}; this.phone = matchMedia('(pointer: coarse)').matches
     addEventListener('keydown', e => { if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); if (!e.repeat) { this.k.add(e.code); this.on.key?.(e.code, e) } }); addEventListener('keyup', e => this.k.delete(e.code)); addEventListener('blur', () => { this.k.clear(); this.touch.clear() })
     const t = e => { this.touch.clear(); for (const p of e.touches) { this.x0.has(p.identifier) || this.x0.set(p.identifier, p.clientX); this.touch.set(p.identifier, p.clientY < innerHeight / 2 ? 'punch' : 'brake'); this.drag = clamp((p.clientX - this.x0.get(p.identifier)) / (innerWidth * .22), -1, 1) } if (!e.touches.length) { this.x0.clear(); this.drag = 0 } }
-    for (const n of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) el.addEventListener(n, e => { e.preventDefault(); t(e) }, { passive: false })
+    for (const n of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) el.addEventListener(n, e => { e.preventDefault(); const p = n === 'touchend' && e.changedTouches[0]; if (p) this.on.tap?.(p.clientX, p.clientY); t(e) }, { passive: false })
   }
   /** must run inside a tap: iOS shows its motion question then */
   async askTilt() {

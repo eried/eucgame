@@ -43,9 +43,9 @@ export class Ragdoll {
       const d = V(p.b[0] - p.a[0], p.b[1] - p.a[1], p.b[2] - p.a[2]), L = d.length() + p.r, com = V(p.a[0] + p.b[0], p.a[1] + p.b[1], p.a[2] + p.b[2]).multiplyScalar(.5), across = p.m * (L * L / 12 + p.r * p.r / 4) * 1.5, along = p.m * p.r * p.r * .9, u = d.clone().normalize()
       const I = [u.x, u.y, u.z].map(c => lerp(across, along, c * c)), b = new Body(p.m, I, com); b.name = p.n
       const add = (x, y, z, r) => b.c.push({ o: V(x, y, z).sub(com), r })
-      if (p.n === 'chest') { add(.17, 1.41, .012, .072); add(-.17, 1.41, .012, .072); add(0, 1.34, .05, .11); add(0, 1.30, -.04, .11); add(.07, 1.15, 0, .11); add(-.07, 1.15, 0, .11) }
+      if (p.n === 'chest') { add(.17, 1.41, .012, .072); add(-.17, 1.41, .012, .072); add(0, 1.34, .05, .12); add(0, 1.10, -.06, .11); add(0, 1.30, -.04, .11); add(.07, 1.15, 0, .11); add(-.07, 1.15, 0, .11) }
       else if (p.n === 'pelvis') { add(.075, .97, .005, .115); add(-.075, .97, .005, .115) }
-      else if (p.n === 'head') { add(0, 1.69, .01, .132); add(0, 1.61, -.085, .08) }
+      else if (p.n === 'head') { add(0, 1.71, .01, .132); add(0, 1.63, -.085, .08) }
       else if (/foot/.test(p.n)) { add(p.a[0], .05, .03, .045); add(p.b[0], .035, -.14, .034) }
       else { add(...p.a, p.r); add(...p.b, p.r * .85); add((p.a[0] + p.b[0]) / 2, (p.a[1] + p.b[1]) / 2, (p.a[2] + p.b[2]) / 2, p.r) }
       return b

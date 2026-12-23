@@ -103,7 +103,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1 } = {}) {
     const p = R.project(x, z, s); if (Math.abs(p.lat) - R.HALF < 2.3) continue
     const y = R.height(x, z, p); if (y < R.WATER + .3) continue
     const st = slope(x, z), n = noise(x * .05 + 9, z * .05)
-    if (st > .5 && e < 22) { if (roll < .07) { const s2 = 1.2 + r() * 1.8; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .35 }) } else if (roll < .3) put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, .3 + r() * r() * 1.1, { y, sink: .12 }) }
+    if (st > .5 && e < 22) { if (roll < .07) { const s2 = .8 + r() * 1.3; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .55 }) } else if (roll < .3) put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, .3 + r() * r() * .9, { y, sink: .2 }) }
     else if (roll < .19 * (n + .4)) { const k = r(), s2 = k < .4 ? .55 + r() * .55 : k < .7 ? .5 + r() * .5 : 1.2 + r() * 1.3; put(k < .4 ? 'bushA' : k < .7 ? 'bushB' : 'bushC', x, z, s2, { y, sink: .05 }) }
     else if (roll < .25 && n > .45) { const s2 = .15 + r() * r() * 1.0; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .15 }); if (s2 > .5) solid.push({ x, z, r: s2 * .7, kind: 'rock' }) }
   }
@@ -128,7 +128,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1 } = {}) {
   const wp = positionWorld.xz, big = varying(texture(T.noise, wp.mul(1 / 90)).level(0).g), k = varying(c.x)
   const dry = mix(vec3(.40, .27, .11), vec3(.98, .74, .38), k), green = mix(vec3(.14, .17, .05), vec3(.52, .52, .20), k)
   gm.colorNode = mix(dry, green, smoothstep(.45, .75, big).mul(.75).add(rnd.sub(.5).mul(.35)).clamp()).mul(mix(.75, 1.15, varying(c.y)))
-  const gn = normalize(varying(normalLocal)); gm.normalNode = rot(gn); gm.emissiveNode = gm.colorNode.mul(hemi(gn)).mul(k.mul(.8).add(.2))
+  const gn = normalize(varying(normalLocal)); gm.normalNode = rot(gn); gm.emissiveNode = gm.colorNode.mul(hemi(gn)).mul(k.mul(.65).add(.45))
   const gust = sin(time.mul(2.1).add(wp.x.mul(.35)).add(wp.y.mul(.22))).add(sin(time.mul(5.3).add(rnd.mul(20))).mul(.35)).mul(.05).mul(c.x.mul(c.x))
   const fade = smoothstep(uniform(86), uniform(58), length(positionWorld.xz.sub(cameraPosition.xz)))
   gm.positionNode = positionLocal.mul(vec3(1, fade, 1)).add(vec3(gust, 0, gust.mul(.5)))

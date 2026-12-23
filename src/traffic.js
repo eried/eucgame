@@ -53,7 +53,7 @@ export class Traffic {
       scene.add(o); return { o, wheels, brake, kind, K: g.K, hw: g.K.hw, hl: g.len, hh: g.K.roof, dir: i % 5 < 2 ? 1 : -1, s: 0, lat: 0, v: 14, base: 12 + r() * 4, spin: 0, horn: 0, x: 0, y: 0, z: 0, h: 0, vx: 0, vz: 0 }
     })
   }
-  reset(s) { let a = 90, b = 60; for (const c of this.cars) { if (c.dir > 0) { c.s = s + a; a += 260 + this.r() * 120 } else { c.s = s + b; b += 120 + this.r() * 140 } c.s = (c.s % R.N + R.N) % R.N; c.v = c.base; c.horn = 0; this.place(c, 0) } }
+  reset(s) { let a = 90, b = 60; for (const c of this.cars) { if (c.dir > 0) { c.s = s + a; a += 260 + this.r() * 120 } else { c.s = s + b; b += 120 + this.r() * 140 } c.s = (c.s % R.N + R.N) % R.N; c.v = c.base; c.horn = 0; c.hurt = false; this.place(c, 0) } }
   place(c, dt) {
     const f = R.frame(c.s), lat = c.lat = R.LANE * c.dir * 1.02; c.x = f.x - f.tz * lat; c.z = f.z + f.tx * lat; c.y = f.y + f.bank * lat; c.h = Math.atan2(f.tx, -f.tz) + (c.dir < 0 ? Math.PI : 0); c.vx = f.tx * c.v * c.dir; c.vz = f.tz * c.v * c.dir
     c.o.position.set(c.x, c.y, c.z); c.o.rotation.set(Math.atan(f.grade) * c.dir, -c.h, -Math.atan(f.bank) * c.dir + clamp(f.curv * c.v * c.v * .003 * c.dir, -.03, .03), 'YXZ'); c.spin -= c.v * dt / c.K.wr; for (const w of c.wheels) w.rotation.x = c.spin
@@ -64,6 +64,7 @@ export class Traffic {
       let want = c.base * (1 - clamp(Math.abs(R.frame(c.s + 14 * c.dir).curv) * 14, 0, .42)); c.horn = Math.max(0, c.horn - dt)
       for (const r of [me, ...others]) { let d = (r.s - c.s) * c.dir; if (d > R.N / 2) d -= R.N; if (d < -R.N / 2) d += R.N; if (d > 0 && d < 45 && Math.abs(r.lat - c.lat) < 1.9) { const rv = c.dir > 0 ? r.v : 0, gap = d - c.hl - 2.5; if (c.dir > 0 || crashed) want = Math.min(want, rv + clamp(gap * .5, -4, 20)); else { if (d < 38 && !c.horn) c.horn = 2.5, c.honk = true; want = Math.min(want, 7) } } }
       for (const q of this.cars) if (q !== c && q.dir === c.dir) { let d = (q.s - c.s) * c.dir; if (d < -R.N / 2) d += R.N; if (d > 0 && d < 22) want = Math.min(want, q.v - 1) }
+      if (c.hurt) want = 0                                                                                         // hit someone: stop
       want = Math.max(0, want); const b = want < c.v - 1; c.brake.value = damp(c.brake.value, b ? 1 : 0, 12, dt); c.v += clamp(want - c.v, -8 * dt, 2.2 * dt); c.s = (c.s + c.v * c.dir * dt + R.N) % R.N
       let d = c.s - me.s; if (d < -R.N / 2) d += R.N; if (d > R.N / 2) d -= R.N                                   // bring far cars back into play, out of sight
       if (d < -220) c.s = (me.s + 420 + this.r() * 260) % R.N; else if (d > 760) c.s = (me.s + 520) % R.N
@@ -71,5 +72,5 @@ export class Traffic {
     }
   }
   /** first car that touches the ride */
-  hit(r) { for (const c of this.cars) { const dx = r.x - c.x, dz = r.z - c.z; if (dx * dx + dz * dz > 16) continue; const s = Math.sin(c.h), k = Math.cos(c.h), lx = dx * k + dz * s, lz = -dx * s + dz * k; if (Math.abs(lx) < c.hw + .26 && Math.abs(lz) < c.hl + .28) return c } return null }
+  hit(r) { for (const c of this.cars) { const dx = r.x - c.x, dz = r.z - c.z; if (dx * dx + dz * dz > 16) continue; const s = Math.sin(c.h), k = Math.cos(c.h), lx = dx * k + dz * s, lz = -dx * s + dz * k; if (Math.abs(lx) < c.hw + .26 && Math.abs(lz) < c.hl + .28) { c.hurt = true; return c } } return null }
 }

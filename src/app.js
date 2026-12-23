@@ -1,0 +1,91 @@
+// The EUC Planet app as the rider sees it: same layout, colours and dial as the real one (github.com/eried/eucplanet, MIT), drawn on a canvas.
+import { ICON } from './icons.js'
+import { clamp } from './util.js'
+
+export const C = { bg: '#0D0D0D', tile: '#2A2A2A', off: '#1A1A1A', text: '#E0E0E0', dim: '#9E9E9E', faint: '#6E6E6E', teal: '#26C6DA', green: '#66BB6A', live: '#2ECC40', blue: '#4FC3F7', orange: '#FFA726', red: '#EF5350', line: '#3A3A3A' }
+const paths = {}, FONT = 'Roboto, "Segoe UI", system-ui, sans-serif'
+export function icon(g, name, x, y, size, color, alpha = 1) { const p = paths[name] ||= new Path2D(ICON[name]); g.save(); g.globalAlpha *= alpha; g.translate(x - size / 2, y - size / 2); g.scale(size / 24, size / 24); g.fillStyle = color; g.fill(p); g.restore() }
+export function text(g, s, x, y, size, color, { w = 400, a = 'left', alpha = 1 } = {}) { g.font = `${w} ${size}px ${FONT}`; g.textAlign = a; g.textBaseline = 'middle'; g.globalAlpha = alpha; g.fillStyle = color; g.fillText(s, x, y); g.globalAlpha = 1 }
+export function rect(g, x, y, w, h, r, color, alpha = 1) { g.globalAlpha = alpha; g.fillStyle = color; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); g.globalAlpha = 1 }
+
+/** the dial: 140 to 400 degrees, like SpeedGauge in the app */
+export function dial(g, cx, cy, dim, { v = 0, max = 80, color = C.green, ink = C.dim, track = C.tile }) {
+  const th = dim * .07, r = dim / 2 - th - dim * .06, A = Math.PI / 180, a0 = 140 * A, sw = 260 * A, f = clamp(v / max)
+  g.lineCap = 'round'; g.lineWidth = th; g.strokeStyle = track; g.beginPath(); g.arc(cx, cy, r, a0, a0 + sw); g.stroke()
+  if (f > .004) { g.strokeStyle = color; g.beginPath(); g.arc(cx, cy, r, a0, a0 + sw * f); g.stroke() }
+  g.lineCap = 'butt'; for (let i = 0; i <= 24; i += 4) { const a = a0 + sw * i / 24, big = i % 8 === 0; g.globalAlpha = big ? 1 : .35; g.strokeStyle = ink; g.lineWidth = big ? 1.6 : .9; g.beginPath(); g.moveTo(cx + Math.cos(a) * (r + th * .1), cy + Math.sin(a) * (r + th * .1)); g.lineTo(cx + Math.cos(a) * (r + th * .7), cy + Math.sin(a) * (r + th * .7)); g.stroke() } g.globalAlpha = 1
+  const st = Math.max(5, Math.floor(max / 3)); [0, st, st * 2, Math.floor(max)].forEach((n, i) => { const a = a0 + sw * i / 3, R = r + th + dim * .08; text(g, String(n), cx + Math.cos(a) * R, cy + Math.sin(a) * R, dim * .115, ink, { a: 'center' }) })
+  const s = String(Math.round(v)); text(g, s, cx, cy - dim * .02, dim * (s.length > 2 ? .34 : .42), f > .004 ? color : ink, { w: 700, a: 'center' })
+}
+export function tile(g, x, y, w, h, label, value, color, spark) {
+  rect(g, x, y, w, h, 12, C.tile); if (spark && spark.length > 1) { g.save(); g.beginPath(); g.roundRect(x, y, w, h, 12); g.clip(); g.beginPath(); spark.forEach((v, i) => g[i ? 'lineTo' : 'moveTo'](x + w * i / (spark.length - 1), y + h - 5 - clamp(v) * (h - 10))); g.strokeStyle = color; g.globalAlpha = .55; g.lineWidth = 1.2; g.stroke(); g.lineTo(x + w, y + h); g.lineTo(x, y + h); g.fillStyle = color; g.globalAlpha = .18; g.fill(); g.restore() }
+  text(g, label, x + w / 2, y + h * .29, 11, C.dim, { w: 500, a: 'center' }); text(g, value, x + w / 2, y + h * .61, 20, color, { w: 700, a: 'center' })
+}
+
+export const W = 405, H = 900
+/** on: play(), connect(id), sound(), units(), quality(); get: what the tiles show */
+export class App {
+  constructor(specs, on, get) { this.specs = specs; this.on = on; this.get = get; this.c = document.createElement('canvas'); this.s = 2; this.c.width = W * this.s; this.c.height = H * this.s; this.g = this.c.getContext('2d'); this.go('home') }
+  go(screen) { this.screen = screen; this.t = 0; this.hits = []; this.sel = null; this.over = null; this.focus = 0; this.dirty = true; this.last = -1 }
+  /** change screen, keep the wheel */
+  go2(screen) { const s = this.sel; this.go(screen); this.sel = s }
+  hit(x, y) { return this.hits.find(h => x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) }
+  hover(x, y) { const h = x === undefined ? null : this.hit(x, y); if (h?.id !== this.over) { this.over = h?.id ?? null; this.dirty = true } return !!h }
+  tap(x, y) { const h = this.hit(x, y); if (h) { this.press = h.id; this.pressT = 0; h.f(); this.dirty = true } return !!h }
+  key(c) {
+    if (this.screen === 'help' && /Enter|Space|Escape/.test(c)) return this.go('home')
+    if (this.screen === 'home') { if (c === 'Enter' || c === 'Space') this.on.play(); return }
+    if (this.screen !== 'scan' || this.sel) return; const ids = Object.keys(this.specs); if (/^Arrow/.test(c)) { this.focus = (this.focus + (/Left|Up/.test(c) ? ids.length - 1 : 1)) % ids.length; this.dirty = true } if (c === 'Enter' || c === 'Space') this.pick(ids[this.focus]); if (c === 'Escape') this.go('home')
+  }
+  pick(id) { if (this.sel) return; this.sel = id; this.selT = this.t; this.dirty = true; this.on.connect(id) }
+  /** true when the picture changed */
+  update(dt) { this.t += dt; if (this.press) { this.pressT += dt; this.dirty = true; if (this.pressT > .18) this.press = null } const live = this.screen === 'scan' || this.screen === 'link', tick = Math.floor(this.t * 30); if (live && tick !== this.last) { this.last = tick; this.dirty = true } if (!this.dirty) return false; this.dirty = false; this.draw(); return true }
+
+  btn(id, x, y, w, h, ic, label, f, { on, color = C.teal, off } = {}) {
+    const g = this.g, hot = this.over === id || this.press === id; rect(g, x, y, w, h, 12, on ? C.bg : off ? C.off : C.tile); if (on) rect(g, x, y, w, h, 12, color, hot ? .34 : .2); else if (hot) rect(g, x, y, w, h, 12, '#fff', .08)
+    const ink = on ? color : off ? C.faint : C.dim; icon(g, ic, x + w / 2, y + h * .42, on ? 38 : 27, ink); text(g, label, x + w / 2, y + h * (on ? .74 : .66), on ? 17 : 11.5, ink, { w: 500, a: 'center' }); if (f) this.hits.push({ id, x, y, w, h, f })
+  }
+  draw() {
+    const g = this.g; g.setTransform(this.s, 0, 0, this.s, 0, 0); g.fillStyle = C.bg; g.fillRect(0, 0, W, H); this.hits = []
+    const d = new Date(); text(g, `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`, 30, 25, 14, C.dim, { w: 500 }); icon(g, 'battery_full', 374, 24, 17, C.dim); for (let i = 0; i < 4; i++) rect(g, 338 + i * 5, 29 - i * 3.2, 3.4, 3 + i * 3.2, 1, C.dim)
+    rect(g, W / 2 - 53, 886, 106, 4, 2, '#fff', .9); this[this.screen === 'link' ? 'home' : this.screen]()
+  }
+  home() {
+    const g = this.g, q = this.get(), link = this.screen === 'link' ? this.specs[this.sel] : null
+    g.fillStyle = link ? C.live : C.red; g.beginPath(); g.arc(27, 79, 5, 0, 7); g.fill(); text(g, link ? link.name.replace('InMotion ', '') : 'Disconnected', 39, 80, 17, C.text, { w: 500 })
+    icon(g, 'radio_button_unchecked', 235, 79, 25, C.dim); icon(g, 'battery_full', 283, 79, 24, C.dim); icon(g, 'bluetooth', 330, 79, 24, link ? C.teal : C.dim); icon(g, 'settings', 377, 79, 24, C.dim); if (!link) this.hits.push({ id: 'bt', x: 308, y: 57, w: 44, h: 44, f: () => this.on.play() })
+    text(g, 'P', 35, 138, 36, link ? '#2c2c2c' : C.dim, { w: 700, a: 'center' }); text(g, 'D', 35, 186, 36, link ? C.green : '#2c2c2c', { w: 700, a: 'center' }); icon(g, 'my_location', 377, 135, 30, link ? C.green : C.faint); icon(g, 'map', 36, 366, 27, link ? C.green : C.faint); icon(g, 'photo_camera', 377, 367, 28, link ? C.green : C.faint)
+    dial(g, 202, 257, 290, { v: 0, max: link ? Math.round(q.units === 'mph' ? link.topMph : link.topMph * 1.609) : q.units === 'mph' ? 50 : 80 }); text(g, q.units, 202, 366, 38, C.dim, { a: 'center' })
+    const T = link ? [['BATTERY', '100%', C.green], ['TEMP', '24°C', C.orange], ['VOLTAGE', (this.sel === 'p6' ? '235.2' : '134.4') + 'V', C.blue], ['AMPS', '0.0A', C.green], ['PWM', '0%', C.orange], ['TRIP', '0.0 km', C.green]]
+      : [['BEST LAP', q.best, C.green], ['TOP SPEED', q.top, C.orange], ['LAST LAP', q.last, C.blue], ['RIDES', q.rides, C.green], ['FALLS', q.falls, C.orange], ['TRIP', q.trip, C.green]]
+    T.forEach(([a, b, c], i) => tile(g, i % 2 ? 206 : 16, 408 + (i >> 1) * 70, 183, 60, a, b, c))
+    if (link) { for (const [i, a, b] of [[0, 'volume_up', 'Horn'], [1, 'my_location', 'Light'], [2, 'play_arrow', 'Voice'], [3, 'help', 'Legal mode'], [4, 'sports_score', 'Race'], [5, 'replay', 'Recorder']]) this.btn('x' + i, 16 + (i % 3) * 127, 621 + (i > 2 ? 110 : 0), 119, 102, a, b, null, { off: i > 2 && i !== 4 }) }
+    else { this.btn('play', 16, 621, 246, 102, 'play_arrow', 'Play', () => this.on.play(), { on: true }); this.btn('sound', 270, 621, 119, 102, q.sound ? 'volume_up' : 'volume_off', q.sound ? 'Sound on' : 'Sound off', () => this.on.sound()); this.btn('units', 16, 731, 119, 102, 'straighten', q.units, () => this.on.units()); this.btn('quality', 143, 731, 119, 102, 'tune', q.quality + ' quality', () => this.on.quality()); this.btn('help', 270, 731, 119, 102, 'help', 'How to ride', () => this.go('help')) }
+    text(g, 'ODO', 29, 861, 10, C.dim, { w: 500 }); text(g, q.odo, 52, 861, 12.5, C.text, { w: 700 }); text(g, 'EUC Planet', 202, 861, 11.5, C.dim, { a: 'center' }); text(g, 'game 0.1', 375, 861, 11, C.faint, { a: 'right' })
+  }
+  bar(title) { const g = this.g; icon(g, 'arrow_back', 28, 80, 24, C.text); text(g, title, 56, 81, 21, C.text); if (!this.sel) this.hits.push({ id: 'back', x: 4, y: 56, w: 50, h: 48, f: () => this.go('home') }) }
+  scan() {
+    const g = this.g, t = this.t, sel = this.sel; this.bar('Connect to wheel')
+    const a = t * 5; g.lineWidth = 4; g.lineCap = 'round'; g.strokeStyle = C.teal; g.beginPath(); g.arc(40, 146, 17, a, a + 1.2 + Math.sin(t * 3) * .9 + 1.2); g.stroke(); text(g, sel ? `Connecting to ${this.specs[sel].name.replace('InMotion ', '')}…` : 'Searching…', 74, 147, 17, C.text)
+    text(g, 'Show all devices', 16, 200, 17, C.text); text(g, 'Turn on if your wheel does not appear.', 16, 222, 13, C.dim); g.lineWidth = 2; g.strokeStyle = C.faint; g.beginPath(); g.roundRect(338, 194, 50, 30, 15); g.stroke(); g.fillStyle = C.faint; g.beginPath(); g.arc(353, 209, 8, 0, 7); g.fill()
+    Object.entries(this.specs).forEach(([id, s], i) => {
+      const at = .45 + i * .4; if (t < at) return; const k = Math.min(1, (t - at) / .2), y = 258 + i * 92 + (1 - k) * 14, mph = this.get().units === 'mph'; g.globalAlpha = k; const hot = this.over === id || (!this.over && this.focus === i && !sel) || sel === id
+      rect(g, 16, y, 373, 84, 12, C.tile, k * (sel && sel !== id ? .4 : 1)); if (hot) { g.strokeStyle = C.teal; g.lineWidth = 2; g.globalAlpha = k * .9; g.beginPath(); g.roundRect(17, y + 1, 371, 82, 11); g.stroke() } g.globalAlpha = 1
+      const al = k * (sel && sel !== id ? .4 : 1); icon(g, 'bluetooth', 44, y + 42, 26, C.teal, al); text(g, s.name, 70, y + 31, 21, C.text, { alpha: al }); text(g, `${mph ? s.topMph + ' mph' : Math.round(s.topMph * 1.609) + ' km/h'} · ${s.mass} kg · ${s.torque} N·m`, 70, y + 58, 14, C.dim, { alpha: al })
+      text(g, `${-41 - i * 9 - (Math.floor(t * 1.5 + i) % 3)} dBm`, 374, y + 31, 13, C.dim, { a: 'right', alpha: al }); if (!sel) this.hits.push({ id, x: 16, y, w: 373, h: 84, f: () => this.pick(id) })
+    })
+  }
+  help() {
+    const g = this.g; this.bar('How to ride'); const ph = this.get().phone
+    const L = ph ? [['Punch', 'Hold the upper half of the screen'], ['Brake', 'Hold the lower half'], ['Carve', 'Tilt the phone']] : [['Punch', 'Up or W'], ['Brake', 'Down, S or Space'], ['Carve', 'Left and Right'], ['Restart', 'R'], ['Frame rate', 'F']]
+    const M = [['Beeps', 'PWM over 80%. Ease off.'], ['Tiltback', 'Over 90%. The wheel pushes back.'], ['Cutout', '100%. No torque left. You fall.'], ['Wobble', 'Fast and straight builds it. Carve or brake.']]
+    let y = 130; for (const [h, l] of [['Controls', L], ['Limits', M]]) { text(g, h, 16, y, 21, C.dim, { w: 700 }); y += 24; for (const [a, b] of l) { rect(g, 16, y, 373, 54, 12, C.tile); text(g, a, 32, y + 28, 16, C.text, { w: 500 }); text(g, b, 374, y + 28, 13, C.dim, { a: 'right' }); y += 62 } y += 26 }
+  }
+}
+
+/** the small panel while riding: dial, battery and PWM, coloured like the app's alarms */
+export function drawHud(g, w, h, s) {
+  g.clearRect(0, 0, w, h); rect(g, 0, 0, w, h, 22, C.bg, .74); const col = s.load > .9 ? C.red : s.load > .8 ? C.orange : C.green
+  dial(g, w / 2, 122, s.max > 99 ? 226 : 240, { v: s.v, max: s.max, color: col, ink: '#c9c9c9', track: '#3a3a3a' }); text(g, s.units, w / 2, 214, 26, '#c9c9c9', { a: 'center' })
+  const tw = (w - 32) / 2; tile(g, 12, 240, tw, 58, 'BATTERY', Math.round(s.soc * 100) + '%', s.soc < .25 ? C.red : s.soc < .5 ? C.orange : C.green); tile(g, 20 + tw, 240, tw, 58, 'PWM', Math.round(clamp(s.load, 0, 1) * 100) + '%', col, s.hist)
+}

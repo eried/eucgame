@@ -1,34 +1,24 @@
-:root { --ink: #fff6e6; --hot: #ff8a3d; --bad: #ff4b32; --shade: 0 1px 14px #0009, 0 0 2px #0007 }
+@font-face { font-family: Roboto; font-weight: 400; src: url(/assets/font/roboto-latin-400-normal.woff2) }
+@font-face { font-family: Roboto; font-weight: 500; src: url(/assets/font/roboto-latin-500-normal.woff2) }
+@font-face { font-family: Roboto; font-weight: 700; src: url(/assets/font/roboto-latin-700-normal.woff2) }
+:root { --text: #e0e0e0; --dim: #b4b4b4; --teal: #26c6da; --shade: 0 1px 14px #000a, 0 0 2px #0008 }
 * { box-sizing: border-box; margin: 0 }
 [hidden] { display: none !important }
-html { background: #0c0f14 }
-html, body { height: 100%; overflow: hidden; color: var(--ink); font: 500 16px/1.35 "Avenir Next", "Segoe UI Variable Display", "Segoe UI", Roboto, system-ui, sans-serif; -webkit-font-smoothing: antialiased; user-select: none; -webkit-user-select: none; overscroll-behavior: none }
-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none }
-#hud { position: fixed; inset: 0; pointer-events: none; text-shadow: var(--shade); transition: opacity .4s; font-variant-numeric: tabular-nums; padding: max(20px, 3.2vh, env(safe-area-inset-top)) max(24px, 3vw, env(safe-area-inset-right)) max(20px, 3.4vh, env(safe-area-inset-bottom)) max(24px, 3vw, env(safe-area-inset-left)) }
-.menu #hud, .over #hud, .down #hud { opacity: 0 }
-#dash { position: absolute; left: max(24px, 3vw, env(safe-area-inset-left)); bottom: max(20px, 3.4vh, env(safe-area-inset-bottom)); width: clamp(168px, 17vw, 270px) }
-#speed { display: flex; align-items: baseline; gap: 8px }
-#num { font-size: clamp(54px, 9.4vh, 108px); font-weight: 700; letter-spacing: -.05em; line-height: .82 }
-#unit { font-size: clamp(16px, 2.3vh, 24px); font-weight: 600; opacity: .85 }
-#load { position: relative; height: 7px; margin-top: 18px; background: #fff3; border-radius: 4px; box-shadow: 0 0 12px #0005 }
-#bar { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 4px; background: var(--ink) }
-#load u { position: absolute; top: -4px; bottom: -4px; width: 2px; background: #0b0e13a0 }
-.beep #bar { background: var(--hot) } .tilt #bar { background: var(--bad) }
-#small { display: flex; justify-content: space-between; margin-top: 8px; font-size: 14px } #small b { font-weight: 700 }
-#race { display: flex; flex-direction: column; gap: 2px; font-size: clamp(15px, 1.9vh, 19px) } #clock { font-size: clamp(24px, 3.8vh, 42px); font-weight: 700; letter-spacing: -.03em; line-height: 1.05 }
-#say { position: absolute; left: 0; right: 0; top: 24vh; text-align: center; font-size: clamp(24px, 4.6vh, 52px); font-weight: 700; letter-spacing: -.03em; line-height: 1.05; opacity: 0; transition: opacity .18s } #say.on { opacity: 1 } #say.bad { color: #ff9a80 }
-#menu, #end { position: fixed; left: max(28px, 4vw, env(safe-area-inset-left)); bottom: max(28px, 6vh, env(safe-area-inset-bottom)); max-width: min(560px, calc(100vw - 56px)); text-shadow: var(--shade); transition: opacity .4s }
-body::before { content: ''; position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: 0; transition: opacity .5s; background: linear-gradient(75deg, #0a0c12d9, #0a0c1280 38%, #0a0c1200 66%) } .menu::before, .over::before { opacity: 1 }
-canvas { z-index: -1 }
-body:not(.menu) #menu { opacity: 0; pointer-events: none }
-h1, h2 { font-size: clamp(46px, 10vh, 112px); font-weight: 700; letter-spacing: -.05em; line-height: .92 } #tag, #etip { margin-top: 14px; font-size: clamp(16px, 2.3vh, 23px); max-width: 30em }
-#pick { display: flex; gap: 10px; margin: 26px 0 16px; flex-wrap: wrap }
-#pick button { flex: 1 1 190px; text-align: left; padding: 12px 16px; border-radius: 10px; border: 2px solid #fff4; background: #0a0c1266; color: inherit; font: inherit; line-height: 1.3; cursor: pointer; text-shadow: none } #pick b { display: block; font-size: 19px; font-weight: 700 } #pick span { font-size: 14px; opacity: .88 } #pick [aria-checked=true] { border-color: var(--hot); background: #ff8a3d2e }
-#go, #end button { min-height: 52px; padding: 0 30px; border: 0; border-radius: 10px; background: var(--hot); color: #1a0d04; font: inherit; font-size: 19px; font-weight: 700; cursor: pointer } #go:disabled { background: #fff3; color: var(--ink); cursor: default } #end .ghost { background: #0a0c1266; color: var(--ink); box-shadow: inset 0 0 0 2px #fff4; margin-left: 10px }
-:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px }
-#gpu { margin-top: 10px; font-size: 14px; opacity: .88 } #gpu:empty { display: none }
-#keys, #how { margin-top: 18px; font-size: 15px } #how { display: none } kbd { font: inherit; font-weight: 700; border: 1.5px solid #fff9; border-radius: 6px; padding: 1px 8px; margin: 0 2px 0 10px } kbd:first-child { margin-left: 0 }
-#esum { display: flex; gap: 30px; margin: 22px 0 26px; font-variant-numeric: tabular-nums } dt { font-size: 14px; opacity: .88 } dd { margin: 0; font-size: clamp(22px, 3.4vh, 36px); font-weight: 700; letter-spacing: -.03em }
+html { background: #0d0d0d }
+html, body { height: 100%; overflow: hidden; color: var(--text); font: 400 16px/1.4 Roboto, "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; user-select: none; -webkit-user-select: none; overscroll-behavior: none }
+#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none }
+#hud { position: fixed; inset: 0; pointer-events: none; text-shadow: var(--shade); transition: opacity .4s; font-variant-numeric: tabular-nums }
+.menu #hud, .over #hud, .down #hud, .intro #hud { opacity: 0 }
+#dash { position: absolute; left: max(22px, env(safe-area-inset-left)); bottom: max(22px, env(safe-area-inset-bottom)); width: min(236px, 28vh); aspect-ratio: 236 / 310 }
+#race { position: absolute; left: max(26px, env(safe-area-inset-left)); top: max(20px, env(safe-area-inset-top)); display: flex; flex-direction: column; font-size: 17px; font-weight: 500 } #clock { font-size: 38px; font-weight: 700; line-height: 1.1 }
+#say { position: absolute; left: 0; right: 0; top: 22vh; text-align: center; font-size: clamp(26px, 4.8vh, 50px); font-weight: 700; line-height: 1.1; color: #fff; opacity: 0; transition: opacity .18s } #say.on { opacity: 1 } #say.bad { color: #ff9a92 }
+#end { position: fixed; left: 50%; bottom: max(5vh, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(420px, calc(100vw - 32px)); padding: 24px; border-radius: 28px; background: #1a1a1af2; animation: up .28s cubic-bezier(.2, .8, .2, 1) } @keyframes up { from { transform: translate(-50%, 24px); opacity: 0 } }
+h2 { font-size: 28px; font-weight: 500; line-height: 1.2 } #etip { margin-top: 6px; color: var(--dim) }
+#esum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 18px 0 20px; text-align: center; font-variant-numeric: tabular-nums } #esum div { background: #2a2a2a; border-radius: 12px; padding: 9px 4px 10px } dt { font-size: 12px; font-weight: 500; text-transform: uppercase; color: var(--dim) } dd { margin: 0; font-size: 20px; font-weight: 700; color: #66bb6a }
+.row { display: flex; justify-content: flex-end; gap: 8px } #end button { min-height: 48px; padding: 0 26px; border: 0; border-radius: 24px; background: var(--teal); color: #0d0d0d; font: inherit; font-weight: 500; cursor: pointer } #end .ghost { background: none; color: var(--teal); padding: 0 16px } #end button:hover { filter: brightness(1.12) }
+:focus-visible { outline: 3px solid #fff; outline-offset: 2px }
+#load { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; background: #0d0d0d; transition: opacity .6s } #load b { font-size: 40px; font-weight: 700 } #load span { color: var(--dim) } .ready #load, #load.off { opacity: 0; pointer-events: none }
+#gpu { position: fixed; left: 24px; bottom: 20px; max-width: 34em; font-size: 14px; text-shadow: var(--shade); pointer-events: none; transition: opacity .4s } body:not(.menu) #gpu { opacity: 0 }
 #stats { position: fixed; right: 12px; top: 12px; font: 500 12px/1.5 ui-monospace, Consolas, monospace; background: #000b; padding: 9px 12px; border-radius: 8px; white-space: pre; z-index: 5 }
-@media (pointer: coarse) { #keys { display: none } #how { display: block } }
-@media (max-height: 480px) { h1, h2 { font-size: 44px } #tag, #etip { margin-top: 6px; font-size: 15px } #pick { margin: 12px 0 10px } #pick button { padding: 7px 12px } #how { margin-top: 8px } #menu, #end { bottom: 18px } #esum { margin: 10px 0 12px } }
+@media (max-height: 480px), (max-width: 480px) { #clock { font-size: 28px } #race { font-size: 15px } #esum { margin: 12px 0 } }
+@media (max-aspect-ratio: 3/4) { #dash { left: auto; right: max(14px, env(safe-area-inset-right)); bottom: auto; top: max(14px, env(safe-area-inset-top)); width: min(200px, 34vw) } #say { top: 27vh } }

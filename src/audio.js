@@ -11,6 +11,9 @@ export class Sound {
     this.m1 = osc('sawtooth', 0); this.m2 = osc('sine', 0); this.m3 = osc('triangle', 0); const f = this.mf = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1500; for (const m of [this.m1, this.m2, this.m3]) m.g.connect(f); f.connect(out)
     this.next = 0
   }
+  mute(m) { if (this.master) this.master.gain.value = m ? 0 : .8 }
+  /** the wheel's hello when the app links to it */
+  chime() { if (this.c) { this.beep(1400, .07); setTimeout(() => this.beep(2100, .10), 130) } }
   set(p, v, t = .06) { p.setTargetAtTime(v, this.c.currentTime, t) }
   frame(r, on, cars, slide) {
     if (!this.c) return; const v = on ? r.v : 0, load = clamp(Math.abs(r.lean) * .7 + Math.max(0, r.load - .5)), f = 40 + v / (r.spec.tire.radius * 6.283) * 30   // 30 pole pairs, a common hub motor layout (design)

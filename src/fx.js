@@ -7,7 +7,7 @@ export class Fx {
     this.a = new Float32Array(N * 4); this.b = new Float32Array(N * 4); this.p = Array.from({ length: N }, () => ({ t: 1, life: 1, x: 0, y: -99, z: 0, vx: 0, vy: 0, vz: 0, s0: 0, s1: 0, k: 0 })); this.i = 0
     const m = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false }), A = this.A = new THREE.InstancedBufferAttribute(this.a, 4), B = this.B = new THREE.InstancedBufferAttribute(this.b, 4), a = instancedDynamicBufferAttribute(A), b = instancedDynamicBufferAttribute(B)
     m.positionNode = a.xyz; m.scaleNode = a.w
-    const d = length(uv().sub(.5)).mul(2), spark = b.y, soft = saturate(float(1).sub(d)); m.colorNode = mix(vec3(.62, .50, .36), vec3(14, 6.5, 1.6), spark); m.opacityNode = mix(soft.mul(soft).mul(.5), smoothstep(1, .2, d), spark).mul(b.x); m.fog = false
+    const d = length(uv().sub(.5)).mul(2), spark = b.y, soft = saturate(float(1).sub(d)); m.colorNode = mix(vec3(.50, .41, .31), vec3(14, 6.5, 1.6), spark); m.opacityNode = mix(soft.mul(soft).mul(float(3).sub(soft.mul(2))).mul(.30), smoothstep(1, .2, d), spark).mul(b.x); m.fog = false
     const s = this.s = new THREE.Sprite(m); s.count = N; s.frustumCulled = false; s.renderOrder = 20; scene.add(s)
   }
   add(kind, x, y, z, vx, vy, vz, life, s0, s1) { Object.assign(this.p[this.i = (this.i + 1) % N], { t: 0, life, x, y, z, vx, vy, vz, s0, s1, k: kind === 'spark' ? 1 : 0 }) }
