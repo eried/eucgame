@@ -5,7 +5,7 @@ import { makeSky, makeSun } from './sky.js'
 import { loadGround, makeLand, makeRoad, makeLake } from './terrain.js'
 import { makeFlora } from './flora.js'
 import { loadSpecs, makeWheel } from './wheel.js'
-import { RiderMesh, LOOKS, riderMaterials, Poser } from './rider.js'
+import { RiderMesh, loadRider, LOOKS, riderMaterials, Poser } from './rider.js'
 import { Ride, Pilot, BEEP, bendAhead } from './euc.js'
 import { ICON } from './icons.js'
 import { Ragdoll } from './ragdoll.js'
@@ -42,7 +42,7 @@ async function boot() {
   await renderer.init(); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap
   const tl = new THREE.TextureLoader(), load = (u, s) => tl.loadAsync(u).then(t => { if (s) t.colorSpace = THREE.SRGBColorSpace; return t })
   const step = s => { $('lt').textContent = s; return new Promise(r => setTimeout(r, 0)) }
-  const [T, sp, ln, dn, dd] = await Promise.all([loadGround(load), loadSpecs(), load('assets/tex/leather_n.jpg'), load('assets/tex/denim_n.jpg'), load('assets/tex/denim_d.jpg', true)])
+  const [T, sp, ln, dn, dd] = await Promise.all([loadGround(load), loadSpecs(), load('assets/tex/leather_n.jpg'), load('assets/tex/denim_n.jpg'), load('assets/tex/denim_d.jpg', true), loadRider()])
   for (const t of [ln, dn, dd]) t.wrapS = t.wrapT = THREE.RepeatWrapping; specs = sp
   sky = await makeSky(scene, renderer, load); sun = makeSun(scene, TIER)
   await step('Shaping the land'); makeLand(scene, T); makeRoad(scene, T); makeLake(scene, T, sky.tex)
