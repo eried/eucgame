@@ -13,6 +13,7 @@ const fl = new THREE.Mesh(new THREE.CircleGeometry(30, 40).rotateX(-Math.PI / 2)
 await loadRider(); const specs = await loadSpecs(), t0 = performance.now(), mats = riderMaterials(T, LOOKS[q.look || 'black']), wheels = {}, rm = new RiderMesh(scene, mats)
 for (const k in specs) { wheels[k] = await makeWheel(k, specs[k]); scene.add(wheels[k].root) }
 console.log('build', performance.now() - t0 | 0, 'tris', rm.meshes.map(m => m.geometry.index.count / 3 | 0).join())
+window.rm = rm; window.THREE = THREE; window.TSL = await import('three/tsl')
 window.view = async (o) => {
   const w = wheels[o.wheel || 'v14'], P = new Poser(), r = { spec: w.spec, v: 10, lean: 0, roll: 0, wheelRoll: 0, wheelYaw: 0, wobble: 0, wobPhase: 0, yawRate: 0, bump: 0, squash: 0, pitch: 0, heading: 0, x: 0, y: 0, z: 0, airborne: false, ...o }
   for (let i = 0; i < 200; i++) P.update(r, 1 / 60)

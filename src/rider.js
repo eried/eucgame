@@ -20,7 +20,17 @@ export const PARTS = [
   { n: 'thighR', p: 0, a: lR.a, b: lR.b, r: .083, m: 8.5 }, { n: 'shinR', p: 7, a: lR.b, b: lR.c, r: .058, m: 4 }, { n: 'footR', p: 8, a: lR.c, b: lR.d, r: .045, m: 1.6 },
   { n: 'thighL', p: 0, a: lL.a, b: lL.b, r: .083, m: 8.5 }, { n: 'shinL', p: 10, a: lL.b, b: lL.c, r: .058, m: 4 }, { n: 'footL', p: 11, a: lL.c, b: lL.d, r: .045, m: 1.6 }
 ]
-const ID = Object.fromEntries(PARTS.map((p, i) => [p.n, i]))
+// extra bones that share out the twist of the upper arms, so sleeves do not wring at the shoulder
+export const TWIST = [[3, 0], [3, .5], [5, 0], [5, .5]], N13 = PARTS.length
+const qr = new THREE.Quaternion(), qt = new THREE.Quaternion(), q0 = new THREE.Quaternion()
+export function twistBone(k, q, out) {
+  const [i, f] = TWIST[k], s = i === 3 ? 1 : -1; qr.copy(q[1]).invert().multiply(q[i]); if (qr.w < 0) qr.set(-qr.x, -qr.y, -qr.z, -qr.w)
+  const d = qr.x * s * sa - qr.y * ca; qt.set(s * sa * d, -ca * d, 0, qr.w).normalize(); qr.multiply(q0.copy(qt).invert()); return out.copy(q[1]).multiply(qr).multiply(q0.identity().slerp(qt, f))
+}
+/** 13 part weights to 17 bone weights, at a point of the standing pose */
+export function shareTwist(w, x, y) {
+  const o = new Float32Array(17); o.set(w); for (const [i, l, k] of [[3, aR, 13], [5, aL, 15]]) { if (!w[i]) continue; const t = clamp(((x - l.a[0]) * Math.sign(l.a[0]) * sa - (y - l.a[1]) * ca) / LEN.ua) * 2; o[k] = w[i] * Math.max(0, 1 - t); o[k + 1] = w[i] * (1 - Math.abs(1 - t)); o[i] = w[i] * Math.max(0, t - 1) } return o
+}
 
 // ---------------------------------------------------------------- shapes, baked by tools/bake-rider.mjs
 let GEO
@@ -36,7 +46,7 @@ export async function loadRider(url = 'assets/rider/rider.bin') {
 }
 
 // change these to dress the riders: gloss 0 = matt cloth, 1 = polished leather and lacquer
-export const SKIN = 0xc09179, LOOKS = {
+export const SKIN = 0xb9917f, LOOKS = {
   black: { main: 0x0b0d11, trim: 0x1b1e23, light: 0x4a4f57, shell: 0x07080a, sole: 0x17181a, pants: 0x0c0e12, armor: 0x101215, gloss: 1 },
   white: { main: 0xd8d6cf, trim: 0x0f6f8c, light: 0x16181c, pants: 0x23262b, armor: 0x2f8aa3, skin: 0x7a4d36, gloss: 0 },
 }
@@ -61,15 +71,15 @@ export function riderMaterials(T, look) {
   })
   const pt = attribute('pat', 'vec3'), lin = (f, k) => { const a = texture(T.linenN, pt.xy.mul(f)).xy, b = texture(T.linenN, pt.zy.mul(f)).xy; return mix(a, b, side).mul(2).sub(1).mul(k) }
   const bump = d => { const t = normalize(cross(normalView, cameraViewMatrix.mul(vec4(0, 1, .01, 0)).xyz)); return normalize(normalView.add(t.mul(d.x)).add(cross(normalView, t).mul(d.y))) }
-  const woven = () => { const m = new THREE.MeshPhysicalNodeMaterial({ side: THREE.DoubleSide, sheenRoughness: .5, specularIntensity: .6 }); m.sheenNode = C(look.light).mul(shine(.5, .35)); m.positionNode = flutter(); return m }
+  const woven = () => { const m = new THREE.MeshPhysicalNodeMaterial({ side: THREE.DoubleSide, sheenRoughness: .5, specularIntensity: .4 }); m.sheenNode = C(look.light).mul(shine(.5, .35)); m.positionNode = flutter(); return m }
   // the small creases a worn jacket keeps, stronger along the seams
   const crumple = k => { const w = mx_noise_float(pt.mul(7)).mul(.05), a = pt.add(w); return vec2(mx_noise_float(a.mul(vec3(34, 15, 34))).add(mx_noise_float(a.mul(vec3(70, 40, 70)).add(9)).mul(.5)), mx_noise_float(a.mul(vec3(15, 36, 15)).add(4)).add(mx_noise_float(a.mul(vec3(40, 74, 40)).add(2)).mul(.5))).mul(k) }
   const J = woven(); {
-    const ax = abs(pt.x), along = dot(vec2(ax.sub(SH), pt.y.sub(1.435)), vec2(sa, -ca)), out = dot(vec2(ax.sub(SH), pt.y.sub(1.435)), vec2(ca, sa)), arm = smoothstep(.012, .016, along.sub(out.mul(.12))).mul(step(.17, ax)).mul(step(-.10, out)), torso = float(1).sub(arm), behind = step(0, pt.z)
+    const ax = abs(pt.x), along = dot(vec2(ax.sub(SH), pt.y.sub(1.435)), vec2(sa, -ca)), out = dot(vec2(ax.sub(SH), pt.y.sub(1.435)), vec2(ca, sa)), as = along.sub(out.mul(.12)).sub(.014).sub(max(out.negate().sub(.03), 0).mul(1.6)), arm = smoothstep(-.001, .001, as).mul(step(.12, ax)), torso = float(1).sub(arm), behind = step(0, pt.z)
     const yk = pt.y.sub(1.345).sub(ax.mul(ax).add(.0009).sqrt().mul(.22)), yoke = smoothstep(-.001, .001, yk).mul(torso), flank = smoothstep(.1335, .1350, ax.add(pt.y.sub(1.2).mul(.10))).mul(torso).mul(float(1).sub(yoke)), fore = band(along, .285, .520).mul(arm)
     const line = (d, w) => smoothstep(w, w * .45, abs(d)), stitch = d => line(abs(d).sub(.0042), .0007).mul(step(-.25, sin(pt.y.add(pt.x).add(pt.z).mul(1500))))
-    const cs = ax.add(pt.y.sub(1.2).mul(.10)).sub(.134), as = along.sub(out.mul(.12)).sub(.014), vent = ax.sub(.082).add(pt.y.sub(1.2).mul(.06)), ventOn = band(pt.y, 1.085, 1.265).mul(behind).mul(torso)
-    const seams = line(yk, .0012).mul(torso).add(line(cs, .0012).mul(torso)).add(line(as, .0012).mul(step(.17, ax)).mul(step(-.10, out))).add(line(along.sub(.285), .0012).mul(arm)).add(line(vent, .0040).mul(ventOn)).clamp(0, 1), sew = stitch(yk).mul(torso).add(stitch(cs).mul(torso).mul(float(1).sub(yoke))).add(stitch(as).mul(step(.17, ax)).mul(step(-.10, out))).clamp(0, 1)
+    const cs = ax.add(pt.y.sub(1.2).mul(.10)).sub(.134), vent = ax.sub(.082).add(pt.y.sub(1.2).mul(.06)), ventOn = band(pt.y, 1.085, 1.265).mul(behind).mul(torso)
+    const seams = line(yk, .0012).mul(torso).add(line(cs, .0012).mul(torso)).add(line(as, .0012).mul(step(.12, ax))).add(line(along.sub(.285), .0012).mul(arm)).add(line(vent, .0040).mul(ventOn)).clamp(0, 1), sew = stitch(yk).mul(torso).add(stitch(cs).mul(torso).mul(float(1).sub(yoke))).add(stitch(as).mul(step(.12, ax))).clamp(0, 1)
     const pipe = line(yk.add(.0125), .0034).mul(torso).add(line(along.sub(.272), .0034).mul(arm)).clamp(0, 1), rp = pt.y.mul(720), rib = sin(rp).mul(flank).mul(smoothstep(1.4, .5, fwidth(rp)))
     const near = smoothstep(.035, .004, abs(yk)).mul(torso).add(smoothstep(.03, .004, abs(cs)).mul(torso)), bands = line(along.sub(LEN.ua - .052), .013).add(line(along.sub(LEN.ua + .062), .013)).add(line(along.sub(LEN.ua + .195), .013)).mul(arm).clamp(0, 1), heavy = yoke.add(fore).clamp(0, 1); let c = mix(main, trim, heavy.mul(.85)); c = mix(c, main.mul(.75), flank); c = mix(c, light, sew.mul(.55)); c = mix(c, main.mul(.25), seams); c = mix(c, vec3(.52, .54, .56), pipe); c = mix(c, trim.mul(.8), bands)
     J.colorNode = c.mul(mx_noise_float(pt.mul(9)).mul(.10).add(1)); J.normalNode = bump(mix(lin(5.2, .75), lin(2.4, 1.5), heavy).add(vec2(0, rib.mul(.22))).add(vec2(0, seams.mul(.25))).add(crumple(seams.add(near).clamp(0, 1).mul(.20).add(.10))))
@@ -78,13 +88,16 @@ export function riderMaterials(T, look) {
     const kneeP = band(pt.y, .40, .62).mul(step(pt.z, -.01)), pocket = line(max(abs(pt.y.sub(.70)).sub(.075), abs(pt.z.sub(.010)).sub(.062)), .0014).mul(outer); let c = mix(C(look.pants), trim, kneeP.mul(.7)); c = mix(c, light, sew.mul(.45)); c = mix(c, C(look.pants).mul(.3), leg.add(pocket).clamp(0, 1)); c = mix(c, trim.mul(.8), line(pt.y.sub(.445), .014).add(line(pt.y.sub(.275), .014)).clamp(0, 1)); P.colorNode = c.mul(mx_noise_float(pt.mul(8)).mul(.12).add(1)); P.normalNode = bump(mix(lin(4.2, .95), lin(2.4, 1.5), kneeP).add(crumple(.16))); P.roughnessNode = mx_noise_float(pt.mul(21)).mul(.06).add(shine(.90, .70)) }
   const U = new THREE.MeshPhysicalNodeMaterial({ roughness: .8 }); U.colorNode = main.mul(.7); U.normalNode = cloth(T.denimN, 7, .7)
   const B = new THREE.MeshStandardNodeMaterial({ roughness: shine(.7, .36) }); B.colorNode = mix(mix(vec3(.022), C(look.sole ?? look.light).mul(.8), smoothstep(.034, .031, pg.y)), trim, band(pg.y, .150, .165))
-  const G = new THREE.MeshStandardNodeMaterial({ roughness: .75 }), noLeft = uniform(0); { const t = dot(vec2(abs(pg.x).sub(aR.c[0]), pg.y.sub(aR.c[1])), vec2(sa, -ca)); const hm = attribute('hem', 'float'); G.colorNode = mix(C(look.skin ?? SKIN), mix(vec3(.012), trim, smoothstep(.62, .60, hm)), smoothstep(.49, .51, hm)); G.alphaTestNode = float(.5); G.opacityNode = float(1).sub(noLeft.mul(step(pg.x, 0))) }
-  const H = new THREE.MeshPhysicalNodeMaterial({ roughness: shine(.35, .24), clearcoat: 1, clearcoatRoughness: .06 }); { const ax = abs(pg.x), a = pg.y.sub(1.70 + HU).add(pg.z.mul(-.45)); let c = mix(look.shell === undefined ? light : C(look.shell), main, smoothstep(.028, .0265, ax)); c = mix(c, trim, band(ax, .031, .042)); c = mix(c, trim, band(a, -.075, -.030).mul(step(.042, ax))); c = mix(c, main, smoothstep(-.082, -.084, a).mul(step(.0, pg.z.add(.2)))); H.colorNode = c }
+  const G = new THREE.MeshStandardNodeMaterial({ roughness: .75 }), noLeft = uniform(0); { const t = dot(vec2(abs(pg.x).sub(aR.c[0]), pg.y.sub(aR.c[1])), vec2(sa, -ca)); const hm = attribute('hem', 'float'); const fl = C(look.skin ?? SKIN), rosy = mx_noise_float(pg.mul(95)).mul(.5).add(smoothstep(.055, .10, t).mul(.35)).clamp(0, 1); G.roughnessNode = mix(float(.52), float(.75), smoothstep(.49, .51, hm)); G.colorNode = mix(mix(fl, fl.mul(vec3(1.02, .74, .68)), rosy).mul(mx_noise_float(pg.mul(420)).mul(.10).add(1)), mix(vec3(.012), trim, smoothstep(.62, .60, hm)), smoothstep(.49, .51, hm)); G.alphaTestNode = float(.5); G.opacityNode = float(1).sub(noLeft.mul(step(pg.x, 0))) }
+  const H = new THREE.MeshPhysicalNodeMaterial({ roughness: shine(.35, .24), clearcoat: 1, clearcoatRoughness: .06 }); { const ax = abs(pg.x), a = pg.y.sub(1.70 + HU).add(pg.z.mul(-.45)); let c = mix(look.shell === undefined ? light : C(look.shell), main, smoothstep(.028, .0265, ax)); c = mix(c, trim, band(ax, .031, .042)); c = mix(c, trim, band(a, -.075, -.030).mul(step(.042, ax))); c = mix(c, main, smoothstep(-.082, -.084, a).mul(step(.0, pg.z.add(.2))))
+    // rubber seal round the eye port
+    const px = pg.z.add(.030).sub(pg.x.mul(pg.x).mul(.5)), py = abs(pg.y.sub(HU).sub(pg.z.add(.1).mul(.10).add(1.672))).sub(.043), hh = max(float(.030).sub(abs(px.sub(py))), 0).div(.030), port = max(px, py).add(hh.mul(hh).mul(.0075)), seal = smoothstep(.0050, .0040, port)
+    H.colorNode = mix(c, vec3(.006), seal); H.roughnessNode = mix(float(shine(.35, .24)), float(.8), seal); H.clearcoatNode = float(1).sub(seal) }
   const VI = new THREE.MeshPhysicalNodeMaterial({ color: 0x0a0b0f, roughness: .06, metalness: .4, clearcoat: 1, clearcoatRoughness: .02 })
   // polished metal with painted edges
   const metal = paint => { const m = new THREE.MeshPhysicalNodeMaterial({ metalness: .92, roughness: shine(.20, .16), clearcoat: 1, clearcoatRoughness: .03 }); m.colorNode = mix(C(look.armor ?? 0x9aa2ab), trim, paint.clamp()); m.metalnessNode = mix(float(shine(.92, .55)), float(shine(.35, .9)), paint.clamp()); m.envMapIntensity = 1.5; return m }
   const ax = abs(pg.x), along = dot(vec2(ax.sub(SH), pg.y.sub(1.435)), vec2(sa, -ca))
-  const S = new THREE.MeshPhysicalNodeMaterial({ color: look.skin ?? SKIN, roughness: .52, sheen: .3 })
+  const S = new THREE.MeshPhysicalNodeMaterial({ roughness: .55, sheen: .3 }); { const fl = C(look.skin ?? SKIN), stub = smoothstep(1.52, 1.60, pg.y.sub(pg.z.mul(.5))).mul(step(pg.z, .05)); S.colorNode = mix(fl, fl.mul(vec3(1.0, .76, .70)), mx_noise_float(pg.mul(38)).mul(.5).add(.15).clamp(0, 1)).mul(mix(vec3(1), vec3(.72, .74, .78), stub.mul(mx_noise_float(pg.mul(1500)).mul(.35).add(.65)))).mul(mx_noise_float(pg.mul(300)).mul(.06).add(1)) }
   const plates = metal(band(pg.y, 1.262, 1.300).mul(step(pg.z, 0)).add(band(ax, 0, .008).mul(step(0, pg.z)))), bracers = metal(band(along, .455, .485)), K = metal(band(pg.y, .572, .60))
   return { air: { wind, blow, mid }, noLeft, jacket: J, pants: P, base: U, boots: B, gloves: G, helmet: H, visor: VI, guards: K, neck: S, plates, bracers }
 }
@@ -93,12 +106,13 @@ export class RiderMesh {
   constructor(scene, mats) {
     this.group = new THREE.Group(); scene.add(this.group)
     this.bones = PARTS.map(p => { const b = new THREE.Bone(); b.position.set(...p.a); this.group.add(b); return b })
-    const inv = PARTS.map(p => new THREE.Matrix4().makeTranslation(-p.a[0], -p.a[1], -p.a[2])), sk = new THREE.Skeleton(this.bones, inv), G = GEO
+    for (const [i] of TWIST) { const b = new THREE.Bone(); this.group.add(b); this.bones.push(b) }
+    const inv = [...PARTS, ...TWIST.map(e => PARTS[e[0]])].map(p => new THREE.Matrix4().makeTranslation(-p.a[0], -p.a[1], -p.a[2])), sk = new THREE.Skeleton(this.bones, inv), G = GEO
     this.noLeft = mats.noLeft; this.air = mats.air; this.at = new THREE.Vector3(NaN, 0, 0); this.meshes = Object.keys(G).map(k => { const m = new THREE.SkinnedMesh(G[k], mats[k]); m.name = k; m.bind(sk, new THREE.Matrix4()); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; this.group.add(m); return m })
   }
   /** pose: arrays of joint positions and rotations in world space */
   apply(pose, dt = 1 / 60) {
-    this.bones.forEach((b, i) => { b.position.copy(pose.p[i]); b.quaternion.copy(pose.q[i]) })
+    this.bones.forEach((b, i) => { if (i < N13) { b.position.copy(pose.p[i]); b.quaternion.copy(pose.q[i]) } else { b.position.copy(pose.p[TWIST[i - N13][0]]); twistBone(i - N13, pose.q, b.quaternion) } })
     // the air he feels: his own speed turned round, plus a light breeze
     const { wind, blow, mid } = this.air, p = pose.p[1]; if (dt > 0) { t1.copy(this.at).sub(p).divideScalar(dt); if (t1.lengthSq() < 4900) { t1.x += .8; t1.z += 1.6; wind.value.lerp(t1, 1 - Math.exp(-9 * dt)) } } this.at.copy(p); mid.value.copy(p); blow.value = (blow.value + dt * (1.2 + Math.min(wind.value.length(), 30) * .62)) % 4096
   }
