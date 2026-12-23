@@ -12,11 +12,11 @@ Status: first notes. Sources 1-6 were read as search summaries only: those sites
 ## Controls (design)
 | Action | Keys | Phone |
 |---|---|---|
-| Punch | Up / W | hold upper half |
-| Brake | Down / S / Space | hold lower half |
-| Turn, carve | Left / Right | tilt (gyro) |
+| Punch | Up / W | right thumb up |
+| Brake | Down / S / Space | right thumb down |
+| Turn, carve | Left / Right | slide left thumb; tilt (gyro) as option |
 
-iOS asks permission for motion sensors after a tap, and only on HTTPS. A claude.ai artifact frame blocks them. Without motion data, slide the thumb sideways to turn.
+Touch is the default. Tilt: iOS asks permission for motion sensors after a tap, and only on HTTPS. A claude.ai artifact frame blocks them. Without motion data the thumb pad stays.
 
 ## Risk loop (design)
 - Load = speed + punch + hill + low battery. Beeps, then tiltback, then cutout and ragdoll.

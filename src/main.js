@@ -51,7 +51,8 @@ async function boot() {
   me.mesh = new RiderMesh(scene, riderMaterials(cloth, LOOKS.black)); foe.mesh = new RiderMesh(scene, riderMaterials(cloth, LOOKS.white))
   for (const k in specs) { wheels[k] = await makeWheel(k, specs[k]); wheels2[k] = await makeWheel(k, specs[k]); scene.add(wheels[k].root, wheels2[k].root) }
   await step('Charging the phone'); await Promise.all([400, 500, 700].map(w => document.fonts.load(w + ' 20px Roboto')))
-  app = new App(specs, { play: () => app.go('scan'), connect, sound: () => { S.mute = !S.mute; sound.mute(S.mute); keep({ mute: S.mute }) }, units: () => { units = units === 'mph' ? 'km/h' : 'mph'; keep({ units }) }, quality: () => { const o = Object.keys(TIERS), u = new URL(location.href); keep({ q: o[(o.indexOf(tier) + 1) % o.length] }); u.searchParams.delete('q'); u.href === location.href ? location.reload() : location.assign(u) } }, stats)
+  if (phone && saved('steer') === 'tilt') input.mode = 'tilt'
+  app = new App(specs, { play: () => app.go('scan'), connect, sound: () => { S.mute = !S.mute; sound.mute(S.mute); keep({ mute: S.mute }) }, units: () => { units = units === 'mph' ? 'km/h' : 'mph'; keep({ units }) }, quality: () => { const o = Object.keys(TIERS), u = new URL(location.href); keep({ q: o[(o.indexOf(tier) + 1) % o.length] }); u.searchParams.delete('q'); u.href === location.href ? location.reload() : location.assign(u) }, steer: async () => { const t = input.mode === 'touch' && await input.tiltOn(); if (!t) input.tiltOff(); keep({ steer: input.mode }); app.dirty = true } }, stats)
   held3 = await makePhone(cloth, app.c, renderer); scene.add(held3.root)
   traffic = new Traffic(scene, phone ? 5 : 7); fx = new Fx(scene); post = new Post(renderer, scene, camera, TIER.post); meter = new Meter(renderer, $('stats'), post, tier)
   $('gpu').textContent = /^intel/i.test(meter.gpu) && !phone ? 'Running on Intel graphics. If this computer has a bigger GPU, set the browser to High performance in the Windows graphics settings.' : meter.gpu.startsWith('WebGL') ? 'No WebGPU here, so this runs on WebGL and is slower.' : ''; setWheel(S.wheel); size(); toMenu(); ready = true
@@ -72,12 +73,12 @@ addEventListener('resize', size)
 const show = v => units === 'mph' ? v / MPH : v * 3.6
 const dist = m => units === 'mph' ? (m / 1609.344).toFixed(1) + ' mi' : (m / 1000).toFixed(1) + ' km', log = f => { const p = saved('st') || {}; keep({ st: { ...p, ...f(p) } }) }
 /** numbers for the phone's start screen */
-function stats() { const o = saved('st') || {}, n = v => v ? v.toFixed(1) + ' s' : '--'; return { units, phone, sound: !S.mute, quality: tier[0].toUpperCase() + tier.slice(1), best: n(Object.values(o.best || {}).sort((a, b) => a - b)[0]), last: n(o.last), top: o.top ? Math.round(show(o.top)) + ' ' + units : '--', rides: String(o.rides || 0), falls: String(o.falls || 0), trip: dist(o.trip || 0), odo: dist(o.odo || 0) } }
+function stats() { const o = saved('st') || {}, n = v => v ? v.toFixed(1) + ' s' : '--'; return { units, phone, steer: input.mode, sound: !S.mute, quality: tier[0].toUpperCase() + tier.slice(1), best: n(Object.values(o.best || {}).sort((a, b) => a - b)[0]), last: n(o.last), top: o.top ? Math.round(show(o.top)) + ' ' + units : '--', rides: String(o.rides || 0), falls: String(o.falls || 0), trip: dist(o.trip || 0), odo: dist(o.odo || 0) } }
 /** add what was ridden since the last call; tests do not count */
 function bank() { const d = me.ride.dist - S.bank; if (d < 1 || S.auto || S.script || S.solo) return; S.bank = me.ride.dist; log(p => ({ odo: (p.odo || 0) + d, trip: me.ride.dist, top: Math.max(p.top || 0, S.topV) })) }
-$('again').onclick = () => { input.askTilt(); again() }; $('home').onclick = () => toMenu()
+$('again').onclick = () => { if (input.mode === 'tilt') input.tiltOn(); again() }; $('home').onclick = () => toMenu()
 /** a wheel was tapped on the phone: link to it, then pull the camera back and ride. Runs inside the tap, so sound and the motion question are allowed */
-function connect(k) { input.askTilt(); sound.start(); sound.mute(S.mute); setWheel(k); S.link = 0 }
+function connect(k) { if (input.mode === 'tilt') input.tiltOn(); sound.start(); sound.mute(S.mute); setWheel(k); S.link = 0 }
 function setWheel(k) {
   S.wheel = k; me.w = wheels[k]; foe.w = wheels2[k]
   for (const j in wheels) { wheels[j].root.visible = j === k; wheels2[j].root.visible = j === k } me.ride = new Ride(specs[k]); foe.ride = new Ride(specs[k]); place(START)
@@ -221,5 +222,5 @@ addEventListener('visibilitychange', () => { held = document.hidden; last = 0; i
 function loop(t) { if (held) return; const raw = last ? Math.min((t - last) / 1000, .1) : 1 / 60; const real = last ? t - last : 0; last = t; meter.begin(); frame(Math.min(raw, 1 / 20)); meter.end(real) }
 
 /** hooks for tools/ride-test.mjs and for screenshots */
-window.game = { S, me, foe, get traffic() { return traffic }, get tour() { return tour }, R, start, again, toMenu, setWheel, camera, frame, tick, look, draw, renderer, get post() { return post }, get app() { return app }, get phone() { return held3 }, onScreen, run(sec, inp, dt = 1 / 60) { S.force = inp || null; for (let t = 0; t < sec; t += dt) { tick(dt * S.slow); look(dt) } S.force = null }, async shot(n = 2) { for (let i = 0; i < n; i++) { await new Promise(requestAnimationFrame); frame(1 / 60) } await renderer.backend.device?.queue.onSubmittedWorkDone() } }
+window.game = { S, input, me, foe, get traffic() { return traffic }, get tour() { return tour }, R, start, again, toMenu, setWheel, camera, frame, tick, look, draw, renderer, get post() { return post }, get app() { return app }, get phone() { return held3 }, onScreen, run(sec, inp, dt = 1 / 60) { S.force = inp || null; for (let t = 0; t < sec; t += dt) { tick(dt * S.slow); look(dt) } S.force = null }, async shot(n = 2) { for (let i = 0; i < n; i++) { await new Promise(requestAnimationFrame); frame(1 / 60) } await renderer.backend.device?.queue.onSubmittedWorkDone() } }
 boot().catch(fail)

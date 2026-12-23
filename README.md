@@ -14,13 +14,13 @@ Opens http://localhost:5173 in the browser. The menu is the EUC Planet app on th
 
 | | Keys | Phone |
 |---|---|---|
-| Punch | Up, W | hold upper half |
-| Brake | Down, S, Space | hold lower half |
-| Carve | Left, Right (A, D) | tilt |
+| Punch | Up, W | right thumb up |
+| Brake | Down, S, Space | right thumb down |
+| Carve | Left, Right (A, D) | slide left thumb, or tilt |
 
 R restart, N back to the phone, U mph or km/h, F frame rate.
 
-- Phone: `npm run phone`, open the `https://` network address, accept the certificate, tap Play and a wheel, allow motion.
+- Phone: `npm run phone`, open the `https://` network address, accept the certificate, tap Play and a wheel. The steering tile switches touch and tilt; tilt asks for motion access.
 - Benchmark: http://localhost:5173/?bench rides alone for 40 s and shows the result.
 - Tour: http://localhost:5173/?tour causes each kind of crash, then rides a lap. `?tour=crashes` skips the lap.
 - Quality: tile on the phone, or add `?q=high`, `?q=medium` or `?q=low`.

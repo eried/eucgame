@@ -23,7 +23,7 @@ export function tile(g, x, y, w, h, label, value, color, spark) {
 }
 
 export const W = 405, H = 900
-/** on: play(), connect(id), sound(), units(), quality(); get: what the tiles show */
+/** on: play(), connect(id), sound(), units(), quality(), steer(); get: what the tiles show */
 export class App {
   constructor(specs, on, get) { this.specs = specs; this.on = on; this.get = get; this.c = document.createElement('canvas'); this.s = 2; this.c.width = W * this.s; this.c.height = H * this.s; this.g = this.c.getContext('2d'); this.go('home') }
   go(screen) { this.screen = screen; this.t = 0; this.hits = []; this.sel = null; this.over = null; this.focus = 0; this.dirty = true; this.last = -1 }
@@ -60,7 +60,8 @@ export class App {
       : [['BEST LAP', q.best, C.green], ['TOP SPEED', q.top, C.orange], ['LAST LAP', q.last, C.blue], ['RIDES', q.rides, C.green], ['FALLS', q.falls, C.orange], ['TRIP', q.trip, C.green]]
     T.forEach(([a, b, c], i) => tile(g, i % 2 ? 206 : 16, 408 + (i >> 1) * 70, 183, 60, a, b, c))
     if (link) { for (const [i, a, b] of [[0, 'volume_up', 'Horn'], [1, 'my_location', 'Light'], [2, 'play_arrow', 'Voice'], [3, 'help', 'Legal mode'], [4, 'sports_score', 'Race'], [5, 'replay', 'Recorder']]) this.btn('x' + i, 16 + (i % 3) * 127, 621 + (i > 2 ? 110 : 0), 119, 102, a, b, null, { off: i > 2 && i !== 4 }) }
-    else { this.btn('play', 16, 621, 246, 102, 'play_arrow', 'Play', () => this.on.play(), { on: true }); this.btn('sound', 270, 621, 119, 102, q.sound ? 'volume_up' : 'volume_off', q.sound ? 'Sound on' : 'Sound off', () => this.on.sound()); this.btn('units', 16, 731, 119, 102, 'straighten', q.units, () => this.on.units()); this.btn('quality', 143, 731, 119, 102, 'tune', q.quality + ' quality', () => this.on.quality()); this.btn('help', 270, 731, 119, 102, 'help', 'How to ride', () => this.go('help')) }
+    else { this.btn('play', 16, 621, 246, 102, 'play_arrow', 'Play', () => this.on.play(), { on: true }); this.btn('sound', 270, 621, 119, 102, q.sound ? 'volume_up' : 'volume_off', q.sound ? 'Sound on' : 'Sound off', () => this.on.sound()); const row = [['units', 'straighten', q.units, () => this.on.units()], ['quality', 'tune', q.quality + ' quality', () => this.on.quality()], ...q.phone ? [['steer', q.steer === 'tilt' ? 'screen_rotation' : 'touch_app', q.steer === 'tilt' ? 'Tilt steering' : 'Touch steering', () => this.on.steer()]] : [], ['help', 'help', 'How to ride', () => this.go('help')]], w = (381 - row.length * 8) / row.length
+      row.forEach(([id, ic, label, f], i) => this.btn(id, 16 + i * (w + 8), 731, w, 102, ic, label, f)) }
     text(g, 'ODO', 29, 861, 10, C.dim, { w: 500 }); text(g, q.odo, 52, 861, 12.5, C.text, { w: 700 }); text(g, 'EUC Planet', 202, 861, 11.5, C.dim, { a: 'center' }); text(g, 'game 0.1', 375, 861, 11, C.faint, { a: 'right' })
   }
   bar(title) { const g = this.g; icon(g, 'arrow_back', 28, 80, 24, C.text); text(g, title, 56, 81, 21, C.text); if (!this.sel) this.hits.push({ id: 'back', x: 4, y: 56, w: 50, h: 48, f: () => this.go('home') }) }
@@ -76,8 +77,8 @@ export class App {
     })
   }
   help() {
-    const g = this.g; this.bar('How to ride'); const ph = this.get().phone
-    const L = ph ? [['Punch', 'Hold the upper half of the screen'], ['Brake', 'Hold the lower half'], ['Carve', 'Tilt the phone']] : [['Punch', 'Up or W'], ['Brake', 'Down, S or Space'], ['Carve', 'Left and Right'], ['Restart', 'R'], ['Frame rate', 'F']]
+    const g = this.g; this.bar('How to ride'); const { phone: ph, steer } = this.get()
+    const L = ph ? [['Punch', 'Right thumb up'], ['Brake', 'Right thumb down'], ['Carve', steer === 'tilt' ? 'Tilt the phone' : 'Slide the left thumb']] : [['Punch', 'Up or W'], ['Brake', 'Down, S or Space'], ['Carve', 'Left and Right'], ['Restart', 'R'], ['Frame rate', 'F']]
     const M = [['Beeps', 'PWM over 80%. Ease off.'], ['Tiltback', 'Over 90%. The wheel pushes back.'], ['Cutout', '100%. No torque left. You fall.'], ['Wobble', 'Fast and straight builds it. Carve or brake.'], ['Bends', 'The card shows the safe speed. Brake first.']]
     let y = 130; for (const [h, l] of [['Controls', L], ['Limits', M]]) { text(g, h, 16, y, 21, C.dim, { w: 700 }); y += 24; for (const [a, b] of l) { rect(g, 16, y, 373, 54, 12, C.tile); text(g, a, 32, y + 28, 16, C.text, { w: 500 }); text(g, b, 374, y + 28, 13, C.dim, { a: 'right' }); y += 62 } y += 26 }
   }
