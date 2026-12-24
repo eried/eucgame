@@ -1,5 +1,6 @@
 // The rider's phone and the hand that holds it. The hand is cut from the MakeHuman base mesh (CC0, tools/hand.mjs), smoothed, posed around the phone and given skin, nails and a fingerless glove here.
 // Phone space: x right, y up, z out of the screen, metres, origin in the middle.
+import { get } from './util.js'
 import * as THREE from 'three/webgpu'
 import { Fn, attribute, normalView, positionView, positionWorld, normalWorld, cameraPosition, vec2, vec3, vec4, float, mix, smoothstep, saturate, abs, dot, pow, max, min, sin, exp, length, normalize, step, texture, uv, uniform, mx_worley_noise_vec2, mx_noise_float, mx_fractal_noise_float, dFdx, dFdy, cross, fwidth, varying } from 'three/tsl'
 import { sunDir } from './sky.js'
@@ -16,7 +17,7 @@ const MARKS = [
 ]
 
 async function makeHand(url, rounds) {
-  const h = await (await fetch(url)).json(), rig = makeRig(h), n = h.p.length / 3, nb = h.bones.length, ch = 3 + nb, data = new Float32Array(n * ch), tag = h.q.map(() => 0); for (const k of h.nail) tag[k] = 1
+  const h = await (await get(url)).json(), rig = makeRig(h), n = h.p.length / 3, nb = h.bones.length, ch = 3 + nb, data = new Float32Array(n * ch), tag = h.q.map(() => 0); for (const k of h.nail) tag[k] = 1
   for (let i = 0; i < n; i++) { for (let c = 0; c < 3; c++) data[i * ch + c] = h.p[i * 3 + c]; for (const [b, w] of h.w[i]) data[i * ch + 3 + b] = w }
   let M = { n, ch, data, quads: h.q, tag }; for (let i = 0; i < rounds; i++) M = smoothMesh(M)
   const N = M.n, D = M.data, rest = new Float32Array(N * 3), hem = new Float32Array(N), nail = new Float32Array(N * 3), kn = new Float32Array(N * 4), on = new Float32Array(N), cnt = new Float32Array(N), v = V()

@@ -4,11 +4,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="/assets/planet.svg"><meta name="theme-color" content="#07090d">
 <link rel="preload" href="/assets/font/russo-one-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="./src/style.css"></head>
+<link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="./src/style.css"></head>
 <body class="menu">
 <canvas id="c" tabindex="0" aria-label="EUC ride. On the phone: Enter plays, arrows choose a wheel, Enter connects."></canvas>
 <div id="hud">
-  <div id="head"><canvas id="top"></canvas></div>
+  <div id="head"><canvas id="top"></canvas></div><button id="hold" tabindex="-1" aria-label="Pause"></button>
   <canvas id="dash"></canvas>
   <div id="hint" aria-hidden="true"><b></b><i></i><span></span></div>
   <div id="say" role="status"></div>

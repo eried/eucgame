@@ -1,10 +1,11 @@
 // The wheels. Built from code, or a GLB model if wheels.json names one (docs/wheels.md). Metres, origin where the tyre touches the ground, forward is -Z.
+import { get } from './util.js'
 import * as THREE from 'three/webgpu'
 import { positionLocal, positionGeometry, vec3, float, length, smoothstep, mix, uniform, fract, abs, atan, fwidth, max, mx_noise_float } from 'three/tsl'
 import { Kit, rbox } from './kit.js'
 import { BODIES } from './bodies.js'
 
-export const loadSpecs = async () => { const s = await (await fetch('wheels/wheels.json')).json(); for (const k in s) if (s[k].model) { const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js'); s[k].scene = (await new GLTFLoader().loadAsync('wheels/' + s[k].model)).scene } return s }
+export const loadSpecs = async () => { const s = await (await get('wheels/wheels.json')).json(); for (const k in s) if (s[k].model) { const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js'); s[k].scene = (await new GLTFLoader().loadAsync('wheels/' + s[k].model)).scene } return s }
 
 /** a tread block: the top is smaller than the foot, so its edges catch the light */
 const lug = (w, h, d) => { const g = new THREE.BoxGeometry(w, h, d).toNonIndexed(), p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) p.setXYZ(i, p.getX(i) * .84, p.getY(i), p.getZ(i) * .82); g.computeVertexNormals(); return g }

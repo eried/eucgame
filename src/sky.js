@@ -1,4 +1,5 @@
 // Sky, sun, haze and the two shadow maps: one big map baked once for the still world, one small map that follows the rider.
+import { tries } from './util.js'
 import * as THREE from 'three/webgpu'
 import { Fn, float, vec2, vec3, vec4, color, uniform, texture, positionWorld, cameraPosition, normalize, dot, pow, max, min, mix, exp, smoothstep, saturate, time, varying, fog, equirectUV, positionLocal, shadow, length, clamp, abs } from 'three/tsl'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
@@ -34,7 +35,7 @@ function fitSky(t, gain = .56, cap = 3) {
 export const look = (t, d) => { const u = equirectUV(d).add(vec2(TURN, 0)), v = u.y.oneMinus().mul(4096 / 2176); return mix(pow(texture(t, vec2(u.x, v.clamp(.001, .985).oneMinus())).level(0).rgb, vec3(1.12)).mul(1.35), hazeColor(d), exp(max(d.y, 0).mul(-9)).mul(.72)) }
 
 export async function makeSky(scene, renderer, load) {
-  const [tex, hdr] = await Promise.all([load('assets/sky.jpg', true), new HDRLoader().loadAsync('assets/sky_1k.hdr')]); tex.wrapS = THREE.RepeatWrapping; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter
+  const [tex, hdr] = await Promise.all([load('assets/sky.jpg', true), tries(() => new HDRLoader().loadAsync('assets/sky_1k.hdr'))]); tex.wrapS = THREE.RepeatWrapping; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter
   hdr.mapping = THREE.EquirectangularReflectionMapping
   fitSky(hdr); scene.environment = hdr; scene.environmentRotation.y = AZ - PHOTO; scene.environmentIntensity = .76
   scene.add(new THREE.HemisphereLight(0xa8c2e6, 0x7a6440, .34))         // soft light only, no mirror image
@@ -89,3 +90,6 @@ export function makeSun(scene, { near = 2048, far = 8192 } = {}, noise = null) {
     rebake() { F.shadow.needsUpdate = true }
   }
 }
+
+/** three.js compares every object with its last picture as soon as a material has a node, still ones too. With `static` set they are skipped; everything that changes for them (time, camera, sun) belongs to the picture, not to the object */
+const observe = THREE.NodeMaterial.prototype.setupObserver; THREE.NodeMaterial.prototype.setupObserver = function (b) { const o = observe.call(this, b); if (b.object?.static) o.hasNode = false; return o }
