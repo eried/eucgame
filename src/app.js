@@ -5,7 +5,7 @@ import { clamp } from './util.js'
 export const short = n => n.replace(/^(InMotion|Begode|LeaperKim|KingSong|Nosfet) /, '')   // the maker's name left out
 
 export const C = { bg: '#0D0D0D', tile: '#2A2A2A', off: '#1A1A1A', text: '#E0E0E0', dim: '#9E9E9E', faint: '#6E6E6E', teal: '#26C6DA', green: '#66BB6A', live: '#2ECC40', blue: '#4FC3F7', orange: '#FFA726', red: '#EF5350', line: '#3A3A3A' }
-const SHEET = '#0a0c1080', paths = {}, FONT = 'Roboto, "Segoe UI", system-ui, sans-serif'
+const SHEET = '#0a0c10a6', paths = {}, FONT = 'Roboto, "Segoe UI", system-ui, sans-serif'
 export function icon(g, name, x, y, size, color, alpha = 1) { const p = paths[name] ||= new Path2D(ICON[name]); g.save(); g.globalAlpha *= alpha; g.translate(x - size / 2, y - size / 2); g.scale(size / 24, size / 24); g.fillStyle = color; g.fill(p); g.restore() }
 export function text(g, s, x, y, size, color, { w = 400, a = 'left', alpha = 1 } = {}) { g.font = `${w} ${size}px ${FONT}`; g.textAlign = a; g.textBaseline = 'middle'; g.globalAlpha = alpha; g.fillStyle = color; g.fillText(s, x, y); g.globalAlpha = 1 }
 export function rect(g, x, y, w, h, r, color, alpha = 1) { g.globalAlpha = alpha; g.fillStyle = color; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); g.globalAlpha = 1 }
@@ -108,7 +108,7 @@ export function drawHud(g, w, h, s) {
   g.clearRect(0, 0, w, h); g.fillStyle = SHEET; g.beginPath(); g.arc(c, c, c, 0, 7); g.fill()
   g.lineCap = 'round'; g.lineWidth = th; g.strokeStyle = '#ffffff2b'; g.beginPath(); g.arc(c, c, r, a0, a0 + sw); g.stroke(); if (f > .004) { g.strokeStyle = col; g.beginPath(); g.arc(c, c, r, a0, a0 + sw * f); g.stroke() }
   if (s.safe) { const a = a0 + sw * clamp(s.safe / s.max); g.lineCap = 'butt'; g.lineWidth = 4; g.strokeStyle = '#fff'; g.beginPath(); g.moveTo(c + Math.cos(a) * (r - th * .8), c + Math.sin(a) * (r - th * .8)); g.lineTo(c + Math.cos(a) * (r + th * .8), c + Math.sin(a) * (r + th * .8)); g.stroke() } // the next bend's speed
-  const n = String(Math.round(s.v)); text(g, n, c, 87, n.length > 2 ? 62 : 74, col, { w: 700, a: 'center' }); text(g, s.units, c, 124, 16, '#d6d6d6', { a: 'center' })
+  const n = String(Math.round(s.v)); text(g, n, c, 87, n.length > 2 ? 62 : 74, col, { w: 700, a: 'center' }); text(g, s.units, c, 124, 19, '#fff', { w: 500, a: 'center' })
   const p = String(Math.round(clamp(s.load, 0, 1) * 100)), pw = W(p, '700 25px'), px = c - (76 + 8 + pw) / 2; rect(g, px, 145, 76, 10, 5, '#ffffff2b'); if (s.load > .02) rect(g, px, 145, Math.max(10, 76 * clamp(s.load)), 10, 5, col); text(g, p, px + 84, 151, 25, col, { w: 700 })
   const b = String(Math.round(s.soc * 100)), bw = W(b, '700 23px'), bx = c - (22 + 6 + bw) / 2; wheelP ||= WHEEL.map(d => new Path2D(d)); g.save(); g.translate(bx, 179); g.scale(22 / 24, 22 / 24); g.fillStyle = '#e0e0e0'; wheelP.forEach((q, i) => g.fill(q, i ? 'nonzero' : 'evenodd')); g.restore(); text(g, b, bx + 28, 191.5, 23, soc, { w: 700 })
 }
@@ -128,7 +128,7 @@ export function drawTop(g, w, h, s) {
   const m = Math.floor(s.t / 60), t = `${m}:${String(Math.floor(s.t % 60)).padStart(2, '0')}`, n = Math.abs(s.gap | 0), cell = (x, l, v, c1, c2) => { text(g, l, x, 13.5, 10.5, c2 || '#c4c4c4', { w: 500 }); text(g, v, x, 32.5, 21, c1, { w: 700 }) }
   const late = s.split, own = s.note ? [s.note.text, s.note.color] : late === null ? ['TIME'] : [`BEST ${late > 0 ? '+' : '−'}${Math.abs(late).toFixed(1)}`, late > 0 ? C.orange : C.green]
   cell(mid, own[0], t, '#fff', own[1]); cell(mid + 92, s.gap > 0 ? 'GIO AHEAD' : 'GIO BEHIND', n > 999 ? (n / 1000).toFixed(1) + ' k' : n + ' ' + s.du, s.gap > 0 ? C.orange : C.green)
-  let x = w - 100; for (const id of ['tilt', 'wobble', 'slip']) { const on = s.lamps[id]; g.save(); g.translate(x, 12); g.scale(1.05, 1.05); g.lineWidth = 2; g.lineCap = g.lineJoin = 'round'; g.strokeStyle = on ? on > 1 ? C.red : C.orange : '#fff'; g.globalAlpha = on ? .72 + .28 * Math.cos(s.now * 14) : .16; LAMPS[id](g); g.restore(); x += 31 }
+  let x = w - 100; for (const id of ['tilt', 'wobble', 'slip']) { const on = s.lamps[id]; g.save(); g.translate(x, 12); g.scale(1.05, 1.05); g.lineWidth = 2; g.lineCap = g.lineJoin = 'round'; g.strokeStyle = on ? on > 1 ? C.red : C.orange : '#fff'; g.globalAlpha = on ? .72 + .28 * Math.cos(s.now * 14) : .22; LAMPS[id](g); g.restore(); x += 31 }
   g.fillStyle = '#ffffff26'; g.fillRect(0, h - 3, w, 3); g.fillStyle = C.teal; g.fillRect(0, h - 3, w * clamp(s.me), 3); g.fillStyle = C.orange; g.fillRect(clamp(w * clamp(s.foe), 2, w - 2) - 2, h - 7, 4, 7)   // the lap along the lower edge; the orange mark is Gio
 }
 /** speed and PWM of the last seconds, like the app's trip chart */

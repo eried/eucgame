@@ -16,6 +16,7 @@ import { Voice } from './voice.js'
 import { joke } from './jokes.js'
 import { Board, clock } from './board.js'
 import { Fx, Rush, Debris } from './fx.js'
+import { CRASH_SLOWMO, SLOWMO } from './settings.js'
 import { Sound } from './audio.js'
 import { Input } from './input.js'
 import { Post, tag } from './post.js'
@@ -143,9 +144,14 @@ canvas.addEventListener('wheel', e => { if (inList()) app.drag(e.deltaY * (e.del
 canvas.addEventListener('click', e => { if (ready && !panned && S.mode === 'menu') press(e.clientX, e.clientY) }); const press = (x, y) => $('end').hidden ? app.tap(...onScreen(x, y)) : board.back() || shut()
 input.on.down = () => { if (S.mode === 'crash' && S.rt > 1.2) again() }
 input.on.tap = (x, y) => { if (ready && !panned && S.mode === 'menu') press(x, y) }
-/** the phone buzzes with the wheel: beep, tiltback, fall. Not on iPhones: Safari has no vibration */
-let buzzT = 0
-function buzz(p, every) { const n = performance.now(); if (!touch() || S.mute || n < buzzT) return; buzzT = n + every; navigator.vibrate?.(p) }
+/** you feel the ride in your hands, on a phone or a gamepad: hits and bumps (jolt), and what lasts (feel). Not on iPhones: Safari has no vibration */
+let quiet = 0, most = 0, side = false
+const shake = (p, ms, a, b) => { if (p && touch()) navigator.vibrate?.(p); input.gp?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: clamp(a), weakMagnitude: clamp(b) })?.catch(() => {}) }
+function jolt(k) { k = clamp(k); const n = performance.now(), ms = Math.round(15 + 165 * k * k); if (k < .12 || (n < quiet && k <= most)) return; most = k; quiet = n + ms + 50; shake(k > .8 ? [ms, 35, ms >> 1, 50, 40] : ms, ms + 40, k, k * .7) }
+function feel(r, late) {
+  const n = performance.now(); if (n < quiet) return; const go = (p, every, a, b) => { shake(p, every + 20, a, b); quiet = n + every; most = 0 }, s = Math.sin(r.wobPhase) > 0, d = r.surf === 'road' || r.airborne ? 0 : (r.surf === 'grass' ? 1 : .6) * smooth(1, 10, r.v), q = Math.round(6 + 10 * d)
+  if (r.tilt > .25) go([60, 40, 60], 260, 1, .6); else if (r.scraping) go([22, 14, 22, 14, 22], 110, .35, 1); else if (r.wobble > .3) { if (s !== side) { side = s; go(Math.round(12 + 28 * r.wobble), 40, r.wobble, .2) } } else if (r.load > BEEP) go(30, 160, 0, .5); else if (d > .1) go([q, 25 + Math.random() * 35 | 0, q], 140, .2 * d, .45 * d); else if (late) go(18, 90, 0, .3)
+}
 /** no screen sleep while riding. The phone's back key opens the small menu, or closes it; after a fall or a lap it goes to the wheels */
 let lock = null
 async function awake(on) { try { if (on && !lock && !document.hidden) { lock = await navigator.wakeLock?.request('screen'); lock?.addEventListener('release', () => lock = null) } else if (!on) await lock?.release() } catch { /* low battery */ } }
@@ -166,12 +172,12 @@ function note(text, color, sec) { S.note = { text, color, until: S.clock + sec }
 
 const WHY = { cutout: 'Cutout, 100% PWM', wobble: 'Wobble', scrape: 'Pedal scrape', bend: 'Too fast for the bend', slide: 'Tire slid', washout: 'Lost grip', sand: 'Sand', bank: 'Hit the hill', rail: 'Guard rail', car: 'Hit a car', tree: 'Hit a tree', rock: 'Hit a rock', landing: 'Hard landing' }
 function crash(c) {
-  if (!S.solo && Math.abs(foe.ride.dist - me.ride.dist) < 60) talk(c.why === 'sand' ? 'told' : 'fall', true); S.mode = 'crash'; mode('down'); S.t = S.rt = 0; S.glassT = undefined; S.glassBig = false; bank(); log(p => S.auto || S.solo ? p : { falls: (p.falls || 0) + 1 }); S.crashes++; S.slow = c.why === 'car' ? .35 : .5; S.why = c.why === 'scrape' && c.fast ? 'bend' : c.why === 'washout' && c.braking ? 'slide' : c.why; if (c.why === 'cutout') S.trip.push([c.v, 1]); dash(me.ride); const r = me.ride; me.doll = new Ragdoll(r.spec); if (!r.wheelQ) me.poser.update(r, 1 / 60); { const at = me.w.root.position; me.doll.start(me.poser, at.distanceToSquared(r) < 9 ? { ...r, x: at.x, y: at.y, z: at.z } : r, c) } say(''); const close = c.why === 'car' ? Math.hypot(Math.sin(r.heading) * r.v - c.cv.x, -Math.cos(r.heading) * r.v - c.cv.z) : c.why === 'rail' ? 12 : 7; sound.hit(close, c.why === 'car' || c.why === 'rail', { why: c.why }); S.cam.shake = c.why === 'car' ? 1.7 : 1; buzzT = 0; buzz(200, 900); S.side = Math.sign(r.lat) || 1
+  if (!S.solo && Math.abs(foe.ride.dist - me.ride.dist) < 60) talk(c.why === 'sand' ? 'told' : 'fall', true); S.mode = 'crash'; mode('down'); S.t = S.rt = 0; S.glassT = undefined; S.glassBig = false; bank(); log(p => S.auto || S.solo ? p : { falls: (p.falls || 0) + 1 }); S.crashes++; S.slow = c.why === 'car' ? .35 : .5; S.film = CRASH_SLOWMO && c.v > SLOWMO.from ? 1 : 0; S.why = c.why === 'scrape' && c.fast ? 'bend' : c.why === 'washout' && c.braking ? 'slide' : c.why; if (c.why === 'cutout') S.trip.push([c.v, 1]); dash(me.ride); const r = me.ride; me.doll = new Ragdoll(r.spec); if (!r.wheelQ) me.poser.update(r, 1 / 60); { const at = me.w.root.position; me.doll.start(me.poser, at.distanceToSquared(r) < 9 ? { ...r, x: at.x, y: at.y, z: at.z } : r, c) } say(''); const close = c.why === 'car' ? Math.hypot(Math.sin(r.heading) * r.v - c.cv.x, -Math.cos(r.heading) * r.v - c.cv.z) : c.why === 'rail' ? 12 : 7; sound.hit(close, c.why === 'car' || c.why === 'rail', { why: c.why }); S.cam.shake = c.why === 'car' ? 1.7 : 1; most = 0; jolt(1); S.side = Math.sign(r.lat) || 1
 }
 /** the body meets a car. The first head or chest sets off everything: splinters, sound, shake, a long look in slow motion */
 function smash(o) {
   const c = o.c, n = c.smash.indexOf(o), big = /head|chest/.test(o.part); if (n < 3) c.look?.['c' + n].set(o.x, o.y, o.z, clamp(.12 + o.v * .022, .16, .46) * (big ? 1 : .55)); if (n && !(big && !S.glassBig)) return
-  S.glassBig ||= big; S.glassT = 0; S.glassCar = c; shards.burst(o); sound.glass(o.v); S.cam.shake = 1.4; c.dive = (c.dive || 0) + .03; buzzT = 0; buzz([60, 30, 220], 900)
+  S.glassBig ||= big; S.glassT = 0; S.glassCar = c; shards.burst(o); sound.glass(o.v); S.cam.shake = 1.4; c.dive = (c.dive || 0) + .03; most = 0; jolt(1)
 }
 /** the podium, from the phone's menu; a tap beside it puts it away */
 function records() { $('ewhy').textContent = 'Best laps'; $('etip').textContent = $('esum').textContent = ''; $('home').textContent = 'Close'; $('end').className = 'lap best'; board.show(S.wheel, true); $('end').hidden = false; $('ewhy').focus({ preventScroll: true }) }
@@ -214,7 +220,7 @@ function tick(dt) {
     if (riding && !r.crash && !S.solo) for (const c of traffic.cars) { // a car that goes past pushes air at you
       let d = c.s - r.s; if (d > R.N / 2) d -= R.N; if (d < -R.N / 2) d += R.N; const was = c.was; c.was = d; if (!(was > 0 && d <= 0 && was < 12)) continue
       const gap = Math.max(0, Math.abs(r.lat - c.lat) - c.hw - .26), fast = Math.abs(r.v - c.v * c.dir), k = clamp(1 - gap / 3.2) ** 1.4 * clamp(fast / 30, 0, 1.3) * c.hh / 1.4
-      if (k > .02 && fast > 6) { const kick = 1.5 * k * Math.sign(r.lat - c.lat); r.rollV += kick; S.suck = { t: .15, v: -.7 * kick }; S.cam.shake = Math.max(S.cam.shake, .16 + .5 * k); sound.pass?.(Math.min(1, .25 + k)); if (gap < 1.3) { r.wobble = Math.min(.8, r.wobble + .5 * (1.3 - gap) / 1.3 * fast / 30); if (gap < S.closest) S.closest = gap } }   // first it pushes, then it pulls you in behind it
+      if (k > .02 && fast > 6) { const kick = 1.5 * k * Math.sign(r.lat - c.lat); r.rollV += kick; S.suck = { t: .15, v: -.7 * kick }; S.cam.shake = Math.max(S.cam.shake, .16 + .5 * k); sound.pass?.(Math.min(1, .25 + k)); jolt(.3 + .4 * k); if (gap < 1.3) { r.wobble = Math.min(.8, r.wobble + .5 * (1.3 - gap) / 1.3 * fast / 30); if (gap < S.closest) S.closest = gap } }   // first it pushes, then it pulls you in behind it
     }
     if (S.suck && (S.suck.t -= dt) <= 0) { if (!r.crash) r.rollV += S.suck.v; S.suck = null }
     traffic.step(dt, r, [f], S.mode === 'crash'); if (S.solo) for (const c of traffic.cars) c.o.visible = false; glare.step(traffic.cars); for (const c of traffic.cars) if (c.lock > .5 && c.v > 3 && c.o.visible && Math.random() < dt * 45) { const k = Math.cos(c.h), q = Math.sin(c.h), sd = Math.random() < .5 ? -1 : 1, z = c.hl * (Math.random() < .6 ? -.6 : .6); fx.dust(c.x + k * sd * c.hw * .85 - q * z, c.y, c.z + q * sd * c.hw * .85 + k * z, 1, .8, 1.5) }
@@ -224,21 +230,28 @@ function tick(dt) {
   if (me.doll) {
     near.length = 0; if (!S.solo) for (const c of traffic.cars) if (Math.hypot(c.x - r.x, c.z - r.z) < 90) near.push(c); const p = me.doll.b[0].p
     me.doll.step(dt, near, flora.near(p.x, p.z)); me.doll.out(me.poser.pose); me.doll.wheelTo(me.w.root); for (const o of me.doll.glass) smash(o); for (const o of me.doll.dents) { o.c.look?.['d' + (o.c.dents.length - 1)].set(o.x, o.y, o.z, clamp(o.v * .006, .02, .06)); sound.dent?.(o.v) } me.w.set(me.doll.roll, 0, .1); { const w = me.doll.wheel; if (me.doll.scrub > 4 && w.contact > .5 && Math.random() < dt * me.doll.scrub * 2.5) fx.dust(w.p.x, R.height(w.p.x, w.p.z), w.p.z, 1, .9, .7) }   // the tyre still turns and throws up dirt
-    for (const k of me.doll.hits) { if (k.v > 3) S.cam.shake = Math.max(S.cam.shake, Math.min(1, S.cam.shake + k.v * .035)); const pr = R.project(k.p.x, k.p.z, r.s); sound.hit(k.v, k.part === 'wheel', { part: k.part, tyre: k.tyre, car: k.car, surf: R.surface(pr.lat, pr.s) }); if (k.car) { if (k.part === 'wheel') fx.sparks(me.hx ||= {}, k.p.x, k.p.y, k.p.z, me.doll.wheel.v.x, me.doll.wheel.v.z, 9 / Math.max(dt, 1e-3), dt, 0, R.height(k.p.x, k.p.z)); if (k.v > 5) bits.burst('trim', 7, k.p.x, k.p.y, k.p.z, me.doll.b[0].v, 2.2, [.004, .016]) } else if (Math.abs(pr.lat) > R.HALF) { fx.dust(k.p.x, k.p.y, k.p.z, 5, 1.5, 1.2); if (k.v > 2.5) { bits.burst('stone', 5, k.p.x, k.p.y + .05, k.p.z, tmp2.copy(me.doll.b[0].v).multiplyScalar(.45), 1.5, [.006, .028], [.4, .05, .4]); if (Math.abs(pr.lat) > R.HALF + 3) bits.burst('straw', 6, k.p.x, k.p.y + .15, k.p.z, tmp2, 1.3, [.03, .09], [.5, .2, .5]) } } else if (k.part === 'wheel') fx.sparks(me.hx ||= {}, k.p.x, k.p.y, k.p.z, me.doll.wheel.v.x, me.doll.wheel.v.z, 9 / Math.max(dt, 1e-3), dt, 0, R.height(k.p.x, k.p.z)); else fx.dust(k.p.x, k.p.y, k.p.z, 2, .6, .6) }
+    for (const k of me.doll.hits) { jolt(k.v / 14); if (k.v > 3) S.cam.shake = Math.max(S.cam.shake, Math.min(1, S.cam.shake + k.v * .035)); const pr = R.project(k.p.x, k.p.z, r.s); sound.hit(k.v, k.part === 'wheel', { part: k.part, tyre: k.tyre, car: k.car, surf: R.surface(pr.lat, pr.s) }); if (k.car) { if (k.part === 'wheel') fx.sparks(me.hx ||= {}, k.p.x, k.p.y, k.p.z, me.doll.wheel.v.x, me.doll.wheel.v.z, 9 / Math.max(dt, 1e-3), dt, 0, R.height(k.p.x, k.p.z)); if (k.v > 5) bits.burst('trim', 7, k.p.x, k.p.y, k.p.z, me.doll.b[0].v, 2.2, [.004, .016]) } else if (Math.abs(pr.lat) > R.HALF) { fx.dust(k.p.x, k.p.y, k.p.z, 5, 1.5, 1.2); if (k.v > 2.5) { bits.burst('stone', 5, k.p.x, k.p.y + .05, k.p.z, tmp2.copy(me.doll.b[0].v).multiplyScalar(.45), 1.5, [.006, .028], [.4, .05, .4]); if (Math.abs(pr.lat) > R.HALF + 3) bits.burst('straw', 6, k.p.x, k.p.y + .15, k.p.z, tmp2, 1.3, [.03, .09], [.5, .2, .5]) } } else if (k.part === 'wheel') fx.sparks(me.hx ||= {}, k.p.x, k.p.y, k.p.z, me.doll.wheel.v.x, me.doll.wheel.v.z, 9 / Math.max(dt, 1e-3), dt, 0, R.height(k.p.x, k.p.z)); else fx.dust(k.p.x, k.p.y, k.p.z, 2, .6, .6) }
     for (let i = 0; i < 13; i++) { const b = me.doll.b[i]; if (b.contact > .9 && b.cn) me.mesh.dirty(i, b.cn, b.v.length() * dt) }   // the road stays on his clothes
     { const w = me.doll.wheel, v = Math.hypot(w.v.x, w.v.z); if (w.contact > .5 && v > 3 && Math.abs(tmp2.set(1, 0, 0).applyQuaternion(w.q).y) > .5 && under(w) === 'road') fx.sparks(w.fx ||= {}, w.p.x, R.height(w.p.x, w.p.z), w.p.z, w.v.x, w.v.z, 5 * v, dt) }
     if (me.doll.slide > 3 && Math.random() < dt * 24) fx.dust(p.x, R.height(p.x, p.z), p.z, 1, .8, .9)
     // near standstill as the head meets the glass, a second in deep slow motion while he hangs in it, then real speed for the throw
-    const raw = dt / S.slow; S.rt += raw; if (S.glassT !== undefined) S.glassT += raw; const g = S.glassT; S.slow = g < .07 ? .03 : damp(S.slow, g === undefined ? (S.why === 'car' && S.t < .16 ? .35 : S.t > 1 ? 1 : .5) : g < 1.15 ? .16 : lerp(.16, 1, smooth(1.15, 2, g)), 9, raw)
+    const raw = dt / S.slow; S.rt += raw; if (S.glassT !== undefined) S.glassT += raw; const g = S.glassT, u = S.rt - SLOWMO.start, want = g !== undefined ? g < 1.15 ? .16 : lerp(.16, 1, smooth(1.15, 2, g)) : S.film ? u < 0 ? .6 : u < SLOWMO.hold ? SLOWMO.speed : 1 : S.why === 'car' && S.t < .16 ? .35 : S.t > 1 ? 1 : .5; S.slow = g < .07 ? .03 : damp(S.slow, want, S.film && g === undefined ? want < .5 ? 13 : 4 : 9, raw)
+    if (S.film === 1 && want < .4) { S.film = 2; sound.film(true) } else if (S.film === 2 && want > .6) { S.film = 3; sound.film(false) }
     if (S.mode === 'crash' && $('end').hidden) { if ((S.t > 3.2 && me.doll.still > 1.2) || S.t > 6.5) summary(); }   // a tap or Enter gets you up sooner
   } else {
     hold(hands); me.poser.update(r, dt); carry(r, hands); me.w.root.position.set(r.x, r.y, r.z); me.w.root.quaternion.copy(r.wheelQ); me.w.set(r.spin, r.squash, r.lean < -.1 ? 1 : .1)
     if (r.scraping && riding) { const a = r.wheelQ, p = V(Math.sign(r.roll) * .235, r.spec.pedal.height * .9, 0).applyQuaternion(a); fx.sparks(me.fx ||= {}, r.x + p.x, r.y + .03, r.z + p.z, Math.sin(r.heading) * r.v, -Math.cos(r.heading) * r.v, 90, dt, Math.sign(r.roll)) }
-    const trail = (q, k, o) => fx.trail(k.tr ||= {}, q.x, q.y, q.z, Math.sin(q.heading) * q.v, -Math.cos(q.heading) * q.v, q.v * (q.surf === 'road' ? 1 : 5), dt, q.surf === 'road' ? .5 : .9, q.surf === 'road' ? .035 : o)
+    // under the tyre: a breath of dust and now and then a grain of stone, more of both when it leans, pushes or brakes
+    const trail = (q, k, o) => {
+      const road = q.surf === 'road', work = clamp(Math.abs(q.roll) * 1.6 + Math.abs(q.acc) * .10), sx = Math.sin(q.heading), sz = -Math.cos(q.heading); if (q.airborne) return
+      fx.trail(k.tr ||= {}, q.x, q.y, q.z, sx * q.v, sz * q.v, q.v * (road ? 1 + work : 5), dt, road ? .5 : .9, road ? .04 + .05 * work : o)
+      k.gr = (k.gr || 0) + dt * q.v * (road ? .10 + .45 * work : .9); if (k.gr >= 1) { k.gr %= 1; bits.burst('stone', 1, q.x - sx * .10, q.y + .03, q.z - sz * .10, tmp2.set(sx * q.v * .22 - sz * q.roll * 2, .5 + q.v * .035, sz * q.v * .22 + sx * q.roll * 2), .7, road ? [.0015, .0045] : [.002, .010], [.05, .01, .05]) }
+    }
     if (riding && r.v > 3) trail(r, me, .42); if (!S.solo && !f.crash && f.v > 3 && Math.hypot(f.x - r.x, f.z - r.z) < 120) trail(f, foe, .42)
     if (!S.solo) for (const c of traffic.cars) if (c.v > 6 && c.o.visible && Math.hypot(c.x - r.x, c.z - r.z) < 140) { const l = Math.hypot(c.vx, c.vz) || 1; fx.trail(c.fx ||= {}, c.x - c.vx / l * c.hl * .9, c.y, c.z - c.vz / l * c.hl * .9, c.vx, c.vz, c.v * (phone ? .3 : .6) * (c.sand = R.sandy(c.s) ? 3 : 1), dt, 1.6, c.sand > 1 ? .24 : .045, 1.5) }
-    if (r.event === 'rub') { r.event = null; const q = R.frame(r.s), sd = Math.sign(r.lat), l = sd * (R.RAIL_LAT - .09); fx.sparks(me.rub ||= {}, q.x - q.tz * l, q.y + .5, q.z + q.tx * l, Math.sin(r.heading) * r.v, -Math.cos(r.heading) * r.v, 120, dt, -sd, r.y); S.cam.shake = Math.max(S.cam.shake, .5) }
-    if (r.landed) { if (r.landed > 1.5) { fx.dust(r.x, r.y, r.z, 5, .8, .7); sound.hit(r.landed, false) } r.landed = 0 }
+    if (r.event === 'bank') { r.event = null; jolt(.4); fx.dust(r.x, r.y + .2, r.z, 3, .8, .7); S.cam.shake = Math.max(S.cam.shake, .35) }
+    if (r.event === 'rub') { r.event = null; jolt(.4 + .25 * r.knock); const q = R.frame(r.s), sd = Math.sign(r.lat), l = sd * (R.RAIL_LAT - .09); fx.sparks(me.rub ||= {}, q.x - q.tz * l, q.y + .5, q.z + q.tx * l, Math.sin(r.heading) * r.v, -Math.cos(r.heading) * r.v, 120, dt, -sd, r.y); S.cam.shake = Math.max(S.cam.shake, .5) }
+    if (r.landed) { jolt(r.landed / 7); if (r.landed > 1.5) { fx.dust(r.x, r.y, r.z, 5, .8, .7); sound.hit(r.landed, false) } r.landed = 0 }
   }
   me.mesh.apply(me.poser.pose, dt); foe.poser.update(f, dt); foe.mesh.apply(foe.poser.pose, dt); foe.w.root.position.set(f.x, f.y, f.z); foe.w.root.quaternion.copy(f.wheelQ); foe.w.set(f.spin, f.squash, f.lean < -.1 ? 1 : .1)
   const gone = S.mode === 'menu' || S.solo || !!f.crash || (S.mode === 'ride' && f.dist - r.dist < -14); foe.mesh.group.visible = foe.w.root.visible = !gone
@@ -265,7 +278,7 @@ function hud(dt, r, f) {
     if (S.hudN++ % 6 === 0 || lit) paint('top', Math.round($('top').clientWidth / $('top').clientHeight * 52) || 394, 52, (g, w, h) => drawTop(g, w, h, { t: S.clock, now: now / 1000, note: S.note && S.note.until > S.clock ? S.note : null, split: S.bestSplit[S.split.length - 1] !== undefined && S.split.length > 1 ? S.split.at(-1) - S.bestSplit[S.split.length - 1] : null, gap: (f.dist - r.dist) * yd, du, me: r.dist / LAP, foe: f.dist / LAP, bend: close ? { v: Math.floor(show(b.v) / 5) * 5, kmh: b.v * 3.6, dir: b.dir, over: b.over } : null, lamps: { tilt: r.tilt > .25 ? 2 : 0, wobble: r.wobble > .7 ? 2 : r.wobble > .35 ? 1 : 0, slip: r.scraping || r.grip > .9 ? 2 : 0 } }))
   }
   const late = close && b.over > 1.05 && b.d < Math.max(8, (r.v * r.v - b.v * b.v) / (2 * 4.2) + r.v * .5)
-  S.msg -= dt; if (r.tilt > .25) buzz([60, 40, 60], 260); else if (r.load > BEEP) buzz(30, 160); else if (late) buzz(18, 90)
+  S.msg -= dt; feel(r, late)
   if (late) S.cam.shake = Math.max(S.cam.shake, clamp(.25 + (b.over - 1) * 1.1, 0, .75)); if (r.tilt > .1) S.cam.shake = Math.max(S.cam.shake, .35 + .4 * r.tilt)      // too fast for the bend, or the wheel pushes back: you feel it, nothing says it
   if (S.clock < 6 && r.v < 1 && !touch()) say('Hold ↑ to go', .3); else if (S.msg < 0) say('')
 }
@@ -304,14 +317,14 @@ function look(dt) {
   if (me.doll) {
     // a camera operator on foot: whips round to the body, runs along with it close to the ground, tilts up when it flies
     const B = me.doll.b[1], p = B.p, W = me.doll.wheel, P = smooth(1.15, .65, camera.aspect), step = dt * S.slow
-    if (c.mode !== 'doll') { c.mode = 'doll'; c.t.copy(p); c.aim = V().copy(p); c.from = camera.quaternion.clone(); c.whip = c.ox = c.oz = 0; c.a = Math.atan2(camera.position.x - p.x, camera.position.z - p.z); c.dd = Math.hypot(camera.position.x - p.x, camera.position.z - p.z); c.cy = camera.position.y; c.card = 0; c.both = .4 }
+    if (c.mode !== 'doll') { c.mode = 'doll'; c.t.copy(p); c.aim = V().copy(p); c.from = camera.quaternion.clone(); c.whip = c.ox = c.oz = 0; c.a = Math.atan2(camera.position.x - p.x, camera.position.z - p.z); c.dd = Math.hypot(camera.position.x - p.x, camera.position.z - p.z); c.cy = camera.position.y; c.card = c.cardX = 0; c.both = .4 }
     const e = smooth(.3, 1.5, S.t), gap = Math.hypot(W.p.x - p.x, W.p.z - p.z); c.both = damp(c.both, .4 * smooth(6, 3, gap), 4, dt); tmp.copy(p).lerp(W.p, c.both); wv.copy(B.v).lerp(W.v, c.both)
     c.t.addScaledVector(wv, step * .94); c.aim.addScaledVector(wv, step * .97); for (const k of ['x', 'y', 'z']) { c.t[k] = damp(c.t[k], tmp[k], 7, dt); c.aim[k] = damp(c.aim[k], tmp[k], 12, dt) }   // most of its speed, so it stays in the picture; the rest is a hurried operator
     const G = S.glassT !== undefined && S.glassT < 2.4 ? S.glassCar : null, front = G && Math.atan2(Math.sin(G.h), -Math.cos(G.h)); if (G) { c.gs ||= Math.sign(wrapAngle(c.a - front)) || 1; c.a += wrapAngle(front + c.gs * .95 - c.a) * (1 - Math.exp(-dt * 3.2)); c.dd = damp(c.dd, lerp(2.7, 3.7, P) + (G.hh > 1.7 ? .5 : 0), 3.5, dt); c.both = damp(c.both, 0, 8, dt) }
     else { c.gs = 0; c.a += dt * lerp(.55, .14, e) * (S.side || 1); c.dd = damp(c.dd, lerp(3.1, 4.4, P) + gap * c.both, 2.4, dt) } c.whip = Math.min(1, c.whip + dt / .26)
     const at = room(c, c.t.x + Math.sin(c.a) * c.dd, c.t.z + Math.cos(c.a) * c.dd, r, dt), g = R.height(at.x, at.z); let y = Math.max(g + lerp(.55, 1.0, e), p.y - 1.9 * c.dd, G ? p.y + .45 : -1e9); for (const u of [.4, .7]) { const x = c.t.x + (at.x - c.t.x) * u, z = c.t.z + (at.z - c.t.z) * u; y = Math.max(y, c.t.y + (R.height(x, z) + .30 - c.t.y) / u) }
     c.cy = Math.max(damp(c.cy, y, 7, dt), g + .30); camera.position.set(at.x, c.cy, at.z); c.fov = damp(c.fov, G ? lerp(42, 56, P) : lerp(lerp(52, 64, P), lerp(40, 54, P), e), 2.5, dt); c.roll = damp(c.roll, .09 * (S.side || 1) * (1 - e), 4, dt)
-    c.card = damp(c.card, $('end').hidden || low() ? 0 : 1, 3, dt); tmp.copy(c.aim); tmp.y -= c.card * .44 * c.dd * Math.tan(c.fov * Math.PI / 360)
+    c.card = damp(c.card, $('end').hidden || low() ? 0 : 1, 3, dt); tmp.copy(c.aim); tmp.y -= c.card * .44 * c.dd * Math.tan(c.fov * Math.PI / 360); c.cardX = damp(c.cardX || 0, !$('end').hidden && low() ? 1 : 0, 3, dt); { const w = c.cardX * .44 * c.dd * Math.tan(c.fov * Math.PI / 360) * camera.aspect; tmp.x += Math.cos(c.a) * w; tmp.z -= Math.sin(c.a) * w }
   } else { // the lens of a skate film: low, close, the rider on one side of the picture. It swings over with every carve and always starts and stops softly
     const hard = c.mode !== 'ride' || c.hard, P = smooth(1.15, .65, camera.aspect), k = smooth(0, 14, r.v), q = clamp(r.v / 32), lim = smooth(.8, 1, r.load), wob = r.wobble; c.mode = 'ride'; c.hard = false
     const f = R.frame(r.s), e = R.frame(r.s + 10 + r.v * 1.4), dir = Math.cos(r.heading - Math.atan2(f.tx, -f.tz)), rise = (R.frame(r.s + 6).y - f.y) * dir
@@ -345,7 +358,7 @@ const expo = (() => { let t = null; const n = Math.floor(R.LENGTH / 6), hit = (x
   return s => { if (!t) { t = new Float32Array(n); for (let i = 0; i < n; i++) { const f = { ...R.frame(i * 6) }; for (const l of [-3, 3]) t[i] += hit(f.x - f.tz * l, f.y + .3, f.z + f.tx * l) / 2 } }
     let a = 0, w = 0; for (let k = 0; k < 9; k++) { const q = 1 - k / 12; a += t[(((Math.floor(s / 6) + k) % n) + n) % n] * q; w += q } return a / w } })()
 function draw(dt) {
-  const r = me.ride, f = foe.ride, p = me.doll ? me.doll.b[0].p : r; sun.follow(tmp2.set(p.x + Math.sin(r.heading) * 11, p.y, p.z - Math.cos(r.heading) * 11)); const bake = sun.F.shadow.needsUpdate; flora.cull(camera.position, bake ? 1e6 : TIER.reach); flora.see(camera, sun, bake)   // the big shadow map is drawn once and needs every tree
+  const r = me.ride, f = foe.ride, p = me.doll ? me.doll.b[0].p : r; const A = me.doll ? 10 : 24; sun.follow(tmp2.set(p.x + Math.sin(r.heading) * A, p.y, p.z - Math.cos(r.heading) * A)); const bake = sun.F.shadow.needsUpdate; flora.cull(camera.position, bake ? 1e6 : TIER.reach, r.heading); flora.see(camera, sun, bake)   // the big shadow map is drawn once and needs every tree
   sky.dome.position.copy(camera.position)
   const vel = (q, h, r = .72) => ({ x: q.x, y: q.y, z: q.z, r, h, vx: Math.sin(q.heading) * q.v, vy: q.vy || 0, vz: -Math.cos(q.heading) * q.v }); mv.length = 0
   if (me.doll) { const b = me.doll.b[0]; mv.push({ x: b.p.x, y: Math.max(b.p.y - .9, R.height(b.p.x, b.p.z)), z: b.p.z, r: 1.15, h: 1.2, vx: b.v.x, vy: b.v.y, vz: b.v.z }); const w = me.doll.wheel; mv.push({ x: w.p.x, y: Math.max(w.p.y - .3, R.height(w.p.x, w.p.z)), z: w.p.z, r: .42, h: .3, vx: w.v.x, vy: w.v.y, vz: w.v.z }) } else mv.push(vel(r, 1.6, .98)); mv.push(vel(f, 1.7)); for (const c of [...traffic.cars].sort((a, b) => Math.hypot(a.x - r.x, a.z - r.z) - Math.hypot(b.x - r.x, b.z - r.z)).slice(0, 3)) mv.push({ x: c.x, y: c.y, z: c.z, r: 2.5, h: .5, vx: c.vx, vy: 0, vz: c.vz }); if (S.slow !== 1) for (const m of mv) { m.vx *= S.slow; m.vy *= S.slow; m.vz *= S.slow }
@@ -365,7 +378,7 @@ let last = 0, held = false
 addEventListener('visibilitychange', () => { held = document.hidden; last = 0; if (held && S.mode === 'ride' && !S.auto && !S.script) pause(true); else if (!held && S.paused) requestAnimationFrame(() => draw(1 / 60)); if (S.mode !== 'menu' && !S.paused) awake(true); if (sound.c) document.hidden || S.paused ? sound.c.suspend() : sound.c.resume() })
 for (const n of ['touchend', 'keydown', 'pointerup']) addEventListener(n, () => { if (ready && S.mode === 'ride' && !S.paused && S.intro >= 1) ridden(); if (sound.c && sound.c.state !== 'running' && !held && !S.paused) sound.c.resume() })   // iOS stops it for a call or an alarm
 function loop(t) {
-  if (held || S.paused || t <= last || (phone && last && t - last < (S.mode === 'menu' || S.mode === 'done' || !$('end').hidden ? 29 : 13))) return   // phones: 60 a second riding, 30 on the menu
+  if (held || S.paused || t <= last || (phone && last && t - last < (S.mode === 'menu' || S.mode === 'done' || !$('end').hidden ? 29 : 10.5))) return   // phones: 60 a second riding, 30 on the menu
   const raw = last ? Math.min((t - last) / 1000, .1) : 1 / 60; const real = last ? t - last : 0; last = t; meter.begin(); try { frame(Math.min(raw, 1 / 20)) } finally { meter.end(S.mode === 'ride' ? real : 0) }
 }
 

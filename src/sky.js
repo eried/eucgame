@@ -69,8 +69,8 @@ export function makeSun(scene, { near = 2048, far = 8192 } = {}, noise = null) {
   }
   // the big map lies along the road as the sun sees it: 20 cm a texel, fine enough for the shadow of a rail or a post
   const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), SUN).normalize(), up = new THREE.Vector3().crossVectors(SUN, right), q = new THREE.Vector3(), fine = far >= 8192, mid = new THREE.Vector3().addScaledVector(right, 57).addScaledVector(up, 40)
-  const N = mk(near, near, 27, 27, 1, 130), F = mk(far, fine ? far / 4 : far / 2, 800, 200, 1, 2600)
-  N.shadow.bias = -.00022; N.shadow.camera.layers.set(NEAR); N.shadow.normalBias = .02; N.shadow.radius = 1.6
+  const nw = Math.round(near * .46) * 4, nh = Math.round(near * .1325) * 4, texel = 54 / near, HW = nw * texel / 2, HH = nh * texel / 2, N = mk(nw, nh, HW, HH, 1, 136), F = mk(far, fine ? far / 4 : far / 2, 800, 200, 1, 2600)
+  N.shadow.bias = -.00021; N.shadow.camera.layers.set(NEAR); N.shadow.normalBias = .02; N.shadow.radius = 1.6
   F.shadow.bias = fine ? -.000154 : -.00021; F.shadow.normalBias = fine ? .10 : .12; F.shadow.radius = fine ? 1.4 : 1.2
   F.shadow.camera.layers.set(STATIC); F.shadow.autoUpdate = false; F.shadow.needsUpdate = true
   F.position.copy(mid).addScaledVector(SUN, 1300); F.target.position.copy(mid); F.target.updateMatrixWorld(); F.updateMatrixWorld()
@@ -80,12 +80,12 @@ export function makeSun(scene, { near = 2048, far = 8192 } = {}, noise = null) {
   sun.shadow.shadowNode = noise ? min(shadow(N, N.shadow), shadow(F, F.shadow)).mul(cloud()) : min(shadow(N, N.shadow), shadow(F, F.shadow))
 
   return {
-    sun, N, F, right, up, dir: SUN,
-    /** keep the small map on the rider, snapped to its own texels so edges don't crawl */
+    sun, N, F, right, up, dir: SUN, HW, HH,
+    /** keep the small map on the rider and the road ahead: 100 m wide, 29 m deep as the sun sees it, snapped to its own texels so edges don't crawl */
     follow(p) {
-      const t = 54 / near, a = Math.round(p.dot(right) / t) * t, b = Math.round(p.dot(up) / t) * t, c = p.dot(SUN)
+      const t = texel, a = Math.round(p.dot(right) / t) * t, b = Math.round(p.dot(up) / t) * t, c = p.dot(SUN)
       q.set(0, 0, 0).addScaledVector(right, a).addScaledVector(up, b).addScaledVector(SUN, c)
-      N.target.position.copy(q); N.position.copy(q).addScaledVector(SUN, 70); N.target.updateMatrixWorld(); N.updateMatrixWorld()
+      N.target.position.copy(q); N.position.copy(q).addScaledVector(SUN, 75); N.target.updateMatrixWorld(); N.updateMatrixWorld()
     },
     rebake() { F.shadow.needsUpdate = true }
   }

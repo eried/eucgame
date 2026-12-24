@@ -1,6 +1,6 @@
 // Land, road surface, lake and far mountains.
 import * as THREE from 'three/webgpu'
-import { Fn, float, vec2, vec3, vec4, uv, attribute, texture, positionWorld, normalWorld, normalLocal, normalGeometry, cameraViewMatrix, cameraPosition, normalize, dot, pow, max, min, mix, smoothstep, saturate, abs, fract, step, time, varying, length, sin, cos, reflect, pmremTexture, normalView, sign, If, mat3, dFdx, dFdy, log2, Loop, uniformArray } from 'three/tsl'
+import { Fn, float, vec2, vec3, vec4, uv, attribute, texture, positionWorld, normalWorld, normalLocal, normalGeometry, cameraViewMatrix, cameraPosition, normalize, dot, pow, max, min, mix, smoothstep, saturate, abs, fract, step, time, varying, length, sin, cos, reflect, pmremTexture, normalView, sign, If, mat3, dFdx, dFdy, log2, exp, Loop, uniformArray } from 'three/tsl'
 import * as R from './road.js'
 import { clamp, smooth, noise, fbm } from './util.js'
 import { STATIC, sunDir, hazeColor } from './sky.js'
@@ -197,6 +197,7 @@ export function makeRoad(scene, T) {
   const cg = [dFdx(pc).toVar(), dFdy(pc).toVar()], crk = Fn(() => { const C = vec3(.095).toVar(), D = vec3(0).toVar(); If(crackW.greaterThan(.002), () => { const at = inside(T, ...cg); C.assign(at(T.crackD, pc, 1).rgb); D.assign(vec3(at(T.crackN, pc, 1).xy.mul(2).sub(1), 0)) }); return mat3(C, D, vec3(0)) })().toVar()
   const rd = texture(T.roadD, pr).rgb, ck = crk.element(0), z = mix(rd.g.sub(.216).mul(14), ck.g.sub(.095).mul(16), crackW).clamp(-1.6, 1.6)   // z: how far a stone in the tarmac stands out
   const grit = T.fine ? mix(float(1), texture(T.roadD, pr.yx.mul(3.7).add(.21)).g.div(.216), near.mul(.6)) : float(1), tar = mix(rd.mul(vec3(.40, .385, .37)), ck.mul(vec3(.92, .88, .84)), crackW.mul(.85)).mul(grit)
+  const u = abs(al.sub(R.LANE)).sub(.78), rut = u.mul(exp(u.mul(u).div(-.09))).mul(-.10).mul(sign(al.sub(R.LANE))).mul(sign(lat)), wave = vec2(n3.a.sub(.49).mul(.024).add(rut), n1.r.sub(.51).mul(.017))   // ruts a few millimetres deep where tyres run, so the low sun does not lie on it as on a table
   const polish = smoothstep(.42, .12, abs(abs(al.sub(R.LANE)).sub(.78)))                             // where car tyres run
   const patch = smoothstep(.56, .565, n3.b).mul(step(.3, lat.mul(n3.g.sub(.5).sign())))              // newer, darker repairs
   const wear = smoothstep(.25, .62, n2.b.mul(.6).add(n2.r.mul(.4)).add(polish.mul(-.05)))
@@ -223,10 +224,10 @@ export function makeRoad(scene, T) {
       C.assign(c.mul(c2.g.div(.159).mul(.35).add(.65)).mul(vec3(1.8, 2.04, 2.32)).mul(mix(.80, 1.06, deep)).mul(sin(f).mul(calm).mul(.10).add(1))); D.assign(vec3(n.mul(.9), max(film.mul(.80), deep))); tilt.assign(wave.mul(calm).mul(.26))
     }); return mat3(C, D, vec3(tilt, 0, 0)) })().toVar(), sand = sandy.element(1).z
   m.colorNode = mix(mix(mix(painted, vec3(.024, .023, .022), seal.mul(.85)), gr.col.mul(mix(.40, 1, smoothstep(-.004, .085, edge).max(spill.mul(.8)))), gw), sandy.element(0), sand)
-  const tn = mix(nrm(T.roadN, pr, .75), crk.element(1).xy, crackW).mul(near.mul(.6).add(1)).mul(seal.mul(-.8).add(1)).add(fall), gn = gr.n, side = normalize(tan.cross(N))
+  const tn = mix(nrm(T.roadN, pr, .75), crk.element(1).xy, crackW).mul(near.mul(.6).add(1)).mul(seal.mul(-.8).add(1)).add(fall).add(wave), gn = gr.n, side = normalize(tan.cross(N))
   const sh = under(true); m.aoNode = sh.x; m.receivedShadowNode = Fn(([lit]) => lit.mul(sh.y))
   m.normalNode = toView(normalize(N.add(mix(mix(side.mul(tn.x).add(tan.mul(tn.y)), vec3(gn.x, 0, gn.y), gw), vec3(sandy.element(1).x, 0, sandy.element(1).y).add(side.mul(sandy.element(2).x)), sand))))
-  m.roughnessNode = mix(float(.80).sub(polish.mul(.14)).sub(n1.g.mul(.1)).sub(yellow.add(white).mul(.12)).sub(seal.mul(.13)), float(1), max(gw, sand))
+  m.roughnessNode = mix(float(.80).sub(polish.mul(smoothstep(.3, .7, n1.a).mul(.18).add(.04))).sub(n1.g.mul(.1)).add(n2.g.sub(.48).mul(.10)).add(n3.a.sub(.49).mul(.12)).sub(yellow.add(white).mul(.12)).sub(seal.mul(.13)).clamp(.55, .95), float(1), max(gw, sand))
 
   const L = 60, count = Math.ceil(R.N / L), o = {}, group = new THREE.Group(); group.name = 'road'
   for (let c = 0; c < count; c++) {

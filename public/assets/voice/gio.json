@@ -1,13 +1,13 @@
 {
-  "start": [{ "text": "Try to keep up!" }, { "text": "Let's ride!" }],
-  "near": [{ "text": "Hey! There you are." }, { "text": "I can hear your tire!" }, { "text": "Come on, come on!" }],
-  "passed": [{ "text": "Okay, okay, I see you!" }, { "text": "Oh, that was clean." }, { "text": "Hey, wait for me!" }],
-  "pass": [{ "text": "On your left!" }, { "text": "See ya!" }, { "text": "Superman, coming through!" }],
+  "start": [{ "text": "Try to keep up!" }, { "text": "Let's ride!" }, { "text": "You ready? I was born ready!" }, { "text": "Ay! Let's go, let's go!" }],
+  "near": [{ "text": "Hey! There you are." }, { "text": "Come on, come on!" }, { "text": "Look who showed up!" }, { "text": "What took you so long?" }],
+  "passed": [{ "text": "Okay, okay, I see you!" }, { "text": "Oh, that was clean." }, { "text": "Get outta here!" }, { "text": "Hey! I'm riding here!" }],
+  "pass": [{ "text": "On your left!" }, { "text": "See ya!" }, { "text": "Superman, coming through!" }, { "text": "Nothing personal!" }],
   "home": [{ "text": "Last stretch. Let's go!" }],
   "fall": [{ "text": "Ooh. You okay back there?" }, { "text": "That's why we wear gear!" }],
-  "sand": [{ "text": "Sand is dangerous!" }],
+  "sand": [{ "text": "I hate sand!" }, { "text": "Sand! Every time, sand!" }, { "text": "Sand is dangerous!" }],
   "told": [{ "text": "I told you! Sand is dangerous!" }],
-  "ouch": [{ "text": "I'm okay! I'm okay!" }],
-  "won": [{ "text": "You got me. Good ride!" }, { "text": "Okay, that was fast. Again?" }],
-  "lost": [{ "text": "Better luck next lap!" }, { "text": "Enthusiasm intact!" }]
+  "ouch": [{ "text": "I'm okay! I'm okay!" }, { "text": "Nobody saw that, right?" }, { "text": "Forget about it!" }],
+  "won": [{ "text": "You got me. Good ride!" }, { "text": "Okay, that was fast. Again?" }, { "text": "My battery was low, I swear." }, { "text": "Best of three. Come on!" }],
+  "lost": [{ "text": "Better luck next lap!" }, { "text": "Enthusiasm intact!" }, { "text": "Good ride! For a beginner." }]
 }

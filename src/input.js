@@ -43,7 +43,7 @@ export class Input {
   tiltOff() { this.mode = 'touch'; this.tilt = null }
   /** first connected gamepad: left stick carves, right trigger or A punches, left trigger or B brakes */
   pad() {
-    const p = navigator.getGamepads?.().find?.(p => p?.connected && p.mapping === 'standard'); if (!p) return null
+    const p = navigator.getGamepads?.().find?.(p => p?.connected && p.mapping === 'standard'); this.gp = p || null; if (!p) return null
     const x = p.axes[0], b = i => p.buttons[i]?.value || 0, d = b(15) - b(14), q = { steer: d || Math.sign(x) * clamp((Math.abs(x) - .12) / .85) ** 1.4, punch: Math.max(b(7), b(0)), brake: Math.max(b(6), b(1)), go: p.buttons[0]?.pressed || p.buttons[9]?.pressed }
     if (q.go && !this.went) this.on.key?.('Enter'); this.went = q.go; return Math.abs(q.steer) + q.punch + q.brake > .02 ? q : null
   }

@@ -4,7 +4,7 @@ import { BEEP } from './euc.js'
 import { bake, echo, HITS, PART, SR, GSR, LEN } from './bake.js'
 const dB = x => Math.pow(10, x / 20), rnd = (a, b) => a + Math.random() * (b - a)
 /** level of every layer in dB: the one place to balance the game */
-const MIX = { wind: -6, rush: -10, tyre: -13.5, knob: -31, dirt: -13, motor: -22, car: -6, scrape: -11, grind: -13, hit: 6, ui: -18, eve: -15, echo: -4 }
+const MIX = { wind: -5.5, rush: -8, tyre: -13.5, knob: -31, dirt: -13, motor: -22, car: -6, scrape: -11, grind: -13, hit: 6, ui: -18, eve: -15, echo: -4 }
 export class Sound {
   /** the baking needs no permission: a worker does it while the page loads */
   constructor() { this.raw = null; try { const w = new Worker(new URL('./bake.js', import.meta.url), { type: 'module' }); w.onmessage = e => { this.raw = e.data; w.terminate() }; w.onerror = () => w.terminate(); w.postMessage(0) } catch { /* start() bakes */ } }
@@ -36,11 +36,12 @@ export class Sound {
   /** dt: game time. game: { slow: S.slow, doll, surf: body -> 'road' | 'gravel' | 'grass' } */
   frame(r, on, cars, slide, dt = 1 / 60, game = {}) {
     if (!this.c) return
+    if (this.drone && !game.doll) this.film(false)      // up again before it was over
     const D = game.doll, at = D ? D.b[0].p : r, v = on ? r.v : D ? D.b[0].v.length() : 0, slow = clamp(2 - 2 * (game.slow ?? 1)), hot = on || D, road = r.surf === 'road', T = this.clock += dt, load = clamp(Math.abs(r.lean) * .6 + Math.max(0, r.load - .4) * .9)
     const deaf = Math.exp(-(this.c.currentTime - this.smashAt) / .7); this.set(this.bed.gain, (D ? lerp(.7, .28, slow) : 1) * (1 - .85 * deaf), .09); this.set(this.eve, clamp(1 - v / 7) * (D ? .5 + .5 * clamp(this.fall - 2) : 1), .5); this.set(this.muffle.frequency, 18000 * Math.pow(.07, slow), .09)
     // wind: gusts of a second or two, faster flutter on top, a rattle at speed. Air hisses through the vents. A turned head has one ear in the wind
     const gust = .45 + 1.1 * noise(T * .6, 3) * (.6 + .8 * noise(T * 2.7, 9)), rattle = 1 + clamp(v / 25) * .5 * (noise(T * 13, 5) - .5), ear = clamp(r.steer * .35 + (noise(T * .9, 7) - .5) * .5, -.6, .6), q0 = v / 22
-    this.put(this.wind, Math.min(2, q0 * q0) * gust * rattle, .7 + v / 45, (260 + v * 45) * (.6 + .7 * gust), .04); this.put(this.rush, Math.min(1.8, q0 ** 2.6) * gust * rattle, .75 + v / 60, 1200 + v * 230, .05); this.set(this.head.pan, ear * .6, .12); this.set(this.vent.pan, -ear, .12)
+    this.put(this.wind, Math.min(2, q0 ** 1.5) * gust * rattle, .7 + v / 45, (260 + v * 45) * (.6 + .7 * gust), .04); this.put(this.rush, Math.min(1.8, q0 ** 1.9) * gust * rattle, .75 + v / 60, 1200 + v * 230, .05); this.set(this.head.pan, ear * .6, .12); this.set(this.vent.pan, -ear, .12)
     const roll = on && !r.airborne ? clamp(v / 20) ** .8 * (road ? 1 : .4) : 0; this.put(this.tyre, roll, .35 + v / 17, 500 + v * 150, .04); this.set(this.knob.f, 20 + v / .036, .03); this.set(this.knob.g, r.spec.tire.knobby && road ? roll * (1 + 1.2 * Math.abs(r.roll)) : 0, .05)
     this.put(this.dirt, on && !road && !r.airborne ? clamp(v / 10) : 0, .5 + v / 22, r.surf === 'grass' ? 900 : r.surf === 'sand' ? 2300 : 6000, .04)
     // motor: hum at the electrical frequency (30 pole pairs), whine at six times that, both beat with the turning wheel. In a fall you hear the loose wheel race, bite and run out
@@ -50,7 +51,7 @@ export class Sound {
     // rubbing: the body on road or grass, the wheel's shell on the road, a pedal in a deep lean
     const soft = D && game.surf ? game.surf(D.b[0]) !== 'road' : 0, n = D ? D.b.reduce((n, b) => n + (b.contact > .5), 0) : 0, rubG = D ? clamp((slide - .7) / 13) ** .7 * (.55 + .45 * clamp(n / 4)) : 0, q = slide / 20, ts = rubG ? .012 : .06
     this.put(this.cloth, soft ? 0 : rubG, .5 + q * .8, 900 + slide * 190, ts); this.put(this.grass, soft ? rubG : 0, .55 + q * .8, 700 + slide * 110, ts)
-    const W = D?.wheel, wv = W && W.contact > .5 ? W.v.length() : 0, gd = W ? 1 / (1 + Math.hypot(W.p.x - at.x, W.p.z - at.z) / 9) : 0, hard = W && game.surf ? game.surf(W) === 'road' : 1; this.put(this.grind, W ? clamp((wv - .8) / 12) ** .7 * gd * (hard ? 1 : .35) : on && r.scraping ? .8 : 0, W ? .6 + wv / 40 : .9 + v / 50, hard ? 1500 + (wv || v) * 260 : 600, wv || on ? .015 : .05)
+    const W = D?.wheel, wv = W && W.contact > .5 ? W.v.length() : 0, gd = W ? 1 / (1 + Math.hypot(W.p.x - at.x, W.p.z - at.z) / 9) : 0, hard = W && game.surf ? game.surf(W) === 'road' : 1; this.put(this.grind, W ? clamp((wv - .8) / 12) ** .7 * gd * (hard ? 1 : .35) : on && (r.scraping || r.rub > 0) ? .8 : 0, W ? .6 + wv / 40 : .9 + v / 50, hard ? 1500 + (wv || v) * 260 : 600, wv || on ? .015 : .05)
     // helmet, elbows and knees are hard plastic: they rasp on the road. The loose tyre still turns: it howls where it slips
     const pv = D && !soft ? D.b.reduce((m, b) => b.contact > .5 && /head|farm|shin/.test(b.name) ? Math.max(m, b.v.length()) : m, 0) : 0; this.put(this.guard, pv ? clamp((pv - .6) / 12) ** .7 * .8 : 0, .55 + pv / 35, 1400 + pv * 420, .015)
     const slip = W && W.contact > .5 && hard ? clamp((D.scrub - 1.5) / 12) * gd : 0; this.put(this.skid, slip * .9, .72 + (D?.scrub || 0) / 45, 5000, .03); this.set(this.away.pan, W ? clamp(((W.p.x - at.x) * Math.cos(r.heading) + (W.p.z - at.z) * Math.sin(r.heading)) / 7, -.85, .85) : 0, .05)
@@ -110,6 +111,15 @@ export class Sound {
   }
   pane(kind, gain, rate, at, pan) { const c = this.c, s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = this.panes[kind]; s.playbackRate.value = rate * rnd(.95, 1.05); g.gain.value = gain; p.pan.value = pan; s.connect(g).connect(p).connect(this.mix.hit); s.start(c.currentTime + at); s.onended = () => p.disconnect() }
   /** a recorded line, heard through a helmet */
+  /** slow motion in a crash (settings.js). on: the air drops away and a deep drone hangs there; off: a whoosh back to real time */
+  film(on) {
+    const c = this.c; if (!c || on === !!this.drone) return; const t = c.currentTime
+    const whoosh = (f0, f1, r0, r1, len, peak, at) => { const s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.gust; s.loop = true; b.type = 'bandpass'; b.Q.value = .9; b.frequency.setValueAtTime(f0, t); b.frequency.exponentialRampToValueAtTime(f1, t + len); s.playbackRate.setValueAtTime(r0, t); s.playbackRate.exponentialRampToValueAtTime(r1, t + len); g.gain.setValueAtTime(1e-4, t); g.gain.exponentialRampToValueAtTime(peak, t + len * at); g.gain.exponentialRampToValueAtTime(1e-4, t + len); s.connect(b).connect(g).connect(this.out); s.start(t, Math.random()); s.stop(t + len + .05) }
+    if (on) {
+      whoosh(2400, 110, 1.5, .35, .9, 1.1, .12); const f = c.createBiquadFilter(), g = c.createGain(); f.type = 'lowpass'; f.Q.value = 1.2; f.frequency.setValueAtTime(90, t); f.frequency.linearRampToValueAtTime(460, t + 1.6); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.40, t + .45); f.connect(g).connect(this.out)
+      const o = [['sawtooth', 41.2, .5], ['sawtooth', 41.7, .5], ['sawtooth', 61.9, .3], ['sine', 82.4, .5], ['triangle', 165.2, .22]].map(([k, h, l]) => { const o = c.createOscillator(), a = c.createGain(); o.type = k; a.gain.value = l; o.frequency.setValueAtTime(h * 1.12, t); o.frequency.exponentialRampToValueAtTime(h, t + .5); o.connect(a).connect(f); o.start(t); return o }); this.drone = { g, o }
+    } else { whoosh(160, 3000, .5, 2.1, .75, 1.2, .68); const { g, o } = this.drone; this.drone = null; g.gain.cancelAndHoldAtTime?.(t); g.gain.setTargetAtTime(0, t + .08, .15); for (const q of o) { q.frequency.setTargetAtTime(q.frequency.value * 1.6, t, .3); q.stop(t + 1.2) } }
+  }
   clip(buffer, gain, pan = 0) { const c = this.c; if (!c) return; const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = buffer; f.type = 'lowpass'; f.frequency.value = 5200; g.gain.value = gain; p.pan.value = pan; s.connect(f).connect(g).connect(p).connect(this.out); s.start(); s.onended = () => p.disconnect() }
   play(kind, gain, rate, cut, pan, at) {
     const c = this.c, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = this.hits[kind][Math.random() * 3 | 0]; s.playbackRate.value = rate; f.type = 'lowpass'; f.frequency.value = cut; g.gain.value = gain; p.pan.value = pan

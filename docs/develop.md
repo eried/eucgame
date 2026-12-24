@@ -1,0 +1,41 @@
+# Building EUC Game
+
+## Run
+
+Needs Node 20.19 or newer.
+
+```bash
+npm install && npm start
+```
+
+Opens http://localhost:5173 in the browser. The menu is the EUC Planet app on the rider's phone: tap Play, tap a wheel, ride. Keys: Enter, arrows, Enter.
+
+| | Keys | Phone |
+|---|---|---|
+| Roll | | touch and hold anywhere |
+| Punch | Up, W | slide up |
+| Brake | Down, S, Space | slide down |
+| Carve | Left, Right (A, D) | slide sideways, or tilt |
+
+A gamepad works too. Esc or the phone's back key opens the small menu: ride on, start over, sound, change wheel. R restart, N back to the phone, U mph or km/h, F frame rate.
+
+- Phone: `npm run phone`, open the `https://` network address, accept the certificate, tap Play and a wheel. The steering tile switches touch and tilt; tilt asks for motion access.
+- Benchmark: http://localhost:5173/?bench rides alone for 40 s and shows the result.
+- Tour: http://localhost:5173/?tour causes each kind of crash, then rides a lap. `?tour=crashes` skips the lap.
+- Quality: tile on the phone, or add `?q=high`, `?q=medium` or `?q=low`.
+- Laptop with two GPUs: Windows may give the browser the small one. Settings > System > Display > Graphics > browser > High performance, then restart the browser. F shows the GPU in use.
+
+## Files
+
+- `riding.md`: how riding works, sources.
+- `wheels.md`: how to put in a real wheel model.
+- `src/euc.js`: ride physics. `src/ragdoll.js`: crash. `src/road.js`: road and land.
+- `src/app.js`: the EUC Planet screens and the riding panel. `src/phone.js`: phone and hand. `src/hand.js`: finger joints. `tools/hand.mjs`: cuts the hand from MakeHuman. `tools/grip.mjs`: finds how the fingers hold the phone.
+- `tools/bake-rider.mjs`: makes the rider (`public/assets/rider/rider.bin`) from the MakeHuman body: build, clothes, armour. Colours stay in `LOOKS` in `src/rider.js`.
+- `src/rider.js`: the rider. Colours are in `LOOKS` at the top of the materials.
+- `src/board.js`: the podium and the list after a lap, and behind "Best lap" on the phone. Laps stay in the browser; with the crew pass in EUC Planet the best ones also go to [EUC Stats](https://github.com/eried/eucstats) (`services/game.py` there).
+- `npm run check`: builds the game and makes sure it starts, rides, falls and ends a lap in Chrome. Run it before every push. Needs Playwright.
+- `npm test`: rides laps and causes each kind of crash, no screen needed.
+- `npm run assets`: rebuilds `public/assets` from polyhaven.com. Needs Playwright for the plants. `tools/pack-low.mjs` makes the half-size set phones load.
+- `tools/hear.cjs`: records the game's sound to a WAV file, for checking it without speakers.
+- `src/settings.js`: switches to change by hand, such as slow motion in a crash.

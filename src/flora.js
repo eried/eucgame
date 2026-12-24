@@ -44,7 +44,7 @@ export function herd(scene, items, parts, shade, small) {
       const k = A[a + 5], r = R0 * k, x = A[a + 12], y = A[a + 13] + cy * k, z = A[a + 14], dx = x - eye.x, dz = z - eye.z, d = Math.sqrt(dx * dx + dz * dz); let on = true
       for (let p = 0; p < 4; p++) { const f = planes[p]; if (f.normal.x * x + f.normal.y * y + f.normal.z * z + f.constant < -r - 3 - d * .04) { on = false; break } }
       if (on) for (let p = 0; p < L.length; p++) { const o = parts[p]; if (d >= (o.from || 0) * scale && d < o.to * scale) copy(L[p], i, at[p]++) }
-      if (small && d < 170) { const { t, right: u, up: w, sun: c } = box, X = x - t.x, Y = y - t.y, Z = z - t.z; if (Math.abs(X * u.x + Y * u.y + Z * u.z) < 28 + r && Math.abs(X * w.x + Y * w.y + Z * w.z) < 28 + r && Math.abs(X * c.x + Y * c.y + Z * c.z) < 70 + r) { for (const m of N) copy(m, i, sh); sh++ } }
+      if (small && d < 170) { const { t, right: u, up: w, sun: c, HW, HH } = box, X = x - t.x, Y = y - t.y, Z = z - t.z; if (Math.abs(X * u.x + Y * u.y + Z * u.z) < HW + 1 + r && Math.abs(X * w.x + Y * w.y + Z * w.z) < HH + 1 + r && Math.abs(X * c.x + Y * c.y + Z * c.z) < 70 + r) { for (const m of N) copy(m, i, sh); sh++ } }
     }
     L.forEach((m, p) => sent(m, at[p])); N.forEach(m => sent(m, sh))
   } }
@@ -214,7 +214,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   const mg = new THREE.BoxGeometry(.04, 1.0, .11).translate(0, .5, 0), mm = new THREE.MeshStandardNodeMaterial({ roughness: .6 }); mm.colorNode = mix(vec3(.75, .74, .70), vec3(.85, .16, .04), smoothstep(.78, .785, positionGeometry.y).mul(smoothstep(.92, .915, positionGeometry.y)))
   all.push(...cells(scene, marks, 300, [{ geo: mg, mat: mm }], { reach: 260 }))
 
-  const fly = makeRoadside(scene, cells, solid, all)
+  const fly = makeRoadside(scene, cells, solid, all, reach < .7)
 
   // hits: small hash of solid things
   const H = new Map(); for (const q of solid) { const kx = Math.floor(q.x / 8), kz = Math.floor(q.z / 8); (H.get(kx + ',' + kz) || H.set(kx + ',' + kz, []).get(kx + ',' + kz)).push(q) }
@@ -226,9 +226,9 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     see(cam, sun, bake) {
       for (const h of herds) for (const b of h.B) b.visible = bake; cam.updateMatrixWorld(); cam.getWorldDirection(dir); const t = sun.N.target.position; if (!bake && cam.position.distanceToSquared(was.p) < 2 && dir.dot(was.d) > .9997 && t.distanceToSquared(was.t) < 1 && Math.abs(cam.fov - was.f) < 1 && cam.aspect === was.a) return
       was.p.copy(cam.position); was.d.copy(dir); was.t.copy(t); was.f = cam.fov; was.a = cam.aspect; FR.setFromProjectionMatrix(PM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), cam.coordinateSystem)
-      for (const h of herds) h.fill(cam.position, FR.planes, { t, right: sun.right, up: sun.up, sun: sun.dir }, reach < .7 ? .67 : 1)
+      for (const h of herds) h.fill(cam.position, FR.planes, { t, right: sun.right, up: sun.up, sun: sun.dir, HW: sun.HW, HH: sun.HH }, reach < .7 ? .67 : 1)
     }, counts: Object.fromEntries(Object.entries(L).map(([k, v]) => [k, v.length]).concat([['grass', G[0].length + G[1].length]])),
     /** hide cells out of reach */
-    cull(eye, scale = 1) { fly(performance.now() * .001, eye); for (const m of all) { const b = m.boundingSphere || m.geometry.boundingSphere; const d = cen.copy(b.center).distanceTo(eye) - b.radius; m.visible = d < m.userData.reach * scale && !(m.userData.from && d < m.userData.from * scale) } }
+    cull(eye, scale = 1, face = 0) { fly(performance.now() * .001, eye, face); for (const m of all) { const b = m.boundingSphere || m.geometry.boundingSphere; const d = cen.copy(b.center).distanceTo(eye) - b.radius; m.visible = d < m.userData.reach * scale && !(m.userData.from && d < m.userData.from * scale) } }
   }
 }
