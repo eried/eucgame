@@ -36,7 +36,7 @@ const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, .12
 let sky, sun, flora, traffic, fx, post, specs, meter, app, held3, ready = false
 const mats = {}, wheels = {}, wheels2 = {}
 const me = { poser: new Poser() }, foe = { poser: new Poser(), pilot: new Pilot({ skill: .72, lane: R.LANE * .55 }) }
-const S = { mode: 'menu', wheel: Q.get('wheel') === 'p6' ? 'p6' : 'v14', clock: 0, slow: 1, foeT: 0, meT: 0, msg: 0, said: '', cam: { yaw: 0, d: 4, h: 1.5, fov: 60, shake: 0, roll: 0, p: V(), t: V(), hard: true }, crashes: 0, t: 0, best: 0, auto: Q.has('auto'), link: null, intro: 1, trip: [], hudT: 0, hudN: 0, histT: 0, topV: 0, bank: 0, mute: !!saved('mute') }
+const S = { mode: 'menu', wheel: Q.get('wheel') === 'p6' ? 'p6' : 'v14', clock: 0, slow: 1, foeT: 0, meT: 0, msg: 0, said: '', cam: { yaw: 0, d: 4, h: 1.5, fov: 60, shake: 0, roll: 0, p: V(), t: V(), hard: true }, crashes: 0, t: 0, best: 0, auto: Q.has('auto'), link: null, intro: 1, trip: [], hudT: 0, hudN: 0, histT: 0, topV: 0, bank: 0, split: [], bestSplit: [], mute: !!saved('mute') }
 
 async function boot() {
   await renderer.init(); renderer.onDeviceLost = () => { renderer.setAnimationLoop(null); sound.c?.suspend(); $('load').querySelector('b').textContent = 'The graphics stopped'; $('lt').textContent = 'Tap to load again'; document.body.classList.remove('ready'); $('load').onclick = () => location.reload() }; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap
