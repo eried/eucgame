@@ -33,7 +33,7 @@ Touch is the default. Tilt: iOS asks permission for motion sensors after a tap, 
 Cutout: forward, over the wheel. Wobble: thrown sideways. Pedal scrape in a deep lean: low side. Car or rail: as in Low Sun. The wheel goes on by itself: its tyre keeps the speed it had, and until the board gives up the motor drives it toward the side it leans to, so it bites, jumps and runs off. After a cutout the motor is dead and the tyre only runs out.
 
 ## Race (design)
-- One lap against Nova. Nova rides ahead, waits when you drop back and presses when you lead. Each win on a wheel makes Nova faster, up to six steps.
+- One lap against Gio. Gio rides ahead, waits when you drop back and presses when you lead. Each win on a wheel makes Gio faster, up to six steps.
 - The clock runs while you lie on the road, and getting up costs 3 s more.
 - Cars drift toward the middle line. Passing one closer than 1.3 m shakes the wheel.
 

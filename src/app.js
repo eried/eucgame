@@ -69,7 +69,7 @@ export class App {
     if (link) { for (const [i, a, b] of [[0, 'campaign', 'Horn'], [1, 'flashlight_on', 'Light'], [2, 'record_voice_over', 'Voice'], [3, 'shield', 'Legal Mode'], [4, 'lock_open', 'Lock Wheel'], [5, 'fiber_manual_record', 'Recorder']]) this.btn('x' + i, 16 + (i % 3) * 127, 621 + (i > 2 ? 110 : 0), 119, 102, a, b, null, i === 3 && q.easy ? { on: true, color: C.orange } : i > 2 ? { off: i < 5, ink: i === 5 && C.red } : {}) }
     else { this.btn('play', 16, 621, 246, 102, 'play_arrow', 'Play', () => this.on.play(), { on: true }); this.btn('sound', 270, 621, 119, 102, q.sound ? 'volume_up' : 'volume_off', q.sound ? 'Sound on' : 'Sound off', () => this.on.sound()); const row = [['units', 'straighten', q.units, () => this.on.units()], ['quality', 'tune', q.quality + ' quality', () => this.on.quality()], ...q.phone ? [['steer', q.steer === 'tilt' ? 'screen_rotation' : 'touch_app', q.steer === 'tilt' ? 'Tilt steering' : 'Touch steering', () => this.on.steer()]] : [], ['help', 'help', 'How to ride', () => this.go('help')]], w = (381 - row.length * 8) / row.length
       row.forEach(([id, ic, label, f], i) => this.btn(id, 16 + i * (w + 8), 731, w, 102, ic, label, f)) }
-    text(g, 'ODO', 29, 861, 10, C.dim, { w: 500 }); text(g, q.odo, 52, 861, 12.5, C.text, { w: 700 }); text(g, link ? q.easy ? 'One lap against Nova. Legal Mode: 28 mph for your first rides' : 'One lap against Nova' : 'EUC Planet', 202, 861, link ? 13 : 11.5, link ? C.teal : C.dim, { a: 'center', w: link ? 500 : 400 }); text(g, 'game 0.1', 375, 861, 11, C.faint, { a: 'right' })
+    text(g, 'ODO', 29, 861, 10, C.dim, { w: 500 }); text(g, q.odo, 52, 861, 12.5, C.text, { w: 700 }); text(g, link ? q.easy ? 'One lap against Gio. Legal Mode: 28 mph for your first rides' : 'One lap against Gio' : 'EUC Planet', 202, 861, link ? 13 : 11.5, link ? C.teal : C.dim, { a: 'center', w: link ? 500 : 400 }); text(g, 'game 0.1', 375, 861, 11, C.faint, { a: 'right' })
   }
   bar(title) { const g = this.g; icon(g, 'arrow_back', 28, 80, 24, C.text); text(g, title, 56, 81, 21, C.text); if (!this.sel) this.hits.push({ id: 'back', label: 'Back', x: 4, y: 56, w: 50, h: 48, f: () => this.go('home') }) }
   scan() {
@@ -117,9 +117,9 @@ export function drawTop(g, w, h, s) {
   if (b) text(g, String(b.v), 41, 26, 21, col, { w: 700 })
   const m = Math.floor(s.t / 60), t = `${m}:${String(Math.floor(s.t % 60)).padStart(2, '0')}`, n = Math.abs(s.gap | 0), cell = (x, l, v, c1, c2) => { text(g, l, x, 13.5, 10.5, c2 || '#c4c4c4', { w: 500 }); text(g, v, x, 32.5, 21, c1, { w: 700 }) }
   const late = s.split, own = s.note ? [s.note.text, s.note.color] : late === null ? ['TIME'] : [`BEST ${late > 0 ? '+' : '−'}${Math.abs(late).toFixed(1)}`, late > 0 ? C.orange : C.green]
-  cell(mid, own[0], t, '#fff', own[1]); cell(mid + 92, s.gap > 0 ? 'NOVA AHEAD' : 'NOVA BEHIND', n > 999 ? (n / 1000).toFixed(1) + ' k' : n + ' ' + s.du, s.gap > 0 ? C.orange : C.green)
+  cell(mid, own[0], t, '#fff', own[1]); cell(mid + 92, s.gap > 0 ? 'GIO AHEAD' : 'GIO BEHIND', n > 999 ? (n / 1000).toFixed(1) + ' k' : n + ' ' + s.du, s.gap > 0 ? C.orange : C.green)
   let x = w - 100; for (const id of ['tilt', 'wobble', 'slip']) { const on = s.lamps[id]; g.save(); g.translate(x, 12); g.scale(1.05, 1.05); g.lineWidth = 2; g.lineCap = g.lineJoin = 'round'; g.strokeStyle = on ? on > 1 ? C.red : C.orange : '#fff'; g.globalAlpha = on ? .72 + .28 * Math.cos(s.now * 14) : .16; LAMPS[id](g); g.restore(); x += 31 }
-  g.fillStyle = '#ffffff26'; g.fillRect(0, h - 3, w, 3); g.fillStyle = C.teal; g.fillRect(0, h - 3, w * clamp(s.me), 3); g.fillStyle = C.orange; g.fillRect(clamp(w * clamp(s.foe), 2, w - 2) - 2, h - 7, 4, 7)   // the lap along the lower edge; the orange mark is Nova
+  g.fillStyle = '#ffffff26'; g.fillRect(0, h - 3, w, 3); g.fillStyle = C.teal; g.fillRect(0, h - 3, w * clamp(s.me), 3); g.fillStyle = C.orange; g.fillRect(clamp(w * clamp(s.foe), 2, w - 2) - 2, h - 7, 4, 7)   // the lap along the lower edge; the orange mark is Gio
 }
 /** speed and PWM of the last seconds, like the app's trip chart */
 export function drawTrip(g, w, h, a, top, end) {

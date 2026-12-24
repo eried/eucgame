@@ -6,6 +6,7 @@ import { clamp, lerp, damp, smooth, wrapAngle, noise } from './util.js'
 const G = 9.81, RIDER = 80, MPH = .44704, HELP = .55
 export const TILTBACK = .90, BEEP = .85
 
+const BODY = [[.31, .17, 0], [-.31, .17, 0], [.38, .62, .05], [-.38, .62, .05], [.52, 1.15, 0], [-.52, 1.15, 0], [.17, 1.78, .1], [-.17, 1.78, .1], [0, .30, .38]]   // what can touch a bank: right, up, ahead, m
 export class Ride {
   constructor(spec) { this.spec = spec; this.reset(0, R.LANE) }
   reset(s, lat = R.LANE, v = 0) {
@@ -92,6 +93,17 @@ export class Ride {
       if (into > 2.3) return this.fall('rail', { side, into })
       const push = al - (R.RAIL_LAT - .22); this.x -= -f.tz * side * push; this.z -= f.tx * side * push
       if (into > 0) { this.heading -= rel * side * 1.02 + .01 * side; this.v *= .97; this.wobble = clamp(this.wobble + into * .10, 0, .95); this.roll *= .3; this.event = 'rub' }
+    } else if (al > R.HALF + .5 && !this.airborne) { // a bank too steep to ride: the tyre, a pedal, the knee, elbow or helmet meets it first, and it turns the rider away
+      const H = (x, z) => R.height(x, z, R.project(x, z, this.s))
+      for (let pass = 0; pass < 3; pass++) { const sh = Math.sin(this.heading), ch = Math.cos(this.heading), sr = Math.sin(this.roll), cr = Math.cos(this.roll); let pen = .015, bx = 0, bz = 0
+      for (const q of BODY) { const X = q[0] * cr + q[1] * sr, x = this.x + ch * X + sh * q[2], z = this.z + sh * X - ch * q[2], d = H(x, z) - this.y - q[1] * cr + q[0] * sr; if (d > pen) { pen = d; bx = x; bz = z } }
+      if (pen <= .015) break
+        const gx = (H(bx + .3, bz) - H(bx - .3, bz)) / .6, gz = (H(bx, bz + .3) - H(bx, bz - .3)) / .6, g = Math.hypot(gx, gz)
+        if (g <= .4) break; const ux = gx / g, uz = gz / g, d = clamp(fwd[0] * ux + fwd[1] * uz, -1, 1), into = d * this.v, out = Math.min(pen / g, .5)
+          if (into > 3.2) return this.fall('bank', { side: Math.sign(ch * ux + sh * uz) || side, into })
+          this.x -= ux * out; this.z -= uz * out; this.lat -= side * out * .5; this.y = Math.min(this.y, H(this.x, this.z) + .01)
+          if (into > 0 && !pass) { if (d < .8) this.heading -= Math.sign(ch * ux + sh * uz || 1) * Math.asin(d) * .5; this.v *= d < .8 ? .985 : .90; this.roll *= .9; if (into > .5) { this.wobble = clamp(this.wobble + into * .03, 0, .95); this.event = 'rub' } }
+      }
     }
   }
   fall(why, info = {}) { this.crash = { why, v: this.v, load: this.load, roll: this.roll, ...info }; return this.crash }
@@ -136,7 +148,7 @@ export class Pilot {
 }
 
 /** the rival: rides ahead, waits when you drop back, presses when you lead. In the last 600 m the better rider wins, and it is kind at first. level: your wins on this wheel, 0..6 */
-export function duel(pilot, spec, me, lead, level = 0, easy = false) {
+/* spec: your wheel, so the race stays fair whatever Gio rides */ export function duel(pilot, spec, me, lead, level = 0, easy = false) {
   const top = spec.topMph * MPH, end = me.dist > R.LENGTH - 600, e = end ? 0 : clamp((15 - lead) / 40, -1, 1), pace = top * (.88 + .03 * level)
   pilot.skill = clamp(.66 + .03 * level + .12 * Math.max(0, e), .55, .84); pilot.top = end ? lerp(Math.max(5, me.v * .88), pace, clamp(level / 4)) : e < 0 ? lerp(pace, Math.max(easy ? 9 : 12, me.v * .96), -e) : pace + .14 * e * top
 }

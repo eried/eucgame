@@ -34,7 +34,7 @@ const canvas = $('c'), renderer = new THREE.WebGPURenderer({ canvas, antialias: 
 const stopped = (a, b) => { document.body.classList.remove('ready'); $('load').className = 'bad'; $('lb').hidden = false; $('lb').textContent = a; $('lt').textContent = b }, fail = e => { stopped('Could not start', String(e?.message || e)); console.error(e) }
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, .12, 8000), input = new Input(canvas), sound = new Sound()
 let sky, sun, flora, traffic, fx, rush, post, specs, meter, app, held3, ready = false
-const mats = {}, wheels = {}, wheels2 = {}
+const mats = {}, wheels = {}
 const me = { poser: new Poser() }, foe = { poser: new Poser(), pilot: new Pilot({ skill: .72, lane: R.LANE * .55 }) }
 const S = { mode: 'menu', wheel: Q.get('wheel') || 'v14', clock: 0, slow: 1, foeT: 0, meT: 0, msg: 0, said: '', cam: { yaw: 0, d: 4, h: 1.5, fov: 60, shake: 0, roll: 0, p: V(), t: V(), hard: true }, crashes: 0, t: 0, best: 0, auto: Q.has('auto'), link: null, intro: 1, trip: [], hudT: 0, hudN: 0, histT: 0, topV: 0, bank: 0, split: [], bestSplit: [], mute: !!saved('mute') }
 
@@ -43,18 +43,20 @@ async function boot() {
   const tl = new THREE.TextureLoader(), got = {}, small = u => tier === 'low' ? u.replace(/^assets\/(.*)\.\w+$/, 'assets/low/$1.webp') : u
   const load = (u, s) => got[u] ||= tl.loadAsync(small(u)).then(t => { if (s) t.colorSpace = THREE.SRGBColorSpace; return t })
   for (const id of ['fir_a', 'fir_b', 'oak_a', 'oak_b', 'bush_a', 'bush_b', 'bush_c', 'rock_a', 'rock_b', 'rock_c']) { load(`assets/plants/${id}_d.${/rock/.test(id) ? 'jpg' : 'webp'}`, true); load(`assets/plants/${id}_n.jpg`); if (/fir|oak/.test(id)) { load(`assets/plants/${id}_bd.jpg`, true); load(`assets/plants/${id}_bn.jpg`) } }   // everything starts at once
+  const fill = p => $('bar').style.setProperty('--p', fill.p = Math.max(fill.p || 0, p))
   const skyP = makeSky(scene, renderer, load)
-  THREE.DefaultLoadingManager.onProgress = (u, a, b) => { $('bar').style.strokeDashoffset = 1 - Math.min(1, a / Math.max(b, 42)) }
-  const step = s => { $('lt').textContent = s; $('bar').style.strokeDashoffset = 0; $('load').className = 'busy'; return new Promise(r => setTimeout(r, 0)) }
+  THREE.DefaultLoadingManager.onProgress = (u, a, b) => { fill(.72 * Math.min(1, a / Math.max(b, 42))) }
+  const step = (s, p) => { $('lt').textContent = s; fill(p); return new Promise(r => setTimeout(r, 0)) }
   const [T, sp, ln, dn, dd, , wn] = await Promise.all([loadGround(load, tier === 'low' ? .5 : 1), loadSpecs(), load('assets/tex/leather_n.jpg'), load('assets/tex/denim_n.jpg'), load('assets/tex/denim_d.jpg', true), loadRider(), load('assets/tex/linen_n.jpg')])
   for (const t of [ln, dn, dd]) t.wrapS = t.wrapT = THREE.RepeatWrapping; specs = sp; if (!Object.hasOwn(specs, S.wheel)) S.wheel = 'v14'
   sky = await skyP; sun = makeSun(scene, TIER)
-  await step('Shaping the land'); makeLand(scene, T); makeRoad(scene, T); makeLake(scene, T, sky.tex)
-  await step('Growing trees'); flora = await makeFlora(scene, T, load, TIER)
-  await step('Dressing riders'); const cloth = { leatherN: ln, denimN: dn, denimD: dd, linenN: wn }
-  me.mesh = new RiderMesh(scene, riderMaterials(cloth, LOOKS.black)); foe.mesh = new RiderMesh(scene, riderMaterials(cloth, LOOKS.white))
-  for (const k in specs) { wheels[k] = await makeWheel(k, specs[k]); wheels2[k] = await makeWheel(k, specs[k]); scene.add(wheels[k].root, wheels2[k].root) }
-  await step('Charging the phone'); await Promise.all([400, 500, 700].map(w => document.fonts.load(w + ' 20px Roboto'))).catch(() => {})
+  await step('Shaping the land', .76); makeLand(scene, T); makeRoad(scene, T); makeLake(scene, T, sky.tex)
+  await step('Growing trees', .84); flora = await makeFlora(scene, T, load, TIER)
+  await step('Dressing riders', .91); const cloth = { leatherN: ln, denimN: dn, denimD: dd, linenN: wn }
+  me.mesh = new RiderMesh(scene, riderMaterials(cloth, LOOKS.black)); foe.mesh = new RiderMesh(scene, riderMaterials(cloth, LOOKS.gio))
+  for (const k in specs) { wheels[k] = await makeWheel(k, specs[k]); scene.add(wheels[k].root) }
+  foe.w = await makeWheel('p6', specs.p6); scene.add(foe.w.root)   // Gio always rides his P6
+  await step('Charging the phone', .96); await Promise.all([400, 500, 700].map(w => document.fonts.load(w + ' 20px Roboto'))).catch(() => {})
   if (phone && saved('steer') === 'tilt') input.mode = 'tilt'
   app = new App(specs, { play: () => app.go('scan'), connect, sound: () => { S.mute = !S.mute; sound.mute(S.mute); keep({ mute: S.mute }) }, units: () => { units = units === 'mph' ? 'km/h' : 'mph'; keep({ units }) }, quality: () => { const o = Object.keys(TIERS), u = new URL(location.href); keep({ q: o[(o.indexOf(tier) + 1) % o.length] }); u.searchParams.delete('q'); u.href === location.href ? location.reload() : location.assign(u) }, steer: async () => { const t = input.mode === 'touch' && await input.tiltOn(); if (!t) input.tiltOff(); keep({ steer: input.mode }); app.dirty = true } }, stats)
   held3 = await makePhone(cloth, app.c, renderer); scene.add(held3.root)
@@ -68,7 +70,7 @@ async function boot() {
 }
 /** draw everything once, on the road too, so the first launch does not wait for shaders */
 function warm() {
-  const cut = [], vis = []; scene.traverse(o => { if (o.isMesh && o.frustumCulled) { o.frustumCulled = false; cut.push(o) } }); for (const w of [wheels, wheels2]) for (const k in w) { vis.push([w[k].root, w[k].root.visible]); w[k].root.visible = true }
+  const cut = [], vis = []; scene.traverse(o => { if (o.isMesh && o.frustumCulled) { o.frustumCulled = false; cut.push(o) } }); for (const w of [wheels, { p6: foe.w }]) for (const k in w) { vis.push([w[k].root, w[k].root.visible]); w[k].root.visible = true }
   S.mode = 'ride'; S.intro = 1; mode(''); tick(1 / 60); look(1 / 60); draw(1 / 60); S.intro = .5; look(1 / 60); draw(1 / 60); for (const o of cut) o.frustumCulled = true; for (const [o, v] of vis) o.visible = v; toMenu()
 }
 function size() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, TIER.px)); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); post?.cut(); if (S.paused) requestAnimationFrame(() => draw(1 / 60)) }
@@ -85,7 +87,7 @@ $('again').onclick = () => { if (input.mode === 'tilt') input.tiltOn(); again() 
 /** the back key (or Esc) while riding: everything stops behind a small menu */
 function pause(on) {
   if (!ready || on === !!S.paused || (on && (S.mode !== 'ride' || S.intro < 1))) return; S.paused = on; $('pause').hidden = !on; input.k.clear(); input.finger = null; last = 0; if (!on) { sound.c?.resume(); if (S.mode === 'ride') { ridden(); canvas.focus() } return }
-  sound.c?.suspend(); const m = Math.floor(S.clock / 60), d = Math.round(Math.abs(foe.ride.dist - me.ride.dist) * (units === 'mph' ? 1.0936 : 1)); $('pinfo').textContent = `${m}:${String(Math.floor(S.clock % 60)).padStart(2, '0')}, Nova ${d} ${units === 'mph' ? 'yd' : 'm'} ${foe.ride.dist > me.ride.dist ? 'ahead' : 'behind'}`; pauseSound(); $('pgo').focus({ preventScroll: true })
+  sound.c?.suspend(); const m = Math.floor(S.clock / 60), d = Math.round(Math.abs(foe.ride.dist - me.ride.dist) * (units === 'mph' ? 1.0936 : 1)); $('pinfo').textContent = `${m}:${String(Math.floor(S.clock % 60)).padStart(2, '0')}, Gio ${d} ${units === 'mph' ? 'yd' : 'm'} ${foe.ride.dist > me.ride.dist ? 'ahead' : 'behind'}`; pauseSound(); $('pgo').focus({ preventScroll: true })
 }
 const pauseSound = () => { $('psound').lastElementChild.textContent = S.mute ? 'Sound off' : 'Sound on'; $('psound').querySelector('path').setAttribute('d', ICON[S.mute ? 'volume_off' : 'volume_up']) }, ridden = () => { if (touch() && !history.state?.ride) history.pushState({ ride: 1 }, '') }   // one step in the history, so the back key comes here
 $('pagain').querySelector('path').setAttribute('d', ICON.replay); $('pmenu').querySelector('path').setAttribute('d', ICON.bluetooth)
@@ -93,8 +95,8 @@ $('pgo').onclick = () => { if (input.mode === 'tilt') input.tiltOn(); pause(fals
 /** a wheel was tapped on the phone: link to it, then pull the camera back and ride. Runs inside the tap, so sound and the motion question are allowed */
 function connect(k) { if (input.mode === 'tilt') input.tiltOn(); sound.start(); sound.mute(S.mute); setWheel(k); S.link = 0 }
 function setWheel(k) {
-  S.wheel = k; me.w = wheels[k]; foe.w = wheels2[k]
-  for (const j in wheels) { wheels[j].root.visible = j === k; wheels2[j].root.visible = j === k } me.ride = new Ride(specs[k]); foe.ride = new Ride(specs[k]); place(START)
+  S.wheel = k; me.w = wheels[k]
+  for (const j in wheels) wheels[j].root.visible = j === k; me.ride = new Ride(specs[k]); foe.ride = new Ride(specs.p6); place(START)
 }
 function place(s, lat = R.LANE, v = 0, heading) { me.ride.soc = foe.ride.soc = 1; me.ride.reset(s, lat, v); if (heading !== undefined) me.ride.heading = heading; foe.ride.reset(s + 5, R.LANE * .3); foe.ride.dist = 5; me.doll = null; for (const a of [me, foe]) { a.poser = new Poser(); for (let i = 0; i < 60; i++) a.poser.update(a.ride, 1 / 60) } traffic.reset(s); S.cam.hard = true }
 const mode = c => { document.body.className = (document.body.classList.contains('ready') ? 'ready ' : '') + c }
@@ -127,7 +129,7 @@ addEventListener('popstate', () => { if (!ready || S.mode === 'menu') return; if
 function say(t, hold = 1.2) { const e = $('say'); if (t !== S.said) { if (t) e.textContent = t; S.said = t } e.className = t ? 'on' : ''; S.msg = hold }
 function note(text, color, sec) { S.note = { text, color, until: S.clock + sec } }
 
-const WHY = { cutout: ['Cutout, 100% PWM', 'The motor had nothing left to hold you. Ease off at the first beeps.'], wobble: ['Wobble', 'Fast and straight builds wobble. Carve or brake to clear it.'], scrape: ['Pedal scrape', 'Leaned past the pedal. Let the wheel up when it sparks.'], bend: ['Too fast for the bend', 'Brake before the bend. The number at the top is the safe speed.'], slide: ['Tire slid', 'Braked too hard while leaning. Brake first, then turn.'], washout: ['Lost grip', 'Too much lean for loose ground.'], rail: ['Guard rail', 'Look through the bend and brake before it.'], car: ['Hit a car', 'Pass only when the other lane is clear.'], tree: ['Hit a tree', 'Stay on the road.'], rock: ['Hit a rock', 'Stay on the road.'], landing: ['Hard landing', 'Slow down before the drop.'] }
+const WHY = { cutout: ['Cutout, 100% PWM', 'The motor had nothing left to hold you. Ease off at the first beeps.'], wobble: ['Wobble', 'Fast and straight builds wobble. Carve or brake to clear it.'], scrape: ['Pedal scrape', 'Leaned past the pedal. Let the wheel up when it sparks.'], bend: ['Too fast for the bend', 'Brake before the bend. The number at the top is the safe speed.'], slide: ['Tire slid', 'Braked too hard while leaning. Brake first, then turn.'], washout: ['Lost grip', 'Too much lean for loose ground.'], bank: ['Hit the hill', 'The cut is too steep to ride. Stay on the road side of the shoulder.'], rail: ['Guard rail', 'Look through the bend and brake before it.'], car: ['Hit a car', 'Pass only when the other lane is clear.'], tree: ['Hit a tree', 'Stay on the road.'], rock: ['Hit a rock', 'Stay on the road.'], landing: ['Hard landing', 'Slow down before the drop.'] }
 function crash(c) {
   S.mode = 'crash'; mode('down'); S.t = 0; bank(); log(p => S.auto || S.solo ? p : { falls: (p.falls || 0) + 1 }); S.crashes++; S.slow = .5; S.why = c.why === 'scrape' && c.fast ? 'bend' : c.why === 'washout' && c.braking ? 'slide' : c.why; if (c.why === 'cutout') S.trip.push([c.v, 1]); dash(me.ride); const r = me.ride; me.doll = new Ragdoll(r.spec); if (!r.wheelQ) me.poser.update(r, 1 / 60); me.doll.start(me.poser, r, c); say(''); sound.hit(c.why === 'car' || c.why === 'rail' ? 12 : 7, c.why === 'car' || c.why === 'rail', { why: c.why }); S.cam.shake = c.why === 'car' ? 1.7 : 1; buzzT = 0; buzz(200, 900); S.side = Math.sign(r.lat) || 1
 }
@@ -136,11 +138,11 @@ function lapTip() {
   const d = S.best ? S.meT - S.best : 0, won = !S.foeT || S.foeT >= S.meT, a = [], B = S.bestSplit
   if (!S.best) a.push('First lap on the ' + short(me.ride.spec.name) + '.'); else if (d <= 0) a.push(`New best, ${(-d).toFixed(1)} s faster.`)
   else { let w = 0, at = 0; for (let i = 5; i < Math.min(B.length, S.split.length); i++) { const l = S.split[i] - S.split[i - 5] - (B[i] - B[i - 5]); if (l > w) { w = l; at = i } } a.push(`${d.toFixed(1)} s off your best${w > .3 ? `, most lost near ${units === 'mph' ? (at * .0621).toFixed(1) + ' mi' : (at * .1).toFixed(1) + ' km'}` : ''}.`) }
-  if (S.closest < 1.3) a.push(`Closest car: ${units === 'mph' ? (S.closest * 3.281).toFixed(1) + ' ft' : S.closest.toFixed(1) + ' m'}.`); if (won && S.level < 6) a.push('Nova will ride harder now.'); return a.join(' ')
+  if (S.closest < 1.3) a.push(`Closest car: ${units === 'mph' ? (S.closest * 3.281).toFixed(1) + ' ft' : S.closest.toFixed(1) + ' m'}.`); if (won && S.level < 6) a.push('Gio will ride harder now.'); return a.join(' ')
 }
 function summary() {
-  const done = S.mode === 'done', r = me.ride, dl = done ? [['Time', S.meT.toFixed(1) + ' s'], S.foeT && S.foeT < S.meT ? ['Nova ahead', (S.meT - S.foeT).toFixed(1) + ' s'] : ['Nova behind', S.foeT ? (S.foeT - S.meT).toFixed(1) + ' s' : Math.round(Math.max(0, me.ride.dist - foe.ride.dist) * (units === 'mph' ? 1.0936 : 1)) + (units === 'mph' ? ' yd' : ' m')], ['Falls', S.crashes]] : [['Speed', Math.round(show(r.crash.v)) + ' ' + units], ['PWM', Math.round(Math.min(1, r.crash.load) * 100) + '%', r.crash.load > .9 ? '#ef5350' : r.crash.load > .8 ? '#ffa726' : ''], ['Battery', Math.round(r.soc * 100) + '%', r.soc <= .15 ? '#ef5350' : r.soc <= .3 ? '#ffa726' : '']]
-  $('ewhy').textContent = done ? (!S.foeT || S.foeT > S.meT ? 'You won' : 'Nova won') : WHY[S.why][0]; $('etip').textContent = done ? lapTip() : WHY[S.why][1]
+  const done = S.mode === 'done', r = me.ride, dl = done ? [['Time', S.meT.toFixed(1) + ' s'], S.foeT && S.foeT < S.meT ? ['Gio ahead', (S.meT - S.foeT).toFixed(1) + ' s'] : ['Gio behind', S.foeT ? (S.foeT - S.meT).toFixed(1) + ' s' : Math.round(Math.max(0, me.ride.dist - foe.ride.dist) * (units === 'mph' ? 1.0936 : 1)) + (units === 'mph' ? ' yd' : ' m')], ['Falls', S.crashes]] : [['Speed', Math.round(show(r.crash.v)) + ' ' + units], ['PWM', Math.round(Math.min(1, r.crash.load) * 100) + '%', r.crash.load > .9 ? '#ef5350' : r.crash.load > .8 ? '#ffa726' : ''], ['Battery', Math.round(r.soc * 100) + '%', r.soc <= .15 ? '#ef5350' : r.soc <= .3 ? '#ffa726' : '']]
+  $('ewhy').textContent = done ? (!S.foeT || S.foeT > S.meT ? 'You won' : 'Gio won. Enthusiasm intact') : WHY[S.why][0]; $('etip').textContent = done ? lapTip() : WHY[S.why][1]
   $('esum').innerHTML = dl.map(([a, b, c]) => `<div class="${a.toLowerCase()}"><dt>${a}</dt><dd${c ? ` style="color:${c}"` : ''}>${b}</dd></div>`).join(''); $('again').textContent = done ? 'Ride again' : 'Ride on'; $('end').hidden = false; mode('over'); $('ewhy').focus({ preventScroll: true }); paint('trip', 372, 112, (g, w, h) => drawTrip(g, w, h, S.trip, Math.max(9, ...S.trip.map(a => a[0])) * 1.05, done ? '' : '#EF5350'))
 }
 
@@ -165,7 +167,7 @@ function tick(dt) {
       }
       if (!f.crash) f.step(h, foeIn)
     }
-    const lead = f.dist - r.dist; foe.pilot.mate = S.solo || r.crash ? null : r; foeIn = foe.pilot.drive(f, dt, traffic.cars); duel(foe.pilot, f.spec, r, lead, S.level, S.easy)
+    const lead = f.dist - r.dist; foe.pilot.mate = S.solo || r.crash ? null : r; foeIn = foe.pilot.drive(f, dt, traffic.cars); duel(foe.pilot, r.spec, r, lead, S.level, S.easy)
     if (f.crash) { foe.down = (foe.down || 0) + dt; if (foe.down > 2) { const d = f.dist, soc = f.soc; f.reset(f.s, R.LANE * .5, 5); f.dist = d; f.soc = soc; foe.down = 0 } }
     if (!f.crash && !r.crash && riding && !S.solo) { const dx = r.x - f.x, dz = r.z - f.z, d = Math.hypot(dx, dz); if (d < .72 && d > .01) { r.x += dx / d * (.72 - d) * .5; r.z += dz / d * (.72 - d) * .5; f.x -= dx / d * (.72 - d) * .5; f.z -= dz / d * (.72 - d) * .5; r.wobble = Math.min(.9, r.wobble + dt * 1.5) } }
     if (!S.foeT && f.dist >= LAP) S.foeT = S.clock; if (S.mode === 'ride' && r.dist >= LAP) { S.meT = S.clock; S.mode = 'done'; S.t = 0; bank(); const won = !S.foeT || S.foeT >= S.meT; if (!S.auto && !S.solo && (!S.best || S.meT < S.best)) keep({ ['split_' + S.wheel]: S.split }); log(p => S.auto || S.solo ? p : { last: S.meT, wins: { ...p.wins, [S.wheel]: (p.wins?.[S.wheel] || 0) + (won ? 1 : 0) }, best: { ...p.best, [S.wheel]: Math.min(S.meT, p.best?.[S.wheel] || 1e9) } }); summary() }
@@ -230,11 +232,11 @@ function hint(dt, r, inp) {
 // ------------------------------------------------------------------ camera
 const tmp = V(), tmp2 = V()
 const low = () => innerHeight < 480 && innerWidth > innerHeight
-/** keeps the lens out of cars and out of Nova: it slides aside before they arrive, and stays on the side it chose */
-const nova = { hw: .28, hl: .40, dir: 1 }
+/** keeps the lens out of cars and out of Gio: it slides aside before they arrive, and stays on the side it chose */
+const gio = { hw: .28, hl: .40, dir: 1 }
 function room(c, x, z, me, dt) {
-  let ox = 0, oz = 0; const f = foe.ride; nova.x = f.x; nova.z = f.z; nova.h = f.heading; nova.v = f.v; if (f.crash || S.solo) nova.x = 1e6
-  for (const q of [...traffic.cars, nova]) {
+  let ox = 0, oz = 0; const f = foe.ride; gio.x = f.x; gio.z = f.z; gio.h = f.heading; gio.v = f.v; if (f.crash || S.solo) gio.x = 1e6
+  for (const q of [...traffic.cars, gio]) {
     if (Math.abs(q.x - x) + Math.abs(q.z - z) > 40) { q.sg = 0; continue }
     const s = Math.sin(q.h), k = Math.cos(q.h), lx = (x - q.x) * k + (z - q.z) * s, lz = -(x - q.x) * s + (z - q.z) * k, rx = (me.x - q.x) * k + (me.z - q.z) * s, u = smooth(q.hl + 1 + Math.abs(me.v - q.v * q.dir) * .4, q.hl + .3, Math.abs(lz))
     if (u <= 0) { q.sg = 0; continue } q.sg ||= Math.sign(Math.abs(rx) > .4 ? rx : lx) || 1; const gap = q.hw + .38 - lx * q.sg; if (gap > 0) { ox += k * q.sg * gap * u; oz += s * q.sg * gap * u }
@@ -263,13 +265,14 @@ function look(dt) {
     const hard = c.mode !== 'ride' || c.hard, P = smooth(1.15, .65, camera.aspect), k = smooth(0, 14, r.v), q = clamp(r.v / 32), lim = smooth(.8, 1, r.load), wob = r.wobble; c.mode = 'ride'; c.hard = false
     const f = R.frame(r.s), e = R.frame(r.s + 10 + r.v * 1.4), dir = Math.cos(r.heading - Math.atan2(f.tx, -f.tz)), rise = (R.frame(r.s + 6).y - f.y) * dir
     const to = dir < .5 ? 0 : clamp(wrapAngle(Math.atan2(e.x - e.tz * r.lat - r.x, r.z - e.z - e.tx * r.lat) - r.heading), -.5, .5) // where the road goes next
-    if (hard) c.lean = r.lean; const ask = clamp(r.steer * .9 + to * 1.5, -1, 1); if (hard) c.sd = to < 0 ? -1 : 1; else if (Math.abs(ask) > .22) c.sd = Math.sign(ask)      // on the inside of the turn, so the road stays open
+    if (hard) c.lean = r.lean; const ask = clamp(r.steer * .9 + to * 1.5, -1, 1); if (hard) c.sd = to < 0 ? -1 : 1; else if (Math.abs(r.lat) > R.HALF + .3 && dir > .5) c.sd = -Math.sign(r.lat); else if (Math.abs(ask) > .22) c.sd = Math.sign(ask)      // on the inside of the turn, so the road stays open; beside the road always on the road's side
     const kick = r.lean - c.lean, L = { yaw: r.heading + r.yawRate * .24, side: c.sd * lerp(.62, .36, P) + ask * lerp(.32, .08, P), turn: to * .45 + r.steer * .10, roll: clamp(r.roll * -.34, -.22, .22), back: Math.max(1.45, lerp(2.10 - .34 * k - .12 * q, 1.96 - .24 * k - .10 * q, P) + .42 * Math.max(0, kick) + .22 * Math.min(0, kick) - .15 * lim), lens: lerp(56 + 12 * k + 10 * q, 72 + 8 * k + 5 * q, P) + 5 * kick - 4 * wob }
     if (hard) { post?.cut(); for (const n in L) { c[n] = L[n]; c[n + 'V'] = 0 } c.yaw = r.heading; c.y = r.y; c.g = f.grade * dir }
     L.yaw = c.yaw + wrapAngle(L.yaw - c.yaw); glide(c, 'yaw', L.yaw, 9, dt); glide(c, 'side', L.side, 4.2, dt); glide(c, 'turn', L.turn, 4.5, dt); glide(c, 'roll', L.roll, 7, dt); glide(c, 'back', L.back, 4.5, dt); glide(c, 'lens', L.lens, 5, dt)
     c.y = damp(c.y, r.y, r.airborne ? 5 : 14, dt); c.g = damp(c.g, f.grade * dir, 4, dt); c.lean = damp(c.lean, r.lean, 1.6, dt)
     const d = c.back, h = lerp(1.02 - .40 * k, 1.10 - .42 * k, P), sx = Math.sin(c.yaw), sz = -Math.cos(c.yaw), at = room(c, r.x - sx * d - sz * c.side, r.z - sz * d + sx * c.side, r, hard ? 9 : dt), px = at.x, pz = at.z, a = c.yaw + c.turn
-    camera.position.set(px, Math.max(c.y + h - c.g * d, R.height(px, pz) + .34), pz); tmp.set(r.x + Math.sin(a) * 6, c.y + rise + lerp(.84 - .16 * k, .90 - .20 * k, P) - .15 * Math.max(0, -r.lean), r.z - Math.cos(a) * 6); c.fov = c.lens
+    let gy = R.height(px, pz) + .34; for (const [u, w] of [[.5, 0], [-.5, 0], [0, .6]]) gy = Math.max(gy, R.height(px - sz * u + sx * w, pz + sx * u + sz * w) + .16)   // clear of a bank beside the lens too
+    c.lift = hard ? 0 : damp(c.lift || 0, Math.max(0, gy - (c.y + h - c.g * d)), 14, dt); camera.position.set(px, Math.max(c.y + h - c.g * d + c.lift, R.height(px, pz) + .30), pz); tmp.set(r.x + Math.sin(a) * 6, c.y + rise + lerp(.84 - .16 * k, .90 - .20 * k, P) - .15 * Math.max(0, -r.lean), r.z - Math.cos(a) * 6); c.fov = c.lens
     c.shake = Math.max(c.shake, .55 * wob, .40 * lim, r.surf !== 'road' ? clamp(r.v / 14) * .55 : 0, r.scraping ? .4 : 0); c.hum = r.airborne ? 0 : .25 * smooth(2, 9, r.v) + .75 * smooth(9, 30, r.v); c.wob = Math.sin(r.wobPhase) * wob * wob * .02
   }
   let fov = c.fov
@@ -293,7 +296,7 @@ function draw(dt) {
   if (me.doll) { const b = me.doll.b[0]; mv.push({ x: b.p.x, y: Math.max(b.p.y - .9, R.height(b.p.x, b.p.z)), z: b.p.z, r: 1.15, h: 1.2, vx: b.v.x, vy: b.v.y, vz: b.v.z, ...tiltAt(b.p.x, b.p.z) }); const w = me.doll.wheel; mv.push({ x: w.p.x, y: Math.max(w.p.y - .3, R.height(w.p.x, w.p.z)), z: w.p.z, r: .42, h: .3, vx: w.v.x, vy: w.v.y, vz: w.v.z, ...tiltAt(w.p.x, w.p.z) }) } else mv.push(vel(r, 1.6, .98)); if (S.slow !== 1) for (const m of mv) { m.vx *= S.slow; m.vy *= S.slow; m.vz *= S.slow } mv.push(vel(f, 1.7)); for (const c of [...traffic.cars].sort((a, b) => Math.hypot(a.x - r.x, a.z - r.z) - Math.hypot(b.x - r.x, b.z - r.z)).slice(0, 3)) mv.push({ x: c.x, y: c.y, z: c.z, r: 2.5, h: .5, vx: c.vx, vy: 0, vz: c.vz, ...tiltAt(c.x, c.z) })
   { const near = S.mode === 'menu' || S.intro < .35; post.dof.value = S.mode === 'menu' ? 1 : near ? 1 - smooth(0, .35, S.intro) : (tier === 'low' ? 0 : .05) * smooth(.35, 1, S.intro); near ? post.focus.value.set(.55, 2.6) : post.focus.value.set(9, 90) } post.hurt.value = damp(post.hurt.value, S.mode === 'crash' ? 1 : 0, 3, dt); { // speed: a longer shutter, and edges that stream away from where the road goes
     const v = S.mode === 'menu' || S.intro < 1 || me.doll || CALM ? 0 : r.v, d = 24 + v * 1.2, q = R.frame(r.s + d), m = tmp2.set(q.x - q.tz * r.lat, q.y + 1, q.z + q.tx * r.lat).project(camera); if (Math.abs(m.z) < 1) { post.eye.value.x = damp(post.eye.value.x, clamp(m.x * .5 + .5, .15, .85), 4, dt); post.eye.value.y = damp(post.eye.value.y, clamp(.5 - m.y * .5, .25, .7), 4, dt) }
-    post.speed = smooth(6, 28, v); post.rush.value = .055 * smooth(9, 30, v); post.cap.value = lerp(.055, phone ? .070 : .095, post.speed); post.split.value = .0042 * smooth(11, 30, v); rush.step(camera, r, v)
+    post.speed = smooth(6, 28, v); post.rush.value = .055 * smooth(9, 30, v); post.cap.value = lerp(.055, phone ? .070 : .095, post.speed); post.lines.value = .72 * smooth(9, 24, v); post.split.value = .0042 * smooth(11, 30, v); rush.step(camera, r, v)
   }
   post.render(dt, mv)
 }

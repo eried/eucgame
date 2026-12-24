@@ -96,7 +96,7 @@ export class Ragdoll {
       case 'wobble': spinBody(fw, side * 2.2, foot); spinBody(V(0, 1, 0), -side * 3.2, this.b[0].p); all(b => { b.v.addScaledVector(rt, side * 1.9); b.v.y += .9 }); w.v.multiplyScalar(.9).addScaledVector(rt, -side * 2.4); w.w.set(0, side * 11, 0).addScaledVector(fw, side * -5); this.pose = 'star'; break
       case 'scrape': case 'washout': spinBody(fw, side * 1.9, foot); w.v.addScaledVector(rt, -side * 2.0); w.w.addScaledVector(fw, -side * 3.5).y += side * 4; this.pose = 'star'; break                                                         // low side
       case 'rail': all(b => { if (b.p.y - y0 < .9) b.v.multiplyScalar(.45) }); spinBody(rt, -1.5, foot); spinBody(fw, crash.side * Math.min(2.6, .6 + crash.into * .35), foot); w.v.multiplyScalar(.35).addScaledVector(rt, -crash.side * 2.2).y += .8; w.w.addScaledVector(rt, -4).addScaledVector(fw, crash.side * 3); break  // over the rail
-      case 'tree': case 'rock': all(b => b.v.multiplyScalar(crash.why === 'tree' ? .85 : 1)); spinBody(rt, -1.8, foot); w.v.multiplyScalar(-.15); w.w.addScaledVector(rt, 4).addScaledVector(fw, 3); break
+      case 'tree': case 'rock': case 'bank': all(b => b.v.multiplyScalar(crash.why === 'tree' ? .85 : 1)); spinBody(rt, -1.8, foot); w.v.multiplyScalar(-.15); w.w.addScaledVector(rt, 4).addScaledVector(fw, 3); break
       case 'car': w.v.copy(crash.cv).multiplyScalar(.9).addScaledVector(fw, 1).y += 2.2; w.w.set(Math.random() * 8 - 4, Math.random() * 8 - 4, 5); break
     }
     all(b => { b.w.x += Math.random() - .5; b.w.z += Math.random() - .5 }); w.w.x += (Math.random() - .5) * 2; w.w.y += (Math.random() - .5) * 2; w.w.z += (Math.random() - .5) * 2

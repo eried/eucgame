@@ -3,7 +3,8 @@ import * as THREE from 'three/webgpu'
 import { Fn, float, vec2, vec3, vec4, color, uniform, texture, positionWorld, cameraPosition, normalize, dot, pow, max, min, mix, exp, smoothstep, saturate, fog, equirectUV, positionLocal, shadow, length, clamp, abs } from 'three/tsl'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 
-const AZ = 0.672, EL = 13.5 * Math.PI / 180  // where the sky photo is brightest
+const PHOTO = .672, AZ = PHOTO - .50, EL = 13.5 * Math.PI / 180  // PHOTO: where the sky picture is brightest. The whole sky is turned so the sun stands ahead at the start and again on the long stretches
+const TURN = (PHOTO - AZ) / (Math.PI * 2)   // the pictures turn with it
 export const SUN = new THREE.Vector3(Math.cos(EL) * Math.cos(AZ), Math.sin(EL), Math.cos(EL) * Math.sin(AZ))
 export const sunDir = uniform(SUN)
 export const STATIC = 2 // layer of everything that never moves
@@ -32,12 +33,12 @@ function fitSky(t, gain = .56, cap = 3) {
 export async function makeSky(scene, renderer, load) {
   const [tex, hdr] = await Promise.all([load('assets/sky.jpg', true), new HDRLoader().loadAsync('assets/sky_1k.hdr')]); tex.wrapS = THREE.RepeatWrapping; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter
   hdr.mapping = THREE.EquirectangularReflectionMapping
-  fitSky(hdr); scene.environment = hdr; scene.environmentIntensity = 1
+  fitSky(hdr); scene.environment = hdr; scene.environmentRotation.y = AZ - PHOTO; scene.environmentIntensity = 1
   scene.add(new THREE.HemisphereLight(0xa8c2e6, 0x7a6440, .45))         // soft light only, no mirror image
 
   const m = new THREE.NodeMaterial(); m.side = THREE.BackSide; m.depthWrite = false; m.fog = false
   m.colorNode = Fn(() => {
-    const d = normalize(positionWorld.sub(cameraPosition)), uv = equirectUV(d)
+    const d = normalize(positionWorld.sub(cameraPosition)), uv = equirectUV(d).add(vec2(TURN, 0))
     const v = uv.y.oneMinus().mul(4096 / 2176)                          // the picture is the top 2176 of 4096 rows
     const c = texture(tex, vec2(uv.x, v.clamp(.001, .985).oneMinus())).level(0).rgb
     const s = saturate(dot(d, sunDir))

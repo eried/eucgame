@@ -49,7 +49,14 @@ export async function loadRider(url = 'assets/rider/rider.bin') {
 // change these to dress the riders: gloss 0 = matt cloth, 1 = polished leather and lacquer
 export const SKIN = 0xb9917f, LOOKS = {
   black: { main: 0x1f2228, trim: 0x2f333b, light: 0x5a6069, shell: 0x101216, sole: 0x1d1e20, pants: 0x212429, armor: 0x14161a, gloss: 1 },
-  white: { main: 0xd8d6cf, trim: 0x0f6f8c, light: 0x16181c, pants: 0x23262b, armor: 0x2f8aa3, skin: 0x7a4d36, gloss: 0 },
+  gio: { main: 0xc4490f, trim: 0x17191d, light: 0xe9e4da, shell: 0x17191d, sole: 0xc4490f, pants: 0x1d2025, armor: 0x24272c, gloss: .55, print: ['GIO', 'WHEEL IN MOTION'] },   // the one to beat
+}
+
+/** name and team across the back */
+function print([name, team]) {
+  const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 512; c.height = 256; g.fillStyle = '#000'; g.fillRect(0, 0, 512, 256); g.fillStyle = '#fff'; g.textAlign = 'center'
+  g.font = '900 italic 176px Roboto, Arial, sans-serif'; g.fillText(name, 250, 160); g.font = '700 38px Roboto, Arial, sans-serif'; g.letterSpacing = '5px'; g.fillText(team, 256, 226)
+  const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return t
 }
 
 export function riderMaterials(T, look) {
@@ -83,6 +90,7 @@ export function riderMaterials(T, look) {
     const seams = line(yk, .0012).mul(torso).add(line(cs, .0012).mul(torso)).add(line(as, .0012).mul(step(.12, ax))).add(line(along.sub(.285), .0012).mul(arm)).add(line(vent, .0040).mul(ventOn)).clamp(0, 1), sew = stitch(yk).mul(torso).add(stitch(cs).mul(torso).mul(float(1).sub(yoke))).add(stitch(as).mul(step(.12, ax))).clamp(0, 1)
     const pipe = line(yk.add(.0125), .0034).mul(torso).add(line(along.sub(.272), .0034).mul(arm)).clamp(0, 1), rp = pt.y.mul(720), rib = sin(rp).mul(flank).mul(smoothstep(1.4, .5, fwidth(rp)))
     const near = smoothstep(.035, .004, abs(yk)).mul(torso).add(smoothstep(.03, .004, abs(cs)).mul(torso)), bands = line(along.sub(LEN.ua - .052), .013).add(line(along.sub(LEN.ua + .062), .013)).add(line(along.sub(LEN.ua + .195), .013)).mul(arm).clamp(0, 1), heavy = yoke.add(fore).clamp(0, 1); let c = mix(main, trim, heavy.mul(.85)); c = mix(c, main.mul(.75), flank); c = mix(c, light, sew.mul(.55)); c = mix(c, main.mul(.25), seams); c = mix(c, vec3(.52, .54, .56), pipe); c = mix(c, trim.mul(.8), bands)
+    if (look.print) c = mix(c, light, texture(print(look.print), vec2(pt.x.div(.21).add(.5), pt.y.sub(1.228).div(.105).add(.5))).r.mul(behind).mul(torso).mul(step(ax, .105)).mul(step(abs(pt.y.sub(1.228)), .0525)))
     J.colorNode = c.mul(mx_noise_float(pt.mul(9)).mul(.10).add(1)); J.normalNode = bump(mix(lin(5.2, .75), lin(2.4, 1.5), heavy).add(vec2(0, rib.mul(.22))).add(vec2(0, seams.mul(.25))).add(crumple(seams.add(near).clamp(0, 1).mul(.20).add(.10))))
     J.roughnessNode = mix(mix(float(shine(.86, .60)), float(shine(.92, .74)), heavy), float(.30), pipe).add(mx_noise_float(pt.mul(23)).mul(.06)) }
   const P = woven(); { const ax = abs(pt.x), sd = ax.sub(.095).sub(pt.y.sub(.5).mul(.10)), outer = step(0, sd), line = (d, w) => smoothstep(w, w * .45, abs(d)), leg = line(pt.z.sub(.004), .0013).mul(outer).mul(step(pt.y, .93)), sew = line(abs(pt.z.sub(.004)).sub(.0042), .0007).mul(outer).mul(step(-.25, sin(pt.y.mul(1500))))

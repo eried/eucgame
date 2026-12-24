@@ -108,6 +108,13 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1 } = {}) {
     else if (roll < .19 * (n + .4)) { const k = r(), s2 = k < .4 ? .55 + r() * .55 : k < .7 ? .5 + r() * .5 : 1.2 + r() * 1.3; put(k < .4 ? 'bushA' : k < .7 ? 'bushB' : 'bushC', x, z, s2, { y, sink: .05 }) }
     else if (roll < .25 && n > .45) { const s2 = .15 + r() * r() * 1.0; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .15 }); if (s2 > .5) solid.push({ x, z, r: s2 * .7, kind: 'rock' }) }
   }
+  // the foot of every cut: scrub and fallen stone, in clumps, so the hill grows out of the ground instead of being stuck into it
+  for (let s = 0; s < R.N; s += .9) for (const side of [-1, 1]) {
+    R.frame(s, o); const at = l => { const x = o.x - o.tz * l * side, z = o.z + o.tx * l * side, p = R.project(x, z, s); return [x, z, R.height(x, z, p), Math.abs(p.lat) - R.HALF] }, u = r(), v = r(), w = r(), clump = smooth(.36, .62, noise(s * .09 + side * 31, 6.6))
+    const a = at(R.HALF + 2.7), b = at(R.HALF + 4.2); if ((b[2] - a[2]) / 1.5 < .42) continue
+    if (u < .52 * clump) { const [x, z, y, e] = at(R.HALF + 2.55 + v * v * 2.6); if (e < 2.4) continue; const k = r(); put(k < .5 ? 'bushA' : k < .82 ? 'bushB' : 'bushC', x, z, k < .5 ? .40 + w * .55 : k < .82 ? .38 + w * .5 : .7 + w * .9, { y, sink: .06 }) }
+    else if (u > .80) { const [x, z, y, e] = at(R.HALF + 2.35 + v * v * 1.5); if (e < 2.2) continue; const s2 = .08 + w * w * .42; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .25 }) }
+  }
   const all = []
   for (const k of ['firA', 'firB', 'oakA', 'oakB']) all.push(...cells(scene, L[k], 200, K[k]))
   for (const k of ['bushA', 'bushB', 'bushC']) all.push(...cells(scene, L[k], 120, K[k], { reach: 260 }))

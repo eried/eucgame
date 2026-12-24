@@ -88,7 +88,7 @@ export function makeLand(scene, T) {
       if (close) {
         const p = R.project(x, z, hint !== undefined && st < 5 ? hint : undefined); hint = Math.abs(p.lat) < 60 ? p.s : undefined
         const e = Math.abs(p.lat) - R.HALF - R.SHOULDER; D[k] = e
-        H[k] = R.height(x, z, p) - (e < -.2 ? .35 : .02)
+        H[k] = R.height(x, z, p) - (e < -.2 ? .35 : e < 4.9 && st < 5 ? .8 : .02)                       // the verge below lies on top of it here
       } else { D[k] = 999; H[k] = R.land(x, z) }
     } }
     const P = new Float32Array((V + ring.length) * 3), N = new Float32Array(P.length), Wt = new Float32Array((V + ring.length) * 2)
@@ -107,6 +107,18 @@ export function makeLand(scene, T) {
     if (size > 100 && d < size * .71 + (size > 200 ? 60 : 25)) { const h = size / 2; for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) split(x + i * h, z + j * h, h) } else tile(x, z, size)
   }
   for (let i = -3; i < 3; i++) for (let j = -3; j < 3; j++) split(i * 400, j * 400, 400)
+
+  // the verge: the first metres beside the shoulder, cut exactly along the road. The big tiles are too coarse for the foot of a cut, they stood up to 70 cm out of the ground
+  const E = [1.5, 1.9, 2.25, 2.6, 3.1, 3.8, 4.8, 6.2, 8, 10, 11.4], CW = E.length, LEN = 94, fr = {}
+  for (const side of [1, -1]) for (let s0 = 0; s0 < R.N; s0 += LEN) {
+    const rows = []; for (let s = s0; ; s += 1.45) { const st = Math.min(s, s0 + LEN, R.N); R.frame(st, fr); rows.push(E.map((e, k) => { const l = side * (R.HALF + e), x = fr.x - fr.tz * l, z = fr.z + fr.tx * l, p = R.project(x, z, st); return [x, R.height(x, z, p) - (k === CW - 1 ? .9 : k === 0 ? .12 : 0), z, Math.abs(p.lat) - R.HALF - R.SHOULDER] })); if (st >= Math.min(s0 + LEN, R.N)) break }
+    const P = [], N = [], W2 = [], I = []
+    rows.forEach((row, j) => row.forEach((v, k) => { const a = row[Math.max(0, k - 1)], b = row[Math.min(CW - 2, k + 1)], c = rows[Math.max(0, j - 1)][k], d = rows[Math.min(rows.length - 1, j + 1)][k], ax = b[0] - a[0], ay = b[1] - a[1], az = b[2] - a[2], bx = d[0] - c[0], by = d[1] - c[1], bz = d[2] - c[2]
+      let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx; const l = Math.hypot(nx, ny, nz) * Math.sign(ny || 1); P.push(v[0], v[1], v[2]); N.push(nx / l, ny / l, nz / l); W2.push(v[3], R.forest(v[0], v[2]))
+      if (j < rows.length - 1 && k < CW - 1) { const q = j * CW + k; side > 0 ? I.push(q, q + 1, q + CW, q + 1, q + CW + 1, q + CW) : I.push(q, q + CW, q + 1, q + 1, q + CW, q + CW + 1) } }))
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); geo.setAttribute('w', new THREE.Float32BufferAttribute(W2, 2)); geo.setIndex(I)
+    const mesh = new THREE.Mesh(geo, m); mesh.castShadow = mesh.receiveShadow = true; mesh.layers.enable(STATIC); mesh.matrixAutoUpdate = false; group.add(mesh)
+  }
 
   // mountains around: polar grid
   const A = 200, B = 34, P = [], N = [], Wt = [], I = [], rr = j => 1150 * Math.pow(6200 / 1150, j / (B - 1))
