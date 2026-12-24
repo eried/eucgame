@@ -1,6 +1,6 @@
 // Picture: motion blur from depth, sun rays, bloom, film curve.
 import * as THREE from 'three/webgpu'
-import { Fn, If, sin, cos, atan, abs, pass, rtt, uniform, uniformArray, uv, vec2, vec3, vec4, float, mix, smoothstep, saturate, length, dot, clamp, max, min, step, screenCoordinate, interleavedGradientNoise, getViewPosition, Loop, int, output, floor, log2, renderOutput, luminance, time, fract, rand, select, texture, convertToTexture } from 'three/tsl'
+import { Fn, If, sin, cos, atan, abs, pass, rtt, uniform, uniformArray, uv, vec2, vec3, vec4, float, mix, smoothstep, saturate, length, dot, clamp, max, min, step, screenCoordinate, interleavedGradientNoise, getViewPosition, Loop, int, output, floor, log2, screenSize, renderOutput, luminance, time, fract, rand, select, texture, convertToTexture } from 'three/tsl'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { ao } from 'three/addons/tsl/display/GTAONode.js'
 import { denoise } from 'three/addons/tsl/display/DenoiseNode.js'
@@ -42,9 +42,10 @@ export class Post {
       return vec4(s.div(n), 1)
     })()
     const B = this.B = rtt(blur, null, null, FLAT), glow = this.bloom = bloom(B, .17, .72, 1.25)
+    glow.highPassFn = Fn(({ input }) => { const s = input.toVar(); return vec4(s.rgb.min(vec3(6)).mul(mix(float(.10), float(1), smoothstep(1.0, 1.6, luminance(s.rgb)))), 1) })   // a lens spreads a little of all light, not only of what is bright
     // at speed the lens pulls red and blue apart, only near the edges
     const fringe = Fn(() => { const q = uv(), e = q.sub(this.eye), k = this.split.mul(smoothstep(.10, .60, dot(e, e))), c = B.sample(q).rgb.toVar(); If(this.split.greaterThan(1e-4), () => { c.r.assign(B.sample(q.sub(e.mul(k))).r); c.b.assign(B.sample(q.add(e.mul(k))).b) }); return c })()
-    let out = fringe.add(glow.rgb).add(glow.rgb.mul(vec3(.34, .09, .02))) // the red fringe film gets around bright light
+    let out = fringe.mul(.95).add(glow.rgb).add(max(glow.rgb.sub(fringe.mul(.10)), vec3(0)).mul(vec3(.34, .09, .02))) // the red fringe film gets around bright light
     if (rays) {
       const R = rtt(Fn(() => { // light streaming past hills and trees
         const q = uv(), to = this.sun.xy.sub(q), j = interleavedGradientNoise(screenCoordinate), s = float(0).toVar()
@@ -81,7 +82,8 @@ export class Post {
       const c = renderOutput(vec4(g.mul(this.expo).mul(lens.mul(lens)), 1), THREE.AgXToneMapping, THREE.SRGBColorSpace).rgb.toVar(), l = luminance(c)   // the lens darkens the corners before the film sees them, so the sun stays white
       c.assign(max(mix(vec3(l), c, mix(float(1.30), float(.88), this.hurt)), 0).pow(vec3(1.10)))                              // a crash drains the colour and tints nothing
       c.assign(mix(c, c.mul(c).mul(float(3).sub(c.mul(2))), .5))                                                             // a little more contrast
-      c.addAssign(rand(screenCoordinate.div(1.5).floor().div(977).add(fract(time))).sub(.5).mul(smoothstep(0, .22, l).mul(float(1).sub(smoothstep(.45, .95, l))).mul(.034).add(.006)));   // grain lives in the middle tones
+      { const p = screenCoordinate.div(max(screenSize.y.div(900), 1.15)), i = floor(p), f = fract(p), w = f.mul(f).mul(vec2(3).sub(f.mul(2))), seed = fract(floor(time.mul(24)).mul(.618)), h = (x, y) => rand(i.add(vec2(x, y)).div(977).add(seed)), n = mix(mix(h(0, 0), h(1, 0), w.x), mix(h(0, 1), h(1, 1), w.x), w.y).sub(.5)
+        c.addAssign(n.mul(smoothstep(0, .22, l).mul(float(1).sub(smoothstep(.45, .95, l))).mul(.030).add(.004))) }   // soft grain in the middle tones, 24 times a second
       return vec4(c.mul(this.fade), 1)
     })()
     this.pipe.outputNode = film; this.first = true; this.now = new THREE.Matrix4(); this.v3 = new THREE.Vector3()

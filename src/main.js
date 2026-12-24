@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu'
 import * as R from './road.js'
 import { clamp, lerp, damp, smooth, glide, wrapAngle, noise } from './util.js'
 import { SUN, makeSky, makeSun, STATIC, NEAR } from './sky.js'
-import { loadGround, makeLand, makeRoad, makeLake } from './terrain.js'
+import { loadGround, makeLand, makeRoad, makeLake, shades } from './terrain.js'
 import { makeFlora } from './flora.js'
 import { loadSpecs, makeWheel } from './wheel.js'
 import { RiderMesh, loadRider, LOOKS, riderMaterials, Poser } from './rider.js'
@@ -42,7 +42,7 @@ const S = { mode: 'menu', wheel: Q.get('wheel') || 'v14', clock: 0, slow: 1, foe
 
 async function boot() {
   await renderer.init(); renderer.onDeviceLost = () => { renderer.setAnimationLoop(null); sound.c?.suspend(); stopped('The graphics stopped', 'Tap to load again'); $('load').onclick = () => location.reload() }; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap
-  const tl = new THREE.TextureLoader(), got = {}, small = u => tier === 'low' ? u.replace(/^assets\/(.*)\.\w+$/, 'assets/low/$1.webp') : u
+  const tl = new THREE.TextureLoader(), got = {}, small = u => tier === 'low' && !/linen/.test(u) ? u.replace(/^assets\/(.*)\.\w+$/, 'assets/low/$1.webp') : u
   const load = (u, s) => got[u] ||= tl.loadAsync(small(u)).then(t => { if (s) t.colorSpace = THREE.SRGBColorSpace; return t })
   for (const id of ['fir_a', 'fir_b', 'oak_a', 'oak_b', 'bush_a', 'bush_b', 'bush_c', 'rock_a', 'rock_b', 'rock_c']) { load(`assets/plants/${id}_d.${/rock/.test(id) ? 'jpg' : 'webp'}`, true); load(`assets/plants/${id}_n.jpg`); if (/fir|oak/.test(id)) { load(`assets/plants/${id}_bd.jpg`, true); load(`assets/plants/${id}_bn.jpg`) } }   // everything starts at once
   const fill = p => $('bar').style.setProperty('--p', fill.p = Math.max(fill.p || 0, p || 0))
@@ -50,10 +50,10 @@ async function boot() {
   THREE.DefaultLoadingManager.onProgress = (u, a, b) => { fill(.6 * Math.min(1, a / Math.max(b, 42))) }
   const step = (s, p) => { $('lt').textContent = s; $('load').className = 'busy'; fill(p); return new Promise(r => { setTimeout(r, 90); requestAnimationFrame(() => requestAnimationFrame(r)) }) }   // let the picture change before the heavy part
   const [T, sp, ln, dn, dd, , wn] = await Promise.all([loadGround(load, tier === 'low' ? .5 : 1), loadSpecs(), load('assets/tex/leather_n.jpg'), load('assets/tex/denim_n.jpg'), load('assets/tex/denim_d.jpg', true), loadRider(), load('assets/tex/linen_n.jpg')])
-  for (const t of [ln, dn, dd]) t.wrapS = t.wrapT = THREE.RepeatWrapping; specs = sp; if (!Q.has('wheel')) S.wheel = saved('wheel'); if (!Object.hasOwn(specs, S.wheel)) S.wheel = 'v14'
-  sky = await skyP; sun = makeSun(scene, TIER)
-  await step('Shaping the land', .62); makeLand(scene, T); makeRoad(scene, T); makeLake(scene, T, sky.tex)
-  await step('Growing trees', .70); flora = await makeFlora(scene, T, load, TIER)
+  for (const t of [ln, dn, dd, wn]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4 } specs = sp; if (!Q.has('wheel')) S.wheel = saved('wheel'); if (!Object.hasOwn(specs, S.wheel)) S.wheel = 'v14'
+  sky = await skyP; sun = makeSun(scene, TIER, T.noise)
+  await step('Shaping the land', .62); const land = makeLand(scene, T); makeRoad(scene, T); makeLake(scene, T, sky.tex)
+  await step('Growing trees', .70); flora = await makeFlora(scene, T, load, { ...TIER, ground: land.ground })
   await step('Dressing riders', .78); const cloth = { leatherN: ln, denimN: dn, denimD: dd, linenN: wn }
   me.mesh = new RiderMesh(scene, riderMaterials(cloth, LOOKS.black)); foe.mesh = new RiderMesh(scene, riderMaterials(cloth, LOOKS.gio))
   wheel(S.wheel); foe.w = makeWheel('p6', { ...specs.p6, livery: 'gio' }); scene.add(foe.w.root)   // Gio always rides his own P6
@@ -100,7 +100,8 @@ function connect(k) { if (input.mode === 'tilt') input.tiltOn(); sound.start(); 
 /** a wheel is built the first time somebody picks it, while the phone says "Connecting" */
 const wheel = k => wheels[k] ||= (() => { const w = makeWheel(k, specs[k]); w.root.traverse(o => { if (o.isMesh && o.castShadow) o.layers.enable(NEAR) }); first(w.root); scene.add(w.root); S.fresh = 4; return w })()
 /** what moves: marked for the blur, and drawn before the road and the land it hides */
-const first = (o, order = true) => { tag(o); if (order) o.traverse(m => { if (m.isMesh && !m.material.transparent) m.renderOrder = -2 }) }
+const first = (o, order = true) => { tag(o); o.traverse(m => { const a = m.material; if (order && a?.isMeshStandardNodeMaterial && !a.envMap) { a.envMap = scene.environment; a.envMapRotation.copy(scene.environmentRotation) } });   // riders get a third more sky light than the land, like a film crew's reflector
+  if (order) o.traverse(m => { if (m.isMesh && !m.material.transparent) m.renderOrder = -2 }) }
 function setWheel(k) {
   S.wheel = k; me.w = wheel(k)
   for (const j in wheels) wheels[j].root.visible = j === k; me.ride = new Ride(specs[k]); foe.ride = new Ride(specs.p6); place(START)
@@ -174,7 +175,7 @@ function tick(dt) {
   const riding = S.mode === 'ride' || S.mode === 'done', n = Math.max(1, Math.ceil(dt * 120 - 1e-6)), h = dt / n
   let inp = S.force || input.read(dt, r.v); if (S.auto || S.mode === 'done') { me.pilot ||= new Pilot({ skill: .78 }); inp = me.pilot.drive(r, dt, traffic.cars) }
   if (S.script) { me.guide ||= new Pilot({ skill: .8, calm: false }); me.guide.lane = S.lane; inp = S.script(r, S.t, me.guide.drive(r, dt, [])) }
-  if (S.easy && riding && !S.script && !S.auto) { inp = { ...inp, punch: inp.punch * Math.max(.02, 1 - smooth(22, 28, r.v / MPH)) }; r.help = 1 } else r.help = undefined   // the first rides: the wheel holds 28 mph and follows the road
+  if (S.easy && riding && !S.script && !S.auto) { inp = { ...inp, punch: inp.punch * Math.max(.02, 1 - smooth(22, 28, r.v / MPH)) }; r.help = 1 } else r.help = undefined; r.eyes = S.auto || S.script || S.mode === 'done' ? 0 : 1   // the first rides: the wheel holds 28 mph and follows the road
   if (!S.go && (inp.punch > 0 || S.auto || S.script)) S.go = true
   if (S.mode !== 'menu' && !wait && S.go) {
     if (S.mode === 'crash') S.clock += dt; if (S.mode === 'ride') { S.clock += dt; S.topV = Math.max(S.topV, r.v) }
@@ -313,12 +314,18 @@ function look(dt) {
 }
 
 const mv = []
+/** share of sun on the road ahead, from hills alone, measured once every 6 m */
+const expo = (() => { let t = null; const n = Math.floor(R.LENGTH / 6), hit = (x, y, z) => { for (let d = 2.5; d < 420; d *= 1.32) if (R.height(x + SUN.x * d, z + SUN.z * d) > y + SUN.y * d) return 0; return 1 }
+  return s => { if (!t) { t = new Float32Array(n); for (let i = 0; i < n; i++) { const f = { ...R.frame(i * 6) }; for (const l of [-3, 3]) t[i] += hit(f.x - f.tz * l, f.y + .3, f.z + f.tx * l) / 2 } }
+    let a = 0, w = 0; for (let k = 0; k < 9; k++) { const q = 1 - k / 12; a += t[(((Math.floor(s / 6) + k) % n) + n) % n] * q; w += q } return a / w } })()
 function draw(dt) {
   const r = me.ride, f = foe.ride, p = me.doll ? me.doll.b[0].p : r; sun.follow(tmp2.set(p.x + Math.sin(r.heading) * 11, p.y, p.z - Math.cos(r.heading) * 11)); const bake = sun.F.shadow.needsUpdate; flora.cull(camera.position, bake ? 1e6 : TIER.reach); flora.see(camera, sun, bake)   // the big shadow map is drawn once and needs every tree
   sky.dome.position.copy(camera.position)
   const vel = (q, h, r = .72) => ({ x: q.x, y: q.y, z: q.z, r, h, vx: Math.sin(q.heading) * q.v, vy: q.vy || 0, vz: -Math.cos(q.heading) * q.v }); mv.length = 0
   if (me.doll) { const b = me.doll.b[0]; mv.push({ x: b.p.x, y: Math.max(b.p.y - .9, R.height(b.p.x, b.p.z)), z: b.p.z, r: 1.15, h: 1.2, vx: b.v.x, vy: b.v.y, vz: b.v.z }); const w = me.doll.wheel; mv.push({ x: w.p.x, y: Math.max(w.p.y - .3, R.height(w.p.x, w.p.z)), z: w.p.z, r: .42, h: .3, vx: w.v.x, vy: w.v.y, vz: w.v.z }) } else mv.push(vel(r, 1.6, .98)); mv.push(vel(f, 1.7)); for (const c of [...traffic.cars].sort((a, b) => Math.hypot(a.x - r.x, a.z - r.z) - Math.hypot(b.x - r.x, b.z - r.z)).slice(0, 3)) mv.push({ x: c.x, y: c.y, z: c.z, r: 2.5, h: .5, vx: c.vx, vy: 0, vz: c.vz }); if (S.slow !== 1) for (const m of mv) { m.vx *= S.slow; m.vy *= S.slow; m.vz *= S.slow }
   post.dof.value = S.mode === 'menu' ? 1 : 1 - smooth(0, .35, S.intro)   // soft hills behind the phone; a ride is sharp, or the softness undoes the blur of speed
+  { const d = me.doll, w = d ? d.wheel.p : r; traffic.cars.slice(0, 7).forEach((c, i) => { const on = c.o.visible ? 1 : 0; shades.set(i, c.x, c.z, c.h, c.hw - .04, c.hl - .12, c.hh * .9 * on, .92 * on) }); shades.set(7, w.x, w.z, r.heading, .04, .13, 0, d ? .35 : r.airborne ? .2 : .6); shades.set(8, f.x, f.z, f.heading, .2, .2, 1.7, foe.mesh.group.visible ? .45 : 0); d ? shades.set(9, d.b[0].p.x, d.b[0].p.z, 0, .25, .25, 0, .5) : shades.b[9].set(.1, .1, 0, 0)
+    const lit = expo(r.s), ev = .55 * (1 - lit) - .22 * post.sun.value.z * lit, to = .95 * 2 ** ev; post.expo.value = S.mode === 'menu' || S.clock < .1 ? to : damp(post.expo.value, to, to > post.expo.value ? 1.1 : 2.2, dt) }   // the lens opens slowly in the shade of a hill and closes quicker into the sun
   post.hurt.value = damp(post.hurt.value, S.mode === 'crash' ? 1 : 0, 3, dt); { // speed: a longer shutter, and edges that stream away from where the road goes
     const v = S.mode === 'menu' || S.intro < 1 || me.doll || CALM ? 0 : r.v, d = 24 + v * 1.2, q = R.frame(r.s + d), m = tmp2.set(q.x - q.tz * r.lat, q.y + 1, q.z + q.tx * r.lat).project(camera); if (Math.abs(m.z) < 1) { post.eye.value.x = damp(post.eye.value.x, clamp(m.x * .5 + .5, .15, .85), 4, dt); post.eye.value.y = damp(post.eye.value.y, clamp(.5 - m.y * .5, .25, .7), 4, dt) }
     post.speed = smooth(6, 28, v); post.rush.value = .055 * smooth(9, 30, v); post.cap.value = lerp(.055, phone ? .070 : .095, post.speed); post.lines.value = .72 * smooth(9, 24, v); post.split.value = .0042 * smooth(11, 30, v); rush.step(camera, r, v)

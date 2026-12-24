@@ -60,7 +60,10 @@ export class Ride {
     const base = this.scrapeAt - .06, need = Math.abs(this.v * this.v * f.curv / G) / Math.tan(base), into = Math.abs(this.lat) < R.HALF && f.curv * (this.steer || this.roll) > 0   // need > 1: faster than this bend allows
     this.need = need; const deep = Math.max(smooth(2, 3.8, this.hold), into ? smooth(1.02, 1.30, need) : 0) * .24, lim = Math.min(this.scrapeAt - .06 + deep, Math.atan(this.v * this.v / (G * 3.2)) + .10)
     const track = Math.abs(this.lat) < R.HALF + .8 ? Math.atan(this.v * this.v * f.curv / G) * (this.help ?? HELP) : 0      // design: a little help to follow the bend
-    const tgt = clamp(this.steer * lim + track * (1 - Math.abs(this.steer) * .8), -lim, lim)
+    // after a carve the wheel straightens itself for two seconds; it never steers a bend for you
+    this.after = Math.abs(this.steer) > .12 ? 1 : Math.max(0, (this.after || 0) - dt / 2.2); let back = 0
+    if (this.eyes && this.after && Math.abs(this.lat) < R.HALF + .8) { let rel = wrapAngle(this.heading - Math.atan2(f.tx, -f.tz)); if (Math.abs(rel) > Math.PI / 2) rel = wrapAngle(rel + Math.PI); back = clamp(Math.atan(-rel * 1.5 * this.v / G), -.17, .17) * (1 - smooth(.04, .32, Math.abs(this.steer))) * smooth(3, 6, this.v) * smooth(1.05, .7, Math.abs(rel)) * smooth(0, .4, this.after) }
+    const tgt = clamp(this.steer * lim + track * (1 - Math.abs(this.steer) * .8) + back, -lim, lim)
     const stiff = lerp(120, 48, smooth(5, 30, this.v)) * fe.turn; this.rollV += ((tgt - this.roll) * stiff - this.rollV * 1.8 * Math.sqrt(stiff)) * dt      // the spinning wheel resists more with speed
     this.rollV = clamp(this.rollV, -3.4, 3.4); this.roll += this.rollV * dt
     const ar = Math.abs(this.roll), grip = fe.grip[surf === 'road' ? 0 : surf === 'gravel' ? 1 : 2]

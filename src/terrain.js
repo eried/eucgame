@@ -1,10 +1,29 @@
 // Land, road surface, lake and far mountains.
 import * as THREE from 'three/webgpu'
-import { Fn, float, vec2, vec3, vec4, uv, attribute, texture, positionWorld, normalWorld, normalLocal, normalGeometry, cameraViewMatrix, cameraPosition, normalize, dot, pow, max, min, mix, smoothstep, saturate, abs, fract, step, time, varying, length, sin, reflect, pmremTexture, normalView, sign, If, mat3, dFdx, dFdy, log2 } from 'three/tsl'
+import { Fn, float, vec2, vec3, vec4, uv, attribute, texture, positionWorld, normalWorld, normalLocal, normalGeometry, cameraViewMatrix, cameraPosition, normalize, dot, pow, max, min, mix, smoothstep, saturate, abs, fract, step, time, varying, length, sin, reflect, pmremTexture, normalView, sign, If, mat3, dFdx, dFdy, log2, Loop, uniformArray } from 'three/tsl'
 import * as R from './road.js'
 import { clamp, smooth, noise, fbm } from './util.js'
 import { STATIC, sunDir, hazeColor } from './sky.js'
 import { BENDS } from './roadside.js'
+import { LandMaterial } from './leaf.js'
+
+/** what stands on the ground right now: p = x, z, sin and cos of its heading; b = half width, half length, height, how dark the ground under it gets */
+export const shades = { n: 10, p: Array.from({ length: 10 }, () => new THREE.Vector4(0, 1e6, 0, 1)), b: Array.from({ length: 10 }, () => new THREE.Vector4(.1, .1, 0, 0)), set(i, x, z, h, hw, hl, high, dark) { this.p[i].set(x, z, Math.sin(h), Math.cos(h)); this.b[i].set(hw, hl, high, dark) } }
+let UP = null, UB = null
+/** x: sky light left under cars, wheels and bodies. y: sun left behind a car too far away for the small shadow map */
+const under = sunToo => Fn(() => { UP ||= uniformArray(shades.p, 'vec4'); UB ||= uniformArray(shades.b, 'vec4')
+  const o = vec2(1).toVar(), away = length(positionWorld.sub(cameraPosition)).toVar(), far = smoothstep(33, 39, away)
+  If(away.lessThan(sunToo ? 260 : 90), () => { Loop(shades.n, ({ i }) => { const p = UP.element(i), b = UB.element(i), d = positionWorld.xz.sub(p.xy).toVar()
+    If(dot(d, d).lessThan(150), () => {
+      const x = d.x.mul(p.w).add(d.y.mul(p.z)), z = d.y.mul(p.w).sub(d.x.mul(p.z)), q = abs(vec2(x, z)).sub(b.xy), e = length(max(q, 0)).add(min(max(q.x, q.y), 0))
+      o.x.assign(o.x.mul(smoothstep(.45, -.25, e).mul(b.w).oneMinus()))
+      if (!sunToo) return
+      const lx = sunDir.x.mul(p.w).add(sunDir.z.mul(p.z)).div(sunDir.y).add(1e-4), lz = sunDir.z.mul(p.w).sub(sunDir.x.mul(p.z)).div(sunDir.y).add(1e-4)
+      const a0 = b.x.negate().sub(x).div(lx), a1 = b.x.sub(x).div(lx), c0 = b.y.negate().sub(z).div(lz), c1 = b.y.sub(z).div(lz)
+      const t0 = max(max(min(a0, a1), min(c0, c1)), .2), t1 = min(min(max(a0, a1), max(c0, c1)), b.z)
+      o.y.assign(o.y.mul(smoothstep(0, .15, t1.sub(t0)).mul(far).oneMinus()))
+    }) }) })
+  return o })().toVar()
 
 const toView = n => cameraViewMatrix.transformDirection(n)
 const nrm = (t, p, k) => texture(t, p).xy.mul(2).sub(1).mul(k)
@@ -54,7 +73,7 @@ export const groundLook = (T, w, N) => {
   const woods = saturate(w.y.add(mid.g.sub(.5).mul(.7))), near = smoothstep(3.4, .6, w.x.add(mid.b.sub(.5).mul(3.4))).mul(float(1).sub(smoothstep(.05, .17, slope.add(mid.r.sub(.5).mul(.10))).mul(.85)))
   const straw = mix(texture(T.strawD, p.mul(1 / 2.6)).rgb, texture(T.strawD, p.yx.mul(1 / 9.7)).rgb, .4)
   // dry gold on top, greener in the dips
-  const grass = straw.mul(mix(vec3(1.02, .80, .47), vec3(.62, .66, .36), smoothstep(.45, .75, big.g))).mul(mix(.72, 1.12, big.r))
+  const away = smoothstep(6, 45, length(positionWorld.sub(cameraPosition))).mul(.65).add(.35), grass = straw.mul(mix(mix(vec3(1.02, .80, .47), vec3(.96, .86, .58), away), mix(vec3(.62, .66, .36), vec3(.55, .65, .36), away), smoothstep(.45, .75, big.g))).mul(mix(.72, 1.12, big.r))
   const floor = texture(T.floorD, p.mul(1 / 3.1)).rgb.mul(vec3(.62, .55, .42))
   const gl = gravelLook(T, p, near), gravel = gl.col
   const spot = texture(T.noise, p.mul(1 / 31)), scrub = smoothstep(.58, .72, spot.b.mul(.6).add(mid.a.mul(.4))).mul(float(1).sub(near)), far = smoothstep(14, 60, length(positionWorld.sub(cameraPosition)))
@@ -75,13 +94,13 @@ export const groundLook = (T, w, N) => {
     return mat3(C, D, vec3(0))
   })().toVar(), rock = cliff.element(0)
   const nr = cliff.element(1), ng = nrm(T.strawN, p.mul(1 / 2.6), 1.1).add(vec2(mid.g.sub(texture(T.noise, p.add(vec2(.35, 0)).mul(1 / 17)).g), mid.g.sub(texture(T.noise, p.add(vec2(0, .35)).mul(1 / 17)).g)).mul(far.mul(1.5).add(.5)))
-  const nf = mix(ng, gl.n, near); return { col: mix(soil, rock, rockW), n: normalize(N.add(mix(vec3(nf.x, 0, nf.y), nr, rockW))), rockW, near }
+  const nf = mix(ng, gl.n, near); return { col: mix(soil, rock, rockW), n: normalize(N.add(mix(vec3(nf.x, 0, nf.y), nr, rockW))), rockW, near, sward: float(1).sub(rockW).mul(float(1).sub(near)).mul(float(1).sub(woods.mul(.7))).mul(away).mul(.38) }
 }
 
 export function makeLand(scene, T) {
-  const m = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0 })
+  const m = new LandMaterial({ roughness: 1, metalness: 0 })
   const w = varying(attribute('w', 'vec2')), g = groundLook(T, w, normalize(varying(normalLocal)))
-  m.colorNode = g.col; m.normalNode = toView(g.n); m.roughnessNode = float(.96)
+  m.colorNode = g.col; m.normalNode = toView(g.n); m.roughnessNode = float(.96); m.sward = g.sward; m.aoNode = under(false).x
   m.envMapIntensity = 1
 
   const SEG = 48, group = new THREE.Group(); group.name = 'land'
@@ -91,7 +110,7 @@ export function makeLand(scene, T) {
   const V = (SEG + 1) ** 2; ring.forEach((a, k) => { const b = ring[(k + 1) % ring.length], c = V + k, d = V + (k + 1) % ring.length; idx.push(a, b, c, b, d, c) })
   const index = new THREE.Uint16BufferAttribute(idx, 1)
 
-  const tile = (x0, z0, size) => {
+  const tiles = [], tile = (x0, z0, size) => {
     const st = size / SEG, M = SEG + 3, H = new Float32Array(M * M), D = new Float32Array(M * M)
     const mid = R.project(x0 + size / 2, z0 + size / 2), close = Math.abs(mid.lat) < size * .71 + 130
     for (let j = 0; j < M; j++) { let hint; for (let i = 0; i < M; i++) {
@@ -111,7 +130,7 @@ export function makeLand(scene, T) {
     }
     ring.forEach((a, k) => { const v = V + k; for (let c = 0; c < 3; c++) { P[v * 3 + c] = P[a * 3 + c]; N[v * 3 + c] = N[a * 3 + c] } P[v * 3 + 1] -= size * .035; Wt[v * 2] = Wt[a * 2]; Wt[v * 2 + 1] = Wt[a * 2 + 1] })
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3)); geo.setAttribute('w', new THREE.BufferAttribute(Wt, 2)); geo.setIndex(index)
-    const mesh = new THREE.Mesh(geo, m); mesh.castShadow = mesh.receiveShadow = true; mesh.layers.enable(STATIC); mesh.matrixAutoUpdate = false; group.add(mesh)
+    const mesh = new THREE.Mesh(geo, m); mesh.castShadow = mesh.receiveShadow = true; mesh.layers.enable(STATIC); mesh.matrixAutoUpdate = false; group.add(mesh); tiles.push({ x0, z0, size, P, Wt })
   }
   const split = (x, z, size) => {
     const d = Math.abs(R.project(x + size / 2, z + size / 2).lat)
@@ -131,20 +150,29 @@ export function makeLand(scene, T) {
     const mesh = new THREE.Mesh(geo, m); mesh.castShadow = mesh.receiveShadow = true; mesh.layers.enable(STATIC); mesh.matrixAutoUpdate = false; group.add(mesh)
   }
 
-  // mountains around: polar grid
-  const A = 200, B = 34, P = [], N = [], Wt = [], I = [], rr = j => 1150 * Math.pow(6200 / 1150, j / (B - 1))
-  const hf = (a, r) => { const x = Math.sin(a) * r, z = Math.cos(a) * r; return R.land(x, z, r > 1300) - (Math.max(Math.abs(x), Math.abs(z)) < 1210 ? 14 : 0) }
-  for (let j = 0; j < B; j++) for (let i = 0; i <= A; i++) {
-    const a = i / A * Math.PI * 2, r = rr(j), y = hf(a, r), e = r * .02, ya = hf(a + .02, r), yr = hf(a, r + e)
-    const T1 = [Math.cos(a) * e, ya - y, -Math.sin(a) * e], T2 = [Math.sin(a) * e, yr - y, Math.cos(a) * e]
-    const n = [T2[1] * T1[2] - T2[2] * T1[1], T2[2] * T1[0] - T2[0] * T1[2], T2[0] * T1[1] - T2[1] * T1[0]], l = Math.hypot(...n)
-    P.push(Math.sin(a) * r, y, Math.cos(a) * r); N.push(n[0] / l, n[1] / l, n[2] / l); Wt.push(999, .25)
-    if (j < B - 1 && i < A) { const k = j * (A + 1) + i; I.push(k, k + A + 1, k + 1, k + 1, k + A + 1, k + A + 2) }
+  // mountains around: polar grid, each row one step further in and out than drawn, so slopes and hollows come from the neighbours
+  const [A, B] = T.fine ? [600, 72] : [400, 56], K = A + 1, rr = j => 1150 * Math.pow(6200 / 1150, j / (B - 1)), Y = new Float32Array(A * (B + 2)), P = new Float32Array(K * B * 3), N = new Float32Array(K * B * 3), C = new Float32Array(K * B), I = []
+  for (let j = -1; j <= B; j++) for (let i = 0, r = rr(j); i < A; i++) { const a = i / A * Math.PI * 2, x = Math.sin(a) * r, z = Math.cos(a) * r; Y[(j + 1) * A + i] = R.land(x, z, r > 1300) - (Math.max(Math.abs(x), Math.abs(z)) < 1210 ? 14 : 0) }
+  for (let j = 0, v = 0; j < B; j++) for (let i = 0, r = rr(j); i <= A; i++, v++) {
+    const a = i / A * Math.PI * 2, sa = Math.sin(a), ca = Math.cos(a), k = (j + 1) * A + i % A, l = (j + 1) * A + (i + A - 1) % A, q = (j + 1) * A + (i + 1) % A, y = Y[k]
+    const across = (Y[q] - Y[l]) / (r * 4 * Math.PI / A), out = (Y[k + A] - Y[k - A]) / (rr(j + 1) - rr(j - 1)), nx = -(across * ca + out * sa), nz = -(out * ca - across * sa), len = Math.hypot(nx, 1, nz)
+    P[v * 3] = sa * r; P[v * 3 + 1] = y; P[v * 3 + 2] = ca * r; N[v * 3] = nx / len; N[v * 3 + 1] = 1 / len; N[v * 3 + 2] = nz / len; C[v] = clamp(.5 + (y - (Y[l] + Y[q] + Y[k - A] + Y[k + A]) / 4) / (r * .012))
+    if (j < B - 1 && i < A) I.push(v, v + K, v + 1, v + 1, v + K, v + K + 1)
   }
-  const far = new THREE.BufferGeometry(); far.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); far.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); far.setAttribute('w', new THREE.Float32BufferAttribute(Wt, 2)); far.setIndex(I)
-  const mf = new THREE.MeshLambertNodeMaterial(); { const bn = texture(T.noise, positionWorld.xz.mul(1 / 900)), n2 = texture(T.noise, positionWorld.xz.mul(1 / 160)); const nn = normalize(varying(normalLocal)); mf.colorNode = mix(mix(vec3(.30, .23, .12), vec3(.10, .13, .06), smoothstep(.42, .6, bn.r.add(n2.g.sub(.5).mul(.5)))), vec3(.27, .23, .19), smoothstep(.25, .45, float(1).sub(nn.y))) ; mf.emissiveNode = mf.colorNode.mul(vec3(.34, .42, .55)).mul(nn.y.mul(.5).add(.5)) }
+  const far = new THREE.BufferGeometry(); far.setAttribute('position', new THREE.BufferAttribute(P, 3)); far.setAttribute('normal', new THREE.BufferAttribute(N, 3)); far.setAttribute('c', new THREE.BufferAttribute(C, 1)); far.setIndex(I)
+  const nn = normalize(varying(normalLocal)), hollow = varying(attribute('c', 'float')), crag = smoothstep(.25, .45, float(1).sub(nn.y)), bn = texture(T.noise, positionWorld.xz.mul(1 / 900)), n2 = texture(T.noise, positionWorld.xz.mul(1 / 160))
+  const mf = new THREE.MeshLambertNodeMaterial()
+  mf.colorNode = mix(mix(vec3(.30, .23, .12), vec3(.10, .13, .06), smoothstep(.42, .6, bn.r.add(n2.g.sub(.5).mul(.5)).add(hollow.sub(.5).mul(-.35)))), vec3(.27, .23, .19), crag).mul(hollow.mul(.7).add(.6))
+  mf.emissiveNode = mf.colorNode.mul(vec3(.34, .42, .55)).mul(nn.y.mul(.5).add(.5))
   const ringMesh = new THREE.Mesh(far, mf); ringMesh.frustumCulled = false; ringMesh.receiveShadow = false; group.add(ringMesh)
-  scene.add(group); return { group, material: m }
+  scene.add(group)
+  const at = new Map(), q = { y: 0, e: 0, f: 0, g: 0 }; for (const t of tiles) for (let x = t.x0; x < t.x0 + t.size; x += 100) for (let z = t.z0; z < t.z0 + t.size; z += 100) at.set(Math.floor(x / 100) * 1000 + Math.floor(z / 100), t)
+  /** the land's tiles as drawn at x, z (the verge, up to 11 m beside the road, lies on top of them and has the exact height): height y, metres from the shoulder's edge e, forest f, steepness g. The object is used again by the next call */
+  const ground = (x, z) => { const t = at.get(Math.floor(x / 100) * 1000 + Math.floor(z / 100)); if (!t) return null
+    const st = t.size / SEG, W = SEG + 1, u = (x - t.x0) / st, v = (z - t.z0) / st, i = Math.min(SEG - 1, u | 0), j = Math.min(SEG - 1, v | 0), f = u - i, g = v - j, a = j * W + i, b = a + 1, c = a + W, d = c + 1, h = n => t.P[n * 3 + 1]
+    let A, B, C, k, l; if ((i + j) & 1) { if (f + g <= 1) { A = a; B = b; C = c; k = f; l = g } else { A = d; B = c; C = b; k = 1 - f; l = 1 - g } } else if (g >= f) { A = a; B = d; C = c; k = f; l = g - f } else { A = a; B = d; C = b; k = g; l = f - g }
+    const o = 1 - k - l; q.y = h(A) * o + h(B) * k + h(C) * l; q.e = t.Wt[A * 2] * o + t.Wt[B * 2] * k + t.Wt[C * 2] * l; q.f = t.Wt[A * 2 + 1] * o + t.Wt[B * 2 + 1] * k + t.Wt[C * 2 + 1] * l; q.g = Math.hypot(h(b) + h(d) - h(a) - h(c), h(c) + h(d) - h(a) - h(b)) / (2 * st); return q }
+  return { group, material: m, ground }
 }
 
 /** how hard cars brake here, [on the way out, on the way back]: the last 40 m before a sharp bend */
@@ -188,6 +216,7 @@ export function makeRoad(scene, T) {
   const seal = max(max(run(float(.55), rv.x, rv.z), run(float(-2.75), rv.y, rv.w)), cover(abs(at), .021, tall).mul(step(.52, pick.b)).mul(step(lat.mul(pick.a.sub(.5).sign()), .35))).mul(smoothstep(-.02, -.12, edge)).mul(patch.oneMinus()).mul(l2.b.mul(.5).add(.6)).clamp(0, 1)
   m.colorNode = mix(mix(painted, vec3(.024, .023, .022), seal.mul(.85)), gr.col.mul(mix(.40, 1, smoothstep(-.004, .085, edge).max(spill.mul(.8)))), gw)
   const tn = mix(nrm(T.roadN, pr, .75), crk.element(1).xy, crackW).mul(near.mul(.6).add(1)).mul(seal.mul(-.8).add(1)).add(fall), gn = gr.n, side = normalize(tan.cross(N))
+  const sh = under(true); m.aoNode = sh.x; m.receivedShadowNode = Fn(([lit]) => lit.mul(sh.y))
   m.normalNode = toView(normalize(N.add(mix(side.mul(tn.x).add(tan.mul(tn.y)), vec3(gn.x, 0, gn.y), gw))))
   m.roughnessNode = mix(float(.80).sub(polish.mul(.14)).sub(n1.g.mul(.1)).sub(yellow.add(white).mul(.12)).sub(seal.mul(.13)), float(1), gw)
 
