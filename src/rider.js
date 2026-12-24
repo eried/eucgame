@@ -21,7 +21,7 @@ export const PARTS = [
   { n: 'thighL', p: 0, a: lL.a, b: lL.b, r: .083, m: 8.5 }, { n: 'shinL', p: 10, a: lL.b, b: lL.c, r: .058, m: 4 }, { n: 'footL', p: 11, a: lL.c, b: lL.d, r: .045, m: 1.6 }
 ]
 // extra bones that share out the twist of the upper arms, so sleeves do not wring at the shoulder
-export const TWIST = [[3, 0], [3, .5], [5, 0], [5, .5]], N13 = PARTS.length
+export const TWIST = [[3, 0], [3, .5], [5, 0], [5, .5]], N13 = PARTS.length, WRIST = [aR.c, aL.c]
 const qr = new THREE.Quaternion(), qt = new THREE.Quaternion(), q0 = new THREE.Quaternion()
 export function twistBone(k, q, out) {
   const [i, f] = TWIST[k], s = i === 3 ? 1 : -1; qr.copy(q[1]).invert().multiply(q[i]); if (qr.w < 0) qr.set(-qr.x, -qr.y, -qr.z, -qr.w)
@@ -41,6 +41,7 @@ export async function loadRider(url = 'assets/rider/rider.bin') {
     for (let i = 0; i < h.n; i++) for (let c = 0; c < 3; c++) { P[i * 3 + c] = h.mn[c] + q[i * 4 + c] / 65535 * h.sc[c]; N[i * 3 + c] = m[i * 4 + c] / 127 } for (let i = 0; i < W.length; i++) W[i] = w[i] / 255
     g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('skinIndex', new THREE.BufferAttribute(Uint16Array.from(new Uint8Array(b, o + h.I, h.n * 4)), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(W, 4)); g.setIndex(new THREE.BufferAttribute(h.big ? new Uint32Array(b, o + h.i, h.t) : new Uint16Array(b, o + h.i, h.t), 1))
     const extra = () => new THREE.BufferAttribute(Float32Array.from({ length: h.n }, (_, i) => m[i * 4 + 3] / 127), 1); if (k === 'gloves') g.setAttribute('hem', extra())
+    if (k === 'gloves') { const I = g.attributes.skinIndex.array; for (let i = 0; i < h.n; i++) { const f = smooth(-.015, .030, (Math.abs(P[i * 3]) - aR.c[0]) * sa - (P[i * 3 + 1] - aR.c[1]) * ca); I[i * 4 + 1] = I[i * 4] === 4 ? 17 : 18; W[i * 4] = 1 - f; W[i * 4 + 1] = f } }   // the hand hangs on its own wrist bone
     if (h.pat) { const a = new Uint16Array(b, o + h.pat.p, h.n * 4), c = new Float32Array(h.n * 3); for (let i = 0; i < h.n; i++) for (let j = 0; j < 3; j++) c[i * 3 + j] = h.pat.mn[j] + a[i * 4 + j] / 65535 * h.pat.sc[j]; g.setAttribute('pat', new THREE.BufferAttribute(c, 3)); g.setAttribute('loose', extra()) }   // where the cloth was cut, and how free it hangs
   }
 }
@@ -106,13 +107,13 @@ export class RiderMesh {
   constructor(scene, mats) {
     this.group = new THREE.Group(); scene.add(this.group)
     this.bones = PARTS.map(p => { const b = new THREE.Bone(); b.position.set(...p.a); this.group.add(b); return b })
-    for (const [i] of TWIST) { const b = new THREE.Bone(); this.group.add(b); this.bones.push(b) }
-    const inv = [...PARTS, ...TWIST.map(e => PARTS[e[0]])].map(p => new THREE.Matrix4().makeTranslation(-p.a[0], -p.a[1], -p.a[2])), sk = new THREE.Skeleton(this.bones, inv), G = GEO
+    for (const i of [...TWIST, ...WRIST]) { const b = new THREE.Bone(); this.group.add(b); this.bones.push(b) }
+    const inv = [...PARTS, ...TWIST.map(e => PARTS[e[0]]), ...WRIST.map(a => ({ a }))].map(p => new THREE.Matrix4().makeTranslation(-p.a[0], -p.a[1], -p.a[2])), sk = new THREE.Skeleton(this.bones, inv), G = GEO
     this.noLeft = mats.noLeft; this.air = mats.air; this.at = new THREE.Vector3(NaN, 0, 0); this.meshes = Object.keys(G).map(k => { const m = new THREE.SkinnedMesh(G[k], mats[k]); m.name = k; m.bind(sk, new THREE.Matrix4()); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; this.group.add(m); return m })
   }
   /** pose: arrays of joint positions and rotations in world space */
   apply(pose, dt = 1 / 60) {
-    this.bones.forEach((b, i) => { if (i < N13) { b.position.copy(pose.p[i]); b.quaternion.copy(pose.q[i]) } else { b.position.copy(pose.p[TWIST[i - N13][0]]); twistBone(i - N13, pose.q, b.quaternion) } })
+    this.bones.forEach((b, i) => { if (i < N13) { b.position.copy(pose.p[i]); b.quaternion.copy(pose.q[i]) } else if (i < 17) { b.position.copy(pose.p[TWIST[i - N13][0]]); twistBone(i - N13, pose.q, b.quaternion) } else { const k = i - 17, j = k ? 6 : 4, w = WRIST[k], e = PARTS[j].a; b.quaternion.copy(pose.q[j]); b.position.set(w[0] - e[0], w[1] - e[1], w[2] - e[2]).applyQuaternion(b.quaternion).add(pose.p[j]); b.quaternion.multiply(pose.w[k]) } })
     // the air he feels: his own speed turned round, plus a light breeze
     const { wind, blow, gust, mid } = this.air, p = pose.p[1]; if (dt > 0) { t1.copy(this.at).sub(p).divideScalar(dt); if (t1.lengthSq() < 4900) { t1.x += .8; t1.z += 1.6; wind.value.lerp(t1, 1 - Math.exp(-9 * dt)) } } this.at.copy(p); mid.value.copy(p); blow.value = (blow.value + Math.min(.62, dt * (1.5 + Math.min(wind.value.length(), 36) * 1.75))) % 4096; gust.value = 1 + .4 * Math.sin(blow.value * .13) * Math.sin(blow.value * .051 + 1)   // cloth snaps many times a second; more than .62 a picture would look slower again, like a wagon wheel
   }
@@ -133,19 +134,21 @@ function reach(a, c, l1, l2, pole, mid) {
   const x = (l1 * l1 - l2 * l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - x * x)); t2.copy(pole).addScaledVector(t1, -pole.dot(t1)).normalize()
   return mid.copy(a).addScaledVector(t1, x).addScaledVector(t2, h)
 }
+// arm shapes in degrees: out from the body, forward, elbow bend, forearm turned in, wrist bend toward the palm
+const REL = [20, -8, 42, 8, 5], FAST = [25, -20, 40, 14, 6], STOP = [40, 60, 10, 10, -14], IN = [46, 16, 20, 0, -10], OUT = [62, -20, 52, 22, -10], SUPER = [22, 98, 16, 38, -6], BACK = [27, -46, 16, -6, 10]
+const STIFF = [9.5, 9.5, 7, 7.5, 13], LOOSE = [.52, .55, .50, .7, .35], KR = .98, KH = .85, KT = 1.35, KL = 1.12   // the elbow follows the shoulder, the hand follows the elbow
 const E = new THREE.Euler(), Q = (q, x, y, z, o = 'YXZ') => q.setFromEuler(E.set(x, y, z, o))
 
 /** Turns the ride state into a body. Holds its own springs so the rider lags, dips and swings. */
 export class Poser {
-  constructor() { this.pose = newPose(); this.prev = newPose(); this.s = { lean: 0, crouch: .25, sit: 0, roll: 0, tuck: 0, dip: 0, dipV: 0, sq: 0, sway: 0, swayV: 0, look: 0, fl: 0, fly: 0 }; this.t = Math.random() * 10; this.dt = 1 / 60; this.hold = 0; this.wrist = V(0, 0, 0) }
+  constructor() { this.pose = newPose(); this.pose.w = [new THREE.Quaternion(), new THREE.Quaternion()]; this.prev = newPose(); this.a = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]; this.av = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]; this.new = true; this.s = { throw: 0, spike: 0, gaze: 0, rv: 0, air: 0, lean: 0, crouch: .25, sit: 0, roll: 0, tuck: 0, dip: 0, dipV: 0, sq: 0, sway: 0, swayV: 0, look: 0, fl: 0 }; this.t = Math.random() * 10; this.dt = 1 / 60; this.hold = 0; this.wrist = V(0, 0, 0) }
   update(r, dt) {
     const s = this.s, sp = r.spec, P = this.pose, k = Math.min(1, r.v / 22), wob = r.wobble; this.t += dt; this.dt = dt
     for (let i = 0; i < PARTS.length; i++) { this.prev.p[i].copy(P.p[i]); this.prev.q[i].copy(P.q[i]) }
     const acc = r.lean                                                                    // -1 full brake .. +1 full punch
-    s.fly = damp(s.fly, smooth(.58, .95, acc) * (1 - smooth(.16, .45, Math.abs(r.roll)) * .8) * (1 - this.hold), acc > .5 ? 3.2 : 6, dt)   // full punch: arms stretched ahead, like Superman
-    s.lean = damp(s.lean, acc > 0 ? acc * .40 + s.fly * .16 : acc * .10, 7, dt); s.sit = damp(s.sit, Math.max(0, -acc), 6, dt); s.tuck = damp(s.tuck, Math.max(0, acc) * .8 + k * .35, 4, dt)
-    s.crouch = damp(s.crouch, .16 + k * .22 + Math.max(0, acc) * .34 + s.sit * .55 + Math.abs(r.roll) * .35 + wob * .25, 7, dt)
-    s.roll = damp(s.roll, r.roll, 12, dt); s.look = damp(s.look, clamp(r.yawRate * .55, -.7, .7), 5, dt)
+    const push = Math.max(0, Math.min(r.acc ?? acc * 4.1, acc * 9)); s.lean = damp(s.lean, acc >= 0 ? KL * Math.atan((push + .0032 * Math.min(900, r.v * r.v)) / 9.81) : acc * .10, 7, dt); s.sit = damp(s.sit, Math.max(0, -acc), 6, dt); s.tuck = damp(s.tuck, k * .35, 4, dt); if ((r.spike || 0) > s.spike + .3) s.throw = 1; s.spike = r.spike || 0; s.throw = Math.max(0, s.throw - dt / 1.9); const rv0 = s.rv; s.rv = damp(s.rv, r.rollV || 0, 14, dt)
+    s.crouch = damp(s.crouch, .16 + k * .22 + Math.max(0, acc) * .20 + s.sit * .55 + Math.abs(r.roll) * .45 - .12 * smooth(.5, 2.2, Math.abs(s.rv)) + (r.spike || 0) * .15 + wob * .25, 7, dt)
+    s.roll = damp(s.roll, r.roll, 12, dt); s.look = damp(s.look, clamp(r.gaze ?? r.yawRate * .8, -.8, .8), 6, dt)
     s.dipV += (-(s.dip) * 190 - s.dipV * 17 - r.bump * 26) * dt; s.dip = clamp(s.dip + s.dipV * dt, -.09, .16)
     s.sq = damp(s.sq, r.squash, 2.5, dt)                                                  // the knees swallow what the suspension does
     s.swayV += ((r.roll - s.sway) * 70 - s.swayV * 9) * dt; s.sway += s.swayV * dt
@@ -162,14 +165,14 @@ export class Poser {
     const up = L(0, 1, 0).applyQuaternion(wl)
     const anR = fR.clone().addScaledVector(up, .087).add(L(0, 0, .055)), anL = fL.clone().addScaledVector(up, .087).add(L(0, 0, .055))
     // hips: over the pedals along the lean, back and low when braking
-    const broll = s.roll * .82 + w2 * shake * .5, h = lerp(.925, .60, clamp(s.crouch)) - s.dip + s.fl * .05 + (r.squash - s.sq) * .8
-    const hip = L(0, h, .015 + s.sit * .30 + s.tuck * .03).applyQuaternion(Q(new THREE.Quaternion(), -s.lean * .62, 0, -broll)).add(mid)
-    const tor = clamp(.10 + s.tuck * .70 + s.sit * .62 + k * .16 + s.crouch * .22 + s.fly * .16, 0, 1.30), twist = s.look * .35 + Math.sin(this.t * .9) * .02
-    const qp = Q(P.q[0], -(tor * .42), -twist * .4, -broll * .9), qc = Q(P.q[1], -tor, -twist, -(broll * .62 + (s.roll - s.sway) * .5) + w1 * shake * .6)
+    const broll = s.roll * KR + w2 * shake * .5, h = lerp(.925, .60, clamp(s.crouch)) - s.dip + s.fl * .05 + (r.squash - s.sq) * .8
+    const hip = L(0, h, .015 + s.sit * .30).applyQuaternion(Q(new THREE.Quaternion(), -s.lean * KH, 0, -broll)).add(mid)
+    const tor = clamp(.06 + s.lean * KT + s.sit * .62 + k * .10 + s.crouch * .18, 0, 1.25), twist = s.look * .45 + s.roll * .30 + (noise(this.t * .5, 3) - .5) * .06
+    const qp = Q(P.q[0], -(tor * .42), -twist * .4, -broll * .9), qc = Q(P.q[1], -tor, -twist, -(broll * .55 - (s.roll - s.sway) * .6) + w1 * shake * .6)
     P.p[0].copy(hip)
     const waist = L(0, .13, .008).applyQuaternion(qp).add(hip); P.p[1].copy(waist)
     const on = (q, i, o) => L(PARTS[i].a[0] - o[0], PARTS[i].a[1] - o[1], PARTS[i].a[2] - o[2]).applyQuaternion(q), ca0 = PARTS[1].a
-    P.p[2].copy(on(qc, 2, ca0).add(waist)); Q(P.q[2], clamp(-tor * .22 - .05, -.5, .3) - this.hold * .42, -s.look * 1.0 - twist * .2, -broll * .35)
+    P.p[2].copy(on(qc, 2, ca0).add(waist)); Q(P.q[2], clamp(-tor * .22 - .05, -.5, .3) - this.hold * .42, -s.look - twist * .1, -broll * .20)
     // legs
     for (const [i, sd, an] of [[7, 1, anR], [10, -1, anL]]) {
       const a = P.p[i].copy(L(PARTS[i].a[0], PARTS[i].a[1] - PARTS[0].a[1], 0).applyQuaternion(qp).add(hip)), knee = L(0, 0, 0), into = s.roll * sd
@@ -178,15 +181,21 @@ export class Poser {
       const fwd = L(sd * .15, 0, -1).applyQuaternion(qp); aim(P.q[i], i, L(0, 0, 0).subVectors(knee, a).normalize(), fwd); aim(P.q[i + 1], i + 1, L(0, 0, 0).subVectors(an, knee).normalize(), fwd)
       P.q[i + 2].copy(wl).multiply(Q(new THREE.Quaternion(), 0, -sd * .10, 0))
     }
-    // arms: hang loose with a bent elbow. In a carve they follow late, like weights: the outer one floats up and ahead, the inner one drops and trails. Forward when braking
+    // arms: joint angles mixed from a few shapes; every joint hangs on its own spring, the far ones slower, so the swing runs out to the hand
+    const c = smooth(.10, .50, Math.abs(s.roll)), hard = smooth(.5, .9, acc) * (1 - c * .7), body = Q(new THREE.Quaternion(), -tor * .35, -twist, -broll * .5)
     for (const [i, sd] of [[3, 1], [5, -1]]) {
-      const a = P.p[i].copy(on(qc, i, ca0).add(waist)), o = clamp(-s.sway * sd * 1.7, -1, 1), up = Math.max(0, o), dn = Math.max(0, -o), n1 = Math.sin(this.t * 1.3 + sd) * .012, n2 = Math.sin(this.t * .83 + sd * 2) * .014, fl = w1 * shake * 1.6 * sd
-      let hand = L(sd * (.195 + s.tuck * .03 + s.sit * .13 + up * .125 + dn * .05 + wob * .19 + s.fl * .18), -.425 + s.tuck * .05 + s.sit * .22 + up * .125 - dn * .015 + n1 + fl + wob * .16 + s.fl * .22, -.150 + s.tuck * .16 - s.sit * .27 - up * .07 + dn * .13 + n2)
-      const po = L(sd * (.62 + up * .35), -.45 + up * .25, 1); if (s.fly > .002) { hand.lerp(L(sd * .115, sd > 0 ? .115 : .055, sd > 0 ? -.52 : -.47), s.fly); po.lerp(L(sd * .8, -1, .1), s.fly) }
-      hand.applyQuaternion(Q(new THREE.Quaternion(), -tor * .35, -twist, -broll * .30)).add(a)
+      const n = sd > 0 ? 0 : 1, a = P.p[i].copy(on(qc, i, ca0).add(waist)), into = s.roll * sd > 0 ? IN : OUT, g = (y, f) => noise(this.t * f + n * 31, y) - .5, x = this.a[n], v = this.av[n], hot = clamp(s.throw * 3)
+      for (let j = 0; j < 5; j++) { let to = REL[j]; to = lerp(to, FAST[j], k); to = lerp(to, STOP[j], clamp(s.sit)); to = lerp(to, SUPER[j] * hot + BACK[j] * (1 - hot), hard); to = lerp(to, into[j], c)
+        if (j === 0) { to += wob * 34 + s.fl * 30 + w1 * shake * 200 * sd + g(1, .45) * 9 + s.dipV * 22; v[0] += (s.rv - rv0) * sd * 28 } else if (j === 1) to += g(5, .38) * 14 + g(9, 5) * 6 * k; else if (j === 2) to += g(7, .5) * 12; else if (j === 4) to += v[0] * .04
+        const w = STIFF[j] * (1 + hard * .35), e = Math.exp(-2 * LOOSE[j] * w * dt); if (this.new) { x[j] = to; v[j] = 0 } v[j] = (v[j] + (to - x[j]) * w * w * dt) * e; x[j] += v[j] * dt }
+      const D = Math.PI / 180, ab = Math.max(6, x[0]) * D, fl = x[1] * D, el = clamp(x[2], 6, 130) * D, tw = x[3] * D, so = Math.sin(ab), co = Math.cos(ab), sf = Math.sin(fl), cf = Math.cos(fl)
+      const d = L(sd * so, -co * cf, -co * sf), po = L(-sd * co * Math.sin(tw), sf * Math.cos(tw) - so * cf * Math.sin(tw), -cf * Math.cos(tw) - so * sf * Math.sin(tw))
+      const hand = d.multiplyScalar(LEN.ua + LEN.fa * Math.cos(el)).addScaledVector(po, LEN.fa * Math.sin(el)).applyQuaternion(body).add(a); po.negate().applyQuaternion(body)
+      P.w[n].setFromAxisAngle(t1.set(0, 0, 1), -sd * clamp(x[4], -45, 50) * D * (sd < 0 ? 1 - this.hold : 1))
       if (sd < 0 && this.hold > 0) { hand.lerp(this.wrist, this.hold); po.lerp(L(-.75, -.8, .25), this.hold) }        // checking the phone
       const elb = L(0, 0, 0); reach(a, hand, LEN.ua, LEN.fa, po, elb); P.p[i + 1].copy(elb); if (sd < 0) this.reached = hand; aim(P.q[i], i, L(0, 0, 0).subVectors(elb, a).normalize(), po); aim(P.q[i + 1], i + 1, L(0, 0, 0).subVectors(hand, elb).normalize(), po)
     }
+    this.new = false
     for (let i = 0; i < PARTS.length; i++) { P.p[i].applyQuaternion(yaw); P.p[i].x += r.x; P.p[i].y += r.y; P.p[i].z += r.z; P.q[i].premultiply(yaw) }
     return P
   }
