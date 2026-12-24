@@ -77,7 +77,7 @@ export class Board {
   /** below the list: the crew pass */
   foot(far) {
     const p = this.mem.get('pass'), best = (this.mem.get('laps') || {})[this.wheel]?.[0], ok = !best || this.sent[this.wheel] <= best[0]; if (!far) return null
-    return p ? el('p', 'pass', el('span', '', ok ? 'Saved as ' : this.busy ? 'Saving as ' : 'Not saved for ', el('b', '', p.name || 'Rider')), !ok && !this.busy && button('link', 'Try again', () => this.sync()), button('link', 'Sign out', () => this.out())) : el('div', 'pass', button('save', 'Save with Crew Pass', () => this.pair()))
+    return p ? el('p', 'pass', el('span', '', ok ? 'Submitted as ' : this.busy ? 'Submitting as ' : 'Not submitted for ', el('b', '', p.name || 'Rider')), !ok && !this.busy && button('link', 'Try again', () => this.sync()), button('link', 'Sign out', () => this.out())) : el('div', 'pass', button('save', 'Submit score with Crew Pass', () => this.pair()))
   }
   /** the crew pass on its own in the middle, like on EUC Stats: the code to scan is also the link to the app */
   step() {
