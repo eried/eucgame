@@ -120,16 +120,16 @@ export function bendAhead(r, o = {}) {
 export class Pilot {
   constructor({ skill = .8, lane = R.LANE, top = 99, calm = true, ahead = .8 } = {}) { this.calm = calm; this.ahead = ahead; this.skill = skill; this.lane = lane; this.top = top * MPH; this.want = lane; this.out = { punch: 0, brake: 0, steer: 0 }; this.weave = 0 }
   drive(r, dt, cars = []) {
-    const o = this.out, f = {}, side = 6.6 * this.skill; let vmax = Math.min(this.top, r.spec.topMph * MPH)
+    const o = this.out, f = {}, side = Math.min(6.6 * this.skill, 8.0 * Math.tan(r.scrapeAt - .06)); let vmax = Math.min(this.top, r.spec.topMph * MPH)
     let bend = 0; for (let d = 0; d < 110; d += 5) { const c = Math.abs(R.frame(r.s + d, f).curv); if (d < 20 + r.v * 3.2) bend = Math.max(bend, c * r.v * r.v); if (c > .002) vmax = Math.min(vmax, Math.sqrt(side / c + 2 * 2.9 * Math.max(0, d - 6))) }
     // cars: pass a slow one if the other lane stays free long enough, else wait behind it
     let want = this.lane, slow = 1e9; const side0 = Math.sign(this.lane), gapTo = c => { let d = c.s - r.s; if (d < -R.N / 2) d += R.N; if (d > R.N / 2) d -= R.N; return d * side0 }
     for (const c of cars) {
       const d = gapTo(c); if (Math.sign(c.lat) !== side0 || c.dir !== side0 || d < -6.5) continue
       const vc = c.v, gain = Math.max(2.5, Math.min(vmax, Math.max(r.v, vc + 5)) - vc), sight = 16 + Math.max(0, r.v - vc) * 2.6; if (d > sight) continue
-      const time = (d + 9) / gain + .8, free = !cars.some(q => { const e = gapTo(q); return q.dir !== side0 && e > -6 && e < (r.v + q.v + 3) * time + 12 }), out = Math.abs(r.lat - c.lat) > c.hw + .5
-      if ((free && bend < 3) || (out && d < 7)) { want = cars.some(q => { const e = gapTo(q); return q.dir !== side0 && e > -6 && e < 90 }) ? 0 : -.4 * side0; if (!out && d > 0) slow = Math.min(slow, Math.sqrt(vc * vc + 2 * 3.2 * Math.max(0, d - 5))) }
-      else if (d > 0) slow = Math.min(slow, d < 8 ? vc * .85 : Math.sqrt(vc * vc + 2 * 3.0 * (d - 8)))
+      const on = this.pass === c, time = (d + 9) / gain + (on ? .3 : .8), free = !cars.some(q => { const e = gapTo(q); return q.dir !== side0 && e > -6 && e < (r.v + q.v + (on ? 0 : 3)) * time + (on ? 3 : 12) }), out = Math.abs(r.lat - c.lat) > c.hw + .5
+      if ((free && (bend < 3 || on)) || (out && d < 7) || (on && d < 14)) { this.pass = c; want = cars.some(q => { const e = gapTo(q); return q.dir !== side0 && e > -6 && e < 90 }) ? 0 : -.4 * side0; if (!out && d > 0) slow = Math.min(slow, Math.sqrt(vc * vc + 2 * 3.2 * Math.max(0, d - 5))) }
+      else if (d > 0) this.pass = null, slow = Math.min(slow, d < 8 ? vc * .85 : Math.sqrt(vc * vc + 2 * 3.0 * (d - 8)))
     }
     // another rider beside: stay an arm's length apart, or drop back when there is no room
     const m = this.mate, ahead = m ? m.dist - r.dist : 99; if (ahead > -4 && ahead < 14) {
@@ -138,7 +138,7 @@ export class Pilot {
     } else this.side = 0
     vmax = Math.min(vmax, slow); this.want += clamp(want - this.want, -2.6 * dt, 2.6 * dt)
     if (r.wobble > .22 && this.calm) this.weave = 1.6; this.weave = Math.max(0, this.weave - dt)
-    const tgt = this.want + (this.weave > 0 ? Math.sin(r.odo * .16) * 1.0 : 0), look = Math.max(5, r.v * this.ahead), q = R.frame(r.s + look, f)
+    const by = this.pass && Math.abs(gapTo(this.pass) - 3) < 11, tgt = this.want + (this.weave > 0 && !by ? Math.sin(r.odo * .16) * 1.0 : 0), look = Math.max(5, r.v * this.ahead), q = R.frame(r.s + look, f)
     const tx = q.x - q.tz * tgt, tz = q.z + q.tx * tgt, e = wrapAngle(Math.atan2(tx - r.x, -(tz - r.z)) - r.heading), yr = 2 * r.v * Math.sin(e) / look
     const roll = Math.atan(r.v * yr / 9.81), lim = Math.min(r.scrapeAt - .06, Math.atan(r.v * r.v / (9.81 * 3.2)) + .10), c0 = R.frame(r.s, f).curv, track = Math.atan(r.v * r.v * c0 / 9.81) * HELP
     o.steer = clamp(r.v < 2.5 ? e * 2 : (roll - track * .6) / lim, -.88, .88)

@@ -51,20 +51,39 @@ function limit(b0, b1, n, a, b, lo, hi, comp, h) { // keep the angle a->b about 
 
 // joint limits and muscle strength (N m/rad at full effort)
 const J = { chest: [.55, 420], head: [.75, 90], uarmR: [1.9, 85], uarmL: [1.9, 85], thighR: [1.35, 260], thighL: [1.35, 260], farmR: ['e', 60], farmL: ['e', 60], shinR: ['k', 170], shinL: ['k', 170], footR: [.55, 60], footL: [.55, 60] }
-const sa = Math.sin(40 * Math.PI / 180), ca = Math.cos(40 * Math.PI / 180), rel = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ'))
-// target joint angles. +x on an arm raises it forward; on a thigh -x would swing it back
-const POSES = {
-  brace: { chest: rel(-.15, 0, 0), head: rel(.45, 0, 0), uarmR: rel(1.75, -.1, .35), uarmL: rel(1.75, .1, -.35), farm: .55, thighR: rel(.35, 0, .12), thighL: rel(.35, 0, -.12), shin: -.45, foot: rel(0, 0, 0) },
-  tuck: { chest: rel(-.45, 0, 0), head: rel(-.45, 0, 0), uarmR: rel(.95, .2, -.45), uarmL: rel(.95, -.2, .45), farm: 1.75, thighR: rel(1.05, 0, .1), thighL: rel(1.05, 0, -.1), shin: -1.25, foot: rel(.2, 0, 0) },
-  star: { chest: rel(.1, 0, 0), head: rel(-.1, 0, 0), uarmR: rel(.5, 0, .75), uarmL: rel(.5, 0, -.75), farm: .35, thighR: rel(.3, 0, .30), thighL: rel(.15, 0, -.30), shin: -.35, foot: rel(-.2, 0, 0) }
+const sa = Math.sin(40 * Math.PI / 180), ca = Math.cos(40 * Math.PI / 180), rel = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ')), eu = new THREE.Euler(0, 0, 0, 'YXZ'), qt = new THREE.Quaternion(), turned = (x, y, z) => qt.setFromEuler(eu.set(x, y, z))
+const TW = { chest: .6, head: 1.15, uarmR: 1.2, uarmL: 1.2, thighR: .6, thighL: .6, footR: .35, footL: .35 }
+// parts that must not pass through each other: chest 1, head 2, right arm 3 4, left arm 5 6, right leg 7 8 9, left leg 10 11 12
+const TOUCH = [[4, 1], [6, 1], [4, 0], [6, 0], [4, 2], [6, 2], [4, 6], [3, 6], [5, 4], [4, 7], [4, 10], [6, 7], [6, 10], [7, 10], [8, 11], [8, 10], [11, 7], [9, 11], [12, 8], [9, 12], [8, 1], [11, 1], [8, 4], [11, 6]]
+const e1 = V(), e2 = V(), er = V(), g1 = V(), g2 = V()
+/** nearest points of two segments (a, a+d), written to o0 and o1 */
+function nearest(a, da, b, db, o0, o1) {
+  er.subVectors(a, b); const A = da.dot(da), E = db.dot(db), F = db.dot(er), C = da.dot(er), B = da.dot(db), D = A * E - B * B; let s = D > 1e-9 ? clamp((B * F - C * E) / D) : 0, t = (B * s + F) / E
+  if (t < 0) { t = 0; s = clamp(-C / A) } else if (t > 1) { t = 1; s = clamp((B - C) / A) } o0.copy(a).addScaledVector(da, s); o1.copy(b).addScaledVector(db, t)
 }
+// target joint angles. +x on an arm raises it forward; on a thigh -x would swing it back. Right and left are never the same: a mirrored pose reads as a doll
+const both = (c, hd, uR, uL, eR, eL, tR, tL, kR, kL, ft) => ({ chest: rel(...c), head: rel(...hd), uarmR: rel(...uR), uarmL: rel(...uL), farmR: eR, farmL: eL, thighR: rel(...tR), thighL: rel(...tL), shinR: kR, shinL: kL, footR: rel(ft, 0, 0), footL: rel(ft * .6, 0, 0) })
+const POSES = {
+  reach: both([.08, 0, 0], [.42, 0, 0], [1.7, 0, .3], [1.7, 0, -.3], .40, .50, [.55, 0, .14], [.15, 0, -.14], -.75, -.45, 0),      // the arms are aimed in reflex()
+  prone: both([.20, .08, 0], [.60, .15, 0], [2.05, 0, .55], [1.75, 0, -.70], 1.05, 1.35, [.02, 0, .20], [.16, 0, -.14], -.22, -.42, -.55), // flat on the chest, arms ahead of the helmet, boots trailing
+  supine: both([-.26, -.08, 0], [-.55, 0, 0], [.55, 0, .30], [.85, 0, -.20], 1.45, 1.75, [.28, 0, .20], [.55, 0, -.16], -.40, -.85, -.1),   // on back and hip, chin on the chest, feet first
+  side: both([-.16, .12, 0], [-.10, .2, .1], [.95, 0, .15], [.70, 0, -.25], 1.25, .95, [.60, 0, .12], [.25, 0, -.12], -.95, -.50, 0),
+  ball: both([-.40, 0, 0], [-.55, 0, 0], [.85, .2, -.35], [.75, -.2, .40], 1.95, 2.10, [.75, 0, .08], [.55, 0, -.08], -1.15, -.85, 0),     // tumbling: limbs in
+  limp: both([-.05, 0, 0], [-.05, .1, .1], [.30, 0, .25], [.20, 0, -.35], .55, .35, [.20, 0, .12], [.08, 0, -.10], -.35, -.20, -.3)
+}
+const RATE = { chest: 7, head: 9, uarmR: 13, uarmL: 13, farmR: 15, farmL: 15, thighR: 9, thighL: 9, shinR: 10, shinL: 10, footR: 8, footL: 8 }  // 1/s, how fast each muscle follows
+const SLIDE = { chest: .50, pelvis: .55, head: .32, uarmR: .50, uarmL: .50, farmR: .40, farmL: .40, thighR: .56, thighL: .56, shinR: .38, shinL: .38, footR: .60, footL: .60 }   // shells and guards slide, cloth and soles drag
+
+const SINK = .15, GRAB = 75                                          // how deep the glass gives way, how hard it holds
+// a car that brings no outline of its own: [z, y] from nose to tail as part of half length and height. Hood, windscreen, roof, rear window
+const BOX = [[-1, .50], [-.45, .655], [-.15, 1], [.45, .97], [.72, .70], [1, .66]], shape = q => q.K?.top ? q.K : q.form ||= { top: BOX.map(([z, y]) => [z * q.hl, y * q.hh]), glass: [1, 3], belt: q.hh * .66, cab: [q.hw * .92, q.hw * .72] }
 
 export class Ragdoll {
   constructor(spec) {
     this.spec = spec
     this.b = PARTS.map(p => {
       const d = V(p.b[0] - p.a[0], p.b[1] - p.a[1], p.b[2] - p.a[2]), L = d.length() + p.r, com = V(p.a[0] + p.b[0], p.a[1] + p.b[1], p.a[2] + p.b[2]).multiplyScalar(.5), across = p.m * (L * L / 12 + p.r * p.r / 4) * 1.5, along = p.m * p.r * p.r * .9, u = d.clone().normalize()
-      const I = [u.x, u.y, u.z].map(c => lerp(across, along, c * c)), b = new Body(p.m, I, com); b.name = p.n
+      const I = [u.x, u.y, u.z].map(c => lerp(across, along, c * c)), b = new Body(p.m, I, com); b.name = p.n; b.mu = SLIDE[p.n]; b.r = p.r; b.s0 = V(...p.a).sub(com); b.sd = d.clone(); b.half = d.length() / 2 + p.r; b.e0 = V(); b.ed = V()
       const add = (x, y, z, r) => b.c.push({ o: V(x, y, z).sub(com), r })
       if (p.n === 'chest') { add(.17, 1.41, .012, .072); add(-.17, 1.41, .012, .072); add(0, 1.34, .05, .12); add(0, 1.10, -.06, .11); add(0, 1.30, -.04, .11); add(.07, 1.15, 0, .11); add(-.07, 1.15, 0, .11) }
       else if (p.n === 'pelvis') { add(.075, .97, .005, .115); add(-.075, .97, .005, .115) }
@@ -74,7 +93,7 @@ export class Ragdoll {
       return b
     })
     this.joints = PARTS.map((p, i) => p.p < 0 ? null : { i, p: p.p, n: p.n, a0: V(...p.a).sub(this.b[p.p].com), a1: V(...p.a).sub(this.b[i].com), lim: J[p.n][0], k: J[p.n][1], axis: /farm/.test(p.n) ? V(ca, p.n.endsWith('R') ? sa : -sa, 0) : V(1, 0, 0), dir: V(p.b[0] - p.a[0], p.b[1] - p.a[1], p.b[2] - p.a[2]).normalize() }).filter(Boolean)
-    for (const j of this.joints) { j.hinge = typeof j.lim === 'string'; j.elbow = j.lim === 'e'; j.rest = /thigh/.test(j.n) ? V(0, -.80, -.60) : /uarm/.test(j.n) ? V(j.dir.x * .8, -.35, -.75).normalize() : j.dir; j.tq = new THREE.Quaternion(); if (!j.hinge) j.cos = Math.cos(j.lim) }
+    for (const j of this.joints) { j.hinge = typeof j.lim === 'string'; j.elbow = j.lim === 'e'; j.rest = /thigh/.test(j.n) ? V(0, -.80, -.60) : /uarm/.test(j.n) ? V(j.dir.x * .8, -.35, -.75).normalize() : j.dir; j.tq = new THREE.Quaternion(); if (!j.hinge) j.cos = Math.cos(j.lim); j.tw = TW[j.n]; j.wake = j.n === 'chest' ? 1 : .8 }
     // the wheel: a heavy disc with a boxy body
     const r = spec.tire.radius, H = spec.size.height, w = new Body(spec.mass, [spec.mass * .055, spec.mass * .045, spec.mass * .035], V(0, r + .10, 0)); w.wheel = true
     for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; w.c.push({ o: V(0, r + Math.sin(a) * (r - .035), Math.cos(a) * (r - .035)).sub(w.com), r: .035, tyre: true }) }
@@ -89,37 +108,73 @@ export class Ragdoll {
     this.b.forEach((b, i) => { const off = V().copy(b.com).sub(V(...PARTS[i].a)); b.q.copy(q[i]); b.p.copy(off).applyQuaternion(b.q).add(p[i]); const old = off.applyQuaternion(pr.q[i]).add(pr.p[i]); b.v.copy(b.p).sub(old).multiplyScalar(1 / dt).clampLength(0, ride.v + 6); if (b.v.distanceTo(base) > 5) b.v.copy(base); b.w.set(0, 0, 0) })
     const w = this.wheel; w.q.copy(ride.wheelQ); w.p.copy(w.com).applyQuaternion(w.q).add(V(ride.x, ride.y, ride.z)); w.v.copy(base); w.w.set(0, 0, 0); this.spin = ride.v / ride.spec.tire.radius; this.roll = ride.spin; this.motor = crash.why !== 'cutout'; this.down = 0   // a cutout means no more power, else the board keeps trying to stand the wheel up
     const all = f => this.b.forEach(f), y0 = ride.y, side = Math.sign(ride.roll) || (Math.random() < .5 ? -1 : 1)
-    this.kind = crash.why; this.t = 0; this.effort = 1; this.still = this.calm = 0; this.hits = []; this.slide = 0; this.pose = 'brace'; for (const b of this.all) b.railSide = -1
+    this.kind = crash.why; this.t = 0; this.effort = 1; this.still = this.calm = 0; this.hits = []; this.glass = []; this.dents = []; this.prey = null; this.slide = 0; this.stun = 0; this.gr = 0; this.hi = 1; this.v0 = ride.v; this.ph = Math.random() * 9; this.T = {}; for (const j of this.joints) { q1.copy(this.b[j.p].q).conjugate().multiply(this.b[j.i].q); this.T[j.n] = j.hinge ? 2 * Math.atan2(q1.x * j.axis.x + q1.y * j.axis.y, q1.w) : q1.clone() }   // the first tenth of a second he is still riding
+    for (const b of this.all) b.railSide = -1
     const spinBody = (axis, rate, about) => all(b => { b.w.addScaledVector(axis, rate); b.v.add(V().crossVectors(axis, V().subVectors(b.p, about)).multiplyScalar(rate)) }), foot = V(ride.x, ride.y + .2, ride.z)
     switch (crash.why) {
       case 'cutout': case 'landing': spinBody(rt, -2.6 - ride.v * .05, foot); w.v.multiplyScalar(.97).y += 1.2 + ride.v * .07; w.w.addScaledVector(rt, -6 - ride.v * .5).addScaledVector(fw, side * 1.5); break                                       // face first, over the front
-      case 'wobble': spinBody(fw, side * 2.2, foot); spinBody(V(0, 1, 0), -side * 3.2, this.b[0].p); all(b => { b.v.addScaledVector(rt, side * 1.9); b.v.y += .9 }); w.v.multiplyScalar(.9).addScaledVector(rt, -side * 2.4); w.w.set(0, side * 11, 0).addScaledVector(fw, side * -5); this.pose = 'star'; break
-      case 'scrape': case 'washout': spinBody(fw, side * 1.9, foot); w.v.addScaledVector(rt, -side * 2.0); w.w.addScaledVector(fw, -side * 3.5).y += side * 4; this.pose = 'star'; break                                                         // low side
+      case 'wobble': spinBody(fw, side * 2.2, foot); spinBody(V(0, 1, 0), -side * 3.2, this.b[0].p); all(b => { b.v.addScaledVector(rt, side * 1.9); b.v.y += .9 }); w.v.multiplyScalar(.9).addScaledVector(rt, -side * 2.4); w.w.set(0, side * 11, 0).addScaledVector(fw, side * -5); break
+      case 'scrape': case 'washout': spinBody(fw, side * 1.9, foot); w.v.addScaledVector(rt, -side * 2.0); w.w.addScaledVector(fw, -side * 3.5).y += side * 4; break                                                         // low side
       case 'rail': all(b => { if (b.p.y - y0 < .9) b.v.multiplyScalar(.45) }); spinBody(rt, -1.5, foot); spinBody(fw, crash.side * Math.min(2.6, .6 + crash.into * .35), foot); w.v.multiplyScalar(.35).addScaledVector(rt, -crash.side * 2.2).y += .8; w.w.addScaledVector(rt, -4).addScaledVector(fw, crash.side * 3); break  // over the rail
       case 'tree': case 'rock': case 'bank': all(b => b.v.multiplyScalar(crash.why === 'tree' ? .85 : 1)); spinBody(rt, -1.8, foot); w.v.multiplyScalar(-.15); w.w.addScaledVector(rt, 4).addScaledVector(fw, 3); break
-      case 'car': w.v.copy(crash.cv).multiplyScalar(.9).addScaledVector(fw, 1).y += 2.2; w.w.set(Math.random() * 8 - 4, Math.random() * 8 - 4, 5); break
+      case 'car': w.v.copy(crash.cv).multiplyScalar(.9).addScaledVector(fw, 1).y += 2.2; w.w.set(Math.random() * 8 - 4, Math.random() * 8 - 4, 5); if (crash.c) this.aim(crash.c, base); break
     }
     all(b => { b.w.x += Math.random() - .5; b.w.z += Math.random() - .5 }); w.w.x += (Math.random() - .5) * 2; w.w.y += (Math.random() - .5) * 2; w.w.z += (Math.random() - .5) * 2
   }
+  /** a head-on: the bumper sweeps the legs away and the upper body comes down on the glass. For the first quarter second head and chest are led to the middle of the screen, so it never sails over the roof */
+  aim(q, base) {
+    const s = Math.sin(q.h), k = Math.cos(q.h), close = -(base.x - q.vx) * s + (base.z - q.vz) * k, lz = -(this.b[0].p.x - q.x) * s + (this.b[0].p.z - q.z) * k; if (close < 6 || lz > -q.hl + .9) return
+    this.prey = q
+  }
+  lead(dt) {
+    const q = this.prey, K = shape(q), [az, ay] = K.top[K.glass[0]], [bz, by] = K.top[K.glass[0] + 1], s = Math.sin(q.h), k = Math.cos(q.h), H = this.b[2], C = this.b[1], hx = (H.p.x - q.x) * k + (H.p.z - q.z) * s, lz = -(H.p.x - q.x) * s + (H.p.z - q.z) * k, mz = lerp(az, bz, .5), my = lerp(ay, by, .5) + .10
+    if (this.t > .35 || q.smash?.some(o => o.part === 'head' || o.part === 'chest')) { this.prey = null; return }
+    const close = -(C.v.x - q.vx) * s + (C.v.z - q.vz) * k, go = Math.max(close, 12), tt = Math.max(.03, (mz - lz) / go), up = clamp((my - (H.p.y - q.y + lz * (q.g || 0))) / tt, -11, 3), e = Math.min(1, dt * 40), side = clamp(-Math.sign(hx) * Math.max(0, Math.abs(hx) - .42) / tt, -5, 5)
+    for (const [b, w] of [[H, 1], [C, .7], [this.b[0], .25]]) { b.v.y += (up - b.v.y) * e * w; const f = Math.max(0, 12 - close) * e; b.v.x += (-s * f + k * side * e) * w; b.v.z += (k * f + s * side * e) * w }
+  }
   /** cars: [{x,y,z,h,hw,hl,hh,vx,vz}] boxes near the crash; solids: trees and rocks */
   step(dt, cars, solids) {
-    const n = clamp(Math.round(dt * 720), 3, 12), h = dt / n; this.t += dt; this.hits.length = 0
+    const n = clamp(Math.round(dt * 720), 1, 24), h = dt / n; this.t += dt; this.hits.length = this.glass.length = this.dents.length = 0; for (const q of cars) if (q.smashT >= 0) q.smashT += dt
     if (this.rest(dt, cars)) return
-    const sp = this.b[0].v.length(), low = this.b[1].contact > 0 || this.b[0].contact > 0
-    if (this.t > .35 && low && this.pose !== 'tuck') this.pose = 'tuck'; if (this.pose === 'tuck' && sp < 3.2) this.pose = 'star'
-    this.effort = lerp(.05, 1, smooth(.6, 4, sp)) * (1 - smooth(3.5, 6, this.t) * .85); this.still = sp < .35 ? this.still + dt : 0
-    for (const b of this.all) b.contact = Math.max(0, b.contact - dt * 6)
-    const P = POSES[this.pose]; for (const j of this.joints) { if (j.hinge) j.tq.setFromAxisAngle(j.axis, j.elbow ? P.farm : P.shin); else j.tq.copy(P[j.n] || P.foot) }
+    const sp = this.b[0].v.length(); this.still = sp < .35 ? this.still + dt : 0; this.reflex(dt, sp); for (const j of this.joints) { if (j.hinge) j.tq.setFromAxisAngle(j.axis, this.T[j.n]); else j.tq.copy(this.T[j.n]) }
+    for (const b of this.all) b.contact = Math.max(0, b.contact - dt * 6); if (this.prey) this.lead(dt)
     // only what can be reached in this step
-    const at = this.b[0].p, wp = this.wheel.p, by = (q, far) => Math.min((q.x - at.x) ** 2 + (q.z - at.z) ** 2, (q.x - wp.x) ** 2 + (q.z - wp.z) ** 2) < far * far; cars = cars.filter(c => by(c, c.hl + 3)); for (const c of cars) { c.sin = Math.sin(c.h); c.cos = Math.cos(c.h) } solids = solids.filter(q => by(q, q.r + 2.5))
+    const at = this.b[0].p, wp = this.wheel.p, by = (q, far) => Math.min((q.x - at.x) ** 2 + (q.z - at.z) ** 2, (q.x - wp.x) ** 2 + (q.z - wp.z) ** 2) < far * far; cars = cars.filter(c => by(c, c.hl + 3)); for (const c of cars) { c.sin = Math.sin(c.h); c.cos = Math.cos(c.h); c.shape = shape(c); c.cv ||= V(); c.cv.set(c.vx, 0, c.vz) } solids = solids.filter(q => by(q, q.r + 2.5))
     this.scrub = Math.max(0, this.scrub - dt * 40); for (let s = 0; s < n; s++) this.sub(h, cars, solids)
     this.slide = this.b.reduce((m, b) => Math.max(m, b.contact > .5 ? b.v.length() : 0), 0)
   }
   /** nothing moves any more: no work until a car comes by */
   rest(dt, cars) {
     let q = Math.abs(this.spin) * .1; for (const b of this.all) q = Math.max(q, b.v.length(), b.w.length() * .15); this.calm = q < .06 ? this.calm + dt : 0
-    if (!(this.calm > .5 && this.t > 5) || cars.some(c => Math.hypot(c.vx, c.vz) > .3 && this.all.some(b => (c.x - b.p.x) ** 2 + (c.z - b.p.z) ** 2 < 36))) return false
+    if (!(this.calm > .5 && this.still > 3 && this.t > 5) || cars.some(c => Math.hypot(c.vx, c.vz) > .3 && this.all.some(b => (c.x - b.p.x) ** 2 + (c.z - b.p.z) ** 2 < 36))) return false
     this.slide = this.scrub = 0; return true
+  }
+  /** what the rider tries to do. It depends on how he lies and turns, not on a clock */
+  reflex(dt, sp) {
+    const c = this.b[1], front = tv(0, 0, -1).applyQuaternion(c.q), hi = (corners(c.p.x, c.p.z, c.s), c.p.y - mixed(0)), W = this.W ||= {}, turn = c.w.length()
+    this.gr += ((c.contact > .4 || this.b[0].contact > .4 ? 1 : 0) - this.gr) * (1 - Math.exp(-9 * dt)); this.stun = Math.max(0, this.stun - dt / 1.6)
+    const land = (c.v.y + Math.sqrt(Math.max(0, c.v.y * c.v.y + 19.6 * Math.max(0, hi - .2)))) / 9.81                                    // seconds until the chest is down
+    const air = 1 - this.gr, ball = smooth(5.5, 11, turn), flat = this.gr * (1 - ball), pr = smooth(-.15, -.65, front.y), su = smooth(.15, .65, front.y), near = smooth(.75, .40, land)
+    W.reach = air * near * (1 - ball * .5); W.side = flat * Math.max(0, 1 - pr - su) + air * (1 - near) * .35; W.prone = flat * pr; W.supine = flat * su; W.ball = this.gr * ball + air * ball * .4; W.limp = this.stun * 1.5 + .001
+    const wake = smooth(.5, 1.8, this.still), hurt = clamp(this.v0 / 24)
+    this.effort = lerp(.10, 1, smooth(.4, 4, sp)) * (1 - .92 * this.stun); if (wake) this.effort = Math.max(this.effort, wake * lerp(.55, .28, hurt))
+    if (this.t < .11) return
+    this.ph += dt; const ph = this.ph, D = tv(), lo = q => q.copy(c.q).conjugate(), q = q2, sum = q3, go = tv(c.v.x, 0, c.v.z).multiplyScalar(1 / Math.max(1, Math.hypot(c.v.x, c.v.z)))
+    for (const j of this.joints) {
+      const n = j.n, R = n.endsWith('R') ? 1 : -1, k = 1 - Math.exp(-RATE[n] * dt), wob = Math.sin(ph * (n.length % 3 + 2.1) + j.i * 1.7) * .10
+      if (j.hinge) { let a = 0, m = 0; for (const p in W) { a += POSES[p][n] * W[p]; m += W[p] } a = a / m + wob * (j.elbow ? 1 : -1)
+        if (air > .5 && near < 1) a = lerp(a, j.elbow ? .7 + .5 * Math.sin(ph * 9 + R) : -.8 - .55 * Math.sin(ph * 8 + R * 1.5), (1 - near) * .7 * (1 - this.stun))
+        if (wake) a = lerp(a, j.elbow ? (front.y < 0 ? 1.55 : R > 0 ? .5 : 2.15) : R > 0 ? -1.65 : -.35, wake * (n === 'shinR' || j.elbow ? 1 : .5))
+        this.T[n] += (a - this.T[n]) * k; continue }
+      sum.set(0, 0, 0, 0); for (const p in W) { q.copy(POSES[p][n]); const w = W[p] * (q.w < 0 ? -1 : 1); sum.x += q.x * w; sum.y += q.y * w; sum.z += q.z * w; sum.w += q.w * w } sum.normalize()
+      if (n.startsWith('uarm')) {
+        if (W.reach > .05) { D.set(go.x * .75, -.8, go.z * .75).addScaledVector(tv(1, 0, 0).applyQuaternion(c.q), R * .35).normalize().applyQuaternion(lo(q)); if (D.z > .1) D.z = .1; D.normalize(); q.setFromUnitVectors(j.dir, D); sum.slerp(q, Math.min(1, W.reach * 1.2) * (1 - this.stun)) }            // hands go where the ground is coming from
+        if (air > .5 && near < 1) { q.copy(turned(1.0 + .75 * Math.sin(ph * 9 + R * .9), 0, R * (.8 + .35 * Math.cos(ph * 9 + R * .9)))); sum.slerp(q, (1 - near) * .8 * (1 - this.stun)) }                   // long in the air: he paddles
+        if (wake) { q.copy(front.y < 0 ? turned(1.05, 0, R * .5) : R > 0 ? turned(.35, 0, .55) : turned(1.15, .2, .30)); sum.slerp(q, wake) }
+      } else if (n.startsWith('thigh')) { if (air > .5 && near < 1) { q.copy(turned(.55 + .45 * Math.sin(ph * 8 + R * 1.5), 0, R * .15)); sum.slerp(q, (1 - near) * .7 * (1 - this.stun)) } if (wake && R > 0) { q.copy(front.y < 0 ? turned(.95, 0, .55) : turned(1.0, 0, .12)); sum.slerp(q, wake) } }
+      else if (wake) { const br = Math.sin(ph * 2.9) * .05, look = Math.sin(ph * .8) * .3; q.copy(n === 'head' ? turned(front.y < 0 ? .45 : -.45 + look * .4, look, 0) : n === 'chest' ? turned((front.y < 0 ? .16 : -.12) + br, 0, 0) : turned(0, 0, 0)); sum.slerp(q, wake * (n === 'chest' ? 1 : .8)) }
+      sum.multiply(turned(wob, wob * .5, 0)); this.T[n].slerp(sum, k)
+    }
   }
   /** the motor and the spinning mass. Leaned forward it speeds up, leaned back it spins backwards; on its side the board gives up and the tyre runs out */
   drive(h) {
@@ -143,18 +198,23 @@ export class Ragdoll {
       const s = Math.sqrt(q1.x * q1.x + q1.y * q1.y + q1.z * q1.z); if (s > 1e-5) { const ang = 2 * Math.atan2(s, q1.w); a4.set(q1.x, q1.y, q1.z).multiplyScalar(-ang / s); pair(b0, b1, a4, 1 / (j.k * ef + 2.5), h) }
       if (j.hinge) { const x0 = tv().copy(j.axis).applyQuaternion(b0.q); pair(b0, b1, a4.crossVectors(x0, tv().copy(j.axis).applyQuaternion(b1.q)), 0, h)
         limit(b0, b1, x0.copy(j.axis).applyQuaternion(b0.q), tv().copy(j.dir).applyQuaternion(b0.q), tv().copy(j.dir).applyQuaternion(b1.q), j.elbow ? .02 : -2.45, j.elbow ? 2.5 : -.02, 0, h) }
-      else { const d0 = tv().copy(j.rest).applyQuaternion(b0.q), d1 = tv().copy(j.dir).applyQuaternion(b1.q); if (d0.dot(d1) < j.cos) { const x = tv().crossVectors(d0, d1); if (x.lengthSq() > 1e-8) limit(b0, b1, x.normalize(), d0, d1, -j.lim, j.lim, 0, h) } }
+      else { const d0 = tv().copy(j.rest).applyQuaternion(b0.q), d1 = tv().copy(j.dir).applyQuaternion(b1.q); if (d0.dot(d1) < j.cos) { const x = tv().crossVectors(d0, d1); if (x.lengthSq() > 1e-8) limit(b0, b1, x.normalize(), d0, d1, -j.lim, j.lim, 0, h) }
+        q1.copy(b0.q).conjugate().multiply(b1.q); let tw = 2 * Math.atan2(q1.x * j.dir.x + q1.y * j.dir.y + q1.z * j.dir.z, q1.w); if (tw > Math.PI) tw -= 2 * Math.PI; else if (tw < -Math.PI) tw += 2 * Math.PI; const over = tw - clamp(tw, -j.tw, j.tw); if (over) pair(b0, b1, a4.copy(j.dir).applyQuaternion(b1.q).multiplyScalar(clamp(over, -.2, .2)), 0, h) }   // sleeves do not wring
       const p0 = b0.at(j.a0, tv()), p1 = b1.at(j.a1, tv()); pair(b0, b1, a4.subVectors(p1, p0), 0, h, p0, p1)
     }
     // contacts
+    // the body against itself, and against the wheel
+    for (const b of this.b) { b.at(b.s0, b.e0); b.ed.copy(b.sd).applyQuaternion(b.q) }
+    for (const [i, k] of TOUCH) { const b0 = this.b[i], b1 = this.b[k], m = b0.half + b1.half; if (b0.p.distanceToSquared(b1.p) > m * m) continue; nearest(b0.e0, b0.ed, b1.e0, b1.ed, e1, e2); g1.subVectors(e1, e2); const l = g1.length(), d = (b0.r + b1.r) * .88 - l; if (d > 0 && l > 1e-4) pair(b0, b1, g1.multiplyScalar(Math.min(d, .004) / l), 0, h, g2.copy(e1), e2) }
+    if (this.t > .15) { const w = this.wheel, hub = w.at(this.hub, tv()), inv = tv(), at = tv(), n = tv(), on = tv(), R0 = this.spec.tire.radius; q2.copy(w.q).conjugate()   // boots stay on this side of the tyre
+      for (const b of this.b) if (b.p.distanceToSquared(hub) < (R0 + b.half) ** 2) for (const c of b.c) { b.at(c.o, at); inv.subVectors(at, hub).applyQuaternion(q2); const k = Math.min(1, (R0 - .05) / Math.max(Math.sqrt(inv.y * inv.y + inv.z * inv.z), 1e-4)), x = clamp(inv.x, -.06, .06), px = inv.x - x, py = inv.y - inv.y * k, pz = inv.z - inv.z * k, l = Math.sqrt(px * px + py * py + pz * pz), d = c.r + .05 - l; if (d > 0 && l > 1e-4) pair(b, w, n.set(px, py, pz).multiplyScalar(Math.min(d, .006) / l).applyQuaternion(w.q), 0, h, at, on.set(x, inv.y * k, inv.z * k).applyQuaternion(w.q).add(hub)) } }
     const list = this.list; list.length = 0
     for (const b of this.all) for (const c of b.c) {
       const w = b.at(c.o, wb), t = corners(w.x, w.z, b.s), s = b.s = GD[t + 2] | 0, gy = mixed(0), lat = mixed(1), hard = Math.abs(lat) < R.HALF + .1
-      if (w.y - c.r < gy + .3) { const n = slope(s, tv()), d = (gy - w.y) * n.y + c.r; if (d > 0) this.touch(list, b, w, n, d, c.r, hard ? (c.tyre ? .75 : .52) : .8, h, null, c.tyre) }
+      if (w.y - c.r < gy + .3) { const n = slope(s, tv()), d = (gy - w.y) * n.y + c.r; if (d > 0) this.touch(list, b, w, n, d, c.r, hard ? (c.tyre ? .75 : b.mu || .52) : .8, h, null, c.tyre) }
       if (Math.abs(Math.abs(lat) - R.RAIL_LAT) < .22 + c.r && R.railAt(s, lat)) { const tx = GD[t + 3], tz = GD[t + 4], sd = Math.sign(lat), top = GD[t + 5] + GD[t + 6] * sd * R.HALF + .70, e = Math.abs(lat) - R.RAIL_LAT; if (w.y < top) { const from = b.railSide || -1, d = c.r + .04 - e * from; if (d > 0 && d < .4) this.touch(list, b, w, tv(-tz * sd * from, 0, tx * sd * from), d, c.r, .35, h, null) } else if (b.railSide = e < 0 ? -1 : 1, w.y - c.r < top + .02 && Math.abs(e) < .1) this.touch(list, b, w, tv(0, 1, 0), top + .02 - w.y + c.r, c.r, .35, h, null) }
       for (const q of solids) { const dx = w.x - q.x, dz = w.z - q.z, d = Math.sqrt(dx * dx + dz * dz); if (d < q.r + c.r && (q.kind === 'tree' || w.y < gy + q.r * 1.1)) this.touch(list, b, w, tv(dx / d, 0, dz / d), q.r + c.r - d, c.r, .5, h, null) }
-      for (const q of cars) { const s = q.sin, k = q.cos, dx = w.x - q.x, dz = w.z - q.z, lx = dx * k + dz * s, lz = -dx * s + dz * k, roof = Math.abs(lz + .2) < q.hl * .45 ? q.hh : q.hh * .62, ly = w.y - q.y   // local: x right, z back
-        const ox = q.hw + c.r - Math.abs(lx), oz = q.hl + c.r - Math.abs(lz), oy = roof + c.r - ly; if (ox > 0 && oz > 0 && oy > 0) { const cv = tv(q.vx, 0, q.vz); if (oy < Math.min(ox, oz) + .12) this.touch(list, b, w, tv(0, 1, 0), oy, c.r, .35, h, cv); else if (ox < oz) { const g = Math.sign(lx); this.touch(list, b, w, tv(k * g, 0, s * g), ox, c.r, .35, h, cv) } else { const g = Math.sign(lz); this.touch(list, b, w, tv(-s * g, 0, k * g), oz, c.r, .35, h, cv) } } }
+      for (const q of cars) this.carTouch(list, b, w, c.r, q, h)
     }
     for (const b of this.all) {
       b.v.subVectors(b.p, b.pp).multiplyScalar(1 / h); q1.copy(b.q).multiply(q2.copy(b.pq).conjugate()); const g = q1.w < 0 ? -2 / h : 2 / h; b.w.set(q1.x * g, q1.y * g, q1.z * g)
@@ -162,6 +222,7 @@ export class Ragdoll {
     for (const j of this.joints) { const b0 = this.b[j.p], b1 = this.b[j.i]; a4.subVectors(b1.w, b0.w).multiplyScalar(Math.min(1, h * (5 + 10 * ef))); pair(b0, b1, a4, 0, h, null, null, true) }
     for (const k of list) { // friction and bounce on velocities
       const b = k.b, r = tv().subVectors(k.at, b.p), u = tv().crossVectors(b.w, r).add(b.v); if (k.cv) u.sub(k.cv)
+      if (k.grip) { const l = u.length(); if (l > 1e-6) { u.multiplyScalar(1 / l); const w = b.give(u, k.at, r0); b.move(u, r0, l * (Math.exp(-k.grip * h) - 1) / w, k.at, true) } if (b.v.y > 4) b.v.y = 4; continue }   // shredded glass and wire: takes the speed out of what is stuck in it
       const vn = u.dot(k.n), t = u.addScaledVector(k.n, -vn); let room = k.mu * k.f / h
       if (k.tyre) { // the rubber moves against the road: what is left of that pushes the wheel on (or back) and slows the tyre
         const hub = b.at(this.hub, tv()), S = tv().crossVectors(tv(1, 0, 0).applyQuaternion(b.q), tv().subVectors(k.at, hub)); S.addScaledVector(k.n, -S.dot(k.n)); const arm = S.length()
@@ -169,12 +230,29 @@ export class Ragdoll {
       } const vt = t.length()
       if (vt > 1e-4) { t.multiplyScalar(1 / vt); const w = b.give(t, k.at, r0); b.move(t, r0, -Math.min(room, vt / w), k.at, true) }
       const e = k.vn < -1.2 ? (k.tyre ? .58 : b.wheel ? .45 : .12) : 0, dn = -vn + Math.max(-e * k.vn, 0); if (dn > 0 || vn > 0) { const w = b.give(k.n, k.at, r0); b.move(k.n, r0, dn / w, k.at, true) }
-      if (k.vn < -1.8) { const o = this.hits.find(o => o.b === b); if (o) { if (-k.vn > o.v) { o.v = -k.vn; o.p.copy(k.at); o.tyre = k.tyre } } else if (!(b.quiet > this.t)) { b.quiet = this.t + .12; this.hits.push({ b, p: k.at.clone(), v: -k.vn, part: b.wheel ? 'wheel' : b.name, tyre: !!k.tyre }) } }   // the hardest touch of each part
+      if (k.vn < -1.8) { const o = this.hits.find(o => o.b === b); if (o) { if (-k.vn > o.v) { o.v = -k.vn; o.p.copy(k.at); o.tyre = k.tyre; o.car = !!k.cv } } else if (!(b.quiet > this.t)) { b.quiet = this.t + .12; this.hits.push({ b, p: k.at.clone(), v: -k.vn, part: b.wheel ? 'wheel' : b.name, tyre: !!k.tyre, car: !!k.cv }) } }   // the hardest touch of each part
     }
   }
   touch(list, b, w, n, d, r, mu, h, cv, tyre) {
     const at = tv().copy(w).addScaledVector(n, -r), v = tv().subVectors(at, b.p); v.crossVectors(b.w, v).add(b.v); if (cv) v.sub(cv); const vn = v.dot(n)
-    const dd = Math.min(d, cv ? 2.5 * h + Math.max(0, -vn) * h * 1.05 : .012 + Math.max(0, -vn) * h * 1.2), f = dd / b.give(n, at, r0); b.move(n, r0, f, at); list.push({ b, at, n, f, mu, vn, cv, tyre }); b.contact = 1
+    const dd = Math.min(d, cv ? 2.5 * h + Math.max(0, -vn) * h * 1.05 : ((b.wheel ? 8 : n.y ? 2 : 5) + Math.max(0, -vn) * 1.2) * h), f = dd / b.give(n, at, r0); b.move(n, r0, f, at); list.push({ b, at, n, f, mu, vn, cv, tyre }); b.contact = 1
+  }
+  /** a car as its real outline: side view K.top [z, y] from nose to tail, K.glass = which pieces are windows, K.cab = half width of the cabin at the belt and at the roof */
+  carTouch(list, b, w, r, q, h) {
+    const s = q.sin, k = q.cos, dx = w.x - q.x, dz = w.z - q.z, lx = dx * k + dz * s, lz = -dx * s + dz * k; if (Math.abs(lx) > q.hw + r || Math.abs(lz) > q.hl + r) return
+    const K = q.shape, P = K.top, ly = w.y - q.y + lz * (q.g || 0); if (ly > q.hh + r) return
+    let i = 0; while (i < P.length - 2 && lz > P[i + 1][0]) i++
+    const [az, ay] = P[i], ez = P[i + 1][0] - az, ey = P[i + 1][1] - ay, L = Math.sqrt(ez * ez + ey * ey), ny = ez / L, nz = -ey / L, yt = ay + ey * clamp((lz - az) / ez), half = ly > K.belt ? lerp(K.cab[0], K.cab[1], clamp((ly - K.belt) / (q.hh - K.belt))) : q.hw - .03
+    const top = (yt - ly) * ny + r, side = half + r - Math.abs(lx), end = q.hl + r - Math.abs(lz); if (top <= 0 || side <= 0 || end <= 0) return; const cv = q.cv
+    if (end < top - .05 && end < side) { const g = Math.sign(lz), n = tv(-s * g, 0, k * g); if (this.t > .2 || b.wheel) return this.touch(list, b, w, n, end, r, .35, h, cv); if (end > .22) this.touch(list, b, w, n, end - .22, r, .35, h, cv); b.contact = 1; list.push({ b, at: tv().copy(w).addScaledVector(n, -r), n, cv, grip: 16 }); return }   // grille and bumper give way, or the legs would hold the body back
+    if (side < top - .02) { const g = Math.sign(lx); return this.touch(list, b, w, tv(k * g, 0, s * g), side, r, .35, h, cv) }
+    const n = tv(-s * nz, ny, k * nz); const at = tv().copy(w).addScaledVector(n, -r); if (!K.glass.includes(i) || b.wheel) { const hard = tv().copy(b.v).sub(cv).dot(n); if (!b.wheel && hard < -3.5 && (q.dents ||= []).length < 2 && !/foot|farm|shin/.test(b.name) && !q.dents.some(o => o.part === b.name)) { const o = { c: q, part: b.name, v: -hard, x: lx, y: yt, z: lz }; q.dents.push(o); this.dents.push(o) } this.touch(list, b, w, n, top, r, .32, h, cv); if (!b.wheel && this.t < .2) list.push({ b, at, n, cv, grip: 8 }); return }
+    // glass: it breaks, gives way SINK deep and holds what went in
+    const v = tv().copy(b.v).sub(cv), vn = -v.dot(n), age = q.smashT ?? -1; if (age < 0 && vn > 3) { q.smashT = 0; q.smash = [] } if (!(q.smashT >= 0)) return this.touch(list, b, w, n, top, r, .4, h, cv)
+    if (vn > 3 && q.smash.length < 6 && !q.smash.some(o => o.part === b.name)) { const o = { c: q, part: b.name, v: v.length(), x: lx, y: yt, z: lz, seg: i }; q.smash.push(o); this.glass.push(o) }
+    const t = q.smashT, sink = SINK * (1 - smooth(.45, 1.2, t)); b.contact = 1
+    if (top > sink) this.touch(list, b, w, n, top - sink, r, t < .45 ? .9 : .45, h, cv)
+    if (t < .45) list.push({ b, at, n, cv, grip: t < .14 ? GRAB : 30 })
   }
   /** write part transforms back for the mesh */
   out(pose) { this.b.forEach((b, i) => { pose.q[i].copy(b.q); pose.p[i].set(PARTS[i].a[0], PARTS[i].a[1], PARTS[i].a[2]).sub(b.com).applyQuaternion(b.q).add(b.p) }); return pose }

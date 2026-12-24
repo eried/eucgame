@@ -1,65 +1,32 @@
 // All sound is made here, no files. Struck and scraped things are baked into small buffers while the page loads; motor, wind and cars run live.
 import { clamp, lerp, noise } from './util.js'
 import { BEEP } from './euc.js'
-const SR = 24000, dB = x => Math.pow(10, x / 20), rnd = (a, b) => a + Math.random() * (b - a), LEN = 2.5
+import { bake, echo, HITS, PART, SR, GSR, LEN } from './bake.js'
+const dB = x => Math.pow(10, x / 20), rnd = (a, b) => a + Math.random() * (b - a)
 /** level of every layer in dB: the one place to balance the game */
-const MIX = { wind: -14, tyre: -15.5, dirt: -15, motor: -22, car: -9, scrape: -11, grind: -13, hit: 6, ui: -25 }
-/** struck things. drop: falling sines [Hz, to Hz, decay s, level]; ring: [Hz, decay s, level]; slap: noise [low Hz, high Hz, decay s, level]; loose: gear that settles [ticks, within s, Hz, level]; db: loudness; heft: a heavy part strikes harder at the same speed */
-const HITS = {
-  thud: { db: 0, heft: 1.9, drop: [[160, 74, .060, .8], [345, 178, .048, 1]], slap: [320, 1200, .030, 1.8], loose: [5, .17, 1300, .25] },                                          // chest, hips
-  limb: { db: -4, heft: 1.3, drop: [[195, 104, .040, .8], [420, 235, .032, .9]], slap: [350, 1300, .024, 1.8] },                                                                    // thigh, upper arm in cloth
-  shoe: { db: -7, drop: [[230, 140, .028, 1], [480, 320, .016, .7]], slap: [380, 1500, .013, 1.8] },
-  helmet: { db: -1, heft: 1.5, drop: [[230, 130, .045, .9]], ring: [[415, .034, 1], [770, .028, .8], [1290, .020, .6], [2140, .012, .4]], slap: [1200, 6000, .005, 1.2] },
-  clack: { db: -5, drop: [[260, 165, .028, .5]], ring: [[640, .018, .7], [1180, .016, 1], [1930, .011, .7], [2870, .007, .4]], slap: [900, 5000, .006, .7], loose: [3, .07, 1500, .40] },   // forearm and shin guards
-  shell: { db: -3, ring: [[172, .070, 1], [287, .060, .9], [455, .048, .8], [720, .034, .6], [1130, .022, .45], [1810, .014, .25]], slap: [800, 4500, .006, .6], loose: [6, .22, 2100, .24] },   // the wheel's hollow body
-  pedal: { db: -8, drop: [[260, 180, .030, .5]], ring: [[930, .07, .6], [1540, .10, 1], [2470, .08, .7], [3310, .06, .4], [4620, .03, .2]], slap: [1500, 8000, .003, .7] },
-  tyre: { db: -4, drop: [[165, 96, .055, .8]], ring: [[236, .055, .9], [395, .040, .6], [630, .022, .3]], slap: [250, 1500, .016, 1.4] }
-}
-const PART = { chest: 'thud', pelvis: 'thud', head: 'helmet', farm: 'clack', shin: 'clack', foot: 'shoe', uarm: 'limb', thigh: 'limb' }
-/** rubbed things. n: grains a second; bursts: changes of pressure a second, depth 0..1; hiss: steady part; res: [Hz, Q, level] */
-const RUBS = {
-  cloth: { n: 1500, bursts: 11, depth: .95, hiss: .02, res: [[430, 1.1, 1], [1150, 1.6, .8], [2500, 2, .35]] },
-  grass: { n: 420, bursts: 7, depth: .9, hiss: .02, res: [[260, .9, 1], [640, 1.1, .7], [3000, 1.4, .18]] },
-  grind: { n: 520, bursts: 14, depth: .9, hiss: .01, res: [[455, 5, .8], [1130, 8, 1], [1810, 10, .8], [2900, 9, .4]] },
-  stones: { n: 260, bursts: 9, depth: .6, hiss: .01, res: [[700, 2, .8], [1700, 3, 1], [3600, 3, .5]] },
-  road: { n: 2600, bursts: 5, depth: .45, hiss: .05, res: [[150, 1, 1], [420, 1.4, .8], [860, 3, .5]] },
-  air: { n: 0, bursts: 6, depth: .5, hiss: 1, res: [[190, .5, 1], [520, .6, .5]] }
-}
-const level = (d, to, peak) => { let m = 0; for (let i = 0; i < d.length; i++) m = peak ? Math.max(m, Math.abs(d[i])) : m + d[i] * d[i]; const k = to / (peak ? m : Math.sqrt(m / d.length)); for (let i = 0; i < d.length; i++) d[i] *= k; return d }
-function strike({ drop = [], ring = [], slap, loose }) {
-  const n = SR * .4 | 0, d = new Float32Array(n), end = (at, s) => Math.min(n, at + s * 7 * SR)
-  const tone = (at, f0, f1, s, l) => { const e = Math.exp(-1 / SR / s), g = Math.exp(-50 / SR), w = 6.283 / SR; let p = 0, df = f0 - f1; for (let i = at, z = end(at, s); i < z; i++) { p += w * (f1 + df); df *= g; l *= e; d[i] += Math.sin(p) * l } }
-  const burst = (at, lo, hi, s, l) => { const e = Math.exp(-1 / SR / s), kh = 1 - Math.exp(-6.283 * hi / SR), kl = 1 - Math.exp(-6.283 * lo / SR); let a = 0, b = 0; for (let i = at, z = end(at, s); i < z; i++) { a += (rnd(-2.5, 2.5) - a) * kh; b += (a - b) * kl; l *= e; d[i] += (a - b) * l } }
-  for (const [a, b, s, l] of drop) { const k = rnd(.93, 1.07); tone(0, a * k, b * k, s, l) } for (const [f, s, l] of ring) { const k = f * rnd(.95, 1.05); tone(0, k, k, s, l * rnd(.7, 1.1)) } burst(0, ...slap)
-  if (loose) for (let i = 0; i < loose[0]; i++) { const at = SR * (.025 + Math.random() * loose[1]) | 0, f = loose[2] * rnd(.6, 1.5), l = loose[3] * rnd(.4, 1); tone(at, f, f, .007, l); burst(at, f * .7, f * 2, .004, l) }
-  level(d, 2, 1); for (let i = 0; i < n; i++) d[i] = Math.tanh(d[i]) * Math.min(1, i / 12, (n - i) / 600); return level(d, 1, 1)                     // the soft clip adds overtones, so small speakers carry the thump
-}
-function rub({ n, bursts, depth, hiss, res }) { // runs in a circle, so the loop has no seam
-  const N = SR * LEN, x = new Float32Array(N), out = new Float32Array(N), K = Math.round(bursts * LEN), press = Array.from({ length: K }, Math.random)
-  for (let i = n * LEN; i > 0; i--) { const a = rnd(-1, 1); x[Math.random() * N | 0] += a * Math.abs(a) }
-  for (let i = 0; i < N; i++) { const u = i / N * K, j = u | 0, f = u - j, e = lerp(press[j], press[(j + 1) % K], f * f * (3 - 2 * f)); x[i] = (x[i] + rnd(-1, 1) * hiss) * (1 - depth + depth * 2 * e * e) }
-  for (const [f, q, l] of res) { const w = 6.283 * f / SR, al = Math.sin(w) / 2 / q, b = al / (1 + al), c1 = 2 * Math.cos(w) / (1 + al), c2 = (1 - al) / (1 + al); let x1 = 0, x2 = 0, y1 = 0, y2 = 0; for (let i = -4000; i < N; i++) { const v = x[(i + N) % N], y = b * (v - x2) + c1 * y1 - c2 * y2; x2 = x1; x1 = v; y2 = y1; y1 = y; if (i >= 0) out[i] += y * l } }
-  level(out, .2); return out.map(v => .7 * Math.tanh(v / .7))                     // round off the hardest grains
-}
-
+const MIX = { wind: -6, rush: -10, tyre: -13.5, knob: -31, dirt: -13, motor: -22, car: -6, scrape: -11, grind: -13, hit: 6, ui: -18, eve: -15, echo: -4 }
 export class Sound {
-  /** the baking needs no permission, so it is done while the page loads */
-  constructor() { this.hits = {}; for (const k in HITS) this.hits[k] = [0, 1, 2].map(() => [strike(HITS[k])]); this.rubs = {}; for (const k in RUBS) this.rubs[k] = k === 'air' ? [rub(RUBS[k]), rub(RUBS[k])] : [rub(RUBS[k])] }
+  /** the baking needs no permission: a worker does it while the page loads */
+  constructor() { this.raw = null; try { const w = new Worker(new URL('./bake.js', import.meta.url), { type: 'module' }); w.onmessage = e => { this.raw = e.data; w.terminate() }; w.onerror = () => w.terminate(); w.postMessage(0) } catch { /* start() bakes */ } }
   start() {
     if (this.c) { this.c.resume(); return }
+    const raw = this.raw || bake(); this.raw = null; try { if (navigator.audioSession) navigator.audioSession.type = 'playback' } catch { /* old */ }                // iPhones: play with the ring switch on silent
     const c = this.c = new (window.AudioContext || window.webkitAudioContext)(), gain = (v, to) => { const g = c.createGain(); g.gain.value = v; g.connect(to); return g }, lp = (f, to) => { const b = c.createBiquadFilter(); b.type = 'lowpass'; b.frequency.value = f; b.Q.value = .5; b.connect(to); return b }
-    const buf = ch => { const b = c.createBuffer(ch.length, ch[0].length, SR); ch.forEach((d, i) => b.getChannelData(i).set(d)); return b }
+    const buf = (ch, sr = SR) => { const b = c.createBuffer(ch.length, ch[0].length, sr); ch.forEach((d, i) => b.getChannelData(i).set(d)); return b }
     // everything -> limiter -> master. The bed (ride, wind, cars) sinks under a crash, a scrape sinks under each hit
     this.master = gain(1, c.destination); const lim = this.out = c.createDynamicsCompressor(); lim.threshold.value = -7; lim.knee.value = 5; lim.ratio.value = 14; lim.attack.value = .002; lim.release.value = .14; const top = c.createWaveShaper(); top.curve = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh((i / 512 - 1) * .76)); lim.connect(top).connect(this.master)   // rounds off what the limiter is too slow for; .76 takes back the make-up gain browsers add
-    this.bed = gain(1, lim); this.muffle = lp(18000, this.bed); this.dip = gain(1, lim); const mix = this.mix = {}; for (const k in MIX) mix[k] = gain(dB(MIX[k]), k === 'hit' || k === 'ui' ? lim : k === 'scrape' || k === 'grind' ? this.dip : this.muffle)
-    for (const k in HITS) this.hits[k] = this.hits[k].map(buf)
-    const loop = (k, to) => { const s = c.createBufferSource(), g = gain(0, to), f = lp(2000, g); s.buffer = buf(this.rubs[k]); s.loop = true; s.connect(f); s.start(0, Math.random() * LEN); return { r: s.playbackRate, f: f.frequency, g: g.gain, b: s.buffer } }
-    this.wind = loop('air', mix.wind); this.gust = this.wind.b; this.tyre = loop('road', mix.tyre); this.dirt = loop('stones', mix.dirt); this.cloth = loop('cloth', mix.scrape); this.grass = loop('grass', mix.scrape); this.grind = loop('grind', mix.grind)
-    this.pan = c.createStereoPanner(); this.pan.connect(mix.car); this.car = loop('road', this.pan)
+    this.bed = gain(1, lim); this.muffle = lp(18000, this.bed); this.dip = gain(1, lim); const mix = this.mix = {}; for (const k in MIX) mix[k] = gain(dB(MIX[k]), k === 'hit' || k === 'ui' || k === 'echo' || k === 'eve' ? lim : k === 'scrape' || k === 'grind' ? this.dip : this.muffle)
+    this.hits = {}; for (const k in raw.hits) this.hits[k] = raw.hits[k].map(d => buf(d)); this.panes = {}; for (const k in raw.panes) this.panes[k] = buf(raw.panes[k], GSR); const rubs = {}; for (const k in raw.rubs) rubs[k] = buf(raw.rubs[k])
+    this.echo = c.createConvolver(); this.echo.buffer = buf(echo(c.sampleRate), c.sampleRate); this.echo.connect(mix.echo); mix.hit.connect(this.echo); mix.grind.connect(this.echo)                                  // rail, rock wall, forest
+    { const s = c.createBufferSource(); s.buffer = buf(raw.eve); s.loop = true; const g = gain(0, mix.eve); s.connect(g); s.start(); this.eve = g.gain }
+    const loop = (k, to) => { const s = c.createBufferSource(), g = gain(0, to), f = lp(2000, g); s.buffer = rubs[k]; s.loop = true; s.connect(f); s.start(0, Math.random() * LEN); return { r: s.playbackRate, f: f.frequency, g: g.gain, b: s.buffer } }
+    const side = to => { const p = c.createStereoPanner(); p.connect(to); return p }; this.head = side(mix.wind); this.wind = loop('air', this.head); this.gust = this.wind.b; this.vent = side(mix.rush); this.rush = loop('rush', this.vent); this.tyre = loop('road', mix.tyre); this.away = side(mix.grind); this.dirt = loop('stones', mix.dirt); this.cloth = loop('cloth', mix.scrape); this.grass = loop('grass', mix.scrape); this.grind = loop('grind', this.away); this.skid = loop('skid', this.away); this.guard = loop('guard', mix.scrape)
     const osc = (wave, to) => { const o = c.createOscillator(), g = gain(0, to); o.setPeriodicWave(c.createPeriodicWave(new Float32Array(wave.length), new Float32Array(wave))); o.connect(g); o.start(); return { f: o.frequency, g: g.gain } }
-    this.engine = osc([0, 1, .8, .5, .6, .3, .35, .2, .2, .1, .12], lp(500, this.pan)); this.am = gain(1, mix.motor); this.lfo = osc([0, 1], this.am.gain)
+    // three cars at a time, each with its own place, tyres, engine, locked wheels and a horn of two notes
+    this.voices = [0, 1, 2].map(() => { const pan = side(mix.car), wet = gain(.3, this.echo), HORN = [0, .5, .7, .75, .85, 1, 1, .9, .7, .5, .35, .25, .15]; pan.connect(wet); return { car: null, pan, road: loop('road', pan), engine: osc([0, 1, .8, .5, .6, .3, .35, .2, .2, .1, .12], lp(700, pan)), skid: loop('skid', pan), horn: [osc(HORN, pan), osc(HORN, pan)] } })
+    this.knob = osc([0, 1, .5, .35, .22, .12], mix.knob); this.am = gain(1, mix.motor); this.lfo = osc([0, 1], this.am.gain)
     const f = lp(900, this.am); this.tone = f.frequency; this.hum = osc([0, 1, .45, .55, .12, .28, .08, .16], f); this.whine = osc([0, 1, .25, .10], this.am)
-    this.next = this.clock = this.fall = this.spin = this.heat = this.heatAt = this.live = 0; this.last = {}; this.rubs = null
+    this.next = this.clock = this.fall = this.spin = this.heat = this.heatAt = this.live = 0; this.last = {}; this.snaps = 0; this.snapAt = this.paneAt = 0; this.smashAt = -9
   }
   mute(m) { if (this.master) this.master.gain.value = m ? 0 : 1 }
   /** the wheel's hello when the app links to it */
@@ -70,10 +37,11 @@ export class Sound {
   frame(r, on, cars, slide, dt = 1 / 60, game = {}) {
     if (!this.c) return
     const D = game.doll, at = D ? D.b[0].p : r, v = on ? r.v : D ? D.b[0].v.length() : 0, slow = clamp(2 - 2 * (game.slow ?? 1)), hot = on || D, road = r.surf === 'road', T = this.clock += dt, load = clamp(Math.abs(r.lean) * .6 + Math.max(0, r.load - .4) * .9)
-    this.set(this.bed.gain, D ? lerp(.7, .28, slow) : 1, .09); this.set(this.muffle.frequency, 18000 * Math.pow(.07, slow), .09)
-    // wind: gusts of a second or two with faster flutter on top
-    const gust = .45 + 1.1 * noise(T * .6, 3) * (.6 + .8 * noise(T * 2.7, 9)); this.put(this.wind, Math.min(1.4, (v / 22) ** 2) * gust, .7 + v / 45, (260 + v * 45) * (.6 + .7 * gust), .12)
-    this.put(this.tyre, on && !r.airborne ? clamp(v / 20) ** .8 * (road ? 1 : .4) : 0, .35 + v / 17, 350 + v * 65, .04)
+    const deaf = Math.exp(-(this.c.currentTime - this.smashAt) / .7); this.set(this.bed.gain, (D ? lerp(.7, .28, slow) : 1) * (1 - .85 * deaf), .09); this.set(this.eve, clamp(1 - v / 7) * (D ? .5 + .5 * clamp(this.fall - 2) : 1), .5); this.set(this.muffle.frequency, 18000 * Math.pow(.07, slow), .09)
+    // wind: gusts of a second or two, faster flutter on top, a rattle at speed. Air hisses through the vents. A turned head has one ear in the wind
+    const gust = .45 + 1.1 * noise(T * .6, 3) * (.6 + .8 * noise(T * 2.7, 9)), rattle = 1 + clamp(v / 25) * .5 * (noise(T * 13, 5) - .5), ear = clamp(r.steer * .35 + (noise(T * .9, 7) - .5) * .5, -.6, .6), q0 = v / 22
+    this.put(this.wind, Math.min(2, q0 * q0) * gust * rattle, .7 + v / 45, (260 + v * 45) * (.6 + .7 * gust), .04); this.put(this.rush, Math.min(1.8, q0 ** 2.6) * gust * rattle, .75 + v / 60, 1200 + v * 230, .05); this.set(this.head.pan, ear * .6, .12); this.set(this.vent.pan, -ear, .12)
+    const roll = on && !r.airborne ? clamp(v / 20) ** .8 * (road ? 1 : .4) : 0; this.put(this.tyre, roll, .35 + v / 17, 500 + v * 150, .04); this.set(this.knob.f, 20 + v / .036, .03); this.set(this.knob.g, r.spec.tire.knobby && road ? roll * (1 + 1.2 * Math.abs(r.roll)) : 0, .05)
     this.put(this.dirt, on && !road && !r.airborne ? clamp(v / 10) : 0, .5 + v / 22, r.surf === 'grass' ? 900 : 6000, .04)
     // motor: hum at the electrical frequency (30 pole pairs), whine at six times that, both beat with the turning wheel. In a fall you hear the loose wheel race, bite and run out
     const turn = 6.283 * r.spec.tire.radius; if (on) { this.spin = v; this.fall = 0 } else { this.fall += dt; this.spin = D ? lerp(Math.abs(D.spin) * r.spec.tire.radius, this.spin, Math.exp(-dt / .05)) : 0 }
@@ -83,26 +51,35 @@ export class Sound {
     const soft = D && game.surf ? game.surf(D.b[0]) !== 'road' : 0, n = D ? D.b.reduce((n, b) => n + (b.contact > .5), 0) : 0, rubG = D ? clamp((slide - .7) / 13) ** .7 * (.55 + .45 * clamp(n / 4)) : 0, q = slide / 20, ts = rubG ? .012 : .06
     this.put(this.cloth, soft ? 0 : rubG, .5 + q * .8, 900 + slide * 190, ts); this.put(this.grass, soft ? rubG : 0, .55 + q * .8, 700 + slide * 110, ts)
     const W = D?.wheel, wv = W && W.contact > .5 ? W.v.length() : 0, gd = W ? 1 / (1 + Math.hypot(W.p.x - at.x, W.p.z - at.z) / 9) : 0, hard = W && game.surf ? game.surf(W) === 'road' : 1; this.put(this.grind, W ? clamp((wv - .8) / 12) ** .7 * gd * (hard ? 1 : .35) : on && r.scraping ? .8 : 0, W ? .6 + wv / 40 : .9 + v / 50, hard ? 1500 + (wv || v) * 260 : 600, wv || on ? .015 : .05)
-    // the loudest car: tyres and engine, pitch bent by how fast it closes in (a little more than real)
-    let near = null, top = .05; const h = r.heading, rv = on ? v : 0; for (const c of cars) {
-      const dx = c.x - at.x, dz = c.z - at.z, d = Math.hypot(dx, dz), a = clamp(c.v / 9) * 4 / (d + 2), pan = clamp((dx * Math.cos(h) + dz * Math.sin(h)) / (d + 3), -.8, .8), bend = 1 - 1.4 / 343 * ((c.vx - Math.sin(h) * rv) * dx + (c.vz + Math.cos(h) * rv) * dz) / (d + .1)
-      if (c.honk) { c.honk = false; if (hot) this.horn(d, pan, bend) } if (a > top) { top = a; near = { d, pan, bend, v: c.v } }
+    // helmet, elbows and knees are hard plastic: they rasp on the road. The loose tyre still turns: it howls where it slips
+    const pv = D && !soft ? D.b.reduce((m, b) => b.contact > .5 && /head|farm|shin/.test(b.name) ? Math.max(m, b.v.length()) : m, 0) : 0; this.put(this.guard, pv ? clamp((pv - .6) / 12) ** .7 * .8 : 0, .55 + pv / 35, 1400 + pv * 420, .015)
+    const slip = W && W.contact > .5 && hard ? clamp((D.scrub - 1.5) / 12) * gd : 0; this.put(this.skid, slip * .9, .72 + (D?.scrub || 0) / 45, 5000, .03); this.set(this.away.pan, W ? clamp(((W.p.x - at.x) * Math.cos(r.heading) + (W.p.z - at.z) * Math.sin(r.heading)) / 7, -.85, .85) : 0, .05)
+    // the three loudest cars, pitch bent by how fast they close in (a little more than real). A car keeps its voice while it is near
+    const h = r.heading, rv = on ? v : 0, loud = []; for (const c of cars) {
+      const dx = c.x - at.x, dz = c.z - at.z, d = Math.hypot(dx, dz), a = clamp(Math.max(c.v / 9, c.blow > 0 ? 1 : 0)) * 4 / (d + 2); if (a > .04 && hot) loud.push({ c, d, a, pan: clamp((dx * Math.cos(h) + dz * Math.sin(h)) / (d + 3), -.9, .9), bend: 1 - 1.4 / 343 * ((c.vx - Math.sin(h) * rv) * dx + (c.vz + Math.cos(h) * rv) * dz) / (d + .1) })
     }
-    if (near && hot) { const { d, bend } = near, g = Math.min(1, top - .05); this.put(this.car, g, (.5 + near.v / 24) * bend, 500 + 5000 / (1 + d / 9)); this.set(this.engine.f, (30 + near.v * 2.4) * bend); this.set(this.engine.g, g * .22); this.set(this.pan.pan, near.pan) } else { this.set(this.car.g, 0); this.set(this.engine.g, 0) }
+    loud.sort((a, b) => b.a - a.a); loud.length = Math.min(3, loud.length); for (const w of this.voices) if (!loud.some(l => l.c === w.car)) w.car = null
+    for (const l of loud) if (!this.voices.some(w => w.car === l.c)) { const w = this.voices.find(w => !w.car); if (w) w.car = l.c }
+    for (const w of this.voices) {
+      const l = w.car && loud.find(l => l.c === w.car); if (!l) { this.set(w.road.g, 0); this.set(w.engine.g, 0); this.set(w.skid.g, 0); for (const o of w.horn) this.set(o.g, 0); continue }
+      const { c, d, bend } = l, g = Math.min(1, l.a - .04), t = c.blow, honk = t > 0 && (t < .14 || (t > .24 && t < .40) || t > .52) ? 1 : 0                                 // two taps, then a long one, as long as the car is there
+      this.put(w.road, g * clamp(c.v / 9), (.5 + c.v / 24) * bend, 500 + 9000 / (1 + d / 9)); this.set(w.engine.f, (34 + c.v * 2.4) * (.9 + .07 * (c.i % 4)) * bend); this.set(w.engine.g, g * .22); this.put(w.skid, (c.lock || 0) * clamp(c.v / 6) * g * 1.3, (.8 + c.v / 45) * bend, 1200 + 7000 / (1 + d / 12), .04); this.set(w.pan.pan, l.pan)
+      for (const i of [0, 1]) { this.set(w.horn[i].f, (i ? 514 : 421) * (1 - .03 * (c.i % 3)) * bend, .02); this.set(w.horn[i].g, honk * .5 * Math.min(1, 16 / (d + 8)), .012) }
+    }
     const t = this.c.currentTime; if (on && t > this.next) { if (r.tilt > .25) { this.beep(3100, .06); this.next = t + .11 } else if (r.load > BEEP) { this.beep(2600, .08); this.next = t + .30 - clamp((r.load - BEEP) * 2.1) } }
     this.slow = slow
   }
   beep(f, d) { const c = this.c, o = c.createOscillator(), g = c.createGain(); o.type = 'square'; o.frequency.value = f; o.connect(g).connect(this.mix.ui); o.start(); g.gain.setTargetAtTime(0, c.currentTime + d, .006); o.stop(c.currentTime + d + .05) }
-  horn(d, pan = 0, bend = 1) { const c = this.c, p = c.createStereoPanner(), t = c.currentTime; p.pan.value = pan; p.connect(this.muffle); for (const f of [415, 523]) { const o = c.createOscillator(), g = c.createGain(); o.type = 'sawtooth'; o.frequency.value = f * bend; g.gain.value = 0; g.gain.setTargetAtTime(.20 * clamp(14 / (d + 6)), t, .012); g.gain.setTargetAtTime(0, t + .55, .03); o.connect(g).connect(p); o.start(); o.stop(t + .8) } }
   /** air slapped aside by a car that passes close; k 0..1 */
   pass(k) {
     if (!this.c || k < .02) return; const c = this.c, t = c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.gust; f.type = 'lowpass'; f.frequency.setValueAtTime(500, t); f.frequency.linearRampToValueAtTime(1500, t + .06); f.frequency.linearRampToValueAtTime(260, t + .45)
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1.1 * k, t + .05); g.gain.setTargetAtTime(0, t + .07, .12); s.connect(f).connect(g).connect(this.mix.wind); s.start(t, Math.random() * 1.5); s.stop(t + .8)
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.7 * k, t + .05); g.gain.setTargetAtTime(0, t + .07, .12); s.connect(f).connect(g).connect(this.mix.wind); s.start(t, Math.random() * 1.5); s.stop(t + .8)
   }
   /** v: m/s into the surface. extra: { part: body part, tyre: true if the wheel's tyre struck, surf, why: how the crash began } */
   hit(v, metal, extra = {}) {
     if (!this.c) return
-    const t = this.c.currentTime, { part, tyre, surf = 'road', why } = extra, soft = surf !== 'road', name = part?.replace(/[RL]$/, '')
+    const t = this.c.currentTime, { part, tyre, surf = 'road', why, car } = extra, soft = surf !== 'road', name = part?.replace(/[RL]$/, ''); if (why) { this.snaps = 0; if (why === 'car') return this.smash(v) } if (part && !metal && v > 8.5) this.snap(name, v)
+    if (car && t - this.smashAt < .25) return                                                                    // smash() has these in it already
     const kind = why ? (metal ? 'shell' : 'tyre') : metal || part === 'wheel' ? (tyre ? 'tyre' : tyre === false || Math.random() < .6 ? (Math.random() < .5 ? 'pedal' : 'shell') : 'tyre') : PART[name] || 'tyre', loud = clamp((v * (HITS[kind].heft || 1) - .6) / 9.4) ** 1.2
     // 20 contacts in a row must not add up to noise: each hit is held down by the ones just before it, unless it is much harder
     const last = this.last[kind]; if (last && t - last.t < .08 && loud < last.loud * 1.5) return
@@ -113,6 +90,25 @@ export class Sound {
     if (why) { play('thud', g * .8, .85); play(metal ? 'pedal' : 'shell', g, why === 'rail' ? .42 : .9, .012) } else if (v > 5 && kind !== 'thud') play(metal ? 'shell' : 'thud', g * .6, 1, .006)            // the weight behind a hard one
     const dip = this.dip.gain; dip.cancelScheduledValues(t); dip.setTargetAtTime(1 - .8 * Math.min(1, g * 2.5), t, .004); dip.setTargetAtTime(1, t + .06 + .08 * g, .10)
   }
+  /** a bone, 20 to 50 ms after the thump so the ear can part them. Four in a fall at most */
+  snap(name, v) {
+    const t = this.c.currentTime; if (name === 'head' || name === 'foot' || this.snaps > 3 || t < this.snapAt) return; this.snaps++; this.snapAt = t + .09
+    const kind = name === 'chest' || name === 'pelvis' ? 'rib' : 'bone', k = clamp((v - 7) / 9); this.play(kind, (.5 + .6 * k) * dB(HITS[kind].db), rnd(.86, 1.08) * (name === 'thigh' ? .78 : 1), 3800, rnd(-.4, .4), rnd(.02, .05))
+  }
+  /** head on into a car. v: closing speed. Bumper and shins, then the body folds over the bonnet, then the windscreen. glassAt: seconds until then; null when the caller calls glass() itself */
+  smash(v, glassAt = .15) {
+    const t = this.c.currentTime, k = clamp((v - 4) / 16), cut = 3500 + 9000 * k, slow = lerp(1, .85, this.slow || 0), P = (n, g, r, at, pan = 0) => this.play(n, g * dB(HITS[n].db), r * slow * rnd(.96, 1.04), cut, pan, at); this.smashAt = v > 7 ? t : -9; this.heat = 1; this.heatAt = t; this.snapAt = t + .3
+    P('panel', .34 + .28 * k, lerp(1.1, .82, k), 0); P('thud', .25 + .25 * k, .9, .004); P('shell', .12 + .16 * k, .7, .012, -.2); if (k > .2) { P('bone', .5 + .5 * k, .85, .036, .25); this.snaps++ }
+    P('thud', .2 + .36 * k, .72, .066); P('panel', .12 + .28 * k, .74, .070, .15); if (k > .3) { P('rib', .4 + .4 * k, .95, .092, -.15); this.snaps++ }
+    if (k > .15 && glassAt !== null) this.glass(v, glassAt)
+    if (v > 12) { const o = this.c.createOscillator(), g = this.c.createGain(); o.frequency.value = 3900; g.gain.value = 0; g.gain.setTargetAtTime(dB(-36) * k, t + .25, .08); g.gain.setTargetAtTime(0, t + .9, .8); o.connect(g).connect(this.out); o.start(t); o.stop(t + 5) }                // ears ring
+  }
+  /** a body into the windscreen; once per crash */
+  glass(v, at = 0, pan = 0) {
+    const t = this.c.currentTime; if (t < this.paneAt) return; this.paneAt = t + 3; const k = clamp((v - 5) / 15), slow = lerp(1, .85, this.slow || 0)
+    this.pane('screen', .40 + .45 * k, lerp(1.12, .92, k) * slow, at, pan); this.play('helmet', .3 + .4 * k, .8 * slow, 6000, pan, at + .003); if (v > 14) this.pane('side', .10 + .16 * k, .95 * slow, at + .10, -pan)
+  }
+  pane(kind, gain, rate, at, pan) { const c = this.c, s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = this.panes[kind]; s.playbackRate.value = rate * rnd(.95, 1.05); g.gain.value = gain; p.pan.value = pan; s.connect(g).connect(p).connect(this.mix.hit); s.start(c.currentTime + at); s.onended = () => p.disconnect() }
   play(kind, gain, rate, cut, pan, at) {
     const c = this.c, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = this.hits[kind][Math.random() * 3 | 0]; s.playbackRate.value = rate; f.type = 'lowpass'; f.frequency.value = cut; g.gain.value = gain; p.pan.value = pan
     s.connect(f).connect(g).connect(p).connect(this.mix.hit); s.start(c.currentTime + at); this.live++; s.onended = () => { this.live--; p.disconnect() }

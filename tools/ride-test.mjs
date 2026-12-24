@@ -1,13 +1,13 @@
-// Rides without a screen: a lap in traffic on each wheel, a lap on a keyboard, then every way to crash. One part: npm test laps | keys | cutout ...
+// Rides without a screen: a lap in traffic on each wheel, a lap on a keyboard, then every way to crash. One part: npm test laps | laps v14 | keys | cutout ...
 import { readFileSync } from 'node:fs'
 globalThis.self ??= globalThis
 const THREE = await import('three/webgpu'), R = await import('../src/road.js'), { Ride, Pilot } = await import('../src/euc.js'), { Ragdoll } = await import('../src/ragdoll.js'), { Poser } = await import('../src/rider.js'), { Traffic } = await import('../src/traffic.js'), { keySteer } = await import('../src/input.js'), { CASES } = await import('../src/tour.js')
-const specs = JSON.parse(readFileSync(new URL('../public/wheels/wheels.json', import.meta.url))), dt = 1 / 120, only = process.argv[2]
+const specs = JSON.parse(readFileSync(new URL('../public/wheels/wheels.json', import.meta.url))), dt = 1 / 120, only = process.argv[2], one = process.argv[3]
 let bad = 0; const check = (ok, name, info) => { if (!ok) bad++; console.log((ok ? 'ok   ' : 'FAIL ') + name.padEnd(16) + info) }
 
 // laps
-if (!only || only === 'laps') for (const w in specs) for (let k = 0; k < 4; k++) {
-  const r = new Ride(specs[w]), p = new Pilot({ skill: .68 }), t = new Traffic(new THREE.Scene(), 7); for (let i = 0; i < k * 11; i++) t.r(); r.reset(60); t.reset(60)
+if (!only || only === 'laps') for (const w in specs) if (!one || one === w) for (let k = 0; k < 4; k++) {
+  const r = new Ride(specs[w]), p = new Pilot({ skill: .68 }), t = new Traffic(new THREE.Scene(), 7); for (let i = 0; i < k * 11; i++) t.r(); r.reset(60); t.reset(60, true)                                                                  // true: other traffic every lap
   let time = 0, top = 0, load = 0, wob = 0, off = 0, inp; for (let i = 0; r.dist < R.LENGTH && time < 400 && !r.crash; i++) {
     if (i % 2 === 0) { inp = p.drive(r, dt * 2, t.cars); t.step(dt * 2, r, [], false) } r.step(dt, inp); const c = t.hit(r); if (c && !r.crash) r.fall('car', { cv: new THREE.Vector3(c.vx, 0, c.vz), c })
     time += dt; top = Math.max(top, r.mph); load = Math.max(load, r.load); wob = Math.max(wob, r.wobble); if (Math.abs(r.lat) > R.HALF) off += dt
@@ -25,7 +25,7 @@ if (!only || only === 'keys') for (const w in specs) {
 if (only !== 'laps' && only !== 'keys') for (const k in CASES) {
   if (only && only !== k) continue
   const { wheel: w, s, v, f, lat = R.LANE, cars } = CASES[k], r = new Ride(specs[w]), p = new Pilot({ skill: .8, lane: k === 'scrape' ? R.LANE : lat, calm: false }), po = new Poser(), T = cars ? new Traffic(new THREE.Scene(), 7) : null; r.reset(s, lat, v); T?.reset(s); let t = 0
-  for (; !r.crash && t < 60; t += dt) { r.step(dt, f(r, t, p.drive(r, dt, []))); if (Math.round(t / dt) % 2) { po.update(r, 1 / 60); T?.step(1 / 60, r, [], false) } const c = T?.hit(r); if (c && !r.crash) r.fall('car', { cv: new THREE.Vector3(c.vx, 0, c.vz) }) }
+  for (; !r.crash && t < 60; t += dt) { r.step(dt, f(r, t, p.drive(r, dt, []))); if (Math.round(t / dt) % 2) { po.update(r, 1 / 60); T?.step(1 / 60, r, [], false) } const c = T?.hit(r); if (c && !r.crash) r.fall('car', { cv: new THREE.Vector3(c.vx, 0, c.vz), c }) }
   if (!r.crash) { check(false, k, `no crash, ${r.mph | 0} mph, wobble ${r.wobble.toFixed(2)}, lat ${r.lat.toFixed(1)}`); continue }
   const why = r.crash.why, d = new Ragdoll(r.spec); d.start(po, r, r.crash); let nan = false, gap = 0, t0 = performance.now(), low = 9
   for (let i = 0; i < 420; i++) { T?.step(1 / 60, r, [], true); d.step(1 / 60, T ? T.cars : [], []); for (const j of d.joints) gap = Math.max(gap, d.b[j.p].at(j.a0, new THREE.Vector3()).distanceTo(d.b[j.i].at(j.a1, new THREE.Vector3()))); for (const b of d.all) { if (!isFinite(b.p.x + b.p.y + b.p.z)) nan = true; low = Math.min(low, b.p.y - R.height(b.p.x, b.p.z)) } }
