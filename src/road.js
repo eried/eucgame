@@ -101,14 +101,16 @@ export function land(x, z, far) {
   return lerp(h, WATER - 7, bowl)
 }
 
+/** another road, another board: raise this when lap times change with it */
+export const TRACK = 2
 /** sand on the road: the middle s, half its length l, and the side it was blown in from */
-export const SAND = [{ s: 1240, l: 13, side: 1 }, { s: 4062, l: 12, side: -1 }]
+export const SAND = [{ s: 1240, l: 18, side: 1 }, { s: 4062, l: 16, side: -1 }]
 export const sandy = s => SAND.some(q => Math.abs(s - q.s) < q.l * 1.15)
 /** how deep it lies here, 0 to 1. Thin on the far side, and thin in the ruts of the cars */
 export function sand(s, lat) {
   for (const q of SAND) {
     const a = (s - q.s) / q.l; if (a < -1.6 || a > 1.6) continue; const al = Math.abs(lat), n = noise(s * .21, lat * .33 + q.s) - .5, n2 = noise(s * .9, lat * .8 + q.s) - .5
-    return smooth(1.2, .4, Math.abs(a + (noise(lat * .37 + 5, q.s) - .5) * .8) + n * .3 + n2 * .12) * smooth(-4.8, 1.2, lat * q.side + n * 3 + n2) * (1 - .72 * Math.exp(-(((Math.abs(al - LANE) - .78) / .18) ** 2))) * smooth(HALF + 1.65, HALF + .7, al)
+    return smooth(1.14, .56, Math.abs(a + (noise(lat * .37 + 5, q.s) - .5) * .6) + n * .3 + n2 * .12) * smooth(-4.8, 1.2, lat * q.side + n * 3 + n2) * (1 - .72 * Math.exp(-(((Math.abs(al - LANE) - .78) / .18) ** 2))) * smooth(HALF + 1.65, HALF + .7, al)
   }
   return 0
 }

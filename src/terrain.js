@@ -220,7 +220,7 @@ export function makeRoad(scene, T) {
       const at = inside(T, pgx, pgy), w = texture(T.noise, sp).grad(sx, sy), g = at(T.noise, p.mul(1 / 1.3), 1 / 1.3), u = q.z.add(w.r.sub(.5).mul(.62).add(w.g.sub(.5).mul(.30)).add(g.r.sub(.5).mul(.16)).mul(smoothstep(0, .30, q.z)))
       const film = smoothstep(.02, .20, u.sub(z.mul(.045))), deep = smoothstep(.20, .36, u), c = at(T.sandD, p.mul(1 / 1.5), 1 / 1.5).rgb, c2 = at(T.sandD, p.mul(1 / 5.3), 1 / 5.3).rgb, n = at(T.sandN, p.mul(1 / 1.5), 1 / 1.5).xy.mul(2).sub(1)
       const calm = smoothstep(.060, .018, wide.max(tall.mul(.5))).mul(smoothstep(.34, .7, u)), f = lat.mul(54).add(g.g.mul(5)).add(w.b.mul(9)).add(sin(s.mul(2.3).add(w.a.mul(9))).mul(1.1)), wave = cos(f).add(cos(f.mul(2).add(.8)).mul(.35))
-      C.assign(c.mul(c2.g.div(.159).mul(.35).add(.65)).mul(vec3(1.42, 1.62, 1.86)).mul(mix(.80, 1.06, deep)).mul(sin(f).mul(calm).mul(.10).add(1))); D.assign(vec3(n.mul(.9), max(film.mul(.80), deep))); tilt.assign(wave.mul(calm).mul(.26))
+      C.assign(c.mul(c2.g.div(.159).mul(.35).add(.65)).mul(vec3(1.8, 2.04, 2.32)).mul(mix(.80, 1.06, deep)).mul(sin(f).mul(calm).mul(.10).add(1))); D.assign(vec3(n.mul(.9), max(film.mul(.80), deep))); tilt.assign(wave.mul(calm).mul(.26))
     }); return mat3(C, D, vec3(tilt, 0, 0)) })().toVar(), sand = sandy.element(1).z
   m.colorNode = mix(mix(mix(painted, vec3(.024, .023, .022), seal.mul(.85)), gr.col.mul(mix(.40, 1, smoothstep(-.004, .085, edge).max(spill.mul(.8)))), gw), sandy.element(0), sand)
   const tn = mix(nrm(T.roadN, pr, .75), crk.element(1).xy, crackW).mul(near.mul(.6).add(1)).mul(seal.mul(-.8).add(1)).add(fall), gn = gr.n, side = normalize(tan.cross(N))
