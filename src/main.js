@@ -56,7 +56,7 @@ async function boot() {
   await step('Growing trees', .70); flora = await makeFlora(scene, T, load, TIER)
   await step('Dressing riders', .78); const cloth = { leatherN: ln, denimN: dn, denimD: dd, linenN: wn }
   me.mesh = new RiderMesh(scene, riderMaterials(cloth, LOOKS.black)); foe.mesh = new RiderMesh(scene, riderMaterials(cloth, LOOKS.gio))
-  wheel(S.wheel); foe.w = makeWheel('p6', specs.p6); scene.add(foe.w.root)   // Gio always rides his P6
+  wheel(S.wheel); foe.w = makeWheel('p6', { ...specs.p6, livery: 'gio' }); scene.add(foe.w.root)   // Gio always rides his own P6
   await step('Charging the phone', .86); await Promise.all([400, 500, 700].map(w => document.fonts.load(w + ' 20px Roboto'))).catch(() => {})
   if (phone && saved('steer') === 'tilt') input.mode = 'tilt'
   app = new App(specs, { play: () => { app.go('scan'); if (saved('wheel')) app.show(S.wheel) }, connect, sound: () => { S.mute = !S.mute; sound.mute(S.mute); keep({ mute: S.mute }) }, units: () => { units = units === 'mph' ? 'km/h' : 'mph'; keep({ units }) }, quality: () => { const o = Object.keys(TIERS), u = new URL(location.href); keep({ q: o[(o.indexOf(tier) + 1) % o.length] }); u.searchParams.delete('q'); u.href === location.href ? location.reload() : location.assign(u) }, steer: async () => { const t = input.mode === 'touch' && await input.tiltOn(); if (!t) input.tiltOff(); keep({ steer: input.mode }); app.dirty = true } }, stats)
