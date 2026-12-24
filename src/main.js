@@ -43,27 +43,27 @@ async function boot() {
   const tl = new THREE.TextureLoader(), got = {}, small = u => tier === 'low' ? u.replace(/^assets\/(.*)\.\w+$/, 'assets/low/$1.webp') : u
   const load = (u, s) => got[u] ||= tl.loadAsync(small(u)).then(t => { if (s) t.colorSpace = THREE.SRGBColorSpace; return t })
   for (const id of ['fir_a', 'fir_b', 'oak_a', 'oak_b', 'bush_a', 'bush_b', 'bush_c', 'rock_a', 'rock_b', 'rock_c']) { load(`assets/plants/${id}_d.${/rock/.test(id) ? 'jpg' : 'webp'}`, true); load(`assets/plants/${id}_n.jpg`); if (/fir|oak/.test(id)) { load(`assets/plants/${id}_bd.jpg`, true); load(`assets/plants/${id}_bn.jpg`) } }   // everything starts at once
-  const fill = p => $('bar').style.setProperty('--p', fill.p = Math.max(fill.p || 0, p))
+  const fill = p => $('bar').style.setProperty('--p', fill.p = Math.max(fill.p || 0, p || 0))
   const skyP = makeSky(scene, renderer, load)
-  THREE.DefaultLoadingManager.onProgress = (u, a, b) => { fill(.72 * Math.min(1, a / Math.max(b, 42))) }
-  const step = (s, p) => { $('lt').textContent = s; fill(p); return new Promise(r => setTimeout(r, 0)) }
+  THREE.DefaultLoadingManager.onProgress = (u, a, b) => { fill(.6 * Math.min(1, a / Math.max(b, 42))) }
+  const step = (s, p) => { $('lt').textContent = s; $('load').className = 'busy'; fill(p); return new Promise(r => { setTimeout(r, 90); requestAnimationFrame(() => requestAnimationFrame(r)) }) }   // let the picture change before the heavy part
   const [T, sp, ln, dn, dd, , wn] = await Promise.all([loadGround(load, tier === 'low' ? .5 : 1), loadSpecs(), load('assets/tex/leather_n.jpg'), load('assets/tex/denim_n.jpg'), load('assets/tex/denim_d.jpg', true), loadRider(), load('assets/tex/linen_n.jpg')])
   for (const t of [ln, dn, dd]) t.wrapS = t.wrapT = THREE.RepeatWrapping; specs = sp; if (!Object.hasOwn(specs, S.wheel)) S.wheel = 'v14'
   sky = await skyP; sun = makeSun(scene, TIER)
-  await step('Shaping the land', .76); makeLand(scene, T); makeRoad(scene, T); makeLake(scene, T, sky.tex)
-  await step('Growing trees', .84); flora = await makeFlora(scene, T, load, TIER)
-  await step('Dressing riders', .91); const cloth = { leatherN: ln, denimN: dn, denimD: dd, linenN: wn }
+  await step('Shaping the land', .62); makeLand(scene, T); makeRoad(scene, T); makeLake(scene, T, sky.tex)
+  await step('Growing trees', .70); flora = await makeFlora(scene, T, load, TIER)
+  await step('Dressing riders', .78); const cloth = { leatherN: ln, denimN: dn, denimD: dd, linenN: wn }
   me.mesh = new RiderMesh(scene, riderMaterials(cloth, LOOKS.black)); foe.mesh = new RiderMesh(scene, riderMaterials(cloth, LOOKS.gio))
   for (const k in specs) { wheels[k] = await makeWheel(k, specs[k]); scene.add(wheels[k].root) }
   foe.w = await makeWheel('p6', specs.p6); scene.add(foe.w.root)   // Gio always rides his P6
-  await step('Charging the phone', .96); await Promise.all([400, 500, 700].map(w => document.fonts.load(w + ' 20px Roboto'))).catch(() => {})
+  await step('Charging the phone', .86); await Promise.all([400, 500, 700].map(w => document.fonts.load(w + ' 20px Roboto'))).catch(() => {})
   if (phone && saved('steer') === 'tilt') input.mode = 'tilt'
   app = new App(specs, { play: () => app.go('scan'), connect, sound: () => { S.mute = !S.mute; sound.mute(S.mute); keep({ mute: S.mute }) }, units: () => { units = units === 'mph' ? 'km/h' : 'mph'; keep({ units }) }, quality: () => { const o = Object.keys(TIERS), u = new URL(location.href); keep({ q: o[(o.indexOf(tier) + 1) % o.length] }); u.searchParams.delete('q'); u.href === location.href ? location.reload() : location.assign(u) }, steer: async () => { const t = input.mode === 'touch' && await input.tiltOn(); if (!t) input.tiltOff(); keep({ steer: input.mode }); app.dirty = true } }, stats)
   held3 = await makePhone(cloth, app.c, renderer); scene.add(held3.root)
   traffic = new Traffic(scene, phone ? 5 : 7); fx = new Fx(scene); rush = new Rush(scene, phone ? 70 : 130); post = new Post(renderer, scene, camera, TIER.post); meter = new Meter(renderer, $('stats'), post, tier)
   $('gpu').textContent = /^intel/i.test(meter.gpu) && !phone ? 'Running on Intel graphics. If this computer has a bigger GPU, set the browser to High performance in the Windows graphics settings.' : meter.gpu.startsWith('WebGL') ? 'No WebGPU here, so this runs on WebGL and is slower.' : ''; setWheel(S.wheel); size(); toMenu(); ready = true
   scene.traverse(o => { if (o.isMesh && o.castShadow && o.parent?.name !== 'land' && (tier !== 'low' || !o.layers.isEnabled(STATIC))) o.layers.enable(NEAR) })   // phones: trees keep the big map's softer shadow
-  await step('Warming up'); if (!Q.has('manual') || Q.has('warm')) warm(); frame(1 / 60); await renderer.backend.device?.queue.onSubmittedWorkDone(); document.body.classList.add('ready')
+  await step('Warming up', .92); if (!Q.has('manual') || Q.has('warm')) warm(); frame(1 / 60); await renderer.backend.device?.queue.onSubmittedWorkDone(); await step('Ready', 1); document.body.classList.add('ready')
   window.ready = true; if (!Q.has('manual')) renderer.setAnimationLoop(loop)
   if (Q.has('tour')) tour = new Tour({ S, me, start, setWheel, want: S.wheel, solids: (x, z) => flora.near(x, z), report: t => { meter.toggle(false); $('stats').hidden = false; $('stats').textContent = t } }, Q.get('tour'))
   if (Q.has('bench')) bench({ S, start, post, renderer, meter, tier, el: $('stats'), seconds: +(Q.get('bench') || 40) })
