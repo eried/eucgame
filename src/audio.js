@@ -1,4 +1,4 @@
-// All sound is made here, no files. Struck and scraped things are baked into small buffers while the page loads; motor, wind and cars run live.
+// All sound is made here, no files but Gio's voice (voice.js) and the music. Struck and scraped things are baked into small buffers while the page loads; motor, wind and cars run live.
 import { clamp, lerp, noise } from './util.js'
 import { BEEP } from './euc.js'
 import { bake, echo, HITS, PART, SR, GSR, LEN } from './bake.js'
@@ -42,12 +42,13 @@ export class Sound {
     // wind: gusts of a second or two, faster flutter on top, a rattle at speed. Air hisses through the vents. A turned head has one ear in the wind
     const gust = .45 + 1.1 * noise(T * .6, 3) * (.6 + .8 * noise(T * 2.7, 9)), rattle = 1 + clamp(v / 25) * .5 * (noise(T * 13, 5) - .5), ear = clamp(r.steer * .35 + (noise(T * .9, 7) - .5) * .5, -.6, .6), q0 = v / 22
     this.put(this.wind, Math.min(2, q0 ** 1.5) * gust * rattle, .7 + v / 45, (260 + v * 45) * (.6 + .7 * gust), .04); this.put(this.rush, Math.min(1.8, q0 ** 1.9) * gust * rattle, .75 + v / 60, 1200 + v * 230, .05); this.set(this.head.pan, ear * .6, .12); this.set(this.vent.pan, -ear, .12)
-    const roll = on && !r.airborne ? clamp(v / 20) ** .8 * (road ? 1 : .4) : 0; this.put(this.tyre, roll, .35 + v / 17, 500 + v * 150, .04); this.set(this.knob.f, 20 + v / .036, .03); this.set(this.knob.g, r.spec.tire.knobby && road ? roll * (1 + 1.2 * Math.abs(r.roll)) : 0, .05)
+    const sp = r.spec, knobs = sp.tire.knobby, fat = sp.tire.width / .08, zoom = clamp((sp.volts - 84) / 150)   // knobs roar, a slick tyre hisses softly; high voltage sings higher and clearer
+    const roll = on && !r.airborne ? clamp(v / 20) ** .8 * (road ? 1 : .4) : 0; this.put(this.tyre, roll * (knobs ? 1.15 * fat : .9), (.35 + v / 17) * (knobs ? .9 : 1.08), (500 + v * 150) * (knobs ? .9 : 1.25), .04); this.set(this.knob.f, 20 + v / .036, .03); this.set(this.knob.g, knobs && road ? roll * 2 * fat * (1 + 1.2 * Math.abs(r.roll)) * (.8 + .4 * noise(T * 7, 4)) : 0, .05)
     this.put(this.dirt, on && !road && !r.airborne ? clamp(v / 10) : 0, .5 + v / 22, r.surf === 'grass' ? 900 : r.surf === 'sand' ? 2300 : 6000, .04)
     // motor: hum at the electrical frequency (30 pole pairs), whine at six times that, both beat with the turning wheel. In a fall you hear the loose wheel race, bite and run out
     const turn = 6.283 * r.spec.tire.radius; if (on) { this.spin = v; this.fall = 0 } else { this.fall += dt; this.spin = D ? lerp(Math.abs(D.spin) * r.spec.tire.radius, this.spin, Math.exp(-dt / .05)) : 0 }
-    const run = on ? clamp(v / 2) : D ? (D.motor ? 1.7 : .6) * clamp(this.spin / 3) / (1 + Math.hypot(D.wheel.p.x - at.x, D.wheel.p.z - at.z) / 9) : 0, f = Math.max(12, this.spin / turn * 30), tm = run ? .05 : .012; this.set(this.hum.f, f, .03); this.set(this.whine.f, f * 6 * (1 + .006 * (noise(T * 5, 1) - .5)), .03); this.set(this.lfo.f, f / 15, .03); this.set(this.lfo.g, .22)
-    this.set(this.hum.g, run * (.45 + .55 * load), tm); this.set(this.whine.g, run * (.05 + .28 * load) * clamp(this.spin / 8), tm); this.set(this.tone, 500 + this.spin * 35 + load * 1500)
+    const run = on ? clamp(v / 2) : D ? (D.motor ? 1.7 : .6) * clamp(this.spin / 3) / (1 + Math.hypot(D.wheel.p.x - at.x, D.wheel.p.z - at.z) / 9) : 0, f = Math.max(12, this.spin / turn * 30), tm = run ? .05 : .012; this.set(this.hum.f, f, .03); this.set(this.whine.f, f * (5.4 + 1.8 * zoom) * (1 + .006 * (noise(T * 5, 1) - .5)), .03); this.set(this.lfo.f, f / 15, .03); this.set(this.lfo.g, .22)
+    this.set(this.hum.g, run * (.45 + .55 * load) * (1.1 - .3 * zoom), tm); this.set(this.whine.g, run * (.05 + .28 * load) * (.65 + 1.05 * zoom) * clamp(this.spin / 8), tm); this.set(this.tone, 350 + 450 * zoom + this.spin * 35 + load * 1500)
     // rubbing: the body on road or grass, the wheel's shell on the road, a pedal in a deep lean
     const soft = D && game.surf ? game.surf(D.b[0]) !== 'road' : 0, n = D ? D.b.reduce((n, b) => n + (b.contact > .5), 0) : 0, rubG = D ? clamp((slide - .7) / 13) ** .7 * (.55 + .45 * clamp(n / 4)) : 0, q = slide / 20, ts = rubG ? .012 : .06
     this.put(this.cloth, soft ? 0 : rubG, .5 + q * .8, 900 + slide * 190, ts); this.put(this.grass, soft ? rubG : 0, .55 + q * .8, 700 + slide * 110, ts)
@@ -110,7 +111,6 @@ export class Sound {
     this.pane('screen', .40 + .45 * k, lerp(1.12, .92, k) * slow, at, pan); this.play('helmet', .3 + .4 * k, .8 * slow, 6000, pan, at + .003); if (v > 14) this.pane('side', .10 + .16 * k, .95 * slow, at + .10, -pan)
   }
   pane(kind, gain, rate, at, pan) { const c = this.c, s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = this.panes[kind]; s.playbackRate.value = rate * rnd(.95, 1.05); g.gain.value = gain; p.pan.value = pan; s.connect(g).connect(p).connect(this.mix.hit); s.start(c.currentTime + at); s.onended = () => p.disconnect() }
-  /** a recorded line, heard through a helmet */
   /** slow motion in a crash (settings.js). on: the air drops away and a deep drone hangs there; off: a whoosh back to real time */
   film(on) {
     const c = this.c; if (!c || on === !!this.drone) return; const t = c.currentTime
@@ -120,6 +120,19 @@ export class Sound {
       const o = [['sawtooth', 41.2, .5], ['sawtooth', 41.7, .5], ['sawtooth', 61.9, .3], ['sine', 82.4, .5], ['triangle', 165.2, .22]].map(([k, h, l]) => { const o = c.createOscillator(), a = c.createGain(); o.type = k; a.gain.value = l; o.frequency.setValueAtTime(h * 1.12, t); o.frequency.exponentialRampToValueAtTime(h, t + .5); o.connect(a).connect(f); o.start(t); return o }); this.drone = { g, o }
     } else { whoosh(160, 3000, .5, 2.1, .75, 1.2, .68); const { g, o } = this.drone; this.drone = null; g.gain.cancelAndHoldAtTime?.(t); g.gain.setTargetAtTime(0, t + .08, .15); for (const q of o) { q.frequency.setTargetAtTime(q.frequency.value * 1.6, t, .3); q.stop(t + 1.2) } }
   }
+  /** short music for the big moments. on: the player wants it. The files are fetched only then */
+  score(on) {
+    this.scored = on; if (!on) this.still(); if (!on || !this.c || this.cues) return; this.cues = {}
+    for (const k of ['start', 'pass', 'crash', 'won']) fetch(`assets/music/${k}.mp3`).then(r => r.arrayBuffer()).then(b => this.c.decodeAudioData(b)).then(b => { this.cues[k] = b; if (this.due?.k === k && this.c.currentTime < this.due.t) this.cue(k) }).catch(() => {})
+  }
+  /** wait: seconds from now. rest: seconds before the same one may play again */
+  cue(k, wait = 0, rest = 0) {
+    this.due = null; const c = this.c; if (!c || !this.scored) return; const t = c.currentTime, b = this.cues?.[k]; if (!b) { this.due = { k, t: t + 1.5 }; return } if (rest && t < (this.played?.[k] ?? -99) + rest) return; (this.played ||= {})[k] = t; this.still()
+    const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; g.gain.value = dB(-7); s.connect(g).connect(this.out); s.start(t + wait); s.onended = () => g.disconnect(); this.song = { s, g }
+  }
+  /** the music fades out */
+  still() { const q = this.song; this.song = this.due = null; if (q) { const t = this.c.currentTime; q.g.gain.setTargetAtTime(0, t, .12); q.s.stop(t + .6) } }
+  /** a recorded line, heard through a helmet */
   clip(buffer, gain, pan = 0) { const c = this.c; if (!c) return; const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = buffer; f.type = 'lowpass'; f.frequency.value = 5200; g.gain.value = gain; p.pan.value = pan; s.connect(f).connect(g).connect(p).connect(this.out); s.start(); s.onended = () => p.disconnect(); return s }
   play(kind, gain, rate, cut, pan, at) {
     const c = this.c, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = this.hits[kind][Math.random() * 3 | 0]; s.playbackRate.value = rate; f.type = 'lowpass'; f.frequency.value = cut; g.gain.value = gain; p.pan.value = pan
