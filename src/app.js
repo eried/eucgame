@@ -26,7 +26,7 @@ export function tile(g, x, y, w, h, label, value, color, spark, ink) {
 
 export const W = 405, H = 900
 const LIST = { y: 244, h: 634, row: 78 }   // where the wheels are listed: from y, h high, one every row units
-/** on: play(), connect(id), sound(), units(), quality(), steer(); get: what the tiles show */
+/** on: play(), connect(id), best(), sound(), units(), quality(), steer(); get: what the tiles show */
 export class App {
   constructor(specs, on, get) { this.specs = specs; this.on = on; this.get = get; this.c = document.createElement('canvas'); this.s = 2; this.c.width = W * this.s; this.c.height = H * this.s; this.g = this.c.getContext('2d'); this.go('home') }
   go(screen) { this.screen = screen; this.t = 0; this.hits = []; this.sel = null; this.over = null; this.focus = 0; this.scroll = this.glide = 0; this.dirty = true; this.last = -1 }
@@ -71,7 +71,7 @@ export class App {
     dial(g, 202, 257, 290, { v: 0, max: link ? Math.round(q.units === 'mph' ? link.topMph : link.topMph * 1.609) : q.units === 'mph' ? 50 : 80 }); text(g, q.units, 202, 366, 38, C.dim, { a: 'center' })
     const T = link ? [['BATTERY', '100%', C.green], ['TEMP', q.units === 'mph' ? '75°F' : '24°C', C.orange], ['VOLTAGE', (link.volts || 134.4).toFixed(1) + 'V', C.blue], ['AMPS', '0.0A', C.green], ['PWM', '0%', C.orange], ['TRIP', q.units === 'mph' ? '0.0 mi' : '0.0 km', C.green]]
       : [['BEST LAP', q.best, C.green], ['TOP SPEED', q.top, C.orange], ['LAST LAP', q.last, C.blue], ['RIDES', q.rides, C.green], ['FALLS', q.falls, C.orange], ['TRIP', q.trip, C.green]]
-    T.forEach(([a, b, c], i) => tile(g, i % 2 ? 206 : 16, 408 + (i >> 1) * 70, 183, 60, a, b, c))
+    T.forEach(([a, b, c], i) => tile(g, i % 2 ? 206 : 16, 408 + (i >> 1) * 70, 183, 60, a, b, c)); if (!link) { if (this.over === 'best' || this.press === 'best') rect(g, 16, 408, 183, 60, 12, '#fff', .08); icon(g, 'emoji_events', 181, 426, 17, '#ffd24a'); this.hits.push({ id: 'best', label: 'Best laps', x: 16, y: 408, w: 183, h: 60, f: () => this.on.best() }) }
     if (link) { for (const [i, a, b] of [[0, 'campaign', 'Horn'], [1, 'flashlight_on', 'Light'], [2, 'record_voice_over', 'Voice'], [3, 'shield', 'Legal Mode'], [4, 'lock_open', 'Lock Wheel'], [5, 'fiber_manual_record', 'Recorder']]) this.btn('x' + i, 16 + (i % 3) * 127, 621 + (i > 2 ? 110 : 0), 119, 102, a, b, null, i === 3 && q.easy ? { on: true, color: C.orange } : i > 2 ? { off: i < 5, ink: i === 5 && C.red } : {}) }
     else { this.btn('play', 16, 621, 246, 102, 'play_arrow', 'Play', () => this.on.play(), { on: true }); this.btn('sound', 270, 621, 119, 102, q.sound ? 'volume_up' : 'volume_off', q.sound ? 'Sound on' : 'Sound off', () => this.on.sound()); const row = [['units', 'straighten', q.units, () => this.on.units()], ['quality', 'tune', q.quality + ' quality', () => this.on.quality()], ...q.phone ? [['steer', q.steer === 'tilt' ? 'screen_rotation' : 'touch_app', q.steer === 'tilt' ? 'Tilt steering' : 'Touch steering', () => this.on.steer()]] : [], ['help', 'help', 'How to ride', () => this.go('help')]], w = (381 - row.length * 8) / row.length
       row.forEach(([id, ic, label, f], i) => this.btn(id, 16 + i * (w + 8), 731, w, 102, ic, label, f)) }

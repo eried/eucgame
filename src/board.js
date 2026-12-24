@@ -16,7 +16,7 @@ export class Board {
     const laps = this.mem.get('laps') || {}, gio = this.mem.get('gio') || {}, mine = [...laps[l.wheel] || [], [+l.t.toFixed(2), l.falls, Math.floor(Date.now() / 864e5)]].sort((a, b) => a[0] - b[0]).slice(0, KEEP)
     const o = { laps: { ...laps, [l.wheel]: mine }, gio: { ...gio, [l.wheel]: Math.min(+l.gio.toFixed(2), gio[l.wheel] || 1e9) } }; if (mine[0][0] === +l.t.toFixed(2)) o['split_' + l.wheel] = l.splits; this.mem.put(o); this.now = { ...l, t: +l.t.toFixed(2) }
   }
-  show(wheel) { this.wheel = wheel; this.one = true; this.sign = null; this.open = true; this.box.hidden = false; this.draw(true); this.sync() }
+  show(wheel, all) { this.wheel = wheel; this.one = !all; this.sign = null; this.open = true; this.box.hidden = false; this.draw(true); this.sync() }
   hide() { this.open = false; this.sign = null; this.box.hidden = true; clearTimeout(this.timer) }
 
   // ---------------------------------------------------------------- EUC Stats
@@ -30,9 +30,9 @@ export class Board {
   async send() {
     const pass = this.mem.get('pass'), laps = this.mem.get('laps') || {}; if (!pass) return
     const todo = Object.keys(laps).filter(w => !(this.sent[w] <= laps[w][0][0])).map(w => ({ wheel: w, time_ms: Math.round(laps[w][0][0] * 1000), falls: laps[w][0][1], splits: (this.mem.get('split_' + w) || []).slice(1).map(t => Math.round(t * 1000)) })); if (!todo.length) return
-    try { await this.ask('/laps', { track: this.track, laps: todo }, pass.key); for (const l of todo) this.sent[l.wheel] = l.time_ms / 1000 } catch (e) { if (e.status === 401) this.mem.put({ pass: undefined }) }
+    try { const a = await this.ask('/laps', { track: this.track, laps: todo }, pass.key); for (const l of todo) if (!a.refused?.[l.wheel]) this.sent[l.wheel] = l.time_ms / 1000 } catch (e) { if (e.status === 401) this.mem.put({ pass: undefined }) }
   }
-  async sync() { if (!(this.off > Date.now())) await this.send(); await this.load(); if (this.open && !this.sign) this.draw() }
+  async sync() { this.busy = true; if (!(this.off > Date.now())) await this.send(); await this.load(); this.busy = false; if (this.open && !this.sign) this.draw() }
   /** the crew pass: EUC Stats gives a code, the phone with EUC Planet says yes to it */
   async pair() {
     this.sign = {}; this.draw(); try { this.sign = { ...await this.ask('/pair', {}), until: Date.now() + 14 * 6e4 } } catch { this.sign = { bad: 'EUC Stats does not answer.' } }
@@ -70,8 +70,8 @@ export class Board {
   }
   /** below the list: the crew pass */
   foot(far) {
-    const s = this.sign, p = this.mem.get('pass'), stop = () => { this.sign = null; clearTimeout(this.timer); this.draw() }; if (!far && !s) return null
-    if (!s) return p ? el('p', 'pass', el('span', '', 'Saved as ', el('b', '', p.name || 'Rider')), button('link', 'Sign out', () => this.out())) : el('div', 'pass', button('save', 'Save it on EUC Stats', () => this.pair()), el('small', '', 'With your crew pass in EUC Planet'))
+    const s = this.sign, p = this.mem.get('pass'), best = (this.mem.get('laps') || {})[this.wheel]?.[0], ok = !best || this.sent[this.wheel] <= best[0], stop = () => { this.sign = null; clearTimeout(this.timer); this.draw() }; if (!far && !s) return null
+    if (!s) return p ? el('p', 'pass', el('span', '', ok ? 'Saved as ' : this.busy ? 'Saving as ' : 'Not saved for ', el('b', '', p.name || 'Rider')), !ok && !this.busy && button('link', 'Try again', () => this.sync()), button('link', 'Sign out', () => this.out())) : el('div', 'pass', button('save', 'Save it on EUC Stats', () => this.pair()), el('small', '', 'With your crew pass in EUC Planet'))
     if (s.bad) return el('div', 'pass', el('p', '', s.bad), button('save', 'Try again', () => this.pair()), button('link', 'Cancel', stop)); if (!s.code) return el('div', 'pass', el('p', '', 'One moment'))
     const code = el('strong', 'code', s.code), how = this.phone ? el('a', 'save', 'Open EUC Planet') : el('p', '', 'Scan with EUC Planet'); if (this.phone) how.href = `eucplanet://pair?code=${s.code}&host=${encodeURIComponent(SITE)}`
     const more = el('a', 'link', 'No app yet?'); more.href = s.url; more.target = '_blank'; more.rel = 'noopener'; return el('div', 'pass scan', !this.phone && this.qr(s.qr_rows), el('div', '', how, code, el('div', '', this.phone && more, button('link', 'Cancel', stop))))

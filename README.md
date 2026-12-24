@@ -35,7 +35,7 @@ A gamepad works too. Esc or the phone's back key opens the small menu: ride on, 
 - `src/app.js`: the EUC Planet screens and the riding panel. `src/phone.js`: phone and hand. `src/hand.js`: finger joints. `tools/hand.mjs`: cuts the hand from MakeHuman. `tools/grip.mjs`: finds how the fingers hold the phone.
 - `tools/bake-rider.mjs`: makes the rider (`public/assets/rider/rider.bin`) from the MakeHuman body: build, clothes, armour. Colours stay in `LOOKS` in `src/rider.js`.
 - `src/rider.js`: the rider. Colours are in `LOOKS` at the top of the materials.
-- `src/board.js`: the podium and the list after a lap. Laps stay in the browser. When EUC Stats has the game's board, the crew pass in EUC Planet saves them there (`tools/eucstats-scores.patch` is its side, waiting to go in).
+- `src/board.js`: the podium and the list after a lap, and behind "Best lap" on the phone. Laps stay in the browser. When EUC Stats has the game's board, the crew pass in EUC Planet saves them there (`tools/eucstats-scores.patch` is its side, waiting to go in).
 - `npm run check`: builds the game and makes sure it starts, rides, falls and ends a lap in Chrome. Run it before every push. Needs Playwright.
 - `npm test`: rides laps and causes each kind of crash, no screen needed.
 - `npm run assets`: rebuilds `public/assets` from polyhaven.com. Needs Playwright for the plants. `tools/pack-low.mjs` makes the half-size set phones load.
