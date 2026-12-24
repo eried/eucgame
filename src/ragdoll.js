@@ -235,7 +235,7 @@ export class Ragdoll {
   }
   touch(list, b, w, n, d, r, mu, h, cv, tyre) {
     const at = tv().copy(w).addScaledVector(n, -r), v = tv().subVectors(at, b.p); v.crossVectors(b.w, v).add(b.v); if (cv) v.sub(cv); const vn = v.dot(n)
-    const dd = Math.min(d, cv ? 2.5 * h + Math.max(0, -vn) * h * 1.05 : ((b.wheel ? 8 : n.y ? 2 : 5) + Math.max(0, -vn) * 1.2) * h), f = dd / b.give(n, at, r0); b.move(n, r0, f, at); list.push({ b, at, n, f, mu, vn, cv, tyre }); b.contact = 1
+    const dd = Math.min(d, cv ? 2.5 * h + Math.max(0, -vn) * h * 1.05 : ((b.wheel ? 8 : n.y ? 2 : 5) + Math.max(0, -vn) * 1.2) * h), f = dd / b.give(n, at, r0); b.move(n, r0, f, at); list.push({ b, at, n, f, mu, vn, cv, tyre }); b.contact = 1; if (!cv) (b.cn ||= V()).copy(n)
   }
   /** a car as its real outline: side view K.top [z, y] from nose to tail, K.glass = which pieces are windows, K.cab = half width of the cabin at the belt and at the roof */
   carTouch(list, b, w, r, q, h) {

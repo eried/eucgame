@@ -1,37 +1,83 @@
-// Dust, sparks and rubber: one instanced sprite cloud.
+// Dust, sparks and solid bits.
 import * as THREE from 'three/webgpu'
 import * as R from './road.js'
-import { attribute, cameraPosition, cross, normalize, uniform, fract, positionGeometry, mx_noise_float, instanceIndex, Fn, vec2, vec3, vec4, float, uv, instancedBufferAttribute, instancedDynamicBufferAttribute, length, smoothstep, saturate, mix } from 'three/tsl'
-const N = 260
+import { SUN, sunDir } from './sky.js'
+import { attribute, cameraPosition, cameraWorldMatrix, cameraProjectionMatrix, screenSize, cross, normalize, uniform, fract, positionGeometry, positionWorld, Fn, vec2, vec3, float, uv, length, dot, pow, sin, cos, max, min, texture, smoothstep, step, saturate, mix, varying } from 'three/tsl'
+const N = 420, FAR = [3, 7, 13, 22, 36, 58, 90, 140]
+/** is this spot in the sun, or behind a hill? 13 microseconds */
+export const inSun = (x, y, z) => { for (const t of FAR) if (R.height(x + SUN.x * t, z + SUN.z * t) > y + SUN.y * t) return 0; return 1 }
+const quad = n => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0]), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2)); g.setIndex([0, 1, 2, 0, 2, 3]); g.instanceCount = n; return g }
+/** air lit from behind glows: c = how straight you look at the sun */
+const glow = look => pow(saturate(dot(look, sunDir)), 5)
+
 export class Fx {
-  constructor(scene) {
-    this.a = new Float32Array(N * 4); this.b = new Float32Array(N * 4); this.p = Array.from({ length: N }, () => ({ t: 1, life: 1, x: 0, y: -99, z: 0, vx: 0, vy: 0, vz: 0, s0: 0, s1: 0, k: 0 })); this.i = 0
-    const m = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false }), A = this.A = new THREE.InstancedBufferAttribute(this.a, 4), B = this.B = new THREE.InstancedBufferAttribute(this.b, 4), a = instancedDynamicBufferAttribute(A), b = instancedDynamicBufferAttribute(B)
-    m.positionNode = a.xyz; m.scaleNode = a.w
-    const id = float(instanceIndex).mul(7.31), rag = mx_noise_float(vec3(uv().mul(2.6), id)).mul(.55).add(mx_noise_float(vec3(uv().mul(6.5), id.add(3))).mul(.30)), spark = b.y, d = length(uv().sub(.5)).mul(2).add(rag.mul(spark.oneMinus())).max(0), soft = saturate(float(1).sub(d)); m.colorNode = mix(vec3(.50, .41, .31), vec3(14, 6.5, 1.6), spark); m.opacityNode = mix(soft.mul(soft).mul(float(3).sub(soft.mul(2))).mul(.30), smoothstep(1, .2, d), spark).mul(b.x); m.fog = false
-    const s = this.s = new THREE.Sprite(m); s.count = N; s.frustumCulled = false; s.renderOrder = 20; scene.add(s)
+  constructor(scene, T, camera) {
+    this.camera = camera; this.old = new THREE.Vector3(); this.live = []; this.pool = Array.from({ length: N }, () => ({})); const g = this.g = quad(0), at = k => { const a = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); return a }
+    this.a = at('a'); this.b = at('b'); this.c = at('c'); const a = attribute('a', 'vec4'), b = attribute('b', 'vec4'), c = attribute('c', 'vec4'), eye = this.eye = uniform(new THREE.Vector3()), spark = b.y
+    const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }), look = a.xyz.sub(cameraPosition), far = length(look), run = c.xyz.sub(eye).mul(1 / 60).mul(spark), len = length(run), t = b.w.mul(6.283)
+    m.positionNode = Fn(() => { const d = normalize(mix(cameraWorldMatrix.element(0).xyz.mul(cos(t)).add(cameraWorldMatrix.element(1).xyz.mul(sin(t))), run.div(len.max(1e-4)), spark)), w = normalize(cross(d, look)); return a.xyz.add(d.mul(positionGeometry.x.mul(a.w.add(len))).add(w.mul(positionGeometry.y.mul(a.w))).mul(step(.3, far))) })()   // nothing covers the whole lens
+    const p = positionGeometry.xy.mul(2), n = texture(T.noise, uv().mul(.30).add(varying(vec2(b.w.mul(7.3), b.w.mul(13.7))))), puff = smoothstep(1, .1, length(p).add(n.r.mul(.6).add(n.g.mul(.4)).sub(.5).mul(1.1))).mul(smoothstep(0, varying(a.w.mul(.22)), positionWorld.y.sub(varying(c.w))))
+    const line = smoothstep(1, .2, p.y.abs()).mul(smoothstep(1, .5, p.x.abs())), k = varying(spark), life = varying(b.x), dust = varying(vec3(.19, .17, .15).add(vec3(1.05, .62, .30).mul(b.z).mul(glow(look.div(far)).mul(2).add(.28))))
+    m.colorNode = mix(dust, mix(vec3(9, 2.2, .35), vec3(20, 11, 4), life), k); m.opacityNode = mix(puff.mul(varying(smoothstep(.35, .9, far))), line, k).mul(life); m.fog = false
+    const s = this.s = new THREE.Mesh(g, m); s.frustumCulled = false; s.renderOrder = 20; s.visible = false; scene.add(s); this.warm = 2
+    // hot metal lights the tarmac under it
+    const hm = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), hot = this.hot = uniform(0); hm.colorNode = vec3(1, .42, .10).mul(pow(saturate(float(1).sub(length(uv().sub(.5)).mul(2))), 2.2)).mul(hot); hm.fog = false
+    const h = this.h = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.4).rotateX(-Math.PI / 2), hm); h.frustumCulled = false; h.renderOrder = 19; scene.add(h)
   }
-  add(kind, x, y, z, vx, vy, vz, life, s0, s1, o = 1) { Object.assign(this.p[this.i = (this.i + 1) % N], { t: 0, life, x, y, z, vx, vy, vz, s0, s1, k: kind === 'spark' ? 1 : 0, o }) }
-  dust(x, y, z, n, v = 1, s = 1) { const o = Math.abs(R.project(x, z).lat) < R.HALF ? .32 : 1; for (let i = 0; i < n; i++) { const r = () => Math.random() - .5; this.add('dust', x + r() * .3, y + .05, z + r() * .3, r() * 2 * v, .4 + Math.random() * v, r() * 2 * v, .5 + Math.random() * .9, .12 * s, (.7 + Math.random()) * s, o) } }
-  sparks(x, y, z, n, vx, vz) { for (let i = 0; i < n; i++) { const r = () => Math.random() - .5; this.add('spark', x, y + .02, z, vx * .7 + r() * 5, 1 + Math.random() * 3.2, vz * .7 + r() * 5, .15 + Math.random() * .35, .022, .006) } }
+  add(k, x, y, z, vx, vy, vz, life, s0, s1, o, lit, g) { const p = this.live.length < N ? this.pool.pop() : this.live.shift(); this.live.push(Object.assign(p, { t: 0, k, x, y, z, vx, vy, vz, life, s0, s1, o, lit, g, r: Math.random() })) }
+  /** a steady source, the same on every screen: rate in puffs a second. e keeps what is left over and whether it is in the sun */
+  trail(e, x, y, z, vx, vz, rate, dt, s = 1, o = .3, life = 1) {
+    e.n = (e.n || 0) + rate * dt; if ((e.t = (e.t || 0) - dt) <= 0) { e.t = .15; e.lit = inSun(x, y + .4, z) } const r = () => Math.random() - .5
+    for (; e.n >= 1; e.n--) { const b = Math.random() * dt; this.add(0, x - vx * b + r() * .15, y + .04, z - vz * b + r() * .15, vx * .35 + r() * 1.3, .25 + Math.random() * .7, vz * .35 + r() * 1.3, (.6 + Math.random() * .9) * life, .14 * s, (.7 + Math.random() * .8) * s, o, e.lit, y) }
+  }
+  dust(x, y, z, n, v = 1, s = 1) { const o = Math.abs(R.project(x, z).lat) < R.HALF ? .10 : .32, lit = inSun(x, y + .4, z), r = () => Math.random() - .5; for (let i = 0; i < n; i++) this.add(0, x + r() * .3, y + .05, z + r() * .3, r() * 2.4 * v, .4 + Math.random() * v, r() * 2.4 * v, .5 + Math.random() * .9, .12 * s, (.7 + Math.random()) * s, o, lit, y) }
+  /** metal on tarmac: a fan that keeps a part of the speed, bounces and cools */
+  sparks(e, x, y, z, vx, vz, rate, dt, side = 0, g = y) { e.k = (e.k || 0) + rate * dt; if (e.k >= 1) { this.h.position.set(x, g + .02, z); this.hot.value = (.5 + Math.random() * .5) * (inSun(x, g + .4, z) ? .15 : .8) } const l = Math.hypot(vx, vz) || 1, r = () => Math.random() - .5; for (; e.k >= 1; e.k--) { const f = .3 + Math.random() * .6, q = r() * 3 + side * (1 + Math.random() * 2), b = Math.random() * dt; this.add(1, x - vx * b, y + .02, z - vz * b, vx * f - vz / l * q, .4 + Math.random() ** 2 * 3.4, vz * f + vx / l * q, .12 + Math.random() ** 2 * .6, .005 + Math.random() * .006, .003, 1, 1, g) } }
   step(dt) {
-    this.p.forEach((p, i) => { p.t += dt; const u = p.t / p.life, o = i * 4; if (u >= 1) { this.a[o + 1] = -99; this.a[o + 3] = 0; this.b[o] = 0; return } p.vy -= (p.k ? 9.8 : -.15) * dt; const d = p.k ? .995 : Math.exp(-dt * 2.4); p.vx *= d; p.vz *= d; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt
-      this.a[o] = p.x; this.a[o + 1] = p.y; this.a[o + 2] = p.z; this.a[o + 3] = p.s0 + (p.s1 - p.s0) * Math.sqrt(u); this.b[o] = (1 - u) * (p.k ? 1 : Math.min(1, u * 8) * p.o); this.b[o + 1] = p.k }); this.A.needsUpdate = this.B.needsUpdate = true
+    const L = this.live, A = this.a.array, B = this.b.array, C = this.c.array, cam = this.camera.position; if (dt > 0) { this.eye.value.subVectors(cam, this.old).divideScalar(dt); if (this.eye.value.lengthSq() > 3600) this.eye.value.set(0, 0, 0) } this.old.copy(cam)
+    let j = 0; for (const p of L) { p.t += dt; if (p.t >= p.life) { this.pool.push(p); continue } const u = p.t / p.life, o = j * 4, d = Math.exp(-dt * (p.k ? .5 : 2.4)); p.vy -= (p.k ? 9.8 : -.12) * dt; p.vx *= d; p.vz *= d; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; if (p.k && p.y < p.g) { p.y = p.g; p.vy *= -.45; p.vx *= .75; p.vz *= .75 }
+      A[o] = p.x; A[o + 1] = p.y; A[o + 2] = p.z; A[o + 3] = p.s0 + (p.s1 - p.s0) * u ** .4; B[o] = (1 - u) * p.o * (p.k ? 1 : Math.min(1, u * 10)); B[o + 1] = p.k; B[o + 2] = p.lit; B[o + 3] = p.r; C[o] = p.vx; C[o + 1] = p.vy; C[o + 2] = p.vz; C[o + 3] = p.g; L[j++] = p }
+    L.length = j; const w = this.warm-- > 0; this.g.instanceCount = Math.max(j, 1); this.s.visible = j > 0 || w; this.hot.value *= Math.exp(-dt * 16); this.h.visible = this.hot.value > .02 || w; if (j) this.a.needsUpdate = this.b.needsUpdate = this.c.needsUpdate = true
   }
 }
 
-/** Dust and seeds hanging in the air. They stand still in the world; what the camera's speed does to them is the effect: points at a walk, long streaks at 40 mph */
+const KIND = { glass: { col: [.60, .72, .68], gloss: .06, s: () => [1, .22 + Math.random() * .2, .5 + Math.random() * .5], b: .32 }, trim: { col: [.03, .03, .032], gloss: .45, s: () => [1, .12, .3 + Math.random() * .5], b: .25 }, stone: { col: [.32, .27, .20], gloss: .95, s: () => [1, .66, .84], b: .35 }, straw: { col: [.80, .58, .28], gloss: .9, s: () => [1, .05, .05], b: .05 } }
+/** broken glass, plastic, stones, straw: solid, lit, they tumble and come to rest */
+export class Debris {
+  constructor(scene, n = 260) {
+    this.n = n; this.i = 0; this.p = Array.from({ length: n }, () => ({ on: 0 })); const g = new THREE.IcosahedronGeometry(1, 0), col = this.col = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); g.setAttribute('tint', col); const t = attribute('tint', 'vec4')
+    const m = new THREE.MeshStandardNodeMaterial({ flatShading: true, metalness: 0 }); m.colorNode = t.xyz; m.roughnessNode = t.w
+    const o = this.o = new THREE.InstancedMesh(g, m, n); o.frustumCulled = false; o.receiveShadow = true; o.visible = true; this.warm = 2; this.M = new THREE.Matrix4(); this.Q = new THREE.Quaternion(); this.V = new THREE.Vector3(); this.W = new THREE.Vector3(); this.f = 0; const z = new THREE.Matrix4().makeScale(0, 0, 0); for (let i = 0; i < n; i++) o.setMatrixAt(i, z); scene.add(o)
+  }
+  /** v: mean velocity, spread: m/s added every way, r: [smallest, largest] half size in m */
+  burst(kind, n, x, y, z, v, spread, r, box = [.1, .1, .1]) {
+    const K = KIND[kind], q = () => Math.random() + Math.random() + Math.random() - 1.5
+    for (; n > 0; n--) { const i = this.i = (this.i + 1) % this.n, p = this.p[i], s = r[0] + (r[1] - r[0]) * Math.random() ** 3; Object.assign(p, { on: 1, t: 0, x: x + (Math.random() - .5) * box[0], y: y + (Math.random() - .5) * box[1], z: z + (Math.random() - .5) * box[2], vx: v.x + q() * spread, vy: v.y + q() * spread + spread * .3, vz: v.z + q() * spread, w: 8 + Math.random() * 26, b: K.b, s: K.s().map(k => k * s), h: s * .4, light: kind === 'straw' ? 3 : 0, g: undefined }); (p.ax ||= new THREE.Vector3()).randomDirection(); (p.q ||= new THREE.Quaternion()).random(); this.col.setXYZW(i, ...K.col.map(c => c * (.8 + Math.random() * .4)), K.gloss) }
+    this.col.needsUpdate = true; this.o.visible = true
+  }
+  clear() { for (const p of this.p) p.on = 0; this.o.visible = false }
+  step(dt) {
+    if (!this.o.visible) return; let any = false; this.f++
+    this.p.forEach((p, i) => {
+      if (!p.on) return; any = true; if (p.on === 2) return; p.t += dt; const d = Math.exp(-dt * (.15 + p.light)); p.vx *= d; p.vz *= d; p.vy = p.vy * d - (p.light ? 2.5 : 9.81) * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt
+      if (p.g === undefined || (i + this.f) % 8 === 0) p.g = R.height(p.x, p.z); if (p.y < p.g + p.h) { p.y = p.g + p.h; p.vy = Math.abs(p.vy) * p.b; p.vx *= .72; p.vz *= .72; p.w *= .6; if (p.vx * p.vx + p.vz * p.vz + p.vy * p.vy < .06) p.on = 2 }
+      p.q.premultiply(this.Q.setFromAxisAngle(p.ax, p.w * dt)); this.o.setMatrixAt(i, this.M.compose(this.V.set(p.x, p.y, p.z), p.q, this.W.set(...p.s)))
+    }); if (any) this.o.instanceMatrix.needsUpdate = true; else this.o.visible = this.warm-- > 0
+  }
+}
+
+/** Seeds and insects hanging in the air, bright against the sun. They stand still in the world; the camera's speed draws them out */
 export class Rush {
   constructor(scene, n = 130) {
-    const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.instanceCount = n
-    const sd = new Float32Array(n * 4); for (let i = 0; i < sd.length; i++) sd[i] = Math.random(); g.setAttribute('seed', new THREE.InstancedBufferAttribute(sd, 4))
-    const S = attribute('seed', 'vec4'), vel = this.vel = uniform(new THREE.Vector3()), mid = this.mid = uniform(new THREE.Vector3()), amt = this.amt = uniform(0), box = vec3(9, 3.6, 9)
-    const at = mid.add(fract(S.xyz.sub(mid.div(box))).sub(.5).mul(box)), m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }), look = at.sub(cameraPosition), far = length(look), len = length(vel).max(1e-4), thick = mix(float(.0016), float(.0042), S.w).add(far.mul(.0007))
+    const g = quad(n), sd = new Float32Array(n * 4); for (let i = 0; i < sd.length; i++) sd[i] = Math.random(); g.setAttribute('seed', new THREE.InstancedBufferAttribute(sd, 4))
+    const S = attribute('seed', 'vec4'), vel = this.vel = uniform(new THREE.Vector3()), mid = this.mid = uniform(new THREE.Vector3()), amt = this.amt = uniform(0), lit = this.lit = uniform(1), box = vec3(9, 3.2, 9)
+    const at = mid.add(fract(S.xyz.sub(mid.div(box))).sub(.5).mul(box)), look = at.sub(cameraPosition), far = length(look), len = length(vel).max(1e-4), size = mix(float(.002), float(.006), S.w.pow(3)), px = far.mul(2.6).div(cameraProjectionMatrix.element(1).element(1).mul(screenSize.y)), thick = max(size, px).add(saturate(float(1).sub(far.div(4))).mul(.010))   // never thinner than a pixel; near the lens it is out of focus
+    const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide })
     m.positionNode = Fn(() => { const d = vel.div(len), w = normalize(cross(d, look).add(vec3(1e-5, 0, 0))); return at.add(d.mul(positionGeometry.x.mul(len.add(thick)))).add(w.mul(positionGeometry.y.mul(thick))) })()
-    const p = positionGeometry.xy.mul(2), soft = smoothstep(1, .2, p.y.abs()).mul(smoothstep(1, .35, p.x.abs()))
-    m.colorNode = mix(vec3(1.25, .98, .68), vec3(.75, .70, .62), smoothstep(.45, .55, S.w)); m.opacityNode = soft.mul(amt).mul(smoothstep(.35, 1.1, far)).mul(smoothstep(4.4, 2.6, far)).mul(mix(float(.35), float(1), S.w)); m.fog = false
-    const o = this.o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 21; o.visible = false; scene.add(o)
+    const p = positionGeometry.xy.mul(2), soft = smoothstep(1, .2, p.y.abs()).mul(smoothstep(1, .35, p.x.abs())), g0 = glow(look.div(far))
+    m.colorNode = varying(vec3(.17, .18, .19).add(vec3(1.4, .95, .54).mul(lit).mul(g0.mul(1.3).add(.10)))); m.opacityNode = soft.mul(varying(amt.mul(min(size.mul(1.6).div(thick).add(.12), 1)).mul(lit.mul(.75).add(.25)).mul(smoothstep(.22, .6, far)).mul(smoothstep(4.4, 3, far)))); m.fog = false
+    const o = this.o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 21; o.visible = false; scene.add(o); this.t = 0; this.to = 1; this.warm = 2
   }
-  /** v: speed, 0 = off */
-  step(cam, r, v) { this.o.visible = v > 6 || !!this.warm; if (v <= 6) return; const q = Math.min(1, (v - 6) / 20); this.amt.value = q * .34; this.vel.value.set(Math.sin(r.heading), 0, -Math.cos(r.heading)).multiplyScalar(v / 48); this.mid.value.copy(cam.position).addScaledVector(this.vel.value.clone().normalize(), 3.4); this.mid.value.y += .5 }
+/** v: speed, 0 = off */
+  step(cam, r, v, dt = 1 / 60) { this.o.visible = v > 5 || this.warm-- > 0; if (v <= 5) return; const c = cam.position; if ((this.t -= dt) <= 0) { this.t = .2; this.to = inSun(c.x, c.y, c.z) } this.lit.value += (this.to - this.lit.value) * (1 - Math.exp(-dt * 5)); this.amt.value = Math.min(1, (v - 5) / 14) * .55; this.vel.value.set(Math.sin(r.heading), 0, -Math.cos(r.heading)).multiplyScalar(v / 55); this.mid.value.copy(c).addScaledVector(this.vel.value.clone().normalize(), 3.4); this.mid.value.y += .35 }
 }
