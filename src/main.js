@@ -256,8 +256,8 @@ function look(dt) {
     if (hard) { post?.cut(); for (const n in L) { c[n] = L[n]; c[n + 'V'] = 0 } c.yaw = r.heading; c.y = r.y; c.g = f.grade * dir }
     L.yaw = c.yaw + wrapAngle(L.yaw - c.yaw); glide(c, 'yaw', L.yaw, 9, dt); glide(c, 'side', L.side, 4.2, dt); glide(c, 'turn', L.turn, 4.5, dt); glide(c, 'roll', L.roll, 7, dt); glide(c, 'back', L.back, 4.5, dt); glide(c, 'lens', L.lens, 5, dt)
     c.y = damp(c.y, r.y, r.airborne ? 5 : 14, dt); c.g = damp(c.g, f.grade * dir, 4, dt); c.lean = damp(c.lean, r.lean, 1.6, dt)
-    const d = c.back, h = lerp(1.12 - .16 * k, 1.32 - .10 * k, P), sx = Math.sin(c.yaw), sz = -Math.cos(c.yaw), px = r.x - sx * d - sz * c.side, pz = r.z - sz * d + sx * c.side, a = c.yaw + c.turn
-    camera.position.set(px, Math.max(c.y + h - c.g * d, R.height(px, pz) + .42), pz); tmp.set(r.x + Math.sin(a) * 6, c.y + rise + lerp(.78, .95, P) - .15 * Math.max(0, -r.lean), r.z - Math.cos(a) * 6); c.fov = c.lens
+    const d = c.back, h = lerp(.90 - .30 * k, 1.02 - .32 * k, P), sx = Math.sin(c.yaw), sz = -Math.cos(c.yaw), px = r.x - sx * d - sz * c.side, pz = r.z - sz * d + sx * c.side, a = c.yaw + c.turn
+    camera.position.set(px, Math.max(c.y + h - c.g * d, R.height(px, pz) + .42), pz); tmp.set(r.x + Math.sin(a) * 6, c.y + rise + lerp(.90, .98, P) - .15 * Math.max(0, -r.lean), r.z - Math.cos(a) * 6); c.fov = c.lens
     c.shake = Math.max(c.shake, .42 * q * q, .6 * wob, .45 * lim, r.surf !== 'road' ? clamp(r.v / 14) * .5 : 0, r.scraping ? .3 : 0); c.wob = Math.sin(r.wobPhase) * wob * wob * .02
   }
   let fov = c.fov

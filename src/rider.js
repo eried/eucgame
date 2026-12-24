@@ -137,12 +137,13 @@ const E = new THREE.Euler(), Q = (q, x, y, z, o = 'YXZ') => q.setFromEuler(E.set
 
 /** Turns the ride state into a body. Holds its own springs so the rider lags, dips and swings. */
 export class Poser {
-  constructor() { this.pose = newPose(); this.prev = newPose(); this.s = { lean: 0, crouch: .25, sit: 0, roll: 0, tuck: 0, dip: 0, dipV: 0, sq: 0, sway: 0, swayV: 0, look: 0, fl: 0 }; this.t = Math.random() * 10; this.dt = 1 / 60; this.hold = 0; this.wrist = V(0, 0, 0) }
+  constructor() { this.pose = newPose(); this.prev = newPose(); this.s = { lean: 0, crouch: .25, sit: 0, roll: 0, tuck: 0, dip: 0, dipV: 0, sq: 0, sway: 0, swayV: 0, look: 0, fl: 0, fly: 0 }; this.t = Math.random() * 10; this.dt = 1 / 60; this.hold = 0; this.wrist = V(0, 0, 0) }
   update(r, dt) {
     const s = this.s, sp = r.spec, P = this.pose, k = Math.min(1, r.v / 22), wob = r.wobble; this.t += dt; this.dt = dt
     for (let i = 0; i < PARTS.length; i++) { this.prev.p[i].copy(P.p[i]); this.prev.q[i].copy(P.q[i]) }
     const acc = r.lean                                                                    // -1 full brake .. +1 full punch
-    s.lean = damp(s.lean, acc > 0 ? acc * .36 : acc * .10, 7, dt); s.sit = damp(s.sit, Math.max(0, -acc), 6, dt); s.tuck = damp(s.tuck, Math.max(0, acc) * .8 + k * .35, 4, dt)
+    s.fly = damp(s.fly, smooth(.58, .95, acc) * (1 - smooth(.16, .45, Math.abs(r.roll)) * .8) * (1 - this.hold), acc > .5 ? 3.2 : 6, dt)   // full punch: arms stretched ahead, like Superman
+    s.lean = damp(s.lean, acc > 0 ? acc * .40 + s.fly * .16 : acc * .10, 7, dt); s.sit = damp(s.sit, Math.max(0, -acc), 6, dt); s.tuck = damp(s.tuck, Math.max(0, acc) * .8 + k * .35, 4, dt)
     s.crouch = damp(s.crouch, .16 + k * .22 + Math.max(0, acc) * .34 + s.sit * .55 + Math.abs(r.roll) * .35 + wob * .25, 7, dt)
     s.roll = damp(s.roll, r.roll, 12, dt); s.look = damp(s.look, clamp(r.yawRate * .55, -.7, .7), 5, dt)
     s.dipV += (-(s.dip) * 190 - s.dipV * 17 - r.bump * 26) * dt; s.dip = clamp(s.dip + s.dipV * dt, -.09, .16)
@@ -163,7 +164,7 @@ export class Poser {
     // hips: over the pedals along the lean, back and low when braking
     const broll = s.roll * .82 + w2 * shake * .5, h = lerp(.925, .60, clamp(s.crouch)) - s.dip + s.fl * .05 + (r.squash - s.sq) * .8
     const hip = L(0, h, .015 + s.sit * .30 + s.tuck * .03).applyQuaternion(Q(new THREE.Quaternion(), -s.lean * .62, 0, -broll)).add(mid)
-    const tor = clamp(.10 + s.tuck * .70 + s.sit * .62 + k * .16 + s.crouch * .22, 0, 1.25), twist = s.look * .35 + Math.sin(this.t * .9) * .02
+    const tor = clamp(.10 + s.tuck * .70 + s.sit * .62 + k * .16 + s.crouch * .22 + s.fly * .16, 0, 1.30), twist = s.look * .35 + Math.sin(this.t * .9) * .02
     const qp = Q(P.q[0], -(tor * .42), -twist * .4, -broll * .9), qc = Q(P.q[1], -tor, -twist, -(broll * .62 + (s.roll - s.sway) * .5) + w1 * shake * .6)
     P.p[0].copy(hip)
     const waist = L(0, .13, .008).applyQuaternion(qp).add(hip); P.p[1].copy(waist)
@@ -177,11 +178,12 @@ export class Poser {
       const fwd = L(sd * .15, 0, -1).applyQuaternion(qp); aim(P.q[i], i, L(0, 0, 0).subVectors(knee, a).normalize(), fwd); aim(P.q[i + 1], i + 1, L(0, 0, 0).subVectors(an, knee).normalize(), fwd)
       P.q[i + 2].copy(wl).multiply(Q(new THREE.Quaternion(), 0, -sd * .10, 0))
     }
-    // arms: loose and wide; back when punching, forward when braking, up on the outside of a carve
+    // arms: hang loose with a bent elbow. In a carve they follow late, like weights: the outer one floats up and ahead, the inner one drops and trails. Forward when braking
     for (const [i, sd] of [[3, 1], [5, -1]]) {
-      const a = P.p[i].copy(on(qc, i, ca0).add(waist)), out = clamp(-s.roll * sd * 1.5, -1, 1), n1 = Math.sin(this.t * 1.3 + sd) * .012, fl = w1 * shake * 1.6 * sd
-      let hand = L(sd * (.225 + s.tuck * .03 + s.sit * .10 + Math.abs(out) * .10 + wob * .16 + s.fl * .15), -.405 + s.tuck * .07 + s.sit * .20 + out * .26 + n1 + fl + wob * .14 + s.fl * .2, -.12 + s.tuck * .34 - s.sit * .30 - out * .05)
-      hand.applyQuaternion(Q(new THREE.Quaternion(), -tor * .35, -twist, -broll * .5)).add(a); const po = L(sd * .55, -.30, 1)
+      const a = P.p[i].copy(on(qc, i, ca0).add(waist)), o = clamp(-s.sway * sd * 1.7, -1, 1), up = Math.max(0, o), dn = Math.max(0, -o), n1 = Math.sin(this.t * 1.3 + sd) * .012, n2 = Math.sin(this.t * .83 + sd * 2) * .014, fl = w1 * shake * 1.6 * sd
+      let hand = L(sd * (.195 + s.tuck * .03 + s.sit * .13 + up * .125 + dn * .05 + wob * .19 + s.fl * .18), -.425 + s.tuck * .05 + s.sit * .22 + up * .125 - dn * .015 + n1 + fl + wob * .16 + s.fl * .22, -.150 + s.tuck * .16 - s.sit * .27 - up * .07 + dn * .13 + n2)
+      const po = L(sd * (.62 + up * .35), -.45 + up * .25, 1); if (s.fly > .002) { hand.lerp(L(sd * .115, sd > 0 ? .115 : .055, sd > 0 ? -.52 : -.47), s.fly); po.lerp(L(sd * .8, -1, .1), s.fly) }
+      hand.applyQuaternion(Q(new THREE.Quaternion(), -tor * .35, -twist, -broll * .30)).add(a)
       if (sd < 0 && this.hold > 0) { hand.lerp(this.wrist, this.hold); po.lerp(L(-.75, -.8, .25), this.hold) }        // checking the phone
       const elb = L(0, 0, 0); reach(a, hand, LEN.ua, LEN.fa, po, elb); P.p[i + 1].copy(elb); if (sd < 0) this.reached = hand; aim(P.q[i], i, L(0, 0, 0).subVectors(elb, a).normalize(), po); aim(P.q[i + 1], i + 1, L(0, 0, 0).subVectors(hand, elb).normalize(), po)
     }
