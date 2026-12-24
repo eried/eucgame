@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu'
 import { positionLocal, positionGeometry, vec3, float, length, smoothstep, mix, uniform, fract, abs, atan, fwidth, max, mx_noise_float } from 'three/tsl'
 import { Kit, rbox } from './kit.js'
 import { BODIES } from './bodies.js'
+import { around, coat, shade } from './worn.js'
 
 export const loadSpecs = async () => { const s = await (await get('wheels/wheels.json')).json(); for (const k in s) if (s[k].model) { const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js'); s[k].scene = (await new GLTFLoader().loadAsync('wheels/' + s[k].model)).scene } return s }
 
@@ -11,7 +12,7 @@ export const loadSpecs = async () => { const s = await (await get('wheels/wheels
 const lug = (w, h, d) => { const g = new THREE.BoxGeometry(w, h, d).toNonIndexed(), p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) p.setXYZ(i, p.getX(i) * .84, p.getY(i), p.getZ(i) * .82); g.computeVertexNormals(); return g }
 const own = (color, roughness, metalness = 0) => new THREE.MeshStandardNodeMaterial({ color, roughness, metalness })
 /** fast: 0 = you can count the blocks, 1 = they run into each other, as they do for the eye and on film */
-function tyre({ radius: R, width: W, knobby }, { rim: kr, hub: kh, spokes = 0, mat, line, stripe }, fast) {
+function tyre({ radius: R, width: W, knobby }, { rim: kr, hub: kh, spokes = 0, mat, line, stripe }, fast, lit) {
   const k = new Kit(), pts = [], rim = R * kr, hub = R * kh, hw = W / 2, p = positionGeometry, rad = length(p.yz), x = abs(p.x), T2 = Math.PI * 2, about = (g, a) => g.applyMatrix4(new THREE.Matrix4().makeRotationX(a))
   const rubber = own(0x141414, .88), block = own(0x141414, .84), dark = own(0x17181a, .5, .3), spoke = own(0x1d1f22, .42, .5), edge = mat ? own(mat.color, mat.roughness, mat.metalness) : own(0x1b1c1f, .38, .5)
   // at speed the blocks sink into the tyre, which grows to their mean height and shows rings where the rows of blocks ran
@@ -41,11 +42,12 @@ function tyre({ radius: R, width: W, knobby }, { rim: kr, hub: kh, spokes = 0, m
     const L = rim * .92 - hub + .012, a = (rim * .92 + hub) / 2 - .003; for (let i = 0; i < spokes; i++) k.add(spoke, about(rbox(hw * .62, L, spokes > 12 ? .013 : .024, .003, 0, a, 0), i / spokes * T2))
     const m = new THREE.MeshStandardNodeMaterial({ color: 0x1a1b1d, roughness: .6, transparent: true, depthWrite: false, side: THREE.DoubleSide }); m.opacityNode = fast.mul(.8); haze = new THREE.Mesh(new THREE.RingGeometry(hub, rim * .92, 48).rotateY(Math.PI / 2), m)
   }
+  for (const m of k.m.keys()) m.aoNode = lit
   const o = k.build('tire'); if (haze) o.add(haze); return o
 }
 
 export function makeWheel(id, sp) {
-  const root = new THREE.Group(), r = sp.tire.radius, fast = uniform(0), body = new THREE.Group(); let tire, glow = { value: 0 }, shocks = [], links = []; root.name = id
+  const root = new THREE.Group(), r = sp.tire.radius, fast = uniform(0), turned = uniform(0), body = new THREE.Group(); let tire, glow = { value: 0 }, shocks = [], links = []; root.name = id
   if (sp.model) {
     const g = sp.scene.clone()
     g.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true })
@@ -53,7 +55,7 @@ export function makeWheel(id, sp) {
     if (t) { tire.position.y = r; root.add(tire); tire.updateMatrixWorld(true); tire.attach(t) }
     body.add(g)
   } else {
-    const b = (BODIES[id] || BODIES.v14)(sp); body.add(b.body.build('body')); root.add(b.axle.build('axle')); glow = b.glow; shocks = b.shocks || []; for (const s of shocks) root.add(s); tire = tyre(sp.tire, b.tire, fast)
+    const b = (BODIES[id] || BODIES.v14)(sp); const y = r + sp.sag, at = around([b.body, b.axle].flatMap(k => [...k.m.values()].flat()), { R: r, W: sp.tire.width, y }), skin = coat(at); body.add(b.body.build('body', skin)); root.add(b.axle.build('axle', skin)); glow = b.glow; shocks = b.shocks || []; for (const s of shocks) root.add(s); tire = tyre(sp.tire, b.tire, fast, shade(at, turned, y))
     links = (b.links || []).map(l => { const g = l.kit.build('link'); g.position.set(...l.at); body.add(g); return { g, ...l } })
   }
   tire.position.y = r; root.add(tire, body)
@@ -62,6 +64,6 @@ export function makeWheel(id, sp) {
     id, root, tire, body, spec: sp,
     /** squash: suspension travel in metres from where it rests with a rider, + = compressed */
     set(roll, squash, brake) { const turn = Math.abs(roll - spin) / r, to = Math.min(1, Math.max(0, (turn - .05) / .22)), drop = Math.max(0, sag + squash); fast.value += (to - fast.value) * .2; spin = roll;   // turn: radians since the last picture
-      tire.rotation.x = -(roll / r) % (Math.PI * 2); body.position.y = -drop; for (const s of shocks) s.step(drop); for (const l of links) l.g.rotation.x = -Math.asin(Math.min(.8, drop * l.ratio / l.arm)); glow.value = brake }
+      turned.value = tire.rotation.x = -(roll / r) % (Math.PI * 2); body.position.y = -drop; for (const s of shocks) s.step(drop); for (const l of links) l.g.rotation.x = -Math.asin(Math.min(.8, drop * l.ratio / l.arm)); glow.value = brake }
   }
 }

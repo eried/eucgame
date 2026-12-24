@@ -1,6 +1,6 @@
 // Parts for building wheels: dusty materials, plates cut from outlines, tubes, bolts, coil springs.
 import * as THREE from 'three/webgpu'
-import { positionGeometry, normalGeometry, vec3, float, length, smoothstep, mix, uniform, fract, fwidth, max, mx_noise_float } from 'three/tsl'
+import { positionGeometry, normalGeometry, vec3, float, length, smoothstep, mix, uniform, fract, fwidth, max, normalView, mx_noise_float } from 'three/tsl'
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
@@ -12,7 +12,7 @@ export const clean = f => { wiped = true; const r = f(); wiped = false; return r
 const mat = (k, o) => wiped ? M[k + '-'] ||= new THREE.MeshStandardNodeMaterial(o) : M[k] ||= (() => {
   const m = new THREE.MeshStandardNodeMaterial(o), c = new THREE.Color(o.color), p = positionGeometry, n = mx_noise_float(p.mul(vec3(34, 13, 34))).mul(.5).add(.5), f = mx_noise_float(p.mul(140)).mul(.5).add(.5)
   const d = smoothstep(.42, .08, p.y.add(n.mul(.22)).sub(.02)).mul(.17).add(smoothstep(.6, 1, normalGeometry.y).mul(.05)).mul(mix(.3, 1.1, f)).clamp(0, .4)
-  m.colorNode = mix(vec3(c.r, c.g, c.b), vec3(.30, .235, .165), d); m.roughnessNode = mix(float(o.roughness).add(f.sub(.5).mul(.10)), float(.95), d.mul(1.2).clamp(0, 1)); m.metalnessNode = float(o.metalness || 0).mul(d.oneMinus()); return m
+  m.userData.coat = { c, r: o.roughness, m: o.metalness || 0 }; m.colorNode = mix(vec3(c.r, c.g, c.b), vec3(.30, .235, .165), d); m.roughnessNode = mix(float(o.roughness).add(f.sub(.5).mul(.10)), float(.95), d.mul(1.2).clamp(0, 1)); m.metalnessNode = float(o.metalness || 0).mul(d.oneMinus()); return m
 })()
 export const black = () => mat('black', { color: 0x17181a, roughness: .55, metalness: .15 }), dark = () => mat('dark', { color: 0x25272a, roughness: .50, metalness: .25 }), grey = () => mat('grey', { color: 0x4a4d50, roughness: .42, metalness: .55 }), pad = () => mat('pad', { color: 0x0e0e0f, roughness: .80 }), cloth = () => mat('cloth', { color: 0x0b0b0c, roughness: .98 })
 export const sky = () => mat('sky', { color: 0x1a86c4, roughness: .38, metalness: .1 })
@@ -52,12 +52,15 @@ export class Kit { // gathers geometry by material, one mesh each
   constructor() { this.m = new Map() }
   add(mt, ...gs) { const l = this.m.get(mt) || this.m.set(mt, []).get(mt); for (const g of gs.flat()) { const n = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(n.attributes)) if (!['position', 'normal'].includes(k)) n.deleteAttribute(k); l.push(n) } return this }
   both(mt, f) { return this.add(mt, f(1), f(-1)) }
-  build(name) { const o = new THREE.Group(); o.name = name; for (const [mt, l] of this.m) { const h = new THREE.Mesh(mergeGeometries(l), mt); h.castShadow = h.receiveShadow = true; o.add(h) } return o }
+  /** skin: one material for everything that is painted or moulded, see worn.js */
+  build(name, skin) { const o = new THREE.Group(), all = new Map(this.m), one = []; o.name = name
+    if (skin) for (const [mt, l] of this.m) { const q = mt.userData.coat; if (!q) continue; all.delete(mt); for (const g of l) { const n = g.attributes.position.count, t = new Float32Array(n * 3), r = new Float32Array(n * 2); for (let i = 0; i < n; i++) { q.c.toArray(t, i * 3); r[i * 2] = q.r; r[i * 2 + 1] = q.m } g.setAttribute('tint', new THREE.BufferAttribute(t, 3)); g.setAttribute('rm', new THREE.BufferAttribute(r, 2)); one.push(g) } }
+    if (one.length) all.set(skin, one); for (const [mt, l] of all) { const h = new THREE.Mesh(mergeGeometries(l), mt); h.castShadow = h.receiveShadow = true; o.add(h) } return o }
 }
 export const lights = () => {
   const head = new THREE.MeshStandardNodeMaterial({ color: 0x222222, roughness: .2 }), tail = new THREE.MeshStandardNodeMaterial({ color: 0x300000, roughness: .3 }), glow = uniform(.5)
-  head.emissiveNode = vec3(1, .95, .84).mul(5); // the tail light is rows of small cells behind one red lens; further off they melt into one light
-  const p = positionGeometry.xy.mul(95), e = max(fwidth(p.x), fwidth(p.y)), cell = smoothstep(.62, .10, length(fract(p).sub(.5))).mul(2.1).add(.12); tail.emissiveNode = vec3(1, .03, .015).mul(glow.mul(9).add(.6)).mul(mix(cell, float(.8), smoothstep(.22, .5, e))); return { head, tail, glow }
+  head.emissiveNode = vec3(1, .95, .84).mul(5); // the tail light is a red lens in front of small lamps: even light with faint brighter spots, a touch darker where the lens is seen from the side
+  const p = positionGeometry.mul(130), e = max(fwidth(p.x), max(fwidth(p.y), fwidth(p.z))), spot = smoothstep(.70, 0, length(fract(p.xy).sub(.5))), lens = mix(spot.mul(.9).add(.62), float(1), smoothstep(.2, .5, e)); tail.emissiveNode = vec3(1, .018, .008).mul(glow.mul(8).add(.35)).mul(lens).mul(normalView.z.abs().mul(.45).add(.55)); tail.roughnessNode = float(.12); return { head, tail, glow }
 }
 /** a foot plate, cut out like the real ones, with studs. y: top at the hinge side, x0..x1: its reach */
 export function pedal(k, y, x0, x1, { up = .10, stud = steel, mt = black, half = .118 } = {}) {
