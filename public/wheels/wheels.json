@@ -7,14 +7,6 @@
     "mass": 39, "battery": 2400, "torque": 276, "peak": 9000,
     "topMph": 50, "freeSpinMph": 74, "wobbleMph": 33
   },
-  "lynx": {
-    "name": "LeaperKim Lynx S", "model": null, "volts": 151.2,
-    "size": { "length": 0.510, "width": 0.210, "height": 0.704 },
-    "tire": { "radius": 0.250, "width": 0.084, "knobby": true },
-    "pedal": { "height": 0.212, "x": 0.185 }, "travel": 0.090, "sag": 0.030,
-    "mass": 42.5, "battery": 2700, "torque": 300, "peak": 10000,
-    "topMph": 62, "freeSpinMph": 90, "wobbleMph": 39
-  },
   "oryx": {
     "name": "LeaperKim Oryx", "model": null, "volts": 176.4,
     "size": { "length": 0.585, "width": 0.236, "height": 0.764 },
@@ -22,14 +14,6 @@
     "pedal": { "height": 0.207, "x": 0.188 }, "travel": 0.090, "sag": 0.030,
     "mass": 57.5, "battery": 4700, "torque": 350, "peak": 10500,
     "topMph": 68, "freeSpinMph": 98, "wobbleMph": 43
-  },
-  "extreme": {
-    "name": "Begode Extreme", "model": null, "volts": 134.4,
-    "size": { "length": 0.460, "width": 0.300, "height": 0.722 },
-    "tire": { "radius": 0.229, "width": 0.078, "knobby": true },
-    "pedal": { "height": 0.180, "x": 0.182 }, "travel": 0.115, "sag": 0.036,
-    "mass": 39, "battery": 2400, "torque": 260, "peak": 9000,
-    "topMph": 50, "freeSpinMph": 74, "wobbleMph": 33
   },
   "blitz": {
     "name": "Begode Blitz Pro", "model": null, "volts": 168,
@@ -39,6 +23,32 @@
     "mass": 42, "battery": 3000, "torque": 280, "peak": 8500,
     "topMph": 62, "freeSpinMph": 88, "wobbleMph": 39
   },
+  "aeon": {
+    "name": "Nosfet Aeon", "model": null, "volts": 151.2,
+    "size": { "length": 0.455, "width": 0.212, "height": 0.648 },
+    "tire": { "radius": 0.229, "width": 0.080, "knobby": true },
+    "pedal": { "height": 0.170, "x": 0.184 }, "travel": 0.090, "sag": 0.030,
+    "mass": 29, "battery": 1300, "torque": 225, "peak": 8000,
+    "topMph": 40, "freeSpinMph": 62, "wobbleMph": 31,
+    "est": ["torque", "freeSpinMph", "wobbleMph", "sag"]
+  },
+  "p6": {
+    "name": "InMotion P6", "model": null, "volts": 235.2,
+    "size": { "length": 0.535, "width": 0.209, "height": 0.712 },
+    "tire": { "radius": 0.250, "width": 0.080, "knobby": false },
+    "pedal": { "height": 0.205, "x": 0.180 }, "travel": 0.090, "sag": 0.030,
+    "mass": 51, "battery": 4200, "torque": 300, "peak": 20000,
+    "topMph": 93, "freeSpinMph": 124, "wobbleMph": 47,
+    "feel": { "push": 6.5, "brake": 6.6 }
+  },
+  "lynx": {
+    "name": "LeaperKim Lynx S", "model": null, "volts": 151.2,
+    "size": { "length": 0.510, "width": 0.210, "height": 0.704 },
+    "tire": { "radius": 0.250, "width": 0.084, "knobby": true },
+    "pedal": { "height": 0.212, "x": 0.185 }, "travel": 0.090, "sag": 0.030,
+    "mass": 42.5, "battery": 2700, "torque": 300, "peak": 10000,
+    "topMph": 62, "freeSpinMph": 90, "wobbleMph": 39
+  },
   "panther": {
     "name": "Begode Panther", "model": null, "volts": 168,
     "size": { "length": 0.590, "width": 0.230, "height": 0.776 },
@@ -47,12 +57,48 @@
     "mass": 52.6, "battery": 4400, "torque": 330, "peak": 11000,
     "topMph": 62, "freeSpinMph": 92, "wobbleMph": 42
   },
-  "p6": {
-    "name": "InMotion P6", "model": null, "volts": 235.2,
-    "size": { "length": 0.535, "width": 0.209, "height": 0.712 },
+  "extreme": {
+    "name": "Begode Extreme", "model": null, "volts": 134.4,
+    "size": { "length": 0.460, "width": 0.300, "height": 0.722 },
+    "tire": { "radius": 0.229, "width": 0.078, "knobby": true },
+    "pedal": { "height": 0.180, "x": 0.182 }, "travel": 0.115, "sag": 0.036,
+    "mass": 39, "battery": 2400, "torque": 260, "peak": 9000,
+    "topMph": 50, "freeSpinMph": 74, "wobbleMph": 33
+  },
+  "mten": {
+    "name": "Begode Mten4", "model": null, "volts": 84,
+    "size": { "length": 0.400, "width": 0.192, "height": 0.440 },
+    "tire": { "radius": 0.140, "width": 0.095, "knobby": true },
+    "pedal": { "height": 0.128, "x": 0.150 }, "travel": 0, "sag": 0,
+    "mass": 13, "battery": 750, "torque": 117, "peak": 1500,
+    "topMph": 25, "freeSpinMph": 34, "wobbleMph": 22,
+    "est": ["torque", "wobbleMph", "tire"]
+  },
+  "apex": {
+    "name": "Nosfet Apex", "model": null, "volts": 151.2,
+    "size": { "length": 0.560, "width": 0.206, "height": 0.741 },
+    "tire": { "radius": 0.248, "width": 0.076, "knobby": true },
+    "pedal": { "height": 0.200, "x": 0.182 }, "travel": 0.150, "sag": 0.045,
+    "mass": 38.8, "battery": 2700, "torque": 270, "peak": 8000,
+    "topMph": 56, "freeSpinMph": 78, "wobbleMph": 38,
+    "est": ["torque", "wobbleMph", "sag"]
+  },
+  "sherman": {
+    "name": "LeaperKim Sherman L", "model": null, "volts": 151.2,
+    "size": { "length": 0.575, "width": 0.208, "height": 0.714 },
     "tire": { "radius": 0.250, "width": 0.080, "knobby": false },
-    "pedal": { "height": 0.205, "x": 0.180 }, "travel": 0.090, "sag": 0.030,
-    "mass": 51, "battery": 4200, "torque": 300, "peak": 20000,
-    "topMph": 93, "freeSpinMph": 124, "wobbleMph": 47
+    "pedal": { "height": 0.205, "x": 0.186 }, "travel": 0.090, "sag": 0.030,
+    "mass": 46.5, "battery": 4000, "torque": 280, "peak": 8000,
+    "topMph": 57, "freeSpinMph": 81, "wobbleMph": 42,
+    "est": ["torque", "wobbleMph", "sag"]
+  },
+  "s22": {
+    "name": "KingSong S22 Pro", "model": null, "volts": 126,
+    "size": { "length": 0.582, "width": 0.316, "height": 0.742 },
+    "tire": { "radius": 0.248, "width": 0.078, "knobby": true },
+    "pedal": { "height": 0.191, "x": 0.182 }, "travel": 0.130, "sag": 0.040,
+    "mass": 35, "battery": 2220, "torque": 250, "peak": 8500,
+    "topMph": 43, "freeSpinMph": 65, "wobbleMph": 34,
+    "est": ["wobbleMph", "sag"]
   }
 }

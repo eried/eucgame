@@ -50,17 +50,16 @@ async function boot() {
   THREE.DefaultLoadingManager.onProgress = (u, a, b) => { fill(.6 * Math.min(1, a / Math.max(b, 42))) }
   const step = (s, p) => { $('lt').textContent = s; $('load').className = 'busy'; fill(p); return new Promise(r => { setTimeout(r, 90); requestAnimationFrame(() => requestAnimationFrame(r)) }) }   // let the picture change before the heavy part
   const [T, sp, ln, dn, dd, , wn] = await Promise.all([loadGround(load, tier === 'low' ? .5 : 1), loadSpecs(), load('assets/tex/leather_n.jpg'), load('assets/tex/denim_n.jpg'), load('assets/tex/denim_d.jpg', true), loadRider(), load('assets/tex/linen_n.jpg')])
-  for (const t of [ln, dn, dd]) t.wrapS = t.wrapT = THREE.RepeatWrapping; specs = sp; if (!Object.hasOwn(specs, S.wheel)) S.wheel = 'v14'
+  for (const t of [ln, dn, dd]) t.wrapS = t.wrapT = THREE.RepeatWrapping; specs = sp; if (!Q.has('wheel')) S.wheel = saved('wheel'); if (!Object.hasOwn(specs, S.wheel)) S.wheel = 'v14'
   sky = await skyP; sun = makeSun(scene, TIER)
   await step('Shaping the land', .62); makeLand(scene, T); makeRoad(scene, T); makeLake(scene, T, sky.tex)
   await step('Growing trees', .70); flora = await makeFlora(scene, T, load, TIER)
   await step('Dressing riders', .78); const cloth = { leatherN: ln, denimN: dn, denimD: dd, linenN: wn }
   me.mesh = new RiderMesh(scene, riderMaterials(cloth, LOOKS.black)); foe.mesh = new RiderMesh(scene, riderMaterials(cloth, LOOKS.gio))
-  for (const k in specs) { wheels[k] = await makeWheel(k, specs[k]); scene.add(wheels[k].root) }
-  foe.w = await makeWheel('p6', specs.p6); scene.add(foe.w.root)   // Gio always rides his P6
+  wheel(S.wheel); foe.w = makeWheel('p6', specs.p6); scene.add(foe.w.root)   // Gio always rides his P6
   await step('Charging the phone', .86); await Promise.all([400, 500, 700].map(w => document.fonts.load(w + ' 20px Roboto'))).catch(() => {})
   if (phone && saved('steer') === 'tilt') input.mode = 'tilt'
-  app = new App(specs, { play: () => app.go('scan'), connect, sound: () => { S.mute = !S.mute; sound.mute(S.mute); keep({ mute: S.mute }) }, units: () => { units = units === 'mph' ? 'km/h' : 'mph'; keep({ units }) }, quality: () => { const o = Object.keys(TIERS), u = new URL(location.href); keep({ q: o[(o.indexOf(tier) + 1) % o.length] }); u.searchParams.delete('q'); u.href === location.href ? location.reload() : location.assign(u) }, steer: async () => { const t = input.mode === 'touch' && await input.tiltOn(); if (!t) input.tiltOff(); keep({ steer: input.mode }); app.dirty = true } }, stats)
+  app = new App(specs, { play: () => { app.go('scan'); if (saved('wheel')) app.show(S.wheel) }, connect, sound: () => { S.mute = !S.mute; sound.mute(S.mute); keep({ mute: S.mute }) }, units: () => { units = units === 'mph' ? 'km/h' : 'mph'; keep({ units }) }, quality: () => { const o = Object.keys(TIERS), u = new URL(location.href); keep({ q: o[(o.indexOf(tier) + 1) % o.length] }); u.searchParams.delete('q'); u.href === location.href ? location.reload() : location.assign(u) }, steer: async () => { const t = input.mode === 'touch' && await input.tiltOn(); if (!t) input.tiltOff(); keep({ steer: input.mode }); app.dirty = true } }, stats)
   held3 = await makePhone(cloth, app.c, renderer); scene.add(held3.root)
   traffic = new Traffic(scene, phone ? 5 : 7); fx = new Fx(scene); shards = new Shards(scene, SUN, phone ? 80 : 160); glare = new Glare(scene, traffic.cars.length); rush = new Rush(scene, phone ? 70 : 130); post = new Post(renderer, scene, camera, TIER.post); meter = new Meter(renderer, $('stats'), post, tier)
   $('gpu').textContent = /^intel/i.test(meter.gpu) && !phone ? 'Running on Intel graphics. If this computer has a bigger GPU, set the browser to High performance in the Windows graphics settings.' : meter.gpu.startsWith('WebGL') ? 'No WebGPU here, so this runs on WebGL and is slower.' : ''; setWheel(S.wheel); size(); toMenu(); ready = true
@@ -95,9 +94,11 @@ const pauseSound = () => { $('psound').lastElementChild.textContent = S.mute ? '
 $('pagain').querySelector('path').setAttribute('d', ICON.replay); $('pmenu').querySelector('path').setAttribute('d', ICON.bluetooth)
 $('pgo').onclick = () => { if (input.mode === 'tilt') input.tiltOn(); pause(false) }; $('pagain').onclick = () => { pause(false); start() }; $('pmenu').onclick = () => toMenu(); $('psound').onclick = () => { S.mute = !S.mute; sound.mute(S.mute); keep({ mute: S.mute }); if (app) app.dirty = true; pauseSound() }; $('pause').onclick = e => { if (e.target === $('pause')) pause(false) }
 /** a wheel was tapped on the phone: link to it, then pull the camera back and ride. Runs inside the tap, so sound and the motion question are allowed */
-function connect(k) { if (input.mode === 'tilt') input.tiltOn(); sound.start(); sound.mute(S.mute); setWheel(k); S.link = 0 }
+function connect(k) { if (input.mode === 'tilt') input.tiltOn(); sound.start(); sound.mute(S.mute); S.want = k; S.link = 0; keep({ wheel: k }) }
+/** a wheel is built the first time somebody picks it, while the phone says "Connecting" */
+const wheel = k => wheels[k] ||= (() => { const w = makeWheel(k, specs[k]); w.root.traverse(o => { if (o.isMesh && o.castShadow) o.layers.enable(NEAR) }); scene.add(w.root); S.fresh = 4; return w })()
 function setWheel(k) {
-  S.wheel = k; me.w = wheels[k]
+  S.wheel = k; me.w = wheel(k)
   for (const j in wheels) wheels[j].root.visible = j === k; me.ride = new Ride(specs[k]); foe.ride = new Ride(specs.p6); place(START)
 }
 function place(s, lat = R.LANE, v = 0, heading) { me.ride.soc = foe.ride.soc = 1; me.ride.reset(s, lat, v); if (heading !== undefined) me.ride.heading = heading; foe.ride.reset(s + 5, R.LANE * .3); foe.ride.dist = 5; me.doll = null; for (const a of [me, foe]) { a.poser = new Poser(); for (let i = 0; i < 60; i++) a.poser.update(a.ride, 1 / 60) } traffic.reset(s); S.cam.hard = true }
@@ -117,9 +118,15 @@ input.on.key = c => {
 const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(), look2 = { x: 0, y: 0 }
 function onScreen(x, y) { ptr.set(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2); ray.near = 0; ray.setFromCamera(ptr, camera); const h = ray.intersectObject(held3.screen)[0]; return h ? [h.uv.x * AW, (1 - h.uv.y) * AH] : [] }
 addEventListener('pointermove', e => { if (!ready) return; if (S.mode !== 'menu') { canvas.style.cursor = ''; return } if (e.pointerType !== 'mouse') return; look2.x = e.clientX / innerWidth * 2 - 1; look2.y = e.clientY / innerHeight * 2 - 1; canvas.style.cursor = app.hover(...onScreen(e.clientX, e.clientY)) ? 'pointer' : '' })
-canvas.addEventListener('click', e => { if (ready && S.mode === 'menu') app.tap(...onScreen(e.clientX, e.clientY)) })
+/** the list of wheels follows the finger or the mouse and glides on; what was dragged is no tap */
+let pan = null, panned = false; const inList = () => ready && S.mode === 'menu' && app.screen === 'scan'
+canvas.addEventListener('pointerdown', e => { panned = false; const y = inList() ? onScreen(e.clientX, e.clientY)[1] : undefined; pan = y === undefined ? null : { y, v: 0, t: e.timeStamp } })
+addEventListener('pointermove', e => { if (!pan) return; const y = onScreen(e.clientX, e.clientY)[1]; if (y === undefined || (!panned && Math.abs(y - pan.y) < 9)) return; if (panned) { pan.v = lerp(pan.v, (pan.y - y) * 1000 / Math.max(4, e.timeStamp - pan.t), .5); app.drag(pan.y - y) } panned = true; pan.y = y; pan.t = e.timeStamp })
+for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (pan && panned) app.drag(0, e.timeStamp - pan.t > 90 ? 0 : clamp(pan.v, -2600, 2600)); pan = null })
+canvas.addEventListener('wheel', e => { if (inList()) app.drag(e.deltaY * (e.deltaMode ? 26 : .7)) }, { passive: true })
+canvas.addEventListener('click', e => { if (ready && !panned && S.mode === 'menu') app.tap(...onScreen(e.clientX, e.clientY)) })
 input.on.down = () => { if (S.mode === 'crash' && S.rt > 1.2) again() }
-input.on.tap = (x, y) => { if (ready && S.mode === 'menu') app.tap(...onScreen(x, y)) }
+input.on.tap = (x, y) => { if (ready && !panned && S.mode === 'menu') app.tap(...onScreen(x, y)) }
 /** the phone buzzes with the wheel: beep, tiltback, fall. Not on iPhones: Safari has no vibration */
 let buzzT = 0
 function buzz(p, every) { const n = performance.now(); if (!touch() || S.mute || n < buzzT) return; buzzT = n + every; navigator.vibrate?.(p) }
@@ -157,7 +164,7 @@ function summary() {
 const near = []
 function tick(dt) {
   const r = me.ride, f = foe.ride; S.t += dt
-  if (S.mode === 'menu') { if (S.link !== null) { S.link += dt; if (app.screen === 'scan' && S.link > .95) { app.go2('link'); sound.chime() } if (S.link > 1.75) launch() } if (app.update(dt)) held3.tex.needsUpdate = true }
+  if (S.mode === 'menu') { if (S.link !== null) { S.link += dt; if (S.want && S.link > .06) { setWheel(S.want); S.want = null } if (S.fresh) { S.fresh--; me.w.root.traverse(o => { if (o.isMesh) o.frustumCulled = !S.fresh }) } if (app.screen === 'scan' && S.link > .95) { app.go2('link'); sound.chime() } if (S.link > 1.75) launch() } if (app.update(dt)) held3.tex.needsUpdate = true }
   if (S.intro < 1) { S.intro = Math.min(1, S.intro + dt / (CALM ? .4 : 2.2)); if (S.intro > .8 && document.body.classList.contains('intro')) mode('') }
   const hands = S.mode === 'menu' ? 1 : S.intro < 1 ? 1 - smooth(.04, .55, S.intro) : 0, wait = S.intro < .72
   const riding = S.mode === 'ride' || S.mode === 'done', n = Math.max(1, Math.ceil(dt * 120 - 1e-6)), h = dt / n

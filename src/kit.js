@@ -16,7 +16,7 @@ const mat = (k, o) => wiped ? M[k + '-'] ||= new THREE.MeshStandardNodeMaterial(
 })()
 export const black = () => mat('black', { color: 0x17181a, roughness: .55, metalness: .15 }), dark = () => mat('dark', { color: 0x25272a, roughness: .50, metalness: .25 }), grey = () => mat('grey', { color: 0x4a4d50, roughness: .42, metalness: .55 }), pad = () => mat('pad', { color: 0x0e0e0f, roughness: .80 }), cloth = () => mat('cloth', { color: 0x0b0b0c, roughness: .98 })
 export const orange = () => mat('orange', { color: 0xf0560c, roughness: .40, metalness: .1 }), anodised = () => mat('anodised', { color: 0xf25a10, roughness: .28, metalness: .65 }), red = () => mat('red', { color: 0xc4161a, roughness: .28, metalness: .5 }), amber = () => mat('amber', { color: 0xf0a010, roughness: .35 }), cyan = () => mat('cyan', { color: 0x0a84c4, roughness: .30, metalness: .3 })
-export const steel = () => mat('steel', { color: 0xb4b8bc, roughness: .25, metalness: .95 }), chrome = () => M.chrome ||= new THREE.MeshStandardNodeMaterial({ color: 0xb9bec2, roughness: .16, metalness: 1 }), gold = () => mat('gold', { color: 0xc99a3c, roughness: .30, metalness: .9 }), white = () => mat('white', { color: 0xe2e4e4, roughness: .30, metalness: .1 }), carbon = () => mat('carbon', { color: 0x1d1f22, roughness: .22, metalness: .35 })
+export const steel = () => mat('steel', { color: 0xb4b8bc, roughness: .25, metalness: .95 }), chrome = () => M.chrome ||= new THREE.MeshStandardNodeMaterial({ color: 0xb9bec2, roughness: .16, metalness: 1 }), gold = () => mat('gold', { color: 0xc99a3c, roughness: .30, metalness: .9 }), white = () => mat('white', { color: 0xe2e4e4, roughness: .30, metalness: .1 }), carbon = () => mat('carbon', { color: 0x1d1f22, roughness: .22, metalness: .35 }), alu = () => mat('alu', { color: 0x9da2a6, roughness: .40, metalness: .75 }), indigo = () => mat('indigo', { color: 0x1a1c74, roughness: .55, metalness: .1 })
 /** a light strip that is always on */
 export const led = (k, c, p) => M['led' + k] ||= (() => { const m = new THREE.MeshStandardNodeMaterial({ color: 0x111111, roughness: .3 }); m.emissiveNode = vec3(...new THREE.Color(c).toArray()).mul(p); return m })()
 
@@ -34,8 +34,13 @@ const cut = (pts, depth, bevel, r, holes) => {
 export const plate = (pts, x0, x1, bevel = .004, r = .008, holes = []) => flip(cut(pts, Math.abs(x1 - x0), bevel, r, holes).applyMatrix4(new THREE.Matrix4().set(0, 0, 1, Math.min(x0, x1) + bevel, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1)))
 /** flat piece from a top outline [x,z], y0 to y1 */
 export const deck = (pts, y0, y1, bevel = .003, r = .006, holes = []) => flip(cut(pts, y1 - y0, bevel, r, holes).applyMatrix4(new THREE.Matrix4().set(1, 0, 0, 0, 0, 0, 1, y0 + bevel, 0, 1, 0, 0, 0, 0, 0, 1)))
+/** flat piece from a front outline [x,y], z0 to z1 */
+export const face = (pts, z0, z1, bevel = .003, r = .006, holes = []) => plate(pts, -z1, -z0, bevel, r, holes).rotateY(Math.PI / 2)
+/** tip a side piece inwards above y0. rake: slide it back by k for every metre above y0 */
+export const lean = (g, s, y0, a) => g.translate(0, -y0, 0).rotateZ(s * a).translate(0, y0, 0), rake = (g, y0, k) => g.applyMatrix4(new THREE.Matrix4().set(1, 0, 0, 0, 0, 1, 0, 0, 0, k, 1, -k * y0, 0, 0, 0, 1))
+export const ring = (r, t, z) => new THREE.TorusGeometry(r, t, 8, 40).translate(0, 0, z)
 export const tube = (pts, r, n = 7) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p)), false, 'catmullrom', .25), pts.length * n, r, 8)
-export const bar = (y, z, r, w) => new THREE.CylinderGeometry(r, r, w, 14).rotateZ(Math.PI / 2).translate(0, y, z)
+export const bar = (y, z, r, w, n = 14) => new THREE.CylinderGeometry(r, r, w, n).rotateZ(Math.PI / 2).translate(0, y, z)
 export const rod = (x, z, y0, y1, r) => new THREE.CylinderGeometry(r, r, y1 - y0, 16).translate(x, (y0 + y1) / 2, z)
 /** screw heads on the outside, at [z,y] */
 export const bolts = (x, pts, r = .0045) => pts.map(([z, y]) => new THREE.CylinderGeometry(r, r, .003, 8).rotateZ(Math.PI / 2).translate(x, y, z))

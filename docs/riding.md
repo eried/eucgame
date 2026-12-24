@@ -22,7 +22,7 @@ Touch is the default. Tilt: iOS asks permission for motion sensors after a tap, 
 ## Risk loop (design)
 - Load = speed + punch + hill + low battery. Beeps, then tiltback, then cutout and ragdoll.
 - Holding a straight line at high speed builds wobble; a carve or a gentle brake clears it.
-- Hard braking downhill also uses up the margin.
+- Hard braking at speed shakes the wheel into a wobble. Hard braking downhill also uses up the margin.
 - The push fades with speed: the motor gives its peak power, no more (85 % reaches the road, a guess). Hills slow the wheel down or push it on.
 - The wheel leans slower at speed: its spin resists (feel, not measured).
 - 100 % PWM is a fall, at once. Leaning into tiltback for more than a second gets there.

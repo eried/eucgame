@@ -2,7 +2,7 @@
 import { ICON } from './icons.js'
 import { clamp } from './util.js'
 
-export const short = n => n.replace(/^(InMotion|Begode|LeaperKim) /, '')   // the maker's name left out
+export const short = n => n.replace(/^(InMotion|Begode|LeaperKim|KingSong|Nosfet) /, '')   // the maker's name left out
 
 export const C = { bg: '#0D0D0D', tile: '#2A2A2A', off: '#1A1A1A', text: '#E0E0E0', dim: '#9E9E9E', faint: '#6E6E6E', teal: '#26C6DA', green: '#66BB6A', live: '#2ECC40', blue: '#4FC3F7', orange: '#FFA726', red: '#EF5350', line: '#3A3A3A' }
 const SHEET = '#0a0c1080', paths = {}, FONT = 'Roboto, "Segoe UI", system-ui, sans-serif'
@@ -25,27 +25,33 @@ export function tile(g, x, y, w, h, label, value, color, spark, ink) {
 }
 
 export const W = 405, H = 900
+const LIST = { y: 244, h: 634, row: 78 }   // where the wheels are listed: from y, h high, one every row units
 /** on: play(), connect(id), sound(), units(), quality(), steer(); get: what the tiles show */
 export class App {
   constructor(specs, on, get) { this.specs = specs; this.on = on; this.get = get; this.c = document.createElement('canvas'); this.s = 2; this.c.width = W * this.s; this.c.height = H * this.s; this.g = this.c.getContext('2d'); this.go('home') }
-  go(screen) { this.screen = screen; this.t = 0; this.hits = []; this.sel = null; this.over = null; this.focus = 0; this.dirty = true; this.last = -1 }
+  go(screen) { this.screen = screen; this.t = 0; this.hits = []; this.sel = null; this.over = null; this.focus = 0; this.scroll = this.glide = 0; this.dirty = true; this.last = -1 }
   /** change screen, keep the wheel */
   go2(screen) { const s = this.sel; this.go(screen); this.sel = s }
-  hit(x, y) { return this.hits.find(h => x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) }
+  /** move the list of wheels; v: it glides on at this speed */
+  drag(dy, v = 0) { if (this.screen !== 'scan' || this.sel) return; this.scroll = clamp(this.scroll + dy, 0, Math.max(0, Object.keys(this.specs).length * LIST.row - LIST.h)); this.glide = v; this.dirty = true }
+  /** put the mark on a wheel and bring it into view */
+  show(id) { const i = Object.keys(this.specs).indexOf(id); if (i < 0) return; this.focus = i; this.drag(clamp(this.scroll, (i + 1) * LIST.row - LIST.h, i * LIST.row) - this.scroll) }
+  hit(x, y) { return this.hits.find(h => !h.out && x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) }
   hover(x, y) { const h = x === undefined ? null : this.hit(x, y); if (h?.id !== this.over) { this.over = h?.id ?? null; this.dirty = true } return !!h }
-  tap(x, y) { const h = this.hit(x, y); if (h) { this.press = h.id; this.pressT = 0; h.f(); this.dirty = true } return !!h }
+  tap(x, y) { return this.run(this.hit(x, y)) }
+  run(h) { if (h) { this.press = h.id; this.pressT = 0; h.f(); this.dirty = true } return !!h }
   key(c) {
     if (this.screen === 'help' && /Enter|Space|Escape/.test(c)) return this.go('home')
     if (this.screen === 'home') { if (c === 'Enter' || c === 'Space') this.on.play(); return }
-    if (this.screen !== 'scan' || this.sel) return; const ids = Object.keys(this.specs); if (/^Arrow/.test(c)) { this.focus = (this.focus + (/Left|Up/.test(c) ? ids.length - 1 : 1)) % ids.length; this.dirty = true } if (c === 'Enter' || c === 'Space') this.pick(ids[this.focus]); if (c === 'Escape') this.go('home')
+    if (this.screen !== 'scan' || this.sel) return; const ids = Object.keys(this.specs); if (/^Arrow/.test(c)) { this.focus = (this.focus + (/Left|Up/.test(c) ? ids.length - 1 : 1)) % ids.length; this.show(ids[this.focus]) } if (c === 'Enter' || c === 'Space') this.pick(ids[this.focus]); if (c === 'Escape') this.go('home')
   }
   pick(id) { if (this.sel) return; this.sel = id; this.selT = this.t; this.dirty = true; this.on.connect(id) }
   /** true when the picture changed */
-  update(dt) { this.t += dt; if (this.press) { this.pressT += dt; this.dirty = true; if (this.pressT > .18) this.press = null } const live = this.screen === 'scan' || this.screen === 'link', tick = Math.floor(this.t * 30); if (live && tick !== this.last) { this.last = tick; this.dirty = true } if (!this.dirty) return false; this.dirty = false; this.draw(); this.keys(); return true }
+  update(dt) { this.t += dt; if (this.glide) { this.drag(this.glide * dt, Math.abs(this.glide) < 12 ? 0 : this.glide * Math.exp(-dt * 3.5)) } if (this.press) { this.pressT += dt; this.dirty = true; if (this.pressT > .18) this.press = null } const live = this.screen === 'scan' || this.screen === 'link', tick = Math.floor(this.t * 30); if (live && tick !== this.last) { this.last = tick; this.dirty = true } if (!this.dirty) return false; this.dirty = false; this.draw(); this.keys(); return true }
   /** real buttons behind the drawn ones, for Tab, Enter and screen readers */
   keys() {
     const box = document.getElementById('keys'), sig = this.hits.map(h => h.id + h.label).join(); if (!box || sig === this.sig) return; this.sig = sig; const keep = box.contains(document.activeElement) && document.activeElement.dataset.id
-    box.replaceChildren(...this.hits.map(h => { const b = document.createElement('button'); b.textContent = h.label; b.dataset.id = h.id; b.onclick = () => { const n = this.hits.find(q => q.id === h.id); n && this.tap(n.x + 1, n.y + 1) }; b.onfocus = () => { this.focused = h.id; this.dirty = true }; b.onblur = () => { this.focused = null; this.dirty = true }; return b })); if (keep !== false) (box.querySelector(`[data-id="${keep}"]`) || box.firstChild)?.focus()
+    box.replaceChildren(...this.hits.map(h => { const b = document.createElement('button'); b.textContent = h.label; b.dataset.id = h.id; b.onclick = () => { const n = this.hits.find(q => q.id === h.id); this.run(n) }; b.onfocus = () => { this.focused = h.id; if (this.screen === 'scan') this.show(h.id); this.dirty = true }; b.onblur = () => { this.focused = null; this.dirty = true }; return b })); if (keep !== false) (box.querySelector(`[data-id="${keep}"]`) || box.firstChild)?.focus()
   }
 
   btn(id, x, y, w, h, ic, label, f, { on, color = C.teal, off, ink: own } = {}) {
@@ -73,15 +79,19 @@ export class App {
   }
   bar(title) { const g = this.g; icon(g, 'arrow_back', 28, 80, 24, C.text); text(g, title, 56, 81, 21, C.text); if (!this.sel) this.hits.push({ id: 'back', label: 'Back', x: 4, y: 56, w: 50, h: 48, f: () => this.go('home') }) }
   scan() {
-    const g = this.g, t = this.t, sel = this.sel; this.bar('Connect to wheel')
+    const g = this.g, t = this.t, sel = this.sel, { y: top, h: high, row } = LIST, all = Object.entries(this.specs); this.bar('Connect to wheel')
     const a = t * 5; g.lineWidth = 4; g.lineCap = 'round'; g.strokeStyle = C.teal; g.beginPath(); g.arc(40, 146, 17, a, a + 1.2 + Math.sin(t * 3) * .9 + 1.2); g.stroke(); text(g, sel ? `Connecting to ${short(this.specs[sel].name)}…` : 'Searching…', 74, 147, 17, C.text)
     text(g, 'Show all devices', 16, 200, 17, C.text); text(g, 'Turn on if your wheel does not appear.', 16, 222, 13, C.dim); g.lineWidth = 2; g.strokeStyle = C.faint; g.beginPath(); g.roundRect(338, 194, 50, 30, 15); g.stroke(); g.fillStyle = C.faint; g.beginPath(); g.arc(353, 209, 8, 0, 7); g.fill()
-    Object.entries(this.specs).forEach(([id, s], i) => {
-      const at = .45 + i * .22; if (t < at) return; const k = Math.min(1, (t - at) / .2), y = 250 + i * 85 + (1 - k) * 14, mph = this.get().units === 'mph'; g.globalAlpha = k; const hot = this.over === id || (!this.over && this.focus === i && !sel) || sel === id
-      rect(g, 16, y, 373, 77, 12, C.tile, k * (sel && sel !== id ? .4 : 1)); if (hot) { g.strokeStyle = C.teal; g.lineWidth = 2; g.globalAlpha = k * .9; g.beginPath(); g.roundRect(17, y + 1, 371, 75, 11); g.stroke() } g.globalAlpha = 1
-      const al = k * (sel && sel !== id ? .4 : 1); icon(g, 'bluetooth', 44, y + 38, 26, C.teal, al); text(g, s.name, 70, y + 28, 20, C.text, { alpha: al }); text(g, `${mph ? s.topMph + ' mph' : Math.round(s.topMph * 1.609) + ' km/h'} · ${s.mass} kg · ${s.torque} N·m`, 70, y + 54, 14, C.dim, { alpha: al })
-      text(g, `${-41 - i * 9 - (Math.floor(t * 1.5 + i) % 3)} dBm`, 374, y + 28, 13, C.dim, { a: 'right', alpha: al }); if (!sel) this.hits.push({ id, label: 'Connect ' + this.specs[id].name, x: 16, y, w: 373, h: 77, f: () => this.pick(id) })
+    g.save(); g.beginPath(); g.rect(0, top, W, high); g.clip()
+    all.forEach(([id, s], i) => {
+      const at = .35 + i * .15; if (t < at) return; const k = Math.min(1, (t - at) / .2), y = top + 4 + i * row - this.scroll + (1 - k) * 14, out = y > top + high - 30 || y < top - 45; if (!sel) this.hits.push({ id, label: 'Connect ' + s.name, x: 16, y: Math.max(y, top), w: 373, h: y < top ? y + 70 - top : 70, out, f: () => this.pick(id) }); if (y > top + high || y < top - row) return; const mph = this.get().units === 'mph'; g.globalAlpha = k; const hot = this.over === id || (!this.over && this.focus === i && !sel) || sel === id
+      rect(g, 16, y, 373, 70, 12, C.tile, k * (sel && sel !== id ? .4 : 1)); if (hot) { g.strokeStyle = C.teal; g.lineWidth = 2; g.globalAlpha = k * .9; g.beginPath(); g.roundRect(17, y + 1, 371, 68, 11); g.stroke() } g.globalAlpha = 1
+      const al = k * (sel && sel !== id ? .4 : 1); icon(g, 'bluetooth', 44, y + 35, 26, C.teal, al); text(g, s.name, 70, y + 25, 20, C.text, { alpha: al }); text(g, `${mph ? s.topMph + ' mph' : Math.round(s.topMph * 1.609) + ' km/h'} · ${s.mass} kg · ${s.torque} N·m`, 70, y + 50, 14, C.dim, { alpha: al })
+      text(g, `${-41 - i * 4 - (Math.floor(t * 1.5 + i) % 3)} dBm`, 374, y + 25, 13, C.dim, { a: 'right', alpha: al })
     })
+    // more above or below: the list fades out there, and a thin bar shows where you are
+    const reach = all.length * row - high; if (reach > 0 && t > 1.6) { for (const [a, y0, y1] of [[this.scroll, top, top + 34], [reach - this.scroll, top + high, top + high - 60]]) if (a > 1) { const f = g.createLinearGradient(0, y0, 0, y1); f.addColorStop(0, C.bg); f.addColorStop(1, C.bg + '00'); g.fillStyle = f; g.fillRect(0, Math.min(y0, y1), W, Math.abs(y1 - y0)) } const h = high * high / (high + reach); rect(g, 397, top + (high - h) * this.scroll / reach, 3, h, 1.5, C.dim, .55) }
+    g.restore()
   }
   help() {
     const g = this.g; this.bar('How to ride'); const { phone: ph, steer } = this.get()

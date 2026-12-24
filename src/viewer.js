@@ -11,7 +11,7 @@ await makeSky(scene, renderer, load); const sun = makeSun(scene, { near: 2048, f
 const T = { leatherN: await load('assets/tex/leather_n.jpg'), linenN: await load('assets/tex/linen_n.jpg'), denimN: await load('assets/tex/denim_n.jpg'), denimD: await load('assets/tex/denim_d.jpg', true) }; for (const k in T) T[k].wrapS = T[k].wrapT = THREE.RepeatWrapping
 const fl = new THREE.Mesh(new THREE.CircleGeometry(30, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardNodeMaterial({ color: 0x55524e, roughness: .9 })); fl.receiveShadow = true; scene.add(fl)
 await loadRider(); const specs = await loadSpecs(), t0 = performance.now(), mats = riderMaterials(T, LOOKS[q.look || 'black']), wheels = {}, rm = new RiderMesh(scene, mats)
-for (const k in specs) { wheels[k] = await makeWheel(k, specs[k]); scene.add(wheels[k].root) }
+for (const k in specs) { wheels[k] = makeWheel(k, specs[k]); scene.add(wheels[k].root) }
 console.log('build', performance.now() - t0 | 0, 'tris', rm.meshes.map(m => m.geometry.index.count / 3 | 0).join())
 window.rm = rm; window.THREE = THREE; window.TSL = await import('three/tsl')
 window.view = async (o) => {

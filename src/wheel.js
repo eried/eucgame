@@ -1,11 +1,10 @@
 // The wheels. Built from code, or a GLB model if wheels.json names one (docs/wheels.md). Metres, origin where the tyre touches the ground, forward is -Z.
 import * as THREE from 'three/webgpu'
 import { positionLocal, positionGeometry, vec3, float, length, smoothstep, mix, uniform, fract, abs, atan, fwidth, max, mx_noise_float } from 'three/tsl'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { Kit, rbox } from './kit.js'
 import { BODIES } from './bodies.js'
 
-export const loadSpecs = () => fetch('wheels/wheels.json').then(r => r.json())
+export const loadSpecs = async () => { const s = await (await fetch('wheels/wheels.json')).json(); for (const k in s) if (s[k].model) { const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js'); s[k].scene = (await new GLTFLoader().loadAsync('wheels/' + s[k].model)).scene } return s }
 
 /** a tread block: the top is smaller than the foot, so its edges catch the light */
 const lug = (w, h, d) => { const g = new THREE.BoxGeometry(w, h, d).toNonIndexed(), p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) p.setXYZ(i, p.getX(i) * .84, p.getY(i), p.getZ(i) * .82); g.computeVertexNormals(); return g }
@@ -44,10 +43,10 @@ function tyre({ radius: R, width: W, knobby }, { rim: kr, hub: kh, spokes = 0, m
   const o = k.build('tire'); if (haze) o.add(haze); return o
 }
 
-export async function makeWheel(id, sp) {
+export function makeWheel(id, sp) {
   const root = new THREE.Group(), r = sp.tire.radius, fast = uniform(0), body = new THREE.Group(); let tire, glow = { value: 0 }, shocks = [], links = []; root.name = id
   if (sp.model) {
-    const g = (await new GLTFLoader().loadAsync('wheels/' + sp.model)).scene
+    const g = sp.scene.clone()
     g.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true })
     const t = g.getObjectByName('tire'); tire = new THREE.Group(); g.updateMatrixWorld(true)
     if (t) { tire.position.y = r; root.add(tire); tire.updateMatrixWorld(true); tire.attach(t) }
