@@ -1,6 +1,6 @@
 // Sky, sun, haze and the two shadow maps: one big map baked once for the still world, one small map that follows the rider.
 import * as THREE from 'three/webgpu'
-import { Fn, float, vec2, vec3, vec4, color, uniform, texture, positionWorld, cameraPosition, normalize, dot, pow, max, min, mix, exp, smoothstep, saturate, fog, equirectUV, positionLocal, shadow, length, clamp, abs } from 'three/tsl'
+import { Fn, float, vec2, vec3, vec4, color, uniform, texture, positionWorld, cameraPosition, normalize, dot, pow, max, min, mix, exp, smoothstep, saturate, time, varying, fog, equirectUV, positionLocal, shadow, length, clamp, abs } from 'three/tsl'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 
 const PHOTO = .672, AZ = PHOTO - .50, EL = 13.5 * Math.PI / 180  // PHOTO: where the sky picture is brightest. The whole sky is turned so the sun stands ahead at the start and again on the long stretches
@@ -24,39 +24,42 @@ export const hazeAmount = Fn(([p]) => {
 
 /** what shiny things mirror must match what you see: as bright as the visible sky, and golden hills below the horizon instead of pale haze */
 function fitSky(t, gain = .56, cap = 3) {
-  const { data: d, width: W, height: H } = t.image, half = d instanceof Uint16Array, get = half ? THREE.DataUtils.fromHalfFloat : v => v, put = half ? THREE.DataUtils.toHalfFloat : v => v, land = [.27, .205, .115]
-  for (let y = 0, i = 0; y < H; y++) { const el = 90 - (y + .5) / H * 180, g = THREE.MathUtils.smoothstep(-el, -7, -1)
-    for (let x = 0; x < W; x++, i += 4) { const m = Math.max(get(d[i]), get(d[i + 1]), get(d[i + 2])) * gain, k = gain * (m > cap ? cap / m : 1); for (let c = 0; c < 3; c++) d[i + c] = put(get(d[i + c]) * k * (1 - g) + land[c] * g) } }
+  const { data: d, width: W, height: H } = t.image, half = d instanceof Uint16Array, get = half ? THREE.DataUtils.fromHalfFloat : v => v, put = half ? THREE.DataUtils.toHalfFloat : v => v, land = [.27, .205, .115], road = [.085, .075, .066]   // below: golden hills near the horizon, grey road further down
+  for (let y = 0, i = 0; y < H; y++) { const el = 90 - (y + .5) / H * 180, g = THREE.MathUtils.smoothstep(-el, -7, -1), r = THREE.MathUtils.smoothstep(-el, 6, 28)
+    for (let x = 0; x < W; x++, i += 4) { const m = Math.max(get(d[i]), get(d[i + 1]), get(d[i + 2])) * gain, k = gain * (m > cap ? cap / m : 1); for (let c = 0; c < 3; c++) d[i + c] = put(get(d[i + c]) * k * (1 - g) + (land[c] * (1 - r) + road[c] * r) * g) } }
   t.needsUpdate = true
 }
+
+/** the visible sky along d: the photo (top 2176 of 4096 rows) and a haze band on the horizon */
+export const look = (t, d) => { const u = equirectUV(d).add(vec2(TURN, 0)), v = u.y.oneMinus().mul(4096 / 2176); return mix(pow(texture(t, vec2(u.x, v.clamp(.001, .985).oneMinus())).level(0).rgb, vec3(1.12)).mul(1.35), hazeColor(d), exp(max(d.y, 0).mul(-9)).mul(.72)) }
 
 export async function makeSky(scene, renderer, load) {
   const [tex, hdr] = await Promise.all([load('assets/sky.jpg', true), new HDRLoader().loadAsync('assets/sky_1k.hdr')]); tex.wrapS = THREE.RepeatWrapping; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter
   hdr.mapping = THREE.EquirectangularReflectionMapping
-  fitSky(hdr); scene.environment = hdr; scene.environmentRotation.y = AZ - PHOTO; scene.environmentIntensity = 1
-  scene.add(new THREE.HemisphereLight(0xa8c2e6, 0x7a6440, .45))         // soft light only, no mirror image
+  fitSky(hdr); scene.environment = hdr; scene.environmentRotation.y = AZ - PHOTO; scene.environmentIntensity = .76
+  scene.add(new THREE.HemisphereLight(0xa8c2e6, 0x7a6440, .34))         // soft light only, no mirror image
 
   const m = new THREE.NodeMaterial(); m.side = THREE.BackSide; m.depthWrite = false; m.fog = false
   m.colorNode = Fn(() => {
-    const d = normalize(positionWorld.sub(cameraPosition)), uv = equirectUV(d).add(vec2(TURN, 0))
-    const v = uv.y.oneMinus().mul(4096 / 2176)                          // the picture is the top 2176 of 4096 rows
-    const c = texture(tex, vec2(uv.x, v.clamp(.001, .985).oneMinus())).level(0).rgb
+    const d = normalize(positionWorld.sub(cameraPosition))
     const s = saturate(dot(d, sunDir))
-    const sky = pow(c, vec3(1.12)).mul(1.35)
-    const hot = vec3(1.0, .72, .42).mul(pow(s, 90).mul(.9)).add(vec3(1.0, .82, .58).mul(pow(s, 900).mul(5))).add(vec3(1, .9, .72).mul(smoothstep(.99995, .99998, s).mul(160)))
-    const low = exp(max(d.y, 0).mul(-9))                                // haze band on the horizon
-    return vec4(mix(sky, hazeColor(d), low.mul(.72)).add(hot), 1)
+    const hot = vec3(1.0, .72, .42).mul(pow(s, 90).mul(.9)).add(vec3(1.0, .82, .58).mul(pow(s, 900).mul(8))).add(vec3(1, .90, .74).mul(pow(s, 9000).mul(9))).add(vec3(1, .9, .72).mul(smoothstep(.99995, .99998, s).mul(160)))
+    return vec4(look(tex, d).add(hot), 1)
   })()
   const dome = new THREE.Mesh(new THREE.SphereGeometry(7000, 48, 24), m); dome.frustumCulled = false; dome.renderOrder = 10
   scene.add(dome)
-  scene.fogNode = fog(hazeColor(normalize(positionWorld.sub(cameraPosition))), hazeAmount(positionWorld))
+  // far hills fade into the sky that is behind them: the same picture, very small and soft
+  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 68; const g2 = cv.getContext('2d'); g2.imageSmoothingQuality = 'high'; g2.drawImage(tex.image, 0, 0, 128, 68)
+  const soft = new THREE.CanvasTexture(cv); soft.colorSpace = THREE.SRGBColorSpace; soft.wrapS = THREE.RepeatWrapping; soft.generateMipmaps = false; soft.minFilter = THREE.LinearFilter
+  const fd = normalize(positionWorld.sub(cameraPosition))
+  scene.fogNode = fog(look(soft, normalize(vec3(fd.x, max(fd.y, .012), fd.z))).add(vec3(1, .72, .42).mul(pow(saturate(dot(fd, sunDir)), 90).mul(.9))), hazeAmount(positionWorld))
   return { dome, tex }
 }
 
 class Proxy extends THREE.Object3D { constructor() { super(); this.target = new THREE.Object3D() } }
 
-export function makeSun(scene, { near = 2048, far = 8192 } = {}) {
-  const sun = new THREE.DirectionalLight(0xffc98f, 5.6); sun.castShadow = true
+export function makeSun(scene, { near = 2048, far = 8192 } = {}, noise = null) {
+  const sun = new THREE.DirectionalLight(0xffc98f, 7.4); sun.castShadow = true
   scene.add(sun, sun.target)
   const mk = (w, h, r, t, n, f) => {
     const p = new Proxy(); p.castShadow = true
@@ -70,7 +73,10 @@ export function makeSun(scene, { near = 2048, far = 8192 } = {}) {
   F.shadow.bias = fine ? -.000154 : -.00021; F.shadow.normalBias = fine ? .10 : .12; F.shadow.radius = fine ? 1.4 : 1.2
   F.shadow.camera.layers.set(STATIC); F.shadow.autoUpdate = false; F.shadow.needsUpdate = true
   F.position.copy(mid).addScaledVector(SUN, 1300); F.target.position.copy(mid); F.target.updateMatrixWorld(); F.updateMatrixWorld()
-  sun.position.copy(SUN).multiplyScalar(100); sun.shadow.shadowNode = min(shadow(N, N.shadow), shadow(F, F.shadow))
+  sun.position.copy(SUN).multiplyScalar(100); 
+  // slow shadows of clouds over the hills; never close by, the visible sun says otherwise
+  const wp = positionWorld.xz.add(time.mul(vec2(9, 4))), cloud = () => { const c = texture(noise, wp.mul(1 / 1400)).level(0).r.mul(.72).add(texture(noise, wp.mul(1 / 370)).level(0).g.mul(.28)); return varying(mix(1, smoothstep(.40, .50, c).mul(.5).add(.5), smoothstep(90, 260, length(positionWorld.sub(cameraPosition))))) }
+  sun.shadow.shadowNode = noise ? min(shadow(N, N.shadow), shadow(F, F.shadow)).mul(cloud()) : min(shadow(N, N.shadow), shadow(F, F.shadow))
 
   return {
     sun, N, F, right, up, dir: SUN,

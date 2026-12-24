@@ -6,26 +6,12 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as R from './road.js'
 import { rng, clamp, lerp, smooth, noise } from './util.js'
 import { STATIC, NEAR, sunDir } from './sky.js'
-import { groundLook } from './terrain.js'
+import { LeafMaterial } from './leaf.js'
+export { LeafMaterial }
 import { makeRoadside } from './roadside.js'
 
 /** sky light for leaves and grass: blue from above, warm bounce from below */
-export const hemi = n => mix(vec3(.30, .24, .16), vec3(.50, .62, .80), n.y.mul(.5).add(.5)).mul(.62)
-
-/** leaves: soft wrapped light in front, sun shining through from behind */
-class Leaf extends THREE.PhongLightingModel {
-  constructor(through) { super(false); this.through = through }
-  direct({ lightDirection, lightColor, reflectedLight }) {
-    const nl = dot(normalView, lightDirection), front = saturate(nl.mul(.75).add(.25)), back = saturate(nl.negate().mul(.6).add(.4))
-    const toSun = pow(saturate(dot(positionViewDirection.negate(), lightDirection)), 5).mul(1.6).add(.35)
-    const c = diffuseColor.rgb.mul(1 / Math.PI)
-    reflectedLight.directDiffuse.addAssign(lightColor.mul(c).mul(front.add(back.mul(toSun).mul(this.through))))
-  }
-}
-export class LeafMaterial extends THREE.MeshLambertNodeMaterial {
-  constructor(p, through = vec3(1, .95, .5)) { super(p); this.through = through }
-  setupLightingModel() { return new Leaf(this.through) }
-}
+export const hemi = n => mix(vec3(.30, .24, .16), vec3(.50, .62, .80), n.y.mul(.5).add(.5)).mul(.47)
 
 const gl = new GLTFLoader()
 const mesh = (g, n) => { const m = g.scene.getObjectByName(n); return m && m.geometry }
@@ -64,7 +50,7 @@ export function herd(scene, items, parts, shade, small) {
   } }
 }
 
-export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 1, small = true } = {}) {
+export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 1, small = true, ground } = {}) {
   const tex = async (u, s) => { const t = await load(u, s); t.flipY = false; t.anisotropy = 4; return t }
   const P = async (id, bark) => {
     const [g, d, n, bd, bn] = await Promise.all([gl.loadAsync(`assets/plants/${id}.glb`), tex(`assets/plants/${id}_d.webp`, true), tex(`assets/plants/${id}_n.jpg`), bark && tex(`assets/plants/${id}_bd.jpg`, true), bark && tex(`assets/plants/${id}_bn.jpg`)])
@@ -103,15 +89,17 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   const solid = []                                              // things you can hit: {x,z,r,kind}
   const put = (k, x, z, s, o = {}) => { const it = { x, z, y: (o.y ?? R.height(x, z)) - (o.sink || 0), r: o.r ?? r() * 6.283, s, ...o.extra }; L[k].push(it); return it }
   const slope = (x, z) => { const e = 2, a = R.height(x + e, z) - R.height(x - e, z), b = R.height(x, z + e) - R.height(x, z - e); return Math.hypot(a, b) / (2 * e) }
-  // forest and lone trees, denser near the road
+  /** height of what is really drawn here: beside the road the verge, further out the land's coarser triangles */
+  const drawn = (x, z, p) => { return Math.abs(p.lat) - R.HALF < 10.6 ? R.height(x, z, p) : ground(x, z)?.y ?? R.height(x, z, p) }
+  // forest and groves: near the road every tree, further out whole groves instead of single trees far apart; pines keep to the forest, oaks stand in the grass
   const step = 7.2 / Math.sqrt(trees)
   for (let x = -1100; x < 1100; x += step) for (let z = -1000; z < 1000; z += step) {
     const px = x + (r() - .5) * step * .95, pz = z + (r() - .5) * step * .95, roll = r()
-    const f = R.forest(px, pz), want = f * .8 + .012; if (roll > want) continue
-    const p = R.project(px, pz), d = Math.abs(p.lat) - R.HALF; if (d < 4.6 || (d > 150 && roll > want * .33) || (d > 420 && roll > want * .2)) continue
-    const y = R.height(px, pz, p); if (y < R.WATER + .8) continue
+    const f = R.forest(px, pz), grove = smooth(.60, .74, noise(px * .013 + 8, pz * .013 + 44)), want = f * .8 + (1 - f) * grove * .075 + .0008; if (roll > want) continue
+    const p = R.project(px, pz), d = Math.abs(p.lat) - R.HALF, t = d > 420 ? .74 : d > 150 ? .63 : 0; if (d < 4.6 || (f > .3 && t && roll > want * smooth(t - .06, t + .06, noise(px * .021 + 70, pz * .021 + 12)))) continue
+    const y = drawn(px, pz, p); if (y < R.WATER + .8) continue
     const st = slope(px, pz); if (st > .85) continue
-    const pine = r() < (f > .3 ? .86 : .3)
+    const pine = r() < (f > .3 ? .86 : .05)
     if (pine) { const s = .62 + r() * .5; put(r() < .55 ? 'firA' : 'firB', px, pz, s, { y, sink: .25 }); if (d < 40) solid.push({ x: px, z: pz, r: .3 * s, kind: 'tree' }) }
     else { const a = r() < .5, s = a ? 1.7 + r() * 1.3 : 1.4 + r() * .9; put(a ? 'oakA' : 'oakB', px, pz, s, { y, sink: .2 }); if (d < 40) solid.push({ x: px, z: pz, r: a ? .32 : .25, kind: 'tree' }) }
   }
@@ -121,7 +109,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     R.frame(s, o); const e = 2.6 + r() * r() * 34, l = side * (R.HALF + e), x = o.x - o.tz * l, z = o.z + o.tx * l, roll = r()
     if (roll > .5) continue
     const p = R.project(x, z, s); if (Math.abs(p.lat) - R.HALF < 2.3) continue
-    const y = R.height(x, z, p); if (y < R.WATER + .3) continue
+    const y = drawn(x, z, p); if (y < R.WATER + .3) continue
     const st = slope(x, z), n = noise(x * .05 + 9, z * .05)
     if (st > .5 && e < 22) { if (roll < .07) { const s2 = .8 + r() * 1.3; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .55 }) } else if (roll < .3) put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, .3 + r() * r() * .9, { y, sink: .2 }) }
     else if (roll < .19 * (n + .4)) { const k = r(), s2 = k < .4 ? .55 + r() * .55 : k < .7 ? .5 + r() * .5 : 1.2 + r() * 1.3; put(k < .4 ? 'bushA' : k < .7 ? 'bushB' : 'bushC', x, z, s2, { y, sink: .05 }) }
@@ -133,6 +121,13 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     const a = at(R.HALF + 2.7), b = at(R.HALF + 4.2); if ((b[2] - a[2]) / 1.5 < .42) continue
     if (u < .52 * clump) { const [x, z, y, e] = at(R.HALF + 2.55 + v * v * 2.6); if (e < 2.4) continue; const k = r(); put(k < .5 ? 'bushA' : k < .82 ? 'bushB' : 'bushC', x, z, k < .5 ? .40 + w * .55 : k < .82 ? .38 + w * .5 : .7 + w * .9, { y, sink: .06 }) }
     else if (u > .80) { const [x, z, y, e] = at(R.HALF + 2.35 + v * v * 1.5); if (e < 2.2) continue; const s2 = .08 + w * w * .42; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .25 }) }
+  }
+  // shrubs and a few stones in patches on the open hills
+  const hill = 5.2 / Math.sqrt(trees)
+  for (let x = -900; x < 900; x += hill) for (let z = -800; z < 800; z += hill) {
+    const px = x + (r() - .5) * hill, pz = z + (r() - .5) * hill, roll = r(), patch = smooth(.52, .74, noise(px * .031 + 5, pz * .031 + 61)); if (roll > (1 - R.forest(px, pz) * .7) * (patch * .30 + .012)) continue
+    const p = R.project(px, pz), d = Math.abs(p.lat) - R.HALF, q = ground(px, pz); if (d < 30 || d > 240 || !q || q.y < R.WATER + .5) continue
+    if (r() < .10) put(['r0', 'r1', 'r2'][r() * 3 | 0], px, pz, .4 + r() * r() * 1.6, { y: q.y, sink: .25 }); else put(noise(px * .011 + 3, pz * .011) > .5 ? 'bushA' : 'bushB', px, pz, .5 + r() * r() * .9, { y: q.y, sink: .1 })
   }
   const all = []
   // from ~400 m a tree is two crossed pictures: 4 triangles instead of 1400
@@ -174,10 +169,9 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   for (let s = 0; s < R.N; s += .25 / grass) for (const side of [-1, 1]) for (let j = 0; j < 9; j++) {
     const e = 1.25 + Math.pow(G2(), 1.5) * 26, ss = s + G2() * .5; R.frame(ss, o); const l = side * (R.HALF + e), x = o.x - o.tz * l, z = o.z + o.tx * l
     if (noise(x * .28, z * .28) < .22 + (e < 2.2 ? .36 : 0)) continue
-    const p = R.project(x, z, ss); if (Math.abs(p.lat) < R.HALF + 1.15) continue
-    const y = R.height(x, z, p); if (y < R.WATER + .2) continue
-    const y2 = R.height(x - o.tz * side * .6, z + o.tx * side * .6); if (Math.abs(y2 - y) / .6 > .95) continue
-    const f = R.forest(x, z), tall = lerp(.55, 1.25, noise(x * .06, z * .06 + 30)) * (1 - f * .45) * (e < 2.2 ? .55 : 1)
+    const q = ground(x, z); if (!q || q.e < -.35 || (q.e > 9 && q.g > .95)) continue
+    const f = q.f, y = q.e < 9 ? R.height(x, z, R.project(x, z, ss)) : q.y; if (y < R.WATER + .2 || (q.e < 9 && Math.abs(R.height(x - o.tz * side * .6, z + o.tx * side * .6) - y) / .6 > .95)) continue
+    const tall = lerp(.55, 1.25, noise(x * .06, z * .06 + 30)) * (1 - f * .45) * (e < 2.2 ? .55 : 1)
     G[G2() < .5 ? 0 : 1].push({ x, y: y - .03, z, r: G2() * 6.283, s: .75 + G2() * .6, sy: tall })
   }
   const gg = [[blades(26, .20, .52, 3, 11), blades(11, .20, .52, 3, 11)], [blades(22, .26, .68, 4, 9), blades(9, .26, .68, 4, 9)]]                       // full clumps near the eye, a third of the blades further out
