@@ -1,13 +1,18 @@
 // The wheels. A placeholder is built from public/wheels/wheels.json; set "model" there to use a GLB instead (see docs/wheels.md).
 import * as THREE from 'three/webgpu'
-import { positionLocal, vec3, vec4, float, smoothstep, mix, sin, uniform, normalLocal, texture, uv } from 'three/tsl'
+import { positionLocal, positionGeometry, normalGeometry, vec2, vec3, float, length, smoothstep, mix, step, clamp, uniform, fract, abs, fwidth, max, mx_noise_float } from 'three/tsl'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 export const loadSpecs = () => fetch('wheels/wheels.json').then(r => r.json())
 const M = {}
-const mat = (k, o) => M[k] ||= new THREE.MeshStandardNodeMaterial(o)
+/** body materials carry road dust: thick near the ground and on ledges, thin at the top */
+const mat = (k, o) => M[k] ||= (() => {
+  const m = new THREE.MeshStandardNodeMaterial(o), c = new THREE.Color(o.color), p = positionGeometry, n = mx_noise_float(p.mul(vec3(34, 13, 34))).mul(.5).add(.5), f = mx_noise_float(p.mul(140)).mul(.5).add(.5)
+  const d = smoothstep(.62, .12, p.y.add(n.mul(.22)).sub(.11)).mul(.50).add(smoothstep(.6, 1, normalGeometry.y).mul(.10)).mul(mix(.45, 1.1, f)).clamp(0, .7)
+  m.colorNode = mix(vec3(c.r, c.g, c.b), vec3(.30, .235, .165), d); m.roughnessNode = mix(float(o.roughness), float(.95), d.mul(1.2).clamp(0, 1)); m.metalnessNode = float(o.metalness || 0).mul(d.oneMinus()); return m
+})()
 const black = () => mat('black', { color: 0x17181a, roughness: .62, metalness: .15 }), grey = () => mat('grey', { color: 0x4a4d50, roughness: .42, metalness: .55 })
 const rubber = () => mat('rubber', { color: 0x141414, roughness: .86 }), white = () => mat('white', { color: 0xd9dcdc, roughness: .36, metalness: .1 })
 const blue = () => mat('blue', { color: 0x24489a, roughness: .42, metalness: .15 }), orange = () => mat('orange', { color: 0xf0560c, roughness: .5 }), red = () => mat('red', { color: 0xc4161a, roughness: .4 })
@@ -30,25 +35,32 @@ class Kit { // gathers geometry by material, one mesh each
   build(name) { const o = new THREE.Group(); o.name = name; for (const [mt, l] of this.m) { const h = new THREE.Mesh(mergeGeometries(l), mt); h.castShadow = h.receiveShadow = true; o.add(h) } return o }
 }
 
-function tyre({ radius: R, width: W, knobby }, rimMat) {
-  const k = new Kit(), pts = [], rim = R * (knobby ? .72 : .70), hw = W / 2
+/** fast: 0 = you can count the blocks, 1 = they run into each other, as they do for the eye and on film */
+function tyre({ radius: R, width: W, knobby }, rimMat, fast) {
+  const k = new Kit(), pts = [], rim = R * (knobby ? .72 : .70), hw = W / 2, p = positionGeometry, rad = length(p.yz), x = abs(p.x)
+  const own = (color, roughness, metalness = 0) => new THREE.MeshStandardNodeMaterial({ color, roughness, metalness }), rubber = own(0x141414, .88), block = own(0x141414, .86), dark = own(0x17181a, .62, .15), spoke = own(0x4a4d50, .42, .55), rimOwn = own(rimMat.color, rimMat.roughness, rimMat.metalness)
+  // at speed the blocks sink into the tyre, which grows to their mean height and shows rings where the rows of blocks ran
+  const up = smoothstep(R * .86, R * .95, rad).mul(fast), row = c => smoothstep(.0095, .0045, abs(x.sub(c))), rows = max(row(0), row(.021), row(.034)), dust = mix(vec3(.018, .017, .016), vec3(.105, .085, .063), mx_noise_float(vec3(x.mul(60), rad.mul(60), 0)).mul(.25).add(.42).mul(smoothstep(R * .97, R * .84, rad).mul(.6).add(.4)))
+  const grow = up.mul(knobby ? R * .026 : 0); rubber.positionNode = vec3(positionLocal.x, positionLocal.yz.mul(grow.div(rad).add(1))); rubber.colorNode = mix(dust, mix(vec3(.034, .030, .026), vec3(.085, .070, .054), rows), up.mul(knobby ? 1 : 0)); block.colorNode = mix(vec3(.022, .021, .020), vec3(.095, .078, .058), smoothstep(R * .97, R, rad).mul(.55))
+  if (knobby) block.positionNode = vec3(positionLocal.x, positionLocal.yz.mul(fast.mul(-.055).add(1))); spoke.positionNode = vec3(positionLocal.x.mul(fast.mul(-.12).add(1)), positionLocal.yz)
   for (let i = 0; i <= 14; i++) { const a = i / 14 * Math.PI, c = Math.cos(a), s = Math.sin(a); pts.push(new THREE.Vector2(rim + (R - rim) * Math.pow(s, .62) * (knobby ? .955 : 1), -c * hw * (.82 + .18 * s))) }
-  k.add(rubber(), new THREE.LatheGeometry(pts, 56).rotateZ(Math.PI / 2))
+  k.add(rubber, new THREE.LatheGeometry(pts, 56).rotateZ(Math.PI / 2))
   if (knobby) { // tread blocks
     const n = 30, step = Math.PI * 2 / n
-    for (let i = 0; i < n; i++) for (const [x, off, w, rr] of [[0, 0, .019, 0], [.021, .5, .015, .004], [-.021, .5, .015, .004], [.034, 0, .012, .014], [-.034, 0, .012, .014]]) k.add(rubber(), new THREE.BoxGeometry(w, .014, .022).translate(x, R - .006 - rr, 0).rotateX((i + off) * step))
+    for (let i = 0; i < n; i++) for (const [x, off, w, rr] of [[0, 0, .019, 0], [.021, .5, .015, .004], [-.021, .5, .015, .004], [.034, 0, .012, .014], [-.034, 0, .012, .014]]) k.add(block, new THREE.BoxGeometry(w, .014, .022).translate(x, R - .006 - rr, 0).rotateX((i + off) * step))
   } else { // thin grooves show as raised bands
-    for (let i = 0; i < 36; i++) for (const s of [1, -1]) k.add(black(), new THREE.BoxGeometry(.020, .002, .004).rotateZ(-s * .30).rotateY(s * .6).translate(s * .017, R - .0045, 0).rotateX((i + (s > 0 ? .5 : 0)) / 36 * Math.PI * 2))
+    for (let i = 0; i < 36; i++) for (const s of [1, -1]) k.add(dark, new THREE.BoxGeometry(.020, .002, .004).rotateZ(-s * .30).rotateY(s * .6).translate(s * .017, R - .0045, 0).rotateX((i + (s > 0 ? .5 : 0)) / 36 * Math.PI * 2))
   }
-  k.add(rimMat, new THREE.TorusGeometry(rim * .985, .007, 8, 48).rotateY(Math.PI / 2).translate(hw * .72, 0, 0), new THREE.TorusGeometry(rim * .985, .007, 8, 48).rotateY(Math.PI / 2).translate(-hw * .72, 0, 0))
-  k.add(black(), new THREE.CylinderGeometry(rim * .97, rim * .97, W * .55, 40).rotateZ(Math.PI / 2), new THREE.CylinderGeometry(rim * .62, rim * .72, W * .95, 32).rotateZ(Math.PI / 2))
-  for (let i = 0; i < 8; i++) for (const s of [1, -1]) k.add(grey(), rbox(.006, rim * .3, .03, .003, s * W * .29, rim * .82, 0).applyMatrix4(new THREE.Matrix4().makeRotationX(i / 8 * Math.PI * 2)))
+  k.add(rimOwn, new THREE.TorusGeometry(rim * .985, .007, 8, 48).rotateY(Math.PI / 2).translate(hw * .72, 0, 0), new THREE.TorusGeometry(rim * .985, .007, 8, 48).rotateY(Math.PI / 2).translate(-hw * .72, 0, 0))
+  k.add(dark, new THREE.CylinderGeometry(rim * .97, rim * .97, W * .55, 40).rotateZ(Math.PI / 2), new THREE.CylinderGeometry(rim * .62, rim * .72, W * .95, 32).rotateZ(Math.PI / 2))
+  for (let i = 0; i < 8; i++) for (const s of [1, -1]) k.add(spoke, rbox(.006, rim * .3, .03, .003, s * W * .29, rim * .82, 0).applyMatrix4(new THREE.Matrix4().makeRotationX(i / 8 * Math.PI * 2)))
   return k.build('tire')
 }
 
 const lights = () => {
   const head = new THREE.MeshStandardNodeMaterial({ color: 0x222222, roughness: .2 }), tail = new THREE.MeshStandardNodeMaterial({ color: 0x300000, roughness: .3 }), glow = uniform(.5)
-  head.emissiveNode = vec3(1, .95, .84).mul(5); tail.emissiveNode = vec3(1, .03, .015).mul(glow.mul(9).add(.6)); return { head, tail, glow }
+  head.emissiveNode = vec3(1, .95, .84).mul(5); // the tail light is two rows of small cells behind one red lens; further off they melt into one light
+  const p = positionGeometry.xy.mul(95), e = max(fwidth(p.x), fwidth(p.y)), cell = smoothstep(.62, .10, length(fract(p).sub(.5))).mul(2.1).add(.12); tail.emissiveNode = vec3(1, .03, .015).mul(glow.mul(9).add(.6)).mul(mix(cell, float(.8), smoothstep(.22, .5, e))); return { head, tail, glow }
 }
 
 /** Body heights below are measured from the ground with the suspension at rest. Front is -z, right is +x. */
@@ -91,19 +103,20 @@ function p6(sp) {
 
 /** root: origin at the tyre contact point, upright. tire spins about x at axle height, body rides on the suspension. */
 export async function makeWheel(id, sp) {
-  const root = new THREE.Group(), r = sp.tire.radius; let tire, body, glow = { value: 0 }
+  const root = new THREE.Group(), r = sp.tire.radius, fast = uniform(0); let tire, body, glow = { value: 0 }
   if (sp.model) {
     const g = (await new GLTFLoader().loadAsync('wheels/' + sp.model)).scene
     g.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true })
     const t = g.getObjectByName('tire'); tire = new THREE.Group(); body = new THREE.Group(); g.updateMatrixWorld(true)
     if (t) { tire.position.y = r; root.add(tire); tire.updateMatrixWorld(true); tire.attach(t) }
     body.add(g)
-  } else { const b = id === 'p6' ? p6(sp) : v14(sp); body = b.body; glow = b.glow; tire = tyre(sp.tire, b.rim) }
+  } else { const b = id === 'p6' ? p6(sp) : v14(sp); body = b.body; glow = b.glow; tire = tyre(sp.tire, b.rim, fast) }
   tire.position.y = r; root.add(tire, body)
   let spin = 0
   return {
     id, root, tire, body, spec: sp,
     /** squash: suspension travel in metres, + = compressed */
-    set(roll, squash, brake) { spin = roll; tire.rotation.x = -(roll / r) % (Math.PI * 2); body.position.y = -squash; glow.value = brake }
+    set(roll, squash, brake) { const turn = Math.abs(roll - spin) / r, to = Math.min(1, Math.max(0, (turn - .05) / .22)); fast.value += (to - fast.value) * .2; spin = roll;   // turn: radians since the last picture
+      tire.rotation.x = -(roll / r) % (Math.PI * 2); body.position.y = -squash; glow.value = brake }
   }
 }

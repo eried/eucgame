@@ -1,12 +1,13 @@
 // Trees, bushes, grass, rocks, guard rails, posts.
 import * as THREE from 'three/webgpu'
-import { Fn, float, vec2, vec3, vec4, attribute, texture, positionLocal, positionWorld, normalLocal, normalView, normalWorld, cameraViewMatrix, cameraPosition, positionViewDirection, normalize, dot, pow, max, min, mix, smoothstep, saturate, sin, cos, time, varying, length, uv, uniform, instanceIndex, diffuseColor, modelWorldMatrix, mat3, hash, fwidth, cameraProjectionMatrix, screenSize } from 'three/tsl'
+import { Fn, float, vec2, vec3, vec4, attribute, texture, positionLocal, positionWorld, normalLocal, normalView, normalWorld, cameraViewMatrix, cameraPosition, positionViewDirection, normalize, dot, pow, max, min, mix, smoothstep, saturate, sin, cos, time, varying, length, uv, uniform, instanceIndex, diffuseColor, modelWorldMatrix, mat3, hash, fwidth, cameraProjectionMatrix, screenSize, positionGeometry } from 'three/tsl'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as R from './road.js'
 import { rng, clamp, lerp, smooth, noise } from './util.js'
 import { STATIC, sunDir } from './sky.js'
 import { groundLook } from './terrain.js'
+import { makeRoadside } from './roadside.js'
 
 /** sky light for leaves and grass: blue from above, warm bounce from below */
 export const hemi = n => mix(vec3(.30, .24, .16), vec3(.50, .62, .80), n.y.mul(.5).add(.5)).mul(.62)
@@ -75,7 +76,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1 } = {}) {
   const K = {
     firA: kind(firA, fir, vec3(.9, 1, .35), .05, vec3(.9, .78, .66), .5), firB: kind(firB, fir, vec3(.9, 1, .35), .05, vec3(.9, .78, .66), .5),
     oakA: kind(oakA, oak, vec3(1.5, 1.35, .4), .05, vec3(.8, .72, .62)), oakB: kind(oakB, oak, vec3(1.5, 1.35, .4), .05, vec3(.8, .72, .62)),
-    bushA: kind(bushA, vec3(.95, .82, .42), vec3(1.5, 1.3, .4), .03), bushB: kind(bushB, vec3(1.0, .82, .5), vec3(1.5, 1.2, .4), .03), bushC: kind(bushC, vec3(5.6, 4.5, 3.0), vec3(1.6, 1.2, .4), .02)   // its picture is eight times darker than the others
+    bushA: kind(bushA, vec3(.95, .82, .42), vec3(1.5, 1.3, .4), .03), bushB: kind(bushB, vec3(1.0, .82, .5), vec3(1.5, 1.2, .4), .03), bushC: kind(bushC, vec3(4.9, 4.7, 3.7), vec3(1.05, .95, .5), .02)   // its picture is eight times darker than the others
   }
 
   // ---- where things grow
@@ -168,8 +169,10 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1 } = {}) {
   for (const g of rail) { const m = new THREE.Mesh(g, steel); m.castShadow = m.receiveShadow = true; m.layers.enable(STATIC); m.matrixAutoUpdate = false; m.userData.reach = 900; g.computeBoundingSphere(); scene.add(m); all.push(m) }
   const pg = new THREE.BoxGeometry(.15, 1.3, .13).translate(0, .62, 0); all.push(...cells(scene, posts, 160, [{ geo: pg, mat: wood }], { reach: 260 }))
   const marks = []; for (let s = 0; s < R.N; s += 40) for (const side of [-1, 1]) if (!R.railAt(s, side)) { R.frame(s, o); const l = side * (R.HALF + 1.35), x = o.x - o.tz * l, z = o.z + o.tx * l; marks.push({ x, z, y: R.height(x, z), r: -Math.atan2(o.tz, o.tx), s: 1 }) }
-  const mg = new THREE.BoxGeometry(.04, 1.0, .11).translate(0, .5, 0), mm = new THREE.MeshStandardNodeMaterial({ roughness: .6 }); mm.colorNode = mix(vec3(.75, .74, .70), vec3(.85, .16, .04), smoothstep(.78, .785, positionLocal.y).mul(smoothstep(.92, .915, positionLocal.y)))
+  const mg = new THREE.BoxGeometry(.04, 1.0, .11).translate(0, .5, 0), mm = new THREE.MeshStandardNodeMaterial({ roughness: .6 }); mm.colorNode = mix(vec3(.75, .74, .70), vec3(.85, .16, .04), smoothstep(.78, .785, positionGeometry.y).mul(smoothstep(.92, .915, positionGeometry.y)))
   all.push(...cells(scene, marks, 300, [{ geo: mg, mat: mm }], { reach: 260 }))
+
+  const fly = makeRoadside(scene, cells, solid, all)
 
   // hits: small hash of solid things
   const H = new Map(); for (const q of solid) { const kx = Math.floor(q.x / 8), kz = Math.floor(q.z / 8); (H.get(kx + ',' + kz) || H.set(kx + ',' + kz, []).get(kx + ',' + kz)).push(q) }
@@ -178,6 +181,6 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1 } = {}) {
   return {
     all, near, counts: Object.fromEntries(Object.entries(L).map(([k, v]) => [k, v.length]).concat([['grass', G[0].length + G[1].length]])),
     /** hide cells out of reach */
-    cull(eye, scale = 1) { for (const m of all) { const b = m.boundingSphere || m.geometry.boundingSphere; const d = cen.copy(b.center).distanceTo(eye) - b.radius; m.visible = d < m.userData.reach * scale && !(m.userData.from && d < m.userData.from * scale) } }
+    cull(eye, scale = 1) { fly(performance.now() * .001); for (const m of all) { const b = m.boundingSphere || m.geometry.boundingSphere; const d = cen.copy(b.center).distanceTo(eye) - b.radius; m.visible = d < m.userData.reach * scale && !(m.userData.from && d < m.userData.from * scale) } }
   }
 }

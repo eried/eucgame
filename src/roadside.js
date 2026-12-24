@@ -1,0 +1,107 @@
+// What people put along a road, and the birds above it: power line, bend signs, chevrons, vultures.
+import * as THREE from 'three/webgpu'
+import { attribute, cameraPosition, cameraProjectionMatrix, clamp, cross, float, length, max, mix, mx_noise_float, normalize, normalLocal, positionGeometry, positionLocal, screenSize, smoothstep, texture, uv, vec3 } from 'three/tsl'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import * as R from './road.js'
+import { rng } from './util.js'
+import { STATIC } from './sky.js'
+
+const POLE = 45, TOP = 8.7
+/** sharp bends: [{a, e, c}] first metre, last metre, strongest curve (+ = right) */
+export const BENDS = (() => {
+  const l = []; let b = null
+  for (let s = 0; s < R.N; s++) { const c = R.CURV[s]; if (Math.abs(c) > 1 / 80) { if (b && Math.sign(b.c) === Math.sign(c)) { b.e = s; if (Math.abs(c) > Math.abs(b.c)) b.c = c } else l.push(b = { a: s, e: s, c }) } else if (b && s - b.e > 12) b = null }
+  return l
+})()
+
+/** one picture for all signs: two bend arrows, five speed plates, a chevron */
+function signs() {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const g = c.getContext('2d'), Y = '#d9930f', K = '#17140f'; g.fillStyle = Y; g.fillRect(0, 0, 1024, 512); g.strokeStyle = g.fillStyle = K; g.lineCap = 'butt'
+  for (const [x, d] of [[0, -1], [256, 1]]) { // drawn upright, the board is turned by its corner
+    g.save(); g.translate(x + 128, 128); g.lineWidth = 5; g.save(); g.rotate(Math.PI / 4); g.strokeRect(-84, -84, 168, 168); g.restore(); g.scale(d, 1); g.lineWidth = 19; g.beginPath(); g.moveTo(-20, 68); g.lineTo(-20, 22); g.quadraticCurveTo(-20, -8, 4, -22); g.lineTo(20, -31); g.stroke(); g.beginPath(); g.moveTo(52, -50); g.lineTo(4, -54); g.lineTo(29, -10); g.fill(); g.restore()
+  }
+  g.textAlign = 'center'
+  ;[15, 20, 25, 30, 35].forEach((n, i) => { const x = i * 200; g.lineWidth = 6; g.strokeRect(x + 12, 268, 176, 176); g.font = 'bold 112px "Arial Narrow", Arial, sans-serif'; g.fillText(n, x + 100, 372); g.font = 'bold 44px Arial, sans-serif'; g.fillText('MPH', x + 100, 424) })
+  g.save(); g.translate(512, 0); g.beginPath(); g.moveTo(40, 20); g.lineTo(110, 20); g.lineTo(200, 128); g.lineTo(110, 236); g.lineTo(40, 236); g.lineTo(130, 128); g.fill(); g.restore()
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t
+}
+/** flat board facing +z, picture taken from [x, y, w, h] of the sheet */
+const board = (w, h, y, [u, v, uw, vh], turn = 0) => {
+  const g = new THREE.PlaneGeometry(w, h), U = g.attributes.uv, a = turn, cx = u + uw / 2, cy = v + vh / 2
+  for (let i = 0; i < 4; i++) { const p = (U.getX(i) - .5) * (turn ? .72 : 1), q = (U.getY(i) - .5) * (turn ? .72 : 1), X = p * Math.cos(a) - q * Math.sin(a), Yy = p * Math.sin(a) + q * Math.cos(a); U.setXY(i, (cx + X * uw) / 1024, 1 - (cy - Yy * vh) / 512) }
+  return g.rotateZ(turn).translate(0, y, .034)
+}
+
+export function makeRoadside(scene, cells, solid, all) {
+  const r = rng(77), o = {}, M4 = new THREE.Matrix4()
+  // ---- power line on the right, some way off the road
+  const poles = []
+  for (let s = 20; s < R.N - 20; s += POLE) {
+    for (const l of [10.6, 12.5, 14.5, 9.4]) { R.frame(s, o); const x = o.x - o.tz * l, z = o.z + o.tx * l, y = R.height(x, z); if (y < R.WATER + .4 || Math.abs(R.project(x, z).lat) < 8.6) continue; poles.push({ x, y, z, s, r: -Math.atan2(o.tz, o.tx), rx: (r() - .5) * .05, rz: (r() - .5) * .05 }); break }
+  }
+  const wood = new THREE.MeshLambertNodeMaterial(), grain = mx_noise_float(positionGeometry.mul(vec3(26, 1.4, 26))).mul(.5).add(.5)
+  wood.colorNode = mix(vec3(.085, .062, .044), vec3(.21, .165, .125), grain).mul(mix(.6, 1, smoothstep(0, 1.6, positionGeometry.y))); wood.emissiveNode = vec3(.024, .022, .020)
+  const glass = new THREE.MeshStandardNodeMaterial({ color: 0x56483c, roughness: .25 })
+  const arm = new THREE.BoxGeometry(.10, .12, 2.5).translate(.14, TOP - .1, 0), brace = s => new THREE.BoxGeometry(.03, .04, 1.0).rotateX(s * .72).translate(.17, TOP - .42, s * .42)
+  const pg = mergeGeometries([new THREE.CylinderGeometry(.105, .155, TOP + 1.6, 9).translate(0, TOP / 2 - .3, 0), arm, brace(1), brace(-1)].map(g => g.index ? g.toNonIndexed() : g))
+  const ig = mergeGeometries([-1.13, -.45, 1.13].map(z => new THREE.CylinderGeometry(.035, .05, .16, 7).translate(.14, TOP + .04, z)))
+  all.push(...cells(scene, poles.map(p => ({ ...p, s: 1 })), 240, [{ geo: pg, mat: wood }, { geo: ig, mat: glass, reach: 60 }], { reach: 520 }))
+  for (const p of poles) solid.push({ x: p.x, z: p.z, r: .17, kind: 'tree' })
+
+  // wires hang between the poles. Like the grass they are lines that the shader widens to a pixel, and fades instead of flickering
+  const wm = new THREE.MeshBasicNodeMaterial({ color: 0x16130f, transparent: true, depthWrite: false, side: THREE.DoubleSide }), at = attribute('w', 'vec2'), eye = cameraPosition.sub(positionLocal), px = length(eye).div(cameraProjectionMatrix.element(1).element(1).mul(screenSize.y)), half = max(at.y, px.mul(.62))
+  wm.positionNode = positionLocal.add(normalize(cross(normalLocal, eye)).mul(half).mul(at.x)); wm.opacityNode = clamp(at.y.div(half).mul(1.5), .12, .9)
+  const tip = (p, x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(M4.makeRotationFromEuler(new THREE.Euler(p.rx, p.r, p.rz, 'YXZ')).setPosition(p.x, p.y, p.z))
+  const cable = [[.14, TOP + .13, -1.13, .009, 1.0], [.14, TOP + .13, -.45, .009, 1.1], [.14, TOP + .13, 1.13, .009, .95], [.16, TOP - 2.1, 0, .019, .75]]
+  for (let c = 0; c < poles.length - 1; c += 6) {
+    const P = [], N = [], W = [], I = []
+    for (let i = c; i < Math.min(c + 6, poles.length - 1); i++) {
+      const a = poles[i], b = poles[i + 1]; if (b.s - a.s > POLE * 2.5) continue
+      for (const [x, y, z, w, sag] of cable) {
+        const A = tip(a, x, y, z), B = tip(b, x, y, z), d = B.clone().sub(A), n = 14, v = P.length / 3, dip = sag * (d.length() / POLE) ** 2
+        for (let k = 0; k <= n; k++) { const t = k / n, T = d.clone().setY(d.y - dip * 4 * (1 - 2 * t)).normalize(); for (const e of [-1, 1]) { P.push(A.x + d.x * t, A.y + d.y * t - dip * 4 * t * (1 - t), A.z + d.z * t); N.push(T.x, T.y, T.z); W.push(e, w) } if (k) { const q = v + k * 2; I.push(q - 2, q - 1, q, q - 1, q + 1, q) } }
+      }
+    }
+    if (!P.length) continue
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('w', new THREE.Float32BufferAttribute(W, 2)); g.setIndex(I); g.computeBoundingSphere()
+    const m = new THREE.Mesh(g, wm); m.matrixAutoUpdate = false; m.userData.reach = 260; scene.add(m); all.push(m)
+  }
+
+  // ---- signs before the sharp bends and chevrons around them, for both directions
+  const sheet = signs(), face = new THREE.MeshStandardNodeMaterial({ roughness: .42 }), dirt = mx_noise_float(positionGeometry.mul(vec3(5, 2, 5))).mul(.5).add(.5)
+  face.colorNode = texture(sheet, uv()).rgb.mul(mix(.62, 1, dirt)); const metal = new THREE.MeshStandardNodeMaterial({ color: 0x83847f, metalness: .7, roughness: .5 })
+  const S = {}, put = (k, s, lat, toward, j = (r() - .5) * .12, tilt = (r() - .5) * .05) => { R.frame(s, o); const x = o.x - o.tz * lat, z = o.z + o.tx * lat; (S[k] ||= []).push({ x, z, y: R.height(x, z), r: Math.atan2(o.tx * toward, o.tz * toward) + j, rz: tilt, s: 1 }) }
+  for (const b of BENDS) {
+    const plate = Math.min(4, Math.max(0, Math.round(Math.sqrt(1.7 / Math.abs(b.c)) * 2.237 / 5) - 3)), right = b.c > 0, off = R.HALF + 2.3
+    put(`${right ? 1 : 0}${plate}`, b.a - 62, off, -1); put(`${right ? 0 : 1}${plate}`, b.e + 62, -off, 1)
+    const out = right ? -1 : 1, n = Math.max(3, Math.round((b.e - b.a + 16) / 11))
+    for (let i = 0; i <= n; i++) { const s = b.a - 6 + (b.e - b.a + 16) * i / n, j = (r() - .5) * .12, t = (r() - .5) * .05; put(right ? 'c1' : 'c0', s, out * (R.HALF + 2.0), -1, j, t); put(right ? 'c0' : 'c1', s, out * (R.HALF + 2.0), 1, j, -t) }                 // two boards back to back on one post
+  }
+  const post = h => new THREE.BoxGeometry(.05, h, .05).translate(0, h / 2 - .1, 0), back = (g) => { const b = g.clone().rotateY(Math.PI); b.translate(0, 0, .062); return b }
+  for (const k in S) {
+    let f, h
+    if (k[0] === 'c') { f = [board(.46, .61, 1.35, [512 + 128, 0, 0, 0])]; const U = f[0].attributes.uv; for (let i = 0; i < 4; i++) { const u = i % 2, v = i < 2 ? 1 : 0; U.setXY(i, (512 + (k === 'c1' ? u : 1 - u) * 240) / 1024, 1 - (256 - v * 256) / 512) } h = 1.75 }
+    else { const p = +k[1]; f = [board(.76, .76, 2.35, [+k[0] * 256, 0, 256, 256], Math.PI / 4), board(.46, .46, 1.55, [p * 200, 256, 200, 200])]; h = 2.9 }
+    const front = mergeGeometries(f), rear = mergeGeometries([...f.map(back), post(h)].map(g => g.index ? g.toNonIndexed() : g))
+    all.push(...cells(scene, S[k], 240, [{ geo: front, mat: face }, { geo: rear, mat: metal }], { reach: 230 }))
+  }
+
+  // ---- vultures: they soar in wide circles with the wings in a shallow V and hardly ever beat them
+  const B = [], C = [], tri = (...p) => p.forEach(([x, y, z, c]) => { B.push(x, y, z); C.push(c, c, c) }), both = f => { f(1); f(-1) }
+  both(s => {
+    const a = [s * .06, .03, -.10, 0], b = [s * .06, .02, .16, .2], c = [s * .52, .12, -.17, 0], d = [s * .50, .11, .14, 1], e = [s * .80, .19, -.09, 0], f = [s * .78, .185, .10, 1]; tri(a, b, c); tri(b, d, c); tri(c, d, e); tri(d, f, e)
+    for (let i = 0; i < 5; i++) { const z = -.09 + i * .042; tri([s * .79, .19, z, .3], [s * .79, .19, z + .036, .6], [s * (.99 - i * .025), .25 - i * .008, z + .02 + i * .022, .4]) }
+    tri([0, .05, -.26, 0], [s * .075, .01, -.02, 0], [0, .055, .12, 0]); tri([0, -.07, -.05, 0], [s * .075, .01, -.02, 0], [0, .0, -.26, 0]); tri([0, -.07, -.05, 0], [0, .02, .20, 0], [s * .075, .01, -.02, 0]); tri([0, .02, .14, .1], [s * .035, .015, .16, .1], [s * .085, .01, .42, .3]); tri([0, .02, .14, .1], [s * .085, .01, .42, .3], [0, .012, .44, .3])
+  })
+  tri([-.028, .03, -.24, 2], [.028, .03, -.24, 2], [0, .01, -.34, 2])
+  const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(B, 3)); bg.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); bg.computeVertexNormals()
+  const bm = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide }), k = attribute('color', 'vec3').x; bm.colorNode = mix(mix(vec3(.022, .017, .014), vec3(.11, .098, .088), clamp(k, 0, 1)), vec3(.30, .05, .04), smoothstep(1.2, 1.9, k))
+  const flock = []; for (let s = 150; s < R.N; s += 420) { R.frame(s, o); const n = 2 + (r() * 3 | 0), l = (r() - .5) * 90; for (let i = 0; i < n; i++) flock.push({ x: o.x - o.tz * l, z: o.z + o.tx * l, y: o.y + 30 + r() * 30, R: 16 + r() * 22, a: r() * 6.283, w: (8 + r() * 3) * (r() < .5 ? 1 : -1), p: r() * 9 }) }
+  const birds = new THREE.InstancedMesh(bg, bm, flock.length); birds.frustumCulled = false; birds.matrixAutoUpdate = false; scene.add(birds)
+  const E = new THREE.Euler(0, 0, 0, 'YXZ'), Q = new THREE.Quaternion(), V = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1)
+  return t => flock.forEach((b, i) => {
+    const rad = b.R + Math.sin(t * .11 + b.p) * 5, a = b.a + t * b.w / b.R, d = Math.sign(b.w)
+    E.set(Math.sin(t * .23 + b.p) * .05, Math.atan2(Math.sin(a) * d, -Math.cos(a) * d), -d * .32 + Math.sin(t * .9 + b.p * 3) * .07)
+    birds.setMatrixAt(i, M4.compose(V.set(b.x + Math.cos(a) * rad + Math.sin(t * .02 + b.p) * 20, b.y + Math.sin(t * .13 + b.p) * 5, b.z + Math.sin(a) * rad), Q.setFromEuler(E), one)); birds.instanceMatrix.needsUpdate = true
+  })
+}

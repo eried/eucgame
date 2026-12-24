@@ -4,6 +4,7 @@ import { Fn, float, vec2, vec3, vec4, uv, attribute, texture, positionWorld, nor
 import * as R from './road.js'
 import { clamp, smooth, noise, fbm } from './util.js'
 import { STATIC, sunDir, hazeColor } from './sky.js'
+import { BENDS } from './roadside.js'
 
 const toView = n => cameraViewMatrix.transformDirection(n)
 const nrm = (t, p, k) => texture(t, p).xy.mul(2).sub(1).mul(k)
@@ -107,13 +108,16 @@ export function makeLand(scene, T) {
   scene.add(group); return { group, material: m }
 }
 
+/** how hard cars brake here, [on the way out, on the way back]: the last 40 m before a sharp bend */
+const brakes = s => { let a = 0, b = 0; for (const q of BENDS) { const d = q.a + 6 - s, e = s - q.e + 6; if (d > 0 && d < 42) a = Math.max(a, Math.min(1, d / 6, (42 - d) / 16)); if (e > 0 && e < 42) b = Math.max(b, Math.min(1, e / 6, (42 - e) / 16)) } return [a, b] }
+
 export function makeRoad(scene, T) {
   // strips of 60 m; across: gravel edge, tarmac, gravel edge
   const across = [-R.HALF - R.SHOULDER - .7, -R.HALF - R.SHOULDER, -R.HALF - 1.2, -R.HALF, -2.7, -1.3, 0, 1.3, 2.7, R.HALF, R.HALF + 1.2, R.HALF + R.SHOULDER, R.HALF + R.SHOULDER + .7]
   const m = new THREE.MeshStandardNodeMaterial({ metalness: 0 })
   const q = varying(attribute('q', 'vec2')), lat = q.x, s = q.y, N = normalize(varying(normalLocal)), tan = normalize(varying(attribute('t', 'vec3')))
-  const n1 = texture(T.noise, vec2(lat.mul(.11), s.mul(.035))), n2 = texture(T.noise, vec2(lat.mul(.45), s.mul(.4))), n3 = texture(T.noise, vec2(lat.mul(.02).add(.3), s.mul(.011)))
-  const al = abs(lat), edge = al.sub(R.HALF).add(n2.g.sub(.5).mul(.34)).add(n1.b.sub(.5).mul(.3)), gw = smoothstep(-.02, .1, edge)
+  const n1 = texture(T.noise, vec2(lat.mul(.11), s.mul(.035))), n2 = texture(T.noise, vec2(lat.mul(.45), s.mul(.4))), n3 = texture(T.noise, vec2(lat.mul(.02).add(.3), s.mul(.011))), n4 = texture(T.noise, vec2(lat.mul(.9), s.mul(.55)))
+  const al = abs(lat), edge = al.sub(R.HALF).add(n2.g.sub(.5).mul(.34)).add(n1.b.sub(.5).mul(.3)).add(smoothstep(.56, .66, n4.r).mul(smoothstep(.45, .6, n1.g)).mul(.34)), spill = smoothstep(-.9, 0, edge).mul(smoothstep(.50, .72, n4.g.mul(.6).add(n2.r.mul(.4)))).mul(.75), gw = max(smoothstep(-.015, .035, edge), spill)   // lumps have broken off the edge, gravel lies on the tarmac next to it
   const pr = vec2(lat, s).mul(1 / 3.2), pc = vec2(lat.mul(1 / 4.1).add(.37), s.mul(1 / 4.1)), crackW = smoothstep(.5, .62, n3.r)
   const tar = mix(texture(T.roadD, pr).rgb.mul(vec3(.40, .385, .37)), texture(T.crackD, pc).rgb.mul(vec3(.92, .88, .84)), crackW.mul(.85))
   const polish = smoothstep(.42, .12, abs(abs(al.sub(R.LANE)).sub(.78)))                             // where car tyres run
@@ -121,7 +125,10 @@ export function makeRoad(scene, T) {
   const wear = smoothstep(.25, .62, n2.b.mul(.6).add(n2.r.mul(.4)).add(polish.mul(-.05)))
   const line = (c, h) => smoothstep(h.add(.012), h.sub(.004), abs(al.sub(c)))
   const yellow = line(float(.115), float(.052)).mul(wear.mul(.55).add(.4)), white = line(float(3.62), float(.055)).mul(wear.mul(.6).add(.35))
-  const base = tar.mul(mix(.86, 1.16, n1.r)).mul(polish.mul(-.13).add(1)).mul(patch.mul(-.28).add(1))
+  // black tyre marks where cars brake for the bends: attribute k holds how much, per lane
+  const k = varying(attribute('k', 'vec2')), kk = mix(k.y, k.x, step(0, lat)), wob = texture(T.noise, vec2(.5, s.mul(.0021))).r.sub(.5).mul(1.5), skid = smoothstep(.115, .05, abs(abs(al.sub(R.LANE).add(wob)).sub(.74)))
+    .add(smoothstep(.10, .05, abs(abs(al.sub(R.LANE).add(texture(T.noise, vec2(.2, s.mul(.0026))).r.sub(.5).mul(1.8)).add(.22)).sub(.70))).mul(.6)).mul(smoothstep(.34, .52, texture(T.noise, vec2(lat.sign().mul(.2).add(.4), s.mul(.017))).g)).mul(mix(.6, 1, n2.r)).mul(kk).clamp(0, 1)
+  const base = tar.mul(mix(.86, 1.16, n1.r)).mul(polish.mul(-.13).add(1)).mul(patch.mul(-.28).add(1)).mul(skid.mul(-.74).add(1)).mul(smoothstep(-.10, -.01, edge).mul(-.35).add(1))
   const finish = step(abs(s.sub(60)), .5).mul(step(al, R.HALF - .22)).mul(lat.mul(2).floor().add(s.sub(59.5).mul(2).floor()).mod(2)).mul(wear.mul(.45).add(.5))   // start and finish: two rows of checks
   const painted = mix(mix(mix(base, vec3(.70, .42, .06), yellow), vec3(.72, .70, .66), white), vec3(.74, .72, .68), finish)
   const p = positionWorld.xz, gravel = texture(T.gravelD, p.mul(1 / 1.7)).rgb.mul(vec3(.74, .66, .54)).mul(mix(.7, 1.05, texture(T.noise, p.mul(1 / 17)).r))
@@ -132,20 +139,20 @@ export function makeRoad(scene, T) {
 
   const L = 60, count = Math.ceil(R.N / L), o = {}, W = across.length, group = new THREE.Group(); group.name = 'road'
   for (let c = 0; c < count; c++) {
-    const P = [], N = [], Q = [], Tn = [], I = [], a = c * L, b = Math.min(R.N, a + L)
+    const P = [], N = [], Q = [], Tn = [], K = [], I = [], a = c * L, b = Math.min(R.N, a + L)
     for (let i = a; i <= b; i += 1.5) {
       const st = Math.min(i, b); R.frame(st, o); const rx = -o.tz, rz = o.tx
       const row = across.map(l => { const x = o.x + rx * l, z = o.z + rz * l; return [x, R.height(x, z, { s: o.s, lat: l, f: o }) - (Math.abs(l) > R.HALF + R.SHOULDER ? .28 : 0), z] })
       row.forEach((v, k) => {
         const u = row[Math.max(0, k - 1)], w = row[Math.min(W - 1, k + 1)], ax = [w[0] - u[0], w[1] - u[1], w[2] - u[2]], t = [o.tx, o.grade, o.tz]
         const n = [ax[1] * t[2] - ax[2] * t[1], ax[2] * t[0] - ax[0] * t[2], ax[0] * t[1] - ax[1] * t[0]], l = Math.hypot(...n)
-        P.push(...v); N.push(n[0] / l, n[1] / l, n[2] / l); Q.push(across[k], st); Tn.push(...t)
+        P.push(...v); N.push(n[0] / l, n[1] / l, n[2] / l); Q.push(across[k], st); Tn.push(...t); K.push(...brakes(st))
       })
       if (st === b) break
     }
     const rows = P.length / 3 / W
     for (let j = 0; j < rows - 1; j++) for (let k = 0; k < W - 1; k++) { const v = j * W + k; I.push(v, v + 1, v + W, v + 1, v + W + 1, v + W) }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('q', new THREE.Float32BufferAttribute(Q, 2)); g.setAttribute('t', new THREE.Float32BufferAttribute(Tn, 3)); g.setIndex(I)
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('q', new THREE.Float32BufferAttribute(Q, 2)); g.setAttribute('t', new THREE.Float32BufferAttribute(Tn, 3)); g.setAttribute('k', new THREE.Float32BufferAttribute(K, 2)); g.setIndex(I)
     const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; group.add(mesh)
   }
   scene.add(group); return group
