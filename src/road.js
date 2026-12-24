@@ -42,9 +42,9 @@ for (let i = 0; i < N; i++) { const a = at(i - 1), b = at(i + 1), l = Math.hypot
 
 /** Road frame at arc length s: position, forward (tx,tz), right = (-tz, tx) */
 export function frame(s, o = {}) {
-  s = (s % N + N) % N; const i = Math.floor(s), j = (i + 1) % N, f = s - i
+  if (!(s >= 0 && s < N)) s = (s % N + N) % N; const i = Math.floor(s), j = i + 1 === N ? 0 : i + 1, f = s - i
   o.x = lerp(X[i], X[j], f); o.y = lerp(Y[i], Y[j], f); o.z = lerp(Z[i], Z[j], f)
-  o.tx = lerp(TX[i], TX[j], f); o.tz = lerp(TZ[i], TZ[j], f); const l = Math.hypot(o.tx, o.tz); o.tx /= l; o.tz /= l
+  o.tx = lerp(TX[i], TX[j], f); o.tz = lerp(TZ[i], TZ[j], f); const l = Math.sqrt(o.tx * o.tx + o.tz * o.tz); o.tx /= l; o.tz /= l
   o.curv = lerp(CURV[i], CURV[j], f); o.bank = lerp(BANK[i], BANK[j], f); o.grade = lerp(GRADE[i], GRADE[j], f); o.s = s
   return o
 }
@@ -56,7 +56,7 @@ for (let i = 0; i < N; i += 4) { const k = Math.floor((X[i] + OFF) / CELL) * W +
 function nearest(x, z, hint) {
   const d2 = i => (X[i] - x) ** 2 + (Z[i] - z) ** 2
   let b = -1, bd = 1e18
-  if (hint !== undefined) { const h = Math.round(hint); for (let k = -14; k <= 14; k++) { const i = at(h + k), d = d2(i); if (d < bd) { bd = d; b = i } } return b }
+  if (hint !== undefined) { let i = at(Math.round(hint) - 14); for (let k = 0; k < 29; k++) { const a = X[i] - x, c = Z[i] - z, d = a * a + c * c; if (d < bd) { bd = d; b = i } if (++i === N) i = 0 } return b }
   const cx = Math.floor((x + OFF) / CELL), cz = Math.floor((z + OFF) / CELL)
   for (let r = 0; r <= 5; r++) {
     for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue; const c = grid.get((cx + i) * W + cz + j); if (c) for (const q of c) { const d = d2(q); if (d < bd) { bd = d; b = q } } }

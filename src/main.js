@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import * as R from './road.js'
-import { clamp, lerp, damp, smooth, glide, wrapAngle } from './util.js'
+import { clamp, lerp, damp, smooth, glide, wrapAngle, noise } from './util.js'
 import { makeSky, makeSun, STATIC, NEAR } from './sky.js'
 import { loadGround, makeLand, makeRoad, makeLake } from './terrain.js'
 import { makeFlora } from './flora.js'
@@ -129,7 +129,7 @@ function note(text, color, sec) { S.note = { text, color, until: S.clock + sec }
 
 const WHY = { cutout: ['Cutout, 100% PWM', 'The motor had nothing left to hold you. Ease off at the first beeps.'], wobble: ['Wobble', 'Fast and straight builds wobble. Carve or brake to clear it.'], scrape: ['Pedal scrape', 'Leaned past the pedal. Let the wheel up when it sparks.'], bend: ['Too fast for the bend', 'Brake before the bend. The number at the top is the safe speed.'], slide: ['Tire slid', 'Braked too hard while leaning. Brake first, then turn.'], washout: ['Lost grip', 'Too much lean for loose ground.'], rail: ['Guard rail', 'Look through the bend and brake before it.'], car: ['Hit a car', 'Pass only when the other lane is clear.'], tree: ['Hit a tree', 'Stay on the road.'], rock: ['Hit a rock', 'Stay on the road.'], landing: ['Hard landing', 'Slow down before the drop.'] }
 function crash(c) {
-  S.mode = 'crash'; mode('down'); S.t = 0; bank(); log(p => S.auto || S.solo ? p : { falls: (p.falls || 0) + 1 }); S.crashes++; S.slow = .5; S.why = c.why === 'scrape' && c.fast ? 'bend' : c.why === 'washout' && c.braking ? 'slide' : c.why; if (c.why === 'cutout') S.trip.push([c.v, 1]); dash(me.ride); const r = me.ride; me.doll = new Ragdoll(r.spec); if (!r.wheelQ) me.poser.update(r, 1 / 60); me.doll.start(me.poser, r, c); say(''); sound.hit(c.why === 'car' || c.why === 'rail' ? 12 : 7, c.why === 'car' || c.why === 'rail', { why: c.why }); S.cam.shake = 1; buzzT = 0; buzz(200, 900); S.side = Math.sign(r.lat) || 1
+  S.mode = 'crash'; mode('down'); S.t = 0; bank(); log(p => S.auto || S.solo ? p : { falls: (p.falls || 0) + 1 }); S.crashes++; S.slow = .5; S.why = c.why === 'scrape' && c.fast ? 'bend' : c.why === 'washout' && c.braking ? 'slide' : c.why; if (c.why === 'cutout') S.trip.push([c.v, 1]); dash(me.ride); const r = me.ride; me.doll = new Ragdoll(r.spec); if (!r.wheelQ) me.poser.update(r, 1 / 60); me.doll.start(me.poser, r, c); say(''); sound.hit(c.why === 'car' || c.why === 'rail' ? 12 : 7, c.why === 'car' || c.why === 'rail', { why: c.why }); S.cam.shake = c.why === 'car' ? 1.7 : 1; buzzT = 0; buzz(200, 900); S.side = Math.sign(r.lat) || 1
 }
 /** what the lap was worth */
 function lapTip() {
@@ -180,7 +180,7 @@ function tick(dt) {
   if (me.doll) {
     near.length = 0; if (!S.solo) for (const c of traffic.cars) if (Math.hypot(c.x - r.x, c.z - r.z) < 90) near.push(c); const p = me.doll.b[0].p
     me.doll.step(dt, near, flora.near(p.x, p.z)); me.doll.out(me.poser.pose); me.doll.wheelTo(me.w.root); me.w.set(me.doll.roll, 0, .1); { const w = me.doll.wheel; if (me.doll.scrub > 4 && w.contact > .5 && Math.random() < dt * me.doll.scrub * 2.5) fx.dust(w.p.x, R.height(w.p.x, w.p.z), w.p.z, 1, .9, .7) }   // the tyre still turns and throws up dirt
-    for (const k of me.doll.hits) { if (k.v > 3) S.cam.shake = Math.min(1, S.cam.shake + k.v * .035); const pr = R.project(k.p.x, k.p.z, r.s); sound.hit(k.v, k.part === 'wheel', { part: k.part, tyre: k.tyre, surf: R.surface(pr.lat) }); if (Math.abs(pr.lat) > R.HALF) fx.dust(k.p.x, k.p.y, k.p.z, 5, 1.5, 1.2); else if (k.part === 'wheel') fx.sparks(k.p.x, k.p.y, k.p.z, 8, me.doll.wheel.v.x, me.doll.wheel.v.z); else fx.dust(k.p.x, k.p.y, k.p.z, 2, .6, .6) }
+    for (const k of me.doll.hits) { if (k.v > 3) S.cam.shake = Math.max(S.cam.shake, Math.min(1, S.cam.shake + k.v * .035)); const pr = R.project(k.p.x, k.p.z, r.s); sound.hit(k.v, k.part === 'wheel', { part: k.part, tyre: k.tyre, surf: R.surface(pr.lat) }); if (Math.abs(pr.lat) > R.HALF) fx.dust(k.p.x, k.p.y, k.p.z, 5, 1.5, 1.2); else if (k.part === 'wheel') fx.sparks(k.p.x, k.p.y, k.p.z, 8, me.doll.wheel.v.x, me.doll.wheel.v.z); else fx.dust(k.p.x, k.p.y, k.p.z, 2, .6, .6) }
     if (me.doll.slide > 3 && Math.random() < dt * 24) fx.dust(p.x, R.height(p.x, p.z), p.z, 1, .8, .9)
     S.slow = damp(S.slow, S.t > 1.0 ? 1 : .5, 5, dt); if (S.mode === 'crash' && $('end').hidden) { if (S.t > 3.2) summary(); else if (S.t > .9) say(touch() ? 'Tap to ride on' : 'Enter to ride on', .3) }
   } else {
@@ -230,6 +230,17 @@ function hint(dt, r, inp) {
 // ------------------------------------------------------------------ camera
 const tmp = V(), tmp2 = V()
 const low = () => innerHeight < 480 && innerWidth > innerHeight
+/** keeps the lens out of cars and out of Nova: it slides aside before they arrive, and stays on the side it chose */
+const nova = { hw: .28, hl: .40, dir: 1 }
+function room(c, x, z, me, dt) {
+  let ox = 0, oz = 0; const f = foe.ride; nova.x = f.x; nova.z = f.z; nova.h = f.heading; nova.v = f.v; if (f.crash || S.solo) nova.x = 1e6
+  for (const q of [...traffic.cars, nova]) {
+    if (Math.abs(q.x - x) + Math.abs(q.z - z) > 40) { q.sg = 0; continue }
+    const s = Math.sin(q.h), k = Math.cos(q.h), lx = (x - q.x) * k + (z - q.z) * s, lz = -(x - q.x) * s + (z - q.z) * k, rx = (me.x - q.x) * k + (me.z - q.z) * s, u = smooth(q.hl + 1 + Math.abs(me.v - q.v * q.dir) * .4, q.hl + .3, Math.abs(lz))
+    if (u <= 0) { q.sg = 0; continue } q.sg ||= Math.sign(Math.abs(rx) > .4 ? rx : lx) || 1; const gap = q.hw + .38 - lx * q.sg; if (gap > 0) { ox += k * q.sg * gap * u; oz += s * q.sg * gap * u }
+  }
+  c.ox = damp(c.ox || 0, ox, 11, dt); c.oz = damp(c.oz || 0, oz, 11, dt); return { x: x + c.ox, z: z + c.oz }
+}
 function look(dt) {
   const c = S.cam, r = me.ride; c.shake = Math.max(0, c.shake - dt * 1.8)
   let near = .12
@@ -239,33 +250,39 @@ function look(dt) {
     if (S.mode === 'menu') { camera.near = .03; camera.position.copy(c.p); camera.up.set(0, 1, 0); camera.lookAt(c.q); camera.fov = 38; camera.updateProjectionMatrix(); c.mode = 'menu'; return }
   }
   if (me.doll) {
-    // low and close, keeps the loose wheel in view while it is near, then rises; the body moves up when the card opens
-    const p = me.doll.b[1].p, w = me.doll.wheel.p, P = smooth(1.15, .65, camera.aspect); if (c.mode !== 'doll') { c.mode = 'doll'; c.t.copy(p); c.a = Math.atan2(camera.position.x - p.x, camera.position.z - p.z); c.dd = Math.hypot(camera.position.x - p.x, camera.position.z - p.z); c.hh = camera.position.y - p.y; c.card = 0; c.both = .4 }
-    const e = smooth(.3, 1.5, S.t), gap = Math.hypot(w.x - p.x, w.z - p.z); c.both = damp(c.both, .4 * smooth(6, 3, gap), 4, dt); tmp.copy(p).lerp(w, c.both)
-    c.a += dt * lerp(.55, .14, e) * (S.side || 1); c.dd = damp(c.dd, lerp(3.3, 4.6, P) + gap * c.both, 2.4, dt); c.hh = damp(c.hh, lerp(.35, .95, e), 3, dt)
-    c.t.x = damp(c.t.x, tmp.x, 14, dt); c.t.y = damp(c.t.y, tmp.y, 9, dt); c.t.z = damp(c.t.z, tmp.z, 14, dt)
-    const sx = Math.sin(c.a), cz = Math.cos(c.a); let y = c.t.y + c.hh; for (const u of [.4, .7, 1]) y = Math.max(y, c.t.y + (R.height(c.t.x + sx * c.dd * u, c.t.z + cz * c.dd * u) + .35 - c.t.y) / u)
-    camera.position.set(c.t.x + sx * c.dd, y, c.t.z + cz * c.dd); c.fov = damp(c.fov, lerp(lerp(50, 60, P), lerp(38, 52, P), e), 2.5, dt); c.roll = damp(c.roll, .09 * (S.side || 1) * (1 - e), 4, dt)
-    c.card = damp(c.card, $('end').hidden || low() ? 0 : 1, 3, dt); tmp.copy(c.t); tmp.y -= c.card * .44 * c.dd * Math.tan(c.fov * Math.PI / 360)
+    // a camera operator on foot: whips round to the body, runs along with it close to the ground, tilts up when it flies
+    const B = me.doll.b[1], p = B.p, W = me.doll.wheel, P = smooth(1.15, .65, camera.aspect), step = dt * S.slow
+    if (c.mode !== 'doll') { c.mode = 'doll'; c.t.copy(p); c.aim = V().copy(p); c.from = camera.quaternion.clone(); c.whip = c.ox = c.oz = 0; c.a = Math.atan2(camera.position.x - p.x, camera.position.z - p.z); c.dd = Math.hypot(camera.position.x - p.x, camera.position.z - p.z); c.cy = camera.position.y; c.card = 0; c.both = .4 }
+    const e = smooth(.3, 1.5, S.t), gap = Math.hypot(W.p.x - p.x, W.p.z - p.z); c.both = damp(c.both, .4 * smooth(6, 3, gap), 4, dt); tmp.copy(p).lerp(W.p, c.both); wv.copy(B.v).lerp(W.v, c.both)
+    c.t.addScaledVector(wv, step * .94); c.aim.addScaledVector(wv, step * .97); for (const k of ['x', 'y', 'z']) { c.t[k] = damp(c.t[k], tmp[k], 7, dt); c.aim[k] = damp(c.aim[k], tmp[k], 12, dt) }   // most of its speed, so it stays in the picture; the rest is a hurried operator
+    c.a += dt * lerp(.55, .14, e) * (S.side || 1); c.dd = damp(c.dd, lerp(3.1, 4.4, P) + gap * c.both, 2.4, dt); c.whip = Math.min(1, c.whip + dt / .26)
+    const at = room(c, c.t.x + Math.sin(c.a) * c.dd, c.t.z + Math.cos(c.a) * c.dd, r, dt), g = R.height(at.x, at.z); let y = Math.max(g + lerp(.55, 1.0, e), p.y - 1.9 * c.dd); for (const u of [.4, .7]) { const x = c.t.x + (at.x - c.t.x) * u, z = c.t.z + (at.z - c.t.z) * u; y = Math.max(y, c.t.y + (R.height(x, z) + .30 - c.t.y) / u) }
+    c.cy = Math.max(damp(c.cy, y, 7, dt), g + .30); camera.position.set(at.x, c.cy, at.z); c.fov = damp(c.fov, lerp(lerp(52, 64, P), lerp(40, 54, P), e), 2.5, dt); c.roll = damp(c.roll, .09 * (S.side || 1) * (1 - e), 4, dt)
+    c.card = damp(c.card, $('end').hidden || low() ? 0 : 1, 3, dt); tmp.copy(c.aim); tmp.y -= c.card * .44 * c.dd * Math.tan(c.fov * Math.PI / 360)
   } else { // the lens of a skate film: low, close, the rider on one side of the picture. It swings over with every carve and always starts and stops softly
     const hard = c.mode !== 'ride' || c.hard, P = smooth(1.15, .65, camera.aspect), k = smooth(0, 14, r.v), q = clamp(r.v / 32), lim = smooth(.8, 1, r.load), wob = r.wobble; c.mode = 'ride'; c.hard = false
     const f = R.frame(r.s), e = R.frame(r.s + 10 + r.v * 1.4), dir = Math.cos(r.heading - Math.atan2(f.tx, -f.tz)), rise = (R.frame(r.s + 6).y - f.y) * dir
     const to = dir < .5 ? 0 : clamp(wrapAngle(Math.atan2(e.x - e.tz * r.lat - r.x, r.z - e.z - e.tx * r.lat) - r.heading), -.5, .5) // where the road goes next
     if (hard) c.lean = r.lean; const ask = clamp(r.steer * .9 + to * 1.5, -1, 1); if (hard) c.sd = to < 0 ? -1 : 1; else if (Math.abs(ask) > .22) c.sd = Math.sign(ask)      // on the inside of the turn, so the road stays open
-    const kick = r.lean - c.lean, L = { yaw: r.heading + r.yawRate * .24, side: c.sd * lerp(.56, .19, P) + ask * lerp(.34, .11, P), turn: to * .45 + r.steer * .10, roll: clamp(r.roll * -.34, -.22, .22), back: Math.max(1.5, lerp(2.02 - .30 * k - .10 * q, 1.92 - .20 * k - .08 * q, P) + .42 * Math.max(0, kick) + .22 * Math.min(0, kick) - .15 * lim), lens: lerp(54 + 11 * k + 9 * q, 70 + 7 * k + 5 * q, P) + 5 * kick - 4 * wob }
+    const kick = r.lean - c.lean, L = { yaw: r.heading + r.yawRate * .24, side: c.sd * lerp(.62, .36, P) + ask * lerp(.32, .08, P), turn: to * .45 + r.steer * .10, roll: clamp(r.roll * -.34, -.22, .22), back: Math.max(1.45, lerp(2.10 - .34 * k - .12 * q, 1.96 - .24 * k - .10 * q, P) + .42 * Math.max(0, kick) + .22 * Math.min(0, kick) - .15 * lim), lens: lerp(56 + 12 * k + 10 * q, 72 + 8 * k + 5 * q, P) + 5 * kick - 4 * wob }
     if (hard) { post?.cut(); for (const n in L) { c[n] = L[n]; c[n + 'V'] = 0 } c.yaw = r.heading; c.y = r.y; c.g = f.grade * dir }
     L.yaw = c.yaw + wrapAngle(L.yaw - c.yaw); glide(c, 'yaw', L.yaw, 9, dt); glide(c, 'side', L.side, 4.2, dt); glide(c, 'turn', L.turn, 4.5, dt); glide(c, 'roll', L.roll, 7, dt); glide(c, 'back', L.back, 4.5, dt); glide(c, 'lens', L.lens, 5, dt)
     c.y = damp(c.y, r.y, r.airborne ? 5 : 14, dt); c.g = damp(c.g, f.grade * dir, 4, dt); c.lean = damp(c.lean, r.lean, 1.6, dt)
-    const d = c.back, h = lerp(.90 - .30 * k, 1.02 - .32 * k, P), sx = Math.sin(c.yaw), sz = -Math.cos(c.yaw), px = r.x - sx * d - sz * c.side, pz = r.z - sz * d + sx * c.side, a = c.yaw + c.turn
-    camera.position.set(px, Math.max(c.y + h - c.g * d, R.height(px, pz) + .42), pz); tmp.set(r.x + Math.sin(a) * 6, c.y + rise + lerp(.90, .98, P) - .15 * Math.max(0, -r.lean), r.z - Math.cos(a) * 6); c.fov = c.lens
-    c.shake = Math.max(c.shake, .42 * q * q, .6 * wob, .45 * lim, r.surf !== 'road' ? clamp(r.v / 14) * .5 : 0, r.scraping ? .3 : 0); c.wob = Math.sin(r.wobPhase) * wob * wob * .02
+    const d = c.back, h = lerp(1.02 - .40 * k, 1.10 - .42 * k, P), sx = Math.sin(c.yaw), sz = -Math.cos(c.yaw), at = room(c, r.x - sx * d - sz * c.side, r.z - sz * d + sx * c.side, r, hard ? 9 : dt), px = at.x, pz = at.z, a = c.yaw + c.turn
+    camera.position.set(px, Math.max(c.y + h - c.g * d, R.height(px, pz) + .34), pz); tmp.set(r.x + Math.sin(a) * 6, c.y + rise + lerp(.84 - .16 * k, .90 - .20 * k, P) - .15 * Math.max(0, -r.lean), r.z - Math.cos(a) * 6); c.fov = c.lens
+    c.shake = Math.max(c.shake, .55 * wob, .40 * lim, r.surf !== 'road' ? clamp(r.v / 14) * .55 : 0, r.scraping ? .4 : 0); c.hum = r.airborne ? 0 : .25 * smooth(2, 9, r.v) + .75 * smooth(9, 30, r.v); c.wob = Math.sin(r.wobPhase) * wob * wob * .02
   }
   let fov = c.fov
   if (S.intro < 1 && !me.doll) { // swing out over the right shoulder
     const e = smooth(0, 1, S.intro), u = 1 - e, a = c.p, z = camera.position, sx = Math.sin(r.heading), cx = Math.cos(r.heading), m = wv.set(a.x + cx * 1.5 + sx * .1, a.y + .46, a.z + sx * 1.5 - cx * .1)
     for (const k of ['x', 'y', 'z']) z[k] = u * u * a[k] + 2 * u * e * m[k] + e * e * z[k]; tmp2.copy(tmp); tmp.lerpVectors(c.q, tmp2, smooth(.15, 1, S.intro)); fov = lerp(38, c.fov, e); near = lerp(.03, .12, e)
   }
-  if (CALM) c.shake = c.roll = 0; const t = performance.now() * .001, s = c.shake * c.shake; camera.position.x += Math.sin(t * 61) * s * .03; camera.position.y += Math.sin(t * 73 + 1) * s * .03; camera.up.set(0, 1, 0); camera.lookAt(tmp); camera.rotateX(Math.sin(t * 53) * s * .012); camera.rotateY(Math.sin(t * 41 + 2) * s * .012); camera.rotateZ(c.roll + (me.doll ? 0 : c.wob || 0) + Math.sin(t * 47) * s * .02); if (Math.abs(camera.fov - fov) > .01 || camera.near !== near) { camera.fov = fov; camera.near = near; camera.updateProjectionMatrix() }
+  if (me.doll || S.intro < 1) c.hum = 0; if (CALM) c.shake = c.roll = c.hum = 0
+  const t = performance.now() * .001, m = c.hum || 0, s = c.shake ** 1.5, j = (f, k) => noise(t * f, k * 7.3 + .5) * 2 - 1, sway = CALM ? 0 : .35 + .65 * m   // j: smooth noise, -1..1; a value of f swings about f / 2 times a second
+  camera.position.y += j(23, 1) * (m * .020 + s * .022); wv.set(camera.position.x - tmp.x, 0, camera.position.z - tmp.z).normalize(); { const o = j(19, 2) * (m * .012 + s * .018) + (me.doll ? 0 : (c.wob || 0) * .8); camera.position.x -= wv.z * o; camera.position.z += wv.x * o }
+  camera.up.set(0, 1, 0); camera.lookAt(tmp); camera.rotateZ(c.roll); if (me.doll && c.whip < 1) camera.quaternion.slerp(c.from, 1 - smooth(0, 1, c.whip))   // no jump at the hit: a quick whip pan
+  camera.rotateX(j(21, 3) * (m * .0022 + s * .016) + j(2.3, 4) * .0030 * sway); camera.rotateY(j(17, 5) * (m * .0015 + s * .012) + j(1.7, 6) * .0038 * sway); camera.rotateZ((me.doll ? 0 : c.wob || 0) + j(15, 7) * (m * .0030 + s * .018) + j(1.6, 8) * .0035 * sway)
+  if (Math.abs(camera.fov - fov) > .01 || camera.near !== near) { camera.fov = fov; camera.near = near; camera.updateProjectionMatrix() }
 }
 
 const mv = [], tiltAt = (x, z) => ({ gx: (R.height(x + .7, z) - R.height(x - .7, z)) / 1.4, gz: (R.height(x, z + .7) - R.height(x, z - .7)) / 1.4 })
