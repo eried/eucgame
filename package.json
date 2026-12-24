@@ -8,7 +8,8 @@
     "phone": "vite --host --mode phone",
     "build": "vite build",
     "assets": "node tools/fetch-assets.mjs && node tools/pack-textures.mjs && node tools/bake-plants.mjs && node tools/pack-low.mjs",
-    "test": "node tools/ride-test.mjs"
+    "test": "node tools/ride-test.mjs",
+    "check": "node tools/start-test.cjs phone && node tools/start-test.cjs desk"
   },
   "dependencies": {
     "three": "0.188.0"

@@ -35,6 +35,7 @@ A gamepad works too. R restart, N back to the phone, U mph or km/h, F frame rate
 - `src/app.js`: the EUC Planet screens and the riding panel. `src/phone.js`: phone and hand. `src/hand.js`: finger joints. `tools/hand.mjs`: cuts the hand from MakeHuman. `tools/grip.mjs`: finds how the fingers hold the phone.
 - `tools/bake-rider.mjs`: makes the rider (`public/assets/rider/rider.bin`) from the MakeHuman body: build, clothes, armour. Colours stay in `LOOKS` in `src/rider.js`.
 - `src/rider.js`: the rider. Colours are in `LOOKS` at the top of the materials.
+- `npm run check`: builds the game and makes sure it starts, rides and falls in Chrome. Run it before every push. Needs Playwright.
 - `npm test`: rides laps and causes each kind of crash, no screen needed.
 - `npm run assets`: rebuilds `public/assets` from polyhaven.com. Needs Playwright for the plants. `tools/pack-low.mjs` makes the half-size set phones load.
 - `tools/hear.cjs`: records the game's sound to a WAV file, for checking it without speakers.
