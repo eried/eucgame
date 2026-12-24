@@ -1,90 +1,86 @@
-// Cars: smooth bodies cut from three outlines, windows and lamps painted by position. They keep their lane and brake for riders.
+// Cars: who made the models and under which licence is in the README; tools/bake-cars.mjs packs them. One material for all of them. The drivers keep their lane, slow down for bends, warn you with lights and horn, and brake.
 import * as THREE from 'three/webgpu'
-import { positionGeometry as pg, normalGeometry as ng, vec2, vec3, float, mix, smoothstep, step, abs, saturate, max, min, uniform, normalize, length } from 'three/tsl'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { surfaceNets, smax } from './sdf.js'
+import { positionGeometry as pg, normalGeometry as ng, normalViewGeometry, normalView, normalMap, positionViewDirection, positionWorld, cameraPosition, attribute, texture, uniform, uv, vec2, vec3, float, int, mix, smoothstep, step, dot, length, luminance, saturate, varying, mx_noise_float } from 'three/tsl'
 import * as R from './road.js'
-import { clamp, damp, glide, rng } from './util.js'
-import { crackPaint } from './smash.js'
+import { clamp, damp, glide, rng, get } from './util.js'
+import { SUN } from './sky.js'
+import { KINDS } from './carkinds.js'
+import { crackGlass, dentPaint } from './smash.js'
 
-// side outlines [z,y], front at -z. belt = bottom of the windows, ws/rs = windscreen and rear screen [z at belt, z at roof]
-const KINDS = {
-  sedan: { hw: .90, side: [[-2.28, .34], [-2.30, .62], [-2.05, .80], [-1.05, .95], [-.32, 1.40], [.10, 1.46], [.75, 1.43], [1.55, 1.05], [2.18, 1.00], [2.27, .72], [2.24, .36], [1.9, .24], [-1.9, .24]], belt: .93, roof: 1.45, ws: [-1.02, -.34], rs: [1.52, .80], axle: [-1.36, 1.36], wr: .325 },
-  suv: { hw: .94, side: [[-2.24, .42], [-2.28, .78], [-2.10, .98], [-1.10, 1.10], [-.52, 1.62], [-.10, 1.70], [1.50, 1.68], [2.02, 1.18], [2.22, 1.05], [2.24, .60], [2.16, .42], [1.9, .32], [-1.9, .32]], belt: 1.09, roof: 1.68, ws: [-1.08, -.52], rs: [2.00, 1.56], axle: [-1.36, 1.36], wr: .37 },
-  pickup: { hw: .97, side: [[-2.62, .50], [-2.66, .92], [-2.50, 1.08], [-1.42, 1.18], [-.86, 1.74], [-.40, 1.82], [.42, 1.80], [.62, 1.22], [2.62, 1.20], [2.66, .62], [2.60, .50], [2.2, .40], [-2.2, .40]], belt: 1.17, roof: 1.80, ws: [-1.40, -.86], rs: [.62, .46], axle: [-1.66, 1.62], wr: .40 }
-}
-for (const K of Object.values(KINDS)) { const l = K.side.reduce((m, p) => Math.max(m, Math.abs(p[0])), 0); Object.assign(K, { hl: l, hh: K.roof, inner: 0, lamp: [K.hw * .74, K.belt - .165, -l + .02], nose: Math.max(0, K.belt - .98), top: [[-l + .05, K.belt - .10 - Math.max(0, K.belt - .98)], [K.ws[0], K.belt], [K.ws[1], K.roof], [K.rs[1], K.roof], [K.rs[0], K.belt], [l - .05, K.belt]], glass: [1, 3], cab: [K.hw - .06, K.hw - .30] }) }   // what a crash and the lamps need to know
-const poly = pts => (x, y) => { let d = 1e9, s = 1; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [ax, ay] = pts[i], [bx, by] = pts[j], ex = bx - ax, ey = by - ay, wx = x - ax, wy = y - ay, t = clamp((wx * ex + wy * ey) / (ex * ex + ey * ey)), qx = wx - ex * t, qy = wy - ey * t; d = Math.min(d, qx * qx + qy * qy); const a = y >= ay, b = y < by, c = ex * wy > ey * wx; if ((a && b && c) || (!a && !b && !c)) s = -s } return s * Math.sqrt(d) }
-const cache = {}
-function carGeo(kind) {
-  if (cache[kind]) return cache[kind]
-  const K = KINDS[kind], P = poly(K.side), len = K.side.reduce((m, p) => Math.max(m, Math.abs(p[0])), 0)
-  const f = (x, y, z) => {
-    const over = Math.max(0, y - K.belt + .04), e = Math.max(0, Math.abs(z) - len + .75) / .75, w = K.hw - over * .42 - over * over * .10 - .17 * e * e - Math.max(0, .55 - y) * .10 + .018 * Math.cos((y - .72) * 5) + (y > K.belt - .02 && y < K.belt + .02 ? -.004 : 0)
-    let d = smax(P(z, y) - .02, Math.abs(x) - w, .11)
-    for (const a of K.axle) { const q = Math.hypot(z - a, y - K.wr) - K.wr * 1.17; d = smax(d, -Math.max(q, K.hw - .34 - Math.abs(x)), .03) }
-    return d
+// who drives past: kind, paint, age. Age 0 is polished, 1 has stood in the salt air for forty years: faded on top, rust along the sills and seams, dust in the glass
+const FLEET = [['lt80', 0x4a0a10, .35], ['niva', 0xffffff, .8], ['shvan92', 0xc9c4b6, .75], ['kiri86', 0x5c0c0c, .5], ['lifted85', 0x16233f, .95], ['sw84', 0x3d5a60, .85], ['neg80', 0x1c3527, .15]]
+
+// ---------------------------------------------------------------- models
+let GEO, SKINS
+/** small: a phone gets pictures of half the size and no bump map */
+export async function loadCars(base = 'assets/cars/', small = false) {
+  const { MeshoptDecoder: D } = await import('three/addons/libs/meshopt_decoder.module.js'), D1 = small ? 512 : 1024, M1 = small ? 256 : 512
+  const pic = async (n, size) => { const r = await get(base + n + '.webp'), b = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none' }), c = new OffscreenCanvas(size, size).getContext('2d', { willReadFrequently: true }); c.imageSmoothingEnabled = b.width >= size; c.imageSmoothingQuality = 'high'; c.drawImage(b, 0, 0, size, size); b.close(); return c.getImageData(0, 0, size, size).data }
+  const b = new Uint8Array(await (await get(base + 'cars.bin')).arrayBuffer()), n = new Uint32Array(b.buffer, 0, 1)[0], H = JSON.parse(new TextDecoder().decode(b.subarray(4, 4 + n))), o = 4 + n
+  const stack = async (kind, size, names) => { const d = new Uint8Array(size * size * 4 * names.length); await Promise.all(names.map(async (k, i) => { if (k) d.set(await pic(k + kind, size), i * size * size * 4); else for (let p = i * size * size * 4, e = p + size * size * 4; p < e; p += 4) { d[p + 1] = 26; d[p + 3] = 255 } })); const t = new THREE.DataArrayTexture(d, size, size, names.length); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; if (kind === '_d') t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t }
+  const mine = H.layers.slice(H.first, H.first + H.own), [d, m, nm] = await Promise.all([stack('_d', D1, H.layers), stack('_m', M1, H.layers.map(k => k === 'lights' ? null : k)), !small && H.own ? stack('_n', 1024, mine) : null, D.ready]); SKINS = { d, m, n: nm, first: H.first, own: H.own }
+  /** one set of corners, three lists of triangles: near, from 45 m, from 130 m */
+  const geo = h => {
+    const V = new Uint8Array(h.n * 20), v = new DataView(V.buffer), I = new Uint32Array(h.t[0] + h.t[1] + h.t[2]), P = new Float32Array(h.n * 3), N = new Float32Array(h.n * 3), U = new Float32Array(h.n * 2), K = new Float32Array(h.n * 3); D.decodeVertexBuffer(V, h.n, 20, b.subarray(o + h.v[0], o + h.v[0] + h.v[1])); D.decodeIndexBuffer(new Uint8Array(I.buffer), I.length, 4, b.subarray(o + h.i[0], o + h.i[0] + h.i[1]))
+    for (let i = 0; i < h.n; i++) { const a = i * 20; for (let c = 0; c < 3; c++) { P[i * 3 + c] = h.mn[c] + v.getUint16(a + c * 2, true) / 65535 * h.sc[c]; N[i * 3 + c] = v.getInt8(a + 8 + c) / 127; K[i * 3 + c] = V[a + 16 + c] / (c === 2 ? 255 : 1) } for (let c = 0; c < 2; c++) U[i * 2 + c] = h.ua[c] + v.getUint16(a + 12 + c * 2, true) / 65535 * h.us[c] }
+    const A = { position: new THREE.BufferAttribute(P, 3), normal: new THREE.BufferAttribute(N, 3), uv: new THREE.BufferAttribute(U, 2), part: new THREE.BufferAttribute(K, 3) }; let at = 0
+    return h.t.map(t => { const g = new THREE.BufferGeometry(); for (const k in A) g.setAttribute(k, A[k]); const i = I.slice(at, at += t); g.setIndex(new THREE.BufferAttribute(h.n < 65536 ? Uint16Array.from(i) : i, 1)); return g })
   }
-  const body = surfaceNets(f, [-1.04, .14, -len - .1], [1.04, K.roof + .1, len + .1], .036)
-  // tyre with round shoulders and a sidewall, five double spokes, dark drum behind them
-  const wr = K.wr, side = [[.62, .088], [.68, .108], [.80, .116], [.92, .110], [.985, .092], [1, .070]], prof = [...side.map(([r, x]) => [r, -x]), ...side.slice().reverse()].map(([r, x]) => new THREE.Vector2(r * wr, x))
-  const wheel = new THREE.LatheGeometry(prof, 44).rotateZ(Math.PI / 2), drum = new THREE.CylinderGeometry(wr * .62, wr * .62, .10, 28).rotateZ(Math.PI / 2), alloy = []
-  for (const s of [-1, 1]) {
-    alloy.push(new THREE.TorusGeometry(wr * .635, .011, 8, 44).rotateY(Math.PI / 2).translate(s * .092, 0, 0), new THREE.CylinderGeometry(wr * .15, wr * .17, .03, 20).rotateZ(Math.PI / 2).translate(s * .080, 0, 0))
-    for (let i = 0; i < 5; i++) for (const o of [-.11, .11]) alloy.push(new THREE.BoxGeometry(.022, wr * .52, .026).translate(s * .078, wr * .37, 0).rotateX(i / 5 * Math.PI * 2 + o))
-  }
-  // black arch trims, mirrors
-  const trim = [], mirror = []
-  for (const s of [-1, 1]) {
-    for (const a of K.axle) trim.push(new THREE.TorusGeometry(wr * 1.17, .024, 8, 40, Math.PI * 1.06).rotateZ(-Math.PI * .03).rotateY(Math.PI / 2).scale(1.7, 1, 1).translate(s * (K.hw - .028), wr, a))
-    mirror.push(new THREE.SphereGeometry(1, 18, 12).scale(.105, .068, .062).translate(s * (K.hw + .045), K.belt + .085, K.ws[0] + .40)); trim.push(new THREE.BoxGeometry(.12, .022, .04).translate(s * (K.hw - .04), K.belt + .045, K.ws[0] + .41))
-  }
-  return cache[kind] = { body, wheel, drum, rim: mergeGeometries(alloy.map(g => g.toNonIndexed())), trim: mergeGeometries(trim.map(g => g.toNonIndexed())), mirror: mergeGeometries(mirror), K, len }
+  GEO = {}; for (const k in H.cars) { const c = H.cars[k]; GEO[k] = { body: geo(c.body), glass: geo(c.glass), wheel: c.wheel.map(geo), hubs: c.hubs } }
 }
-// one material per kind of car, so the browser builds each only once; colour and brake light come from the car itself
-const own = (v, k) => uniform(v).onObjectUpdate(({ object }) => object.userData[k]), paints = {}
-let shell
-const gloss = () => { const m = new THREE.MeshPhysicalNodeMaterial({ metalness: 0, roughness: .5, clearcoat: 1, clearcoatRoughness: .04 }); m.specularIntensity = .35; return m }
-function mirrorPaint() { if (!shell) { shell = gloss(); shell.colorNode = own(new THREE.Color(), 'color') } return shell }
-function paint(kind) {
-  if (paints[kind]) return paints[kind]
-  const K = KINDS[kind], { len } = carGeo(kind), m = paints[kind] = gloss(), brake = own(0, 'brake')
-  const x = abs(pg.x), y = pg.y, z = pg.z, sideW = step(.62, abs(ng.x)), lin = (a, b) => { const t = y.sub(K.belt).div(K.roof - K.belt); return mix(float(a), float(b), t) }
-  const s = (a, b, e = .008) => smoothstep(a - e, a + e, b), rng2 = (v, a, b) => s(a, v).mul(float(1).sub(s(b, v)))
-  const wsz = lin(...K.ws), rsz = lin(...K.rs), midz = (K.ws[1] + K.rs[1]) / 2 + .02
-  const inS = smoothstep(-.008, .008, z.sub(wsz).sub(.10)).mul(smoothstep(.008, -.008, z.sub(rsz).add(.12))).mul(rng2(y, K.belt + .03, K.roof - .10)), pillar = smoothstep(.05, .035, abs(z.sub(midz)))
-  const sideGlass = inS.mul(float(1).sub(pillar)).mul(sideW)
-  const endGlass = float(1).sub(sideW).mul(rng2(y, K.belt + .06, K.roof - .06)).mul(smoothstep(K.hw - .13, K.hw - .15, x.add(y.sub(K.belt).mul(.44)))).mul(max(smoothstep(.13, .08, abs(z.sub(wsz))), smoothstep(.13, .08, abs(z.sub(rsz)))))
-  const glass = saturate(sideGlass.add(endGlass)), sill = smoothstep(.46, .44, y).add(smoothstep(.10, .09, abs(y.sub(.52))).mul(smoothstep(len - .16, len - .10, abs(z)))).clamp().mul(.85)
-  const door = [K.ws[0] + .28, midz, K.rs[0] - .35].reduce((a, v) => a.add(smoothstep(.009, .004, abs(z.sub(v)))), float(0)).mul(sideW).mul(rng2(y, .42, K.belt + .02)).clamp()
-  const hy = K.belt - .16, head = smoothstep(-len + .30, -len + .26, z).mul(rng2(y, hy - .075, hy + .055)).mul(smoothstep(K.hw * .52, K.hw * .54, x)), tail = smoothstep(len - .26, len - .22, z).mul(rng2(y, hy - .08, hy + .07)).mul(smoothstep(K.hw * .58, K.hw * .60, x)), grille = smoothstep(-len + .16, -len + .12, z).mul(rng2(y, hy - .20, hy + .03)).mul(smoothstep(K.hw * .5, K.hw * .48, x)), plate = smoothstep(len - .16, len - .12, z).mul(rng2(y, .62, .74)).mul(smoothstep(.27, .25, x))
-  const c = own(new THREE.Color(), 'color'); let col = mix(c, vec3(.02), max(sill, max(door.mul(.8), grille))); col = mix(col, vec3(.012, .015, .018), glass); 
-  // lamps: two bright cores in a dark housing, a thin day light under them; rows of red at the back
-  const core = max(smoothstep(.050, .036, length(vec2(x.sub(K.hw * .66), y.sub(hy - .005)))), smoothstep(.050, .036, length(vec2(x.sub(K.hw * .82), y.sub(hy - .005))))), day = smoothstep(.012, .007, abs(y.sub(hy - .062))), rows = smoothstep(.25, .6, abs(y.mul(52).fract().sub(.5)).mul(2))
-  col = mix(col, vec3(.09, .095, .10), head); col = mix(col, vec3(.30, .012, .012), tail); col = mix(col, vec3(.55, .54, .50), plate)
-  const dust = smoothstep(.95, .28, y).mul(.34); col = mix(col, vec3(.27, .22, .165), dust.mul(float(1).sub(max(head, tail))))
-  m.colorNode = col; m.roughnessNode = mix(mix(float(.5), float(.05), glass), float(.75), max(sill, dust)); m.clearcoatNode = float(1).sub(max(sill, dust.mul(1.6))).clamp(); m.emissiveNode = vec3(1, .95, .86).mul(head.mul(core.mul(own(0, 'beam').mul(60).add(7)).add(day.mul(2)))).add(vec3(1, .03, .01).mul(tail.mul(rows.mul(.8).add(.2)).mul(brake.mul(5).add(own(0, 'hazard').mul(5)).add(.35))))
-  crackPaint(m, glass)
-  return m
+
+// ---------------------------------------------------------------- one material for bodies and wheels, one for glass. Colour and brake light come from the car itself
+const own = (v, k) => uniform(v).onObjectUpdate(({ object }) => object.userData[k])
+let skin
+function skins() {
+  if (skin) return skin
+  const part = varying(attribute('part', 'vec3')), layer = part.x.add(.5).floor(), glow = part.y.add(.5).floor(), open = part.z, isPaint = float(1).sub(step(.5, layer)), slot = int(layer.sub(1).max(0)), is = n => float(1).sub(step(.5, glow.sub(n).abs()))
+  const real = step(SKINS.first + .5, layer).mul(float(1).sub(step(SKINS.first + SKINS.own + .5, layer))), shell = isPaint.add(real), tyre = own(0, 'tyre'), age = own(0, 'age'), body = float(1).sub(step(4.5, glow))      // real: a body with a picture of its own
+  const pic = texture(SKINS.d, uv()).depth(slot).rgb, mr = texture(SKINS.m, uv()).depth(slot).rgb, brake = own(0, 'brake'), lamp = own(0, 'lamp'), beam = own(0, 'beam'), hazard = own(0, 'hazard'), low = mix(float(.10), float(1), step(own(0, 'inner'), pg.x.abs())), color = own(new THREE.Color(), 'color')
+  const m = new THREE.MeshPhysicalNodeMaterial({ clearcoatRoughness: .035 }); m.specularIntensity = .5
+  // forty years by the sea: the sun bleaches roof and bonnet, rust starts where water stands (sills, arches, seams) and eats outward, dust sticks to the lower half
+  const patch = mx_noise_float(pg.mul(vec3(2.6, 3.4, 2.6))).mul(.5).add(.5).toVar(), fine = mx_noise_float(pg.mul(19)).mul(.5).add(.5).toVar(), up = smoothstep(.35, .95, ng.y)
+  const wet = smoothstep(.62, .22, pg.y).mul(.62).add(smoothstep(.62, .20, open).mul(.42)).add(up.mul(.10)), eat = wet.add(patch.sub(.5).mul(.75)).add(fine.sub(.5).mul(.42)).add(age.mul(.62)).sub(.98).toVar(), rust = smoothstep(0, .07, eat).mul(isPaint).toVar(), blister = smoothstep(-.09, 0, eat).mul(isPaint).mul(float(1).sub(rust))
+  const bleach = age.mul(up.mul(.75).add(.15)).mul(patch.mul(.6).add(.5)).mul(isPaint), faded = mix(color, mix(vec3(luminance(color)), vec3(.62, .58, .52), .22).mul(1.25), bleach.mul(.55)), sheet = mix(mix(faded, vec3(.24, .11, .045), blister.mul(.55)), mix(vec3(.045, .017, .008), vec3(.26, .095, .032), fine.mul(.75).add(patch.mul(.25))), rust)
+  const grime = smoothstep(.95, .10, pg.y.add(patch.sub(.5).mul(.35))).mul(age.mul(.36).add(.12)).add(smoothstep(.6, 1, ng.y).mul(patch).mul(age.mul(.14).add(.02))), dust = mix(grime.mul(mix(float(1), float(.35), real)), float(.12), tyre).mul(body).toVar()
+  const some = mix(mix(own(new THREE.Color(), 'skin'), own(new THREE.Color(), 'shirt'), step(5.5, glow)), vec3(.018, .014, .012), step(6.5, glow))
+  m.colorNode = mix(mix(some, mix(pic, sheet, isPaint), body), vec3(.29, .235, .175), dust).mul(mix(float(.22), float(1), smoothstep(.08, .5, open)))     // gaps and corners stay dark, in the sun too
+  m.roughnessNode = mix(mix(mix(float(.7), mr.g, body), mix(float(.42).add(bleach.mul(.25)), float(.93), rust), isPaint), float(.9), dust).max(.06); m.metalnessNode = mix(mr.b.mul(body), 0, isPaint).mul(float(1).sub(dust.mul(1.5)).max(0))
+  m.clearcoatNode = mix(real.mul(smoothstep(.62, .34, mr.g)).mul(.8), float(1).sub(bleach.mul(.6)), isPaint).mul(float(1).sub(rust.max(blister))).mul(float(1).sub(dust.mul(1.7)).max(0)).mul(shell); m.clearcoatRoughnessNode = float(.035).add(bleach.mul(.22)); m.aoNode = open
+  m.emissiveNode = vec3(1, .84, .62).mul(is(1)).mul(pic.r.mul(.5).add(.09)).mul(lamp.mul(low).mul(55).add(beam.mul(130))).add(vec3(1, .035, .012).mul(is(2)).mul(pic.r.mul(6).add(.3)).mul(brake.mul(8).add(lamp.mul(.9)))).add(vec3(1, .30, .02).mul(is(4)).mul(hazard).mul(5))
+  dentPaint(m, shell, SKINS.n ? mix(normalViewGeometry, normalMap(texture(SKINS.n, uv()).depth(int(layer.sub(SKINS.first + 1).clamp(0, SKINS.own - 1)))), real) : normalViewGeometry)
+  // glass: what it mirrors is added in full, what is behind it is dimmed. Dust on it is thin from the side and lights up when you look through it toward the sun; the wipers keep two arcs clear
+  const g = new THREE.MeshPhysicalNodeMaterial({ transparent: true, depthWrite: false, roughness: .03, metalness: 0, side: THREE.FrontSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }), lens = step(.5, glow), edge = float(1).sub(saturate(dot(normalView, positionViewDirection))).pow(4)
+  const wipe = x => { const p = vec2(pg.x.sub(x), pg.y.sub(own(0, 'belt').sub(.02)).mul(1.45)), l = length(p).add(fine.sub(.5).mul(.012)); return smoothstep(.12, .15, l).mul(smoothstep(.52, .49, l)) }, clear = wipe(-.42).max(wipe(.16)).mul(step(ng.z, -.2)), film = patch.mul(.45).add(fine.mul(.2)).add(smoothstep(.42, 0, pg.y.sub(own(0, 'belt'))).mul(.4)).mul(age.mul(.85).add(.15)).mul(float(1).sub(clear.mul(.86))).mul(float(1).sub(lens)).toVar()
+  const toSun = saturate(dot(positionWorld.sub(cameraPosition).normalize(), vec3(SUN.x, SUN.y, SUN.z))), through = toSun.pow(6).mul(.35).add(toSun.pow(40).mul(1.6))
+  g.colorNode = mix(mix(vec3(.004, .006, .006), vec3(.30, .25, .19).mul(.55), film), pic.mul(.7), lens); g.opacityNode = mix(mix(float(.46), float(.95), edge).add(film.mul(.38)).min(.97), saturate(luminance(pic).mul(1.2).add(.25)), lens); g.roughnessNode = float(.03).add(film.mul(.10))
+  g.emissiveNode = vec3(1, .035, .012).mul(is(2)).mul(pic.r.mul(4).add(.15)).mul(brake.mul(3).add(lamp.mul(.35))).add(vec3(1, .62, .32).mul(film.mul(1.1).add(.05)).mul(through).mul(float(1).sub(lens)))
+  crackGlass(g, lens)
+  // the dark under a car, where neither sun nor sky gets in
+  const u = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, color: 0x000000, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), q = uv().sub(.5).abs().mul(2); u.opacityNode = smoothstep(1, .62, q.x).mul(smoothstep(1, .80, q.y)).mul(.78); u.fog = false
+  return skin = { m, g, u, flat: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2) }
 }
-const COLORS = [0xb9bdc0, 0x7c1518, 0x1d3557, 0xe6e3da, 0x2b2d30, 0x47614a, 0xb57b28, 0x5d7f9c]
 
 const z4 = () => new THREE.Vector4(0, 0, 0, 0), clean = c => { c.hurt = false; c.smashT = undefined; c.smash = c.dents = null; for (const k of ['c0', 'c1', 'c2', 'd0', 'd1']) c.look[k].set(0, 0, 0, 0) }
 /** seeded, so every lap meets the same traffic */
 export class Traffic {
   constructor(scene, n = 7) {
-    const tyre = new THREE.MeshStandardNodeMaterial({ color: 0x131313, roughness: .9 }), alloy = new THREE.MeshStandardNodeMaterial({ color: 0x9a9da0, roughness: .32, metalness: .85 }), dark = new THREE.MeshStandardNodeMaterial({ color: 0x0c0c0d, roughness: .7 }), plastic = new THREE.MeshStandardNodeMaterial({ color: 0x17181a, roughness: .72 }), r = this.r = rng(42)
+    const r = this.r = rng(42)
     this.cars = Array.from({ length: n }, (_, i) => {
-      const kind = ['sedan', 'suv', 'pickup'][i % 3], g = carGeo(kind), o = new THREE.Group(), body = new THREE.Mesh(g.body, paint(kind)), color = new THREE.Color(COLORS[i % COLORS.length]), brake = { get value() { return body.userData.brake }, set value(v) { body.userData.brake = v } }; const look = Object.assign(body.userData, { color, brake: 0, lamp: 1, beam: 0, hazard: 0, c0: z4(), c1: z4(), c2: z4(), d0: z4(), d1: z4() }); body.castShadow = body.receiveShadow = true; const trim = new THREE.Mesh(g.trim, plastic), mirror = new THREE.Mesh(g.mirror, mirrorPaint()); mirror.userData.color = color; mirror.castShadow = trim.receiveShadow = true; o.add(body, trim, mirror)
-      const wheels = []; for (const z of g.K.axle) for (const s of [-1, 1]) { const w = new THREE.Group(), a = new THREE.Mesh(g.wheel, tyre), b = new THREE.Mesh(g.rim, alloy); a.castShadow = true; w.add(a, b, new THREE.Mesh(g.drum, dark)); w.position.set(s * (g.K.hw - .12), g.K.wr, z); o.add(w); wheels.push(w) }
-      scene.add(o); return { i, o, look, up: 0, wheels, brake, kind, K: g.K, hw: g.K.hw, hl: g.len, hh: g.K.roof, dir: i % 5 < 2 ? 1 : -1, s: 0, lat: 0, v: 14, base: (i % 5 < 2 ? 12 : 17) + r() * 4, nerve: .55 + .5 * ((i * .618) % 1), seen: 0, lock: 0, dodge: 0, dodgeV: 0, light: 0, blow: 0, spin: 0, dive: 0, x: 0, y: 0, z: 0, h: 0, vx: 0, vz: 0 }
+      const [kind, paint, age] = FLEET[i % FLEET.length], K = KINDS[kind], o = new THREE.Group(), sprung = new THREE.Group(), wheels = [], look = { color: new THREE.Color(paint), brake: 0, lamp: i % 3 ? 1 : 0, beam: 0, hazard: 0, inner: K.inner, belt: K.belt, age, tyre: 0, c0: z4(), c1: z4(), c2: z4(), d0: z4(), d1: z4(), skin: new THREE.Color([0xa58a7b, 0x684a3c, 0x937563][i % 3]), shirt: new THREE.Color([0x2f3d4c, 0x8a8578, 0x5a2a22, 0x39433a][i % 4]) }, brake = { get value() { return look.brake }, set value(v) { look.brake = v } }; o.add(sprung)
+      if (GEO) {
+        const G = GEO[kind], { m, g, u, flat } = skins(), under = new THREE.Mesh(flat, u), body = new THREE.Mesh(G.body[0], m), glass = new THREE.Mesh(G.glass[0], g); body.userData = glass.userData = look; body.castShadow = body.receiveShadow = true; glass.renderOrder = 2; sprung.add(body, glass); under.scale.set(K.hw * 2 + .34, 1, K.hl * 2 + .2); under.position.y = .012; under.renderOrder = 1; o.add(under)
+        const tread = { ...look, tyre: 1, d0: z4(), d1: z4() }; for (const [a, z] of G.hubs.z.entries()) for (const s of [-1, 1]) { const w = new THREE.Mesh(G.wheel[s < 0 ? 0 : 1][0], m); w.userData = tread; w.castShadow = w.receiveShadow = true; w.rotation.order = 'YXZ'; w.position.set(s * G.hubs.x[a], K.wr, z); o.add(w); wheels.push(w) }
+      }
+      let far = 0; const detail = d => { const n = d > (far > 1 ? 118 : 130) ? 2 : d > (far > 0 ? 38 : 45) ? 1 : 0; if (n === far || !GEO) return; far = n; const G = GEO[kind]; sprung.children[0].geometry = G.body[n]; sprung.children[1].geometry = G.glass[n]; wheels.forEach((w, i) => { w.geometry = G.wheel[i % 2][n] }) }
+      scene.add(o); return { i, o, look, detail, up: 0, sprung, wheels, brake, kind, K, hw: K.hw, hl: K.hl, hh: K.hh, dir: i % 5 < 2 ? 1 : -1, s: 0, lat: 0, v: 14, base: (i % 5 < 2 ? 12 : 17) + r() * 4, nerve: .55 + .5 * ((i * .618) % 1), seen: 0, lock: 0, dodge: 0, dodgeV: 0, light: 0, blow: 0, spin: 0, dive: 0, horn: 0, x: 0, y: 0, z: 0, h: 0, vx: 0, vz: 0 }
     })
   }
   reset(s, again) { if (!again) this.r = rng(42); let a = 90, b = 60; for (const c of this.cars) { if (c.dir > 0) { c.s = s + a; a += 260 + this.r() * 120 } else { c.s = s + b; b += 120 + this.r() * 140 } c.s = (c.s % R.N + R.N) % R.N; c.v = this.pace(c); c.seen = c.lock = c.dodge = c.dodgeV = c.light = c.blow = 0; clean(c); this.place(c, 0) } }
   place(c, dt) {
     const f = R.frame(c.s), lat = c.lat = c.dir * (R.LANE * 1.02 - .32 * (1 + Math.sin(c.s * .021 + c.i * 2.4)) + c.dodge);   // real drivers wander toward the middle line
     c.x = f.x - f.tz * lat; c.z = f.z + f.tx * lat; c.y = f.y + f.bank * lat; c.up = f.grade * c.dir; c.h = Math.atan2(f.tx, -f.tz) + (c.dir < 0 ? Math.PI : 0); const yaw = c.v > 1 ? Math.atan(c.dodgeV / c.v) : 0; c.h += yaw; c.vx = Math.sin(c.h) * c.v; c.vz = -Math.cos(c.h) * c.v; c.g = c.up
-    c.o.position.set(c.x, c.y, c.z); c.o.rotation.set(Math.atan(f.grade) * c.dir - c.dive * .6, -c.h, -Math.atan(f.bank) * c.dir + clamp(f.curv * c.v * c.v * .003 * c.dir, -.03, .03), 'YXZ'); c.spin -= c.v * dt / c.K.wr * (1 - c.lock); c.wheels.forEach((w, i) => { w.rotation.x = c.spin; if (i < 2) w.rotation.y = -f.curv * c.dir * 2.7 - clamp(yaw * 1.6, -.3, .3) })
+    c.o.position.set(c.x, c.y, c.z); c.o.rotation.set(Math.atan(f.grade) * c.dir, -c.h, -Math.atan(f.bank) * c.dir, 'YXZ'); c.sprung.rotation.set(-c.dive, 0, clamp(f.curv * c.v * c.v * .003 * c.dir, -.03, .03)); c.spin -= c.v * dt / c.K.wr * (1 - c.lock); c.wheels.forEach((w, i) => { w.rotation.x = c.spin; if (i < 2) w.rotation.y = -f.curv * c.dir * 2.7 - clamp(yaw * 1.6, -.3, .3) })
   }
   /** slows before the bend, not in it: 3.6 m/s2 to the side, 1.8 m/s2 on the way there */
   pace(c) { let v = c.base; for (let d = 0; d < 72; d += 6) { const k = Math.abs(R.CURV[Math.floor(c.s + d * c.dir + R.N) % R.N]); if (k > .004) v = Math.min(v, Math.sqrt(3.6 / k + 3.6 * Math.max(0, d - 6))); if (R.sandy(c.s + d * c.dir)) v = Math.min(v, Math.sqrt(190 + 3.6 * Math.max(0, d - 6))) } return v }
@@ -118,7 +114,7 @@ export class Traffic {
       let d = c.s - me.s; if (d < -R.N / 2) d += R.N; if (d > R.N / 2) d -= R.N                                   // bring far cars back into play, out of sight
       if (d < -220 || d > 760) this.spot(c, me)
       c.look.beam = c.light * c.light; c.still = c.hurt && c.v < .5 ? (c.still || 0) + dt : 0; c.look.hazard = damp(c.look.hazard, c.still > .8 && c.still % .72 < .38 ? 1 : 0, 16, dt); if (c.still && c.K.inner) c.brake.value = Math.max(c.brake.value, .3)
-      c.o.visible = Math.abs(d) < 620; this.place(c, dt)
+      c.o.visible = Math.abs(d) < 620; this.place(c, dt); c.detail(Math.abs(d))
     }
   }
   /** first car that touches the ride */

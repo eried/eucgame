@@ -9,7 +9,7 @@ import { RiderMesh, loadRider, loadHelmet, LOOKS, riderMaterials, Poser } from '
 import { Ride, Pilot, BEEP, bendAhead, duel } from './euc.js'
 import { ICON } from './icons.js'
 import { Ragdoll } from './ragdoll.js'
-import { Traffic } from './traffic.js'
+import { Traffic, loadCars } from './traffic.js'
 import { Shards } from './smash.js'
 import { Glare } from './glare.js'
 import { Voice } from './voice.js'
@@ -54,7 +54,7 @@ async function boot() {
   const skyP = makeSky(scene, renderer, load)
   THREE.DefaultLoadingManager.onProgress = (u, a, b) => { fill(.16 + .38 * Math.min(1, a / Math.max(b, 42))) }
   const step = (s, to, pace) => { $('load').dataset.step = s; return Promise.race([fill(to, pace), new Promise(r => setTimeout(r, 160))]) }   // the logo must be on its way before the heavy part
-  const [T, sp, ln, dn, dd, , wn] = await Promise.all([loadGround(load, tier === 'low' ? .5 : 1), loadSpecs(), load('assets/tex/leather_n.jpg'), load('assets/tex/denim_n.jpg'), load('assets/tex/denim_d.jpg', true), loadRider(), load('assets/tex/linen_n.jpg'), loadHelmet()])
+  const [T, sp, ln, dn, dd, , wn] = await Promise.all([loadGround(load, tier === 'low' ? .5 : 1), loadSpecs(), load('assets/tex/leather_n.jpg'), load('assets/tex/denim_n.jpg'), load('assets/tex/denim_d.jpg', true), loadRider(), load('assets/tex/linen_n.jpg'), loadHelmet(), loadCars(undefined, tier === 'low')])
   for (const t of [ln, dn, dd, wn]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4 } specs = sp; if (!Q.has('wheel')) S.wheel = saved('wheel'); if (!Object.hasOwn(specs, S.wheel)) S.wheel = 'v14'
   sky = await skyP; sun = makeSun(scene, TIER, T.noise)
   await step('Shaping the land', .66, .8); const land = makeLand(scene, T); makeRoad(scene, T); makeLake(scene, T, sky.tex)
