@@ -11,11 +11,12 @@
   <canvas id="dash"></canvas>
   <div id="hint" aria-hidden="true"><b></b><i></i><span></span></div>
   <div id="say" role="status"></div>
+  <div id="gio" role="status"><b>GIO</b><span></span></div>
 </div>
 <nav id="keys" aria-label="Phone"></nav>
 <section id="pause" role="dialog" aria-modal="true" aria-labelledby="ph" hidden><div class="card"><h2 id="ph">Paused</h2><p id="pinfo"></p><div class="tiles"><button id="pagain"><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg>Start over</button><button id="psound"><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg><span></span></button><button id="pmenu"><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg>Change wheel</button></div><button id="pgo">Ride on</button></div></section>
 <section id="end" hidden><h2 id="ewhy" tabindex="-1"></h2><p id="etip"></p><canvas id="trip" aria-hidden="true"></canvas><dl id="esum"></dl><div class="row"><button id="home" class="ghost">Change wheel</button><button id="again">Ride on</button></div></section>
-<div id="load" role="status"><div class="disc" id="bar"><img src="/assets/planet.svg" alt=""><img src="/assets/planet.svg" alt=""></div><h1><b>EUC</b> Ride</h1><p id="goal">One lap. Beat Gio to the finish line.</p><strong id="lb" hidden></strong><span id="lt">Loading</span></div>
+<div id="load" role="status" aria-label="Loading"><div class="disc" id="bar"><img src="/assets/planet.svg" alt=""><img src="/assets/planet.svg" alt=""></div><h1><b>EUC</b> Ride</h1><p id="goal">One lap. Beat Gio to the finish line.</p><strong id="lb" hidden></strong><span id="lt"></span></div>
 <p id="gpu"></p>
 <pre id="stats" hidden></pre>
 <script type="module" src="./src/main.js"></script>

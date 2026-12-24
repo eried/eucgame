@@ -109,6 +109,8 @@ export class Sound {
     this.pane('screen', .40 + .45 * k, lerp(1.12, .92, k) * slow, at, pan); this.play('helmet', .3 + .4 * k, .8 * slow, 6000, pan, at + .003); if (v > 14) this.pane('side', .10 + .16 * k, .95 * slow, at + .10, -pan)
   }
   pane(kind, gain, rate, at, pan) { const c = this.c, s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = this.panes[kind]; s.playbackRate.value = rate * rnd(.95, 1.05); g.gain.value = gain; p.pan.value = pan; s.connect(g).connect(p).connect(this.mix.hit); s.start(c.currentTime + at); s.onended = () => p.disconnect() }
+  /** a recorded line, heard through a helmet */
+  clip(buffer, gain, pan = 0) { const c = this.c; if (!c) return; const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = buffer; f.type = 'lowpass'; f.frequency.value = 5200; g.gain.value = gain; p.pan.value = pan; s.connect(f).connect(g).connect(p).connect(this.out); s.start(); s.onended = () => p.disconnect() }
   play(kind, gain, rate, cut, pan, at) {
     const c = this.c, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = this.hits[kind][Math.random() * 3 | 0]; s.playbackRate.value = rate; f.type = 'lowpass'; f.frequency.value = cut; g.gain.value = gain; p.pan.value = pan
     s.connect(f).connect(g).connect(p).connect(this.mix.hit); s.start(c.currentTime + at); this.live++; s.onended = () => { this.live--; p.disconnect() }

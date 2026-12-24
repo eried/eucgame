@@ -1,0 +1,12 @@
+{
+  "start": [{ "text": "Try to keep up!" }, { "text": "Let's ride!" }],
+  "near": [{ "text": "Hey! There you are." }, { "text": "I can hear your tire!" }, { "text": "Come on, come on!" }],
+  "passed": [{ "text": "Okay, okay, I see you!" }, { "text": "Oh, that was clean." }, { "text": "Hey, wait for me!" }],
+  "pass": [{ "text": "On your left!" }, { "text": "See ya!" }, { "text": "Superman, coming through!" }],
+  "home": [{ "text": "Last stretch. Let's go!" }],
+  "fall": [{ "text": "Ooh. You okay back there?" }, { "text": "That's why we wear gear!" }],
+  "sand": [{ "text": "Sand is dangerous!" }],
+  "ouch": [{ "text": "I'm okay! I'm okay!" }],
+  "won": [{ "text": "You got me. Good ride!" }, { "text": "Okay, that was fast. Again?" }],
+  "lost": [{ "text": "Better luck next lap!" }, { "text": "Enthusiasm intact!" }]
+}

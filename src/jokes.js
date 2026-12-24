@@ -1,0 +1,24 @@
+// The line on the card after a fall or a lap. No advice in here, only sarcasm. {n}: falls so far, {v}: speed at the fall
+const ANY = ['The ground says hi.', 'Great dismount. Terrible landing.', 'Good news: the wheel is fine.', 'Walk it off. You have no choice.', 'Tell people it was a stunt.', 'Nobody saw that. Except Gio.', 'Have you tried golf?', 'Two wheels would have been too easy.', 'Your insurance called. They hung up.', 'Gravity: undefeated.', 'That helmet just paid for itself.', '10 for style. 0 for staying up.', 'The wheel needed some time alone.', 'Asphalt: the cheapest tattoo in town.', 'You and the wheel should see a counselor.', 'Fall number {n}. We are counting.', '{v}, no seat belt. Bold.']
+const LINES = {
+  cutout: ['The beeping was not music.', 'You asked for 101%. It had 100.', 'It beeped. It begged. You leaned.'],
+  wobble: ['Free leg massage. Rough ending.', 'Nice dance. Who was leading?', 'The wheel said no. Many times.'],
+  scrape: ['Pedals are not brakes.', 'Nice sparks. Wrong kind of fireworks.', 'You leaned on the road. It leaned back.'],
+  bend: ['The road turned. You had other plans.', 'That bend has been there for years.', 'Straight on is also a choice.'],
+  slide: ['Brake or turn. Pick one.', 'Your tire filed a complaint.'],
+  washout: ['Gravel: tiny rocks, big opinions.', 'Off-road. Then off-wheel.', 'That was not a shortcut.'],
+  bank: ['The mountain was there first.', 'The hill did not move. We checked.', 'Mountain 1, you 0.'],
+  rail: ['The guard rail did its job. Did you?', 'Rails are for trains.'],
+  car: ['The car had lights, a horn and right of way.', 'The car is fine. Thanks for asking.', 'You looked. Just not at the car.', 'That will not buff out.'],
+  tree: ['Tree hugger.', 'That tree has been standing there for 80 years.'],
+  rock: ['Rock beats rider.', 'The rock did not see you either.'],
+  landing: ['You flew. Briefly.', 'Frequent flyer. Zero miles.'],
+  won: ['Gio wants a recount.', 'Gio blames the battery.', 'Screenshot it. Nobody will believe you.', 'Winner. Still no trophy.'],
+  lost: ['Second place. Out of two.', 'Gio had time for a coffee.', 'You were robbed. By physics.', 'He waited. Then he got bored.']
+}
+const told = []
+/** a line that fits what happened, or one that always fits; never one of the last twelve */
+export function joke(why, { n = 1, v = '' } = {}) {
+  const own = LINES[why] || [], all = why === 'won' || why === 'lost' ? own : [...own, ...own, ...own, ...ANY.filter(l => (n > 2 || !l.includes('{n}')) && (v || !l.includes('{v}')))], fresh = all.filter(l => !told.includes(l)), list = fresh.length ? fresh : all
+  const l = list[Math.random() * list.length | 0]; told.push(l); if (told.length > 12) told.shift(); return l.replace('{n}', n).replace('{v}', v)
+}
