@@ -17,7 +17,7 @@ export class Fx {
     const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }), look = a.xyz.sub(cameraPosition), far = length(look), run = c.xyz.sub(eye).mul(1 / 60).mul(spark), len = length(run), t = b.w.mul(6.283)
     m.positionNode = Fn(() => { const d = normalize(mix(cameraWorldMatrix.element(0).xyz.mul(cos(t)).add(cameraWorldMatrix.element(1).xyz.mul(sin(t))), run.div(len.max(1e-4)), spark)), w = normalize(cross(d, look)); return a.xyz.add(d.mul(positionGeometry.x.mul(a.w.add(len))).add(w.mul(positionGeometry.y.mul(a.w))).mul(step(.3, far))) })()   // nothing covers the whole lens
     const p = positionGeometry.xy.mul(2), n = texture(T.noise, uv().mul(.30).add(varying(vec2(b.w.mul(7.3), b.w.mul(13.7))))), puff = smoothstep(1, .1, length(p).add(n.r.mul(.6).add(n.g.mul(.4)).sub(.5).mul(1.1))).mul(smoothstep(0, varying(a.w.mul(.22)), positionWorld.y.sub(varying(c.w))))
-    const line = smoothstep(1, .2, p.y.abs()).mul(smoothstep(1, .5, p.x.abs())), k = varying(spark), life = varying(b.x), dust = varying(vec3(.19, .17, .15).add(vec3(1.05, .62, .30).mul(b.z).mul(glow(look.div(far)).mul(2).add(.28))))
+    const line = smoothstep(1, .2, p.y.abs()).mul(smoothstep(1, .5, p.x.abs())), k = varying(spark), life = varying(b.x), dust = varying(vec3(.27, .235, .20).add(vec3(1.05, .62, .30).mul(b.z).mul(glow(look.div(far)).mul(2).add(.28))))
     m.colorNode = mix(dust, mix(vec3(9, 2.2, .35), vec3(20, 11, 4), life), k); m.opacityNode = mix(puff.mul(varying(smoothstep(.35, .9, far))), line, k).mul(life); m.fog = false
     const s = this.s = new THREE.Mesh(g, m); s.frustumCulled = false; s.renderOrder = 20; s.visible = false; scene.add(s); this.warm = 2
     // hot metal lights the tarmac under it
@@ -26,9 +26,9 @@ export class Fx {
   }
   add(k, x, y, z, vx, vy, vz, life, s0, s1, o, lit, g) { const p = this.live.length < N ? this.pool.pop() : this.live.shift(); this.live.push(Object.assign(p, { t: 0, k, x, y, z, vx, vy, vz, life, s0, s1, o, lit, g, r: Math.random() })) }
   /** a steady source, the same on every screen: rate in puffs a second. e keeps what is left over and whether it is in the sun */
-  trail(e, x, y, z, vx, vz, rate, dt, s = 1, o = .3, life = 1) {
+  trail(e, x, y, z, vx, vz, rate, dt, s = 1, o = .3, life = 1, pull = .35) {
     e.n = (e.n || 0) + rate * dt; if ((e.t = (e.t || 0) - dt) <= 0) { e.t = .15; e.lit = inSun(x, y + .4, z) } const r = () => Math.random() - .5
-    for (; e.n >= 1; e.n--) { const b = Math.random() * dt; this.add(0, x - vx * b + r() * .15, y + .04, z - vz * b + r() * .15, vx * .35 + r() * 1.3, .25 + Math.random() * .7, vz * .35 + r() * 1.3, (.6 + Math.random() * .9) * life, .14 * s, (.7 + Math.random() * .8) * s, o, e.lit, y) }
+    for (; e.n >= 1; e.n--) { const b = Math.random() * dt; this.add(0, x - vx * b + r() * .15, y + .04, z - vz * b + r() * .15, vx * pull + r() * 1.3, .25 + Math.random() * .7, vz * pull + r() * 1.3, (.6 + Math.random() * .9) * life, .14 * s, (.7 + Math.random() * .8) * s, o, e.lit, y) }
   }
   dust(x, y, z, n, v = 1, s = 1) { const o = Math.abs(R.project(x, z).lat) < R.HALF ? .10 : .32, lit = inSun(x, y + .4, z), r = () => Math.random() - .5; for (let i = 0; i < n; i++) this.add(0, x + r() * .3, y + .05, z + r() * .3, r() * 2.4 * v, .4 + Math.random() * v, r() * 2.4 * v, .5 + Math.random() * .9, .12 * s, (.7 + Math.random()) * s, o, lit, y) }
   /** metal on tarmac: a fan that keeps a part of the speed, bounces and cools */
@@ -36,8 +36,30 @@ export class Fx {
   step(dt) {
     const L = this.live, A = this.a.array, B = this.b.array, C = this.c.array, cam = this.camera.position; if (dt > 0) { this.eye.value.subVectors(cam, this.old).divideScalar(dt); if (this.eye.value.lengthSq() > 3600) this.eye.value.set(0, 0, 0) } this.old.copy(cam)
     let j = 0; for (const p of L) { p.t += dt; if (p.t >= p.life) { this.pool.push(p); continue } const u = p.t / p.life, o = j * 4, d = Math.exp(-dt * (p.k ? .5 : 2.4)); p.vy -= (p.k ? 9.8 : -.12) * dt; p.vx *= d; p.vz *= d; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; if (p.k && p.y < p.g) { p.y = p.g; p.vy *= -.45; p.vx *= .75; p.vz *= .75 }
-      A[o] = p.x; A[o + 1] = p.y; A[o + 2] = p.z; A[o + 3] = p.s0 + (p.s1 - p.s0) * u ** .4; B[o] = (1 - u) * p.o * (p.k ? 1 : Math.min(1, u * 10)); B[o + 1] = p.k; B[o + 2] = p.lit; B[o + 3] = p.r; C[o] = p.vx; C[o + 1] = p.vy; C[o + 2] = p.vz; C[o + 3] = p.g; L[j++] = p }
+      A[o] = p.x; A[o + 1] = p.y; A[o + 2] = p.z; A[o + 3] = p.s0 + (p.s1 - p.s0) * u ** .4; B[o] = (1 - u) * p.o * (p.k ? 1 : Math.min(1, p.t * 30)); B[o + 1] = p.k; B[o + 2] = p.lit; B[o + 3] = p.r; C[o] = p.vx; C[o + 1] = p.vy; C[o + 2] = p.vz; C[o + 3] = p.g; L[j++] = p }
     L.length = j; const w = this.warm-- > 0; this.g.instanceCount = Math.max(j, 1); this.s.visible = j > 0 || w; this.hot.value *= Math.exp(-dt * 16); this.h.visible = this.hot.value > .02 || w; if (j) this.a.needsUpdate = this.b.needsUpdate = this.c.needsUpdate = true
+  }
+}
+
+/** the line a tyre leaves behind: a dark streak on tarmac, a groove in sand. It follows the wheel and fades with the metres */
+export class Track {
+  constructor(scene, T, n = 160) {
+    this.n = n; this.i = 0; this.s = 0; const g = this.g = new THREE.BufferGeometry(), at = (k, w) => { const a = new THREE.BufferAttribute(new Float32Array(n * 4 * w), w); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); return a }, I = []; for (let i = 0; i < n; i++) I.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 2, i * 4 + 1, i * 4 + 3)
+    this.p = at('position', 3); this.d = at('mark', 4); g.setIndex(I); const d = attribute('mark', 'vec4'), m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); this.now = uniform(0)
+    const grain = texture(T.noise, vec2(d.x.mul(.9), d.y.mul(.35))).r, edge = smoothstep(1, .55, d.x.abs()), old = saturate(float(1).sub(this.now.sub(d.y).div(n * .24)))
+    m.colorNode = mix(vec3(.012, .012, .013), vec3(.10, .062, .032), d.w); m.opacityNode = edge.mul(d.z).mul(old).mul(smoothstep(.15, .75, grain).mul(.6).add(.4)); m.fog = false
+    const o = this.o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 18; scene.add(o)
+    const bm = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }); bm.colorNode = vec3(.008, .008, .009); bm.opacityNode = pow(saturate(float(1).sub(length(uv().sub(.5)).mul(2))), 1.4).mul(.85); bm.fog = false; const h = this.h = new THREE.Mesh(new THREE.PlaneGeometry(.26, .52).rotateX(-Math.PI / 2), bm); h.renderOrder = 18; scene.add(h)   // where rubber meets road no light gets in
+  }
+  /** the dark patch under the tyre. up: how high the wheel is off the ground */
+  under(x, z, heading, up) { const h = this.h; if (h.visible = up < .3) { const k = 1 + up * 3; h.position.set(x, R.height(x, z) + .012, z); h.rotation.set(0, -heading, 0); h.scale.set(k, 1, k) } }
+  clear() { this.a = null; this.d.array.fill(0); this.d.needsUpdate = true }
+  /** the tyre stands at x, z and rolls towards sx, sz. w: half width, k: how dark, soft: 1 in sand */
+  put(x, z, sx, sz, w, k, soft) {
+    const b = { l: [x + sz * w, 0, z - sx * w], r: [x - sz * w, 0, z + sx * w], s: this.s, k, x, z }; b.l[1] = R.height(b.l[0], b.l[2]) + .008 + .03 * soft; b.r[1] = R.height(b.r[0], b.r[2]) + .008 + .03 * soft
+    const a = this.a, h = a ? Math.hypot(x - a.x, z - a.z) : 9; if (h > 3) { this.a = b; return } b.s = a.s + h; this.now.value = this.s = b.s   // a jump starts a new line
+    const o = this.i * 4, P = this.p.array, D = this.d.array; [[a.l, -1, a], [a.r, 1, a], [b.l, -1, b], [b.r, 1, b]].forEach(([p, e, c], j) => { P.set(p, (o + j) * 3); D.set([e, c.s, c.k, soft], (o + j) * 4) }); this.p.needsUpdate = this.d.needsUpdate = true
+    if (h > .24) { this.i = (this.i + 1) % this.n; this.a = b }
   }
 }
 

@@ -15,7 +15,7 @@ import { Glare } from './glare.js'
 import { Voice } from './voice.js'
 import { joke } from './jokes.js'
 import { Board, clock } from './board.js'
-import { Fx, Rush, Debris } from './fx.js'
+import { Fx, Rush, Debris, Track } from './fx.js'
 import { CRASH_SLOWMO, SLOWMO } from './settings.js'
 import { Sound } from './audio.js'
 import { Input } from './input.js'
@@ -67,7 +67,7 @@ async function boot() {
   app = new App(specs, { play: () => { app.go('scan'); if (saved('wheel')) app.show(S.wheel) }, connect, best: records, sound: () => { S.mute = !S.mute; sound.mute(S.mute); keep({ mute: S.mute }) }, units: () => { units = units === 'mph' ? 'km/h' : 'mph'; keep({ units }) }, quality: () => { const o = Object.keys(TIERS), u = new URL(location.href); keep({ q: o[(o.indexOf(tier) + 1) % o.length] }); u.searchParams.delete('q'); u.href === location.href ? location.reload() : location.assign(u) }, steer: async () => { const t = input.mode === 'touch' && await input.tiltOn(); if (!t) input.tiltOff(); keep({ steer: input.mode }); app.dirty = true } }, stats)
   board = new Board($('board'), { get: saved, put: keep }, { name: k => short(specs[k]?.name || k), track: R.TRACK, phone, chime: () => sound.chime() })
   held3 = await makePhone(cloth, app.c, renderer); scene.add(held3.root)
-  traffic = new Traffic(scene, phone ? 5 : 7); fx = new Fx(scene, T, camera); bits = new Debris(scene, phone ? 90 : 220); shards = new Shards(scene, SUN, phone ? 80 : 160); glare = new Glare(scene, traffic.cars.length); rush = new Rush(scene, phone ? 70 : 130); post = new Post(renderer, scene, camera, TIER.post); meter = new Meter(renderer, $('stats'), post, tier); fit()
+  traffic = new Traffic(scene, phone ? 5 : 7); fx = new Fx(scene, T, camera); for (const w of [me, foe]) w.mark = new Track(scene, T); bits = new Debris(scene, phone ? 90 : 220); shards = new Shards(scene, SUN, phone ? 80 : 160); glare = new Glare(scene, traffic.cars.length); rush = new Rush(scene, phone ? 70 : 130); post = new Post(renderer, scene, camera, TIER.post); meter = new Meter(renderer, $('stats'), post, tier); fit()
   $('gpu').textContent = /^intel/i.test(meter.gpu) && !phone ? 'Running on Intel graphics. If this computer has a bigger GPU, set the browser to High performance in the Windows graphics settings.' : meter.gpu.startsWith('WebGL') ? 'No WebGPU here, so this runs on WebGL and is slower.' : ''; setWheel(S.wheel); size(); toMenu()
   scene.traverse(o => { if (o.isMesh && o.castShadow && !o.userData.own && o.parent?.name !== 'land' && (tier !== 'low' || !o.layers.isEnabled(STATIC))) o.layers.enable(NEAR) })   // phones: trees keep the big map's softer shadow
   for (const o of [me.mesh.group, foe.mesh.group, foe.w.root, held3.root]) first(o); for (const c of traffic.cars) first(c.o, false)
@@ -123,7 +123,7 @@ const mode = c => { document.body.className = (document.body.classList.contains(
 function toMenu() { voice.hush(); board.hide(); awake(false); if (history.state?.ride) history.go(-history.state.ride); bank(); S.mode = 'menu'; pause(false); S.note = null; S.link = null; S.slow = S.intro = 1; mode('menu'); app.go('home'); say(''); $('end').hidden = true; place(START); S.bank = 0; post?.cut() }
 /** from the phone to the road */
 function launch() { ridden(); awake(true); start(); S.intro = 0; mode('intro'); S.cam.hard = true }
-function start(s = START, lat, v, heading) { board.hide(); sound.start(); voice.wake(); S.was = undefined; S.apart = true; sound.mute(S.mute); sound.next = 0; bank(); { const st = saved('st') || {}; S.easy = (st.rides || 0) < 3; S.level = Math.min(6, st.wins?.[S.wheel] || 0); S.bestSplit = saved('split_' + S.wheel) || []; S.best = st.best?.[S.wheel] || 0; S.split = []; S.closest = 9; S.home = false; S.suck = null } S.go = Q.has('manual'); place(s, lat, v, heading); S.bank = 0; log(p => S.auto || S.solo ? p : { rides: (p.rides || 0) + 1 }); S.mode = 'ride'; S.clock = S.t = 0; S.meT = S.foeT = 0; S.crashes = 0; S.slow = S.intro = 1; S.topV = 0; S.trip = []; S.hudN = S.hudT = 0; mode(''); $('end').hidden = true; S.note = null; canvas.focus(); say(''); me.mesh?.wash() }
+function start(s = START, lat, v, heading) { board.hide(); me.mark.clear(); foe.mark.clear(); sound.start(); voice.wake(); S.was = undefined; S.apart = true; sound.mute(S.mute); sound.next = 0; bank(); { const st = saved('st') || {}; S.easy = (st.rides || 0) < 3; S.level = Math.min(6, st.wins?.[S.wheel] || 0); S.bestSplit = saved('split_' + S.wheel) || []; S.best = st.best?.[S.wheel] || 0; S.split = []; S.closest = 9; S.home = false; S.suck = null } S.go = Q.has('manual'); place(s, lat, v, heading); S.bank = 0; log(p => S.auto || S.solo ? p : { rides: (p.rides || 0) + 1 }); S.mode = 'ride'; S.clock = S.t = 0; S.meT = S.foeT = 0; S.crashes = 0; S.slow = S.intro = 1; S.topV = 0; S.trip = []; S.hudN = S.hudT = 0; mode(''); $('end').hidden = true; S.note = null; canvas.focus(); say(''); me.mesh?.wash() }
 /** get up where you fell, on the lane */
 function again() { if (S.mode === 'done') { if (S.t < .6) return; return start() } const d = me.ride.dist, soc = me.ride.soc, s = me.ride.s; me.ride.reset(s, R.LANE, 5); me.ride.dist = d; me.ride.soc = soc; const f = foe.ride; if (f.dist - d > 40 && !f.crash) { const fd = d + 40, fs = f.soc; f.reset((s + 40) % R.N, R.LANE * .5, 9); f.dist = fd; f.soc = fs } me.doll = null; me.mesh.wash(.6); me.poser = new Poser(); for (let i = 0; i < 30; i++) me.poser.update(me.ride, 1 / 60); traffic.reset(s, true); S.suck = null; S.mode = 'ride'; S.slow = 1; S.clock += 3; S.cam.hard = true; mode(''); $('end').hidden = true; canvas.focus(); say(''); note('+3 S', '#FFA726', 1.8) }
 input.on.key = c => {
@@ -241,13 +241,15 @@ function tick(dt) {
   } else {
     hold(hands); me.poser.update(r, dt); carry(r, hands); me.w.root.position.set(r.x, r.y, r.z); me.w.root.quaternion.copy(r.wheelQ); me.w.set(r.spin, r.squash, r.lean < -.1 ? 1 : .1)
     if (r.scraping && riding) { const a = r.wheelQ, p = V(Math.sign(r.roll) * .235, r.spec.pedal.height * .9, 0).applyQuaternion(a); fx.sparks(me.fx ||= {}, r.x + p.x, r.y + .03, r.z + p.z, Math.sin(r.heading) * r.v, -Math.cos(r.heading) * r.v, 90, dt, Math.sign(r.roll)) }
-    // under the tyre: a breath of dust and now and then a grain of stone, more of both when it leans, pushes or brakes
+    // under the tyre: a dark line, dust and grains of stone, all of them more when it leans, pushes or brakes
     const trail = (q, k, o) => {
-      const road = q.surf === 'road', work = clamp(Math.abs(q.roll) * 1.6 + Math.abs(q.acc) * .10), sx = Math.sin(q.heading), sz = -Math.cos(q.heading); if (q.airborne) return
-      fx.trail(k.tr ||= {}, q.x, q.y, q.z, sx * q.v, sz * q.v, q.v * (road ? 1 + work : 5), dt, road ? .5 : .9, road ? .04 + .05 * work : o)
-      k.gr = (k.gr || 0) + dt * q.v * (road ? .10 + .45 * work : .9); if (k.gr >= 1) { k.gr %= 1; bits.burst('stone', 1, q.x - sx * .10, q.y + .03, q.z - sz * .10, tmp2.set(sx * q.v * .22 - sz * q.roll * 2, .5 + q.v * .035, sz * q.v * .22 + sx * q.roll * 2), .7, road ? [.0015, .0045] : [.002, .010], [.05, .01, .05]) }
+      const road = q.surf === 'road', work = clamp(Math.abs(q.roll) * 1.5 + Math.abs(q.acc) * .13), sx = Math.sin(q.heading), sz = -Math.cos(q.heading)
+      k.mark.under(q.x, q.z, q.heading, q.y - R.height(q.x, q.z)); if (q.airborne) { k.mark.a = null; return }
+      k.mark.put(q.x, q.z, sx, sz, road ? .034 + .022 * work : .06, road ? .36 + .50 * work : .7, road ? 0 : 1)
+      fx.trail(k.tr ||= {}, q.x - sx * .12, q.y, q.z - sz * .12, sx * q.v, sz * q.v, q.v * (road ? 1.8 + 2.4 * work : 8), dt, road ? .5 + .5 * work : 1.05, road ? .22 + .24 * work : o, .8, road ? .62 : .5)
+      k.gr = (k.gr || 0) + dt * q.v * (road ? .22 + 1.5 * work : 1.4); for (; k.gr >= 1; k.gr--) bits.burst('stone', 1, q.x - sx * .12, q.y + .03, q.z - sz * .12, tmp2.set(sx * q.v * .30 - sz * q.roll * 3, .7 + q.v * .06, sz * q.v * .30 + sx * q.roll * 3), .9, road ? [.002, .008] : [.002, .012], [.06, .01, .06])
     }
-    if (riding && r.v > 3) trail(r, me, .42); if (!S.solo && !f.crash && f.v > 3 && Math.hypot(f.x - r.x, f.z - r.z) < 120) trail(f, foe, .42)
+    if (riding && r.v > 3) trail(r, me, .6); if (!S.solo && !f.crash && f.v > 3 && Math.hypot(f.x - r.x, f.z - r.z) < 120) trail(f, foe, .6)
     if (!S.solo) for (const c of traffic.cars) if (c.v > 6 && c.o.visible && Math.hypot(c.x - r.x, c.z - r.z) < 140) { const l = Math.hypot(c.vx, c.vz) || 1; fx.trail(c.fx ||= {}, c.x - c.vx / l * c.hl * .9, c.y, c.z - c.vz / l * c.hl * .9, c.vx, c.vz, c.v * (phone ? .3 : .6) * (c.sand = R.sandy(c.s) ? 3 : 1), dt, 1.6, c.sand > 1 ? .24 : .045, 1.5) }
     if (r.event === 'bank') { r.event = null; jolt(.4); fx.dust(r.x, r.y + .2, r.z, 3, .8, .7); S.cam.shake = Math.max(S.cam.shake, .35) }
     if (r.event === 'rub') { r.event = null; jolt(.4 + .25 * r.knock); const q = R.frame(r.s), sd = Math.sign(r.lat), l = sd * (R.RAIL_LAT - .09); fx.sparks(me.rub ||= {}, q.x - q.tz * l, q.y + .5, q.z + q.tx * l, Math.sin(r.heading) * r.v, -Math.cos(r.heading) * r.v, 120, dt, -sd, r.y); S.cam.shake = Math.max(S.cam.shake, .5) }
