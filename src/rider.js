@@ -2,7 +2,7 @@
 // Local axes: right +x, up +y, forward -z. Every part's rest rotation is identity.
 import * as THREE from 'three/webgpu'
 import { Fn, fwidth, attribute, positionLocal, normalLocal, mx_noise_float, positionGeometry as pg, normalGeometry, vec2, vec3, vec4, float, mix, smoothstep, saturate, abs, texture, normalize, dot, step, length, max, min, normalView, cross, cameraViewMatrix, sin, varying, uniform, uniformArray, dFdx, dFdy, positionView, positionViewDirection, exp, atan, sign } from 'three/tsl'
-import { clamp, lerp, damp, smooth, noise } from './util.js'
+import { clamp, lerp, damp, smooth, noise, get } from './util.js'
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), A = 40 * Math.PI / 180
 export const sa = Math.sin(A), ca = Math.cos(A), SH = .196, HU = .020 // shoulder half width, extra neck
@@ -35,7 +35,7 @@ export function shareTwist(w, x, y) {
 // ---------------------------------------------------------------- shapes, baked by tools/bake-rider.mjs
 let GEO
 export async function loadRider(url = 'assets/rider/rider.bin') {
-  const b = await (await fetch(url)).arrayBuffer(), n = new Uint32Array(b, 0, 1)[0], H = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), o = 4 + n; GEO = {}
+  const b = await (await get(url)).arrayBuffer(), n = new Uint32Array(b, 0, 1)[0], H = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), o = 4 + n; GEO = {}
   for (const k in H) {
     const h = H[k], g = GEO[k] = new THREE.BufferGeometry(), q = new Uint16Array(b, o + h.p, h.n * 4), m = new Int8Array(b, o + h.m, h.n * 4), P = new Float32Array(h.n * 3), N = new Float32Array(h.n * 3), W = new Float32Array(h.n * 4), w = new Uint8Array(b, o + h.W, h.n * 4)
     for (let i = 0; i < h.n; i++) for (let c = 0; c < 3; c++) { P[i * 3 + c] = h.mn[c] + q[i * 4 + c] / 65535 * h.sc[c]; N[i * 3 + c] = m[i * 4 + c] / 127 } for (let i = 0; i < W.length; i++) W[i] = w[i] / 255

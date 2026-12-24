@@ -9,9 +9,9 @@ import { SUN } from './sky.js'
 const MOVERS = 5
 /** marks something that moves by itself in the unused fourth channel of the picture, so the blur knows its exact outline. Call it before its first picture */
 export const tag = o => o.traverse(n => { for (const m of [n.material].flat()) if (m && !m.transparent && !m.outputNode) m.outputNode = vec4(output.rgb, 64) })
-const FLAT = { depthBuffer: false }
+const FLAT = { depthBuffer: false }, NEAREST = { ...FLAT, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }, GX = 12, GY = 20
 export class Post {
-  constructor(renderer, scene, camera, { samples = 4, taps = 11, rays = true, gloom = true } = {}) {
+  constructor(renderer, scene, camera, { samples = 4, taps = 9, rays = true, gloom = true, film: real = true, crisp = 0 } = {}) {
     this.camera = camera; this.pipe = new THREE.RenderPipeline(renderer); this.pipe.outputColorTransform = false
     const P = this.pass = pass(scene, camera, { samples, storeMultisampledColorBuffer: false }), col = P.getTextureNode('output'), dep = P.getTextureNode('depth')
     const pInv = uniform(camera.projectionMatrixInverse), cw = uniform(camera.matrixWorld), prev = this.prev = uniform(new THREE.Matrix4()), shutter = this.shutter = uniform(1), aspect = this.aspect = uniform(1.7)
@@ -28,12 +28,23 @@ export class Post {
       const v = q.sub(pu).sub(track.mul(me)).mul(shutter).add(q.sub(this.eye).mul(this.rush).mul(out).mul(float(1).sub(max(own, sky)))), l = length(v.mul(vec2(aspect, 1)))   // faster: the edges stream, the next bend stays sharp
       return vec4(v.mul(min(float(1), this.cap.mul(mix(mix(float(1), float(.3), smoothstep(.055, .065, this.cap)), float(1), out)).div(max(l, 1e-5)))), own, mix(away, min(away, front), me))
     })()
-    const V = this.V = rtt(vel, null, null, FLAT)
+    const V = this.V = rtt(vel, null, null, NEAREST), tick = this.tick = uniform(0)
+    // the fastest speed in every tile of the picture and its neighbours: whatever comes past here while the shutter is open
+    const as = vec2(aspect, 1), len2 = a => { const b = a.mul(as); return dot(b, b) }, big = (a, b) => select(len2(b).greaterThan(len2(a)), b, a)
+    const tile = real && rtt(Fn(() => { const c = uv().mul(vec2(GX, GY)).floor(), m = vec2(0).toVar(); Loop(24, 16, ({ i, j }) => { m.assign(big(m, V.sample(c.add(vec2(float(i).add(.5).div(24), float(j).add(.5).div(16))).div(vec2(GX, GY))).xy)) }); return vec4(m, 0, 1) })(), GX, GY, NEAREST)
+    const past = real && rtt(Fn(() => { const m = vec2(0).toVar(); Loop(3, 3, ({ i, j }) => { m.assign(big(m, tile.sample(uv().add(vec2(float(i).sub(1).div(GX), float(j).sub(1).div(GY)))).xy)) }); return vec4(m, 0, 1) })(), GX, GY, NEAREST)
     let lit = col
     if (gloom) { const g = this.ao = ao(dep, null, camera); g.resolutionScale = .5; g.radius.value = .55; g.thickness.value = 1; g.scale.value = 1.15; g.samples.value = 8; const a = g.getTextureNode(); this.aoTex = a; lit = rtt(Fn(() => { const q = uv(), t = vec2(1).div(vec2(a.size(0))), s = [[0, 0], [1.2, .4], [-.4, 1.2], [-1.2, -.4], [.4, -1.2]].reduce((n, [x, y]) => n.add(a.sample(q.add(t.mul(vec2(x, y)))).r), float(0)).mul(.2); return vec4(col.sample(q).rgb.mul(mix(float(1), s, .85)), 1) })(), null, null, FLAT); this.lit = lit }
     const blur = Fn(() => {
-      const q = uv(), v = V.sample(q), j = interleavedGradientNoise(screenCoordinate).sub(.5), s = lit.sample(q).rgb.toVar(), n = float(1).toVar()
-      Loop(taps, ({ i }) => { const t = float(i).add(.5).add(j).div(taps).sub(.5), p = q.add(v.xy.mul(t)), o = V.sample(p), k = float(1).sub(max(o.z, 0).mul(float(1).sub(v.z))); s.addAssign(lit.sample(p).rgb.min(vec3(24)).mul(k)); n.addAssign(k) })
+      const q = uv(), v = V.sample(q).toVar(), j = interleavedGradientNoise(screenCoordinate.add(tick.mul(5.588238))).sub(.5), here = lit.sample(q).rgb.toVar(), s = here.toVar(), n = float(1).toVar()
+      if (real) { // at every moment of the exposure: did something nearer and fast cover this point? Then its colour, else what lies here
+        const vN = past.sample(q).xy.toVar(), n2 = len2(vN).toVar()
+        If(n2.greaterThan(3e-7), () => { const edge = len2(vN.sub(v.xy)).greaterThan(n2.mul(.09)), z = v.w.mul(.93).toVar(); s.assign(vec3(0)); n.assign(0)
+          Loop(taps, ({ i }) => { const t = float(i).add(.5).add(j).div(taps).sub(.5), p = q.add(v.xy.mul(t)), near = V.sample(p), own = max(step(z, near.w), step(len2(near.xy.sub(v.xy)), n2.mul(.16))).toVar()   // leaves and the hill behind them move alike and blur together
+            If(edge, () => { const a = q.add(vN.mul(t)), o = V.sample(a), hit = step(o.w, z).mul(smoothstep(.5, .8, dot(o.xy.mul(as), vN.mul(as)).div(n2))).toVar(); s.addAssign(lit.sample(a).rgb.min(vec3(24)).mul(hit)); n.addAssign(hit); own.mulAssign(float(1).sub(hit)) })
+            s.addAssign(lit.sample(p).rgb.min(vec3(24)).mul(own)); n.addAssign(own) })
+          If(n.lessThan(.01), () => { s.assign(here); n.assign(1) }) })
+      } else Loop(taps, ({ i }) => { const t = float(i).add(.5).add(j).div(taps).sub(.5), p = q.add(v.xy.mul(t)), o = V.sample(p), k = float(1).sub(max(o.z, 0).mul(float(1).sub(v.z))); s.addAssign(lit.sample(p).rgb.min(vec3(24)).mul(k)); n.addAssign(k) })
       If(this.dof.greaterThan(.001), () => { // soft background behind the phone: only far points spread
         const far = p => smoothstep(this.focus.x, this.focus.y, V.sample(p).w), here = far(q).toVar(), c = s.div(n).toVar(), m = float(1).toVar(), a0 = j.mul(6.283)
         If(here.greaterThan(.01), () => { Loop({ start: int(0), end: this.dofN, type: 'int', condition: '<' }, ({ i }) => { const f = float(i).add(.5).div(float(this.dofN)), a = float(i).mul(2.39996).add(a0), p = q.add(vec2(cos(a), sin(a).mul(aspect)).mul(f.sqrt().mul(here).mul(this.dof).mul(.011))), w = far(p); c.addAssign(lit.sample(p).rgb.min(vec3(16)).mul(w)); m.addAssign(w) }) })
@@ -41,10 +52,15 @@ export class Post {
       })
       return vec4(s.div(n), 1)
     })()
-    const B = this.B = rtt(blur, null, null, FLAT), glow = this.bloom = bloom(B, .17, .72, 1.25)
+    const B = this.B = rtt(blur, null, null, FLAT), glow = this.bloom = bloom(B, .17, .72, 1.25); if (crisp) glow.setResolutionScale(.34)
     glow.highPassFn = Fn(({ input }) => { const s = input.toVar(); return vec4(s.rgb.min(vec3(6)).mul(mix(float(.10), float(1), smoothstep(1.0, 1.6, luminance(s.rgb)))), 1) })   // a lens spreads a little of all light, not only of what is bright
     // at speed the lens pulls red and blue apart, only near the edges
-    const fringe = Fn(() => { const q = uv(), e = q.sub(this.eye), k = this.split.mul(smoothstep(.10, .60, dot(e, e))), c = B.sample(q).rgb.toVar(); If(this.split.greaterThan(1e-4), () => { c.r.assign(B.sample(q.sub(e.mul(k))).r); c.b.assign(B.sample(q.add(e.mul(k))).b) }); return c })()
+    const fringe = Fn(() => { const q = uv(), e = q.sub(this.eye), k = this.split.mul(smoothstep(.10, .60, dot(e, e))), raw = B.sample(q).rgb.toVar(), c = raw.toVar()
+      if (crisp) { // the finished picture has more pixels than the one drawn: give edges back what the stretching took. T squeezes bright light, so the sun gets no dark ring
+        const t = vec2(1).div(vec2(B.size(0))), T = v => v.div(max(max(v.r, v.g), v.b).add(1)).max(0).sqrt(), at = (x, y) => T(B.sample(q.add(t.mul(vec2(x, y)))).rgb).toVar(), m = T(raw).toVar(), a = at(0, -1), b = at(0, 1), l = at(-1, 0), r = at(1, 0), lo = min(min(a, b), min(l, r)).toVar(), hi = max(max(a, b), max(l, r)).toVar()
+        const w = max(min(lo, m).div(hi.mul(4).add(1e-4)).negate(), float(1).sub(max(hi, m)).div(lo.mul(4).sub(4.001))), lobe = max(max(w.r, w.g), w.b).clamp(-.1875, 0).mul(crisp).toVar(), o = a.add(b).add(l).add(r).mul(lobe).add(m).div(lobe.mul(4).add(1)).clamp(0, .999).toVar()
+        o.mulAssign(o); c.assign(o.div(float(1).sub(max(max(o.r, o.g), o.b)).max(.002))) }
+      If(this.split.greaterThan(1e-4), () => { c.r.addAssign(B.sample(q.sub(e.mul(k))).r.sub(raw.r)); c.b.addAssign(B.sample(q.add(e.mul(k))).b.sub(raw.b)) }); return c.max(0) })()
     let out = fringe.mul(.95).add(glow.rgb).add(max(glow.rgb.sub(fringe.mul(.10)), vec3(0)).mul(vec3(.34, .09, .02))) // the red fringe film gets around bright light
     if (rays) {
       const R = rtt(Fn(() => { // light streaming past hills and trees
@@ -96,9 +112,9 @@ export class Post {
     const v = this.v3.copy(SUN).multiplyScalar(5000).add(c.position).project(c), ahead = c.getWorldDirection(new THREE.Vector3()).dot(SUN); this.sun.value.set(v.x * .5 + .5, .5 - v.y * .5, THREE.MathUtils.smoothstep(ahead, .35, .8))
     { const m = movers[0], A = this.a3, b = this.b3, t = this.track.value.set(0, 0); if (m) { A.set(m.x, m.y + (m.h > 1.3 ? 1.1 : .9), m.z); b.set(A.x - m.vx * dt, A.y - m.vy * dt, A.z - m.vz * dt); const z = -v.copy(A).applyMatrix4(c.matrixWorldInverse).z; this.front.value = Math.max(.6, z + .9); if (z > .5) { A.applyMatrix4(this.now); b.applyMatrix4(this.prev.value); t.set((A.x - b.x) * .5, (b.y - A.y) * .5).multiplyScalar(.85) } } }
     this.dofN.value = this.dof.value > .5 ? 28 : 10
-    this.pipe.render(); this.prev.value.copy(this.now)
+    this.tick.value = (this.tick.value + 1) % 64; this.pipe.render(); this.prev.value.copy(this.now)
   }
   cut() { this.first = true }
   /** fewer pixels for a slow device: everything up to the finished blur, the film itself stays at full size */
-  scale(s) { for (const n of [this.pass, this.V, this.B, this.lit]) n?.setResolutionScale(s); if (this.ao) this.ao.resolutionScale = .5 * s }
+  scale(s = this.now1 ?? 1) { this.now1 = s; s *= this.base ?? 1; for (const n of [this.pass, this.V, this.B, this.lit]) n?.setResolutionScale(s); if (this.ao) this.ao.resolutionScale = .5 * s }
 }

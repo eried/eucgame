@@ -1,3 +1,6 @@
+/** a dropped connection is tried again: after .6, 1.2 and 2.4 s */
+export const tries = async (f, n = 4) => { for (let i = 1; ; i++) try { return await f() } catch (e) { if (i >= n) throw e; await new Promise(r => setTimeout(r, 300 * 2 ** i)) } }
+export const get = u => tries(() => fetch(u).then(r => r.ok ? r : Promise.reject(Error(r.status + ' ' + u))))
 export const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x
 export const lerp = (a, b, t) => a + (b - a) * t
 export const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t) }

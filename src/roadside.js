@@ -64,7 +64,7 @@ export function makeRoadside(scene, cells, solid, all) {
     }
     if (!P.length) continue
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('w', new THREE.Float32BufferAttribute(W, 2)); g.setIndex(I); g.computeBoundingSphere()
-    const m = new THREE.Mesh(g, wm); m.matrixAutoUpdate = false; m.userData.reach = 260; scene.add(m); all.push(m)
+    const m = new THREE.Mesh(g, wm); m.static = true; m.matrixAutoUpdate = false; m.userData.reach = 260; scene.add(m); all.push(m)
   }
 
   // ---- signs before the sharp bends and chevrons around them, for both directions

@@ -37,8 +37,8 @@ export class Ride {
     this.soft += (punch - this.soft) * (1 - Math.exp(-5 * dt)); if (punch - this.soft > .45 && !this.spike) this.spike = 1           // a sudden hard lean overshoots
     this.spike = Math.max(0, this.spike - dt / .55)
     const want = punch - brake; this.lean += clamp(want - this.lean, -dt * 4.5, dt * 3.4)
-    let a = this.lean > 0 ? this.lean * fe.push * (1 + .35 * this.spike) : this.lean * fe.brake * smooth(0, 1.2, this.v + .2)
-    if (want === 0 && Math.abs(this.lean) < .1) a = -.30 - .0011 * this.v * this.v                                                    // standing neutral: slowly loses speed
+    const free = -(.30 + .0011 * this.v * this.v)                                                                                     // standing neutral: slowly loses speed. Light braking always slows more than that
+    let a = this.lean > 0 ? this.lean * fe.push * (1 + .35 * this.spike) + free * (1 - clamp(this.lean / .05)) : (free + this.lean * (fe.brake + free)) * smooth(0, 1.2, this.v + .2)
     if (this.tilt > 0 && a > 0) a *= 1 - this.tilt * .72                                    // tiltback pushes the rider back
 
     // --- motor: duty = speed share + torque share, both worse on a low battery
@@ -135,9 +135,9 @@ export class Pilot {
     for (const c of cars) {
       const d = gapTo(c); if (Math.sign(c.lat) !== side0 || c.dir !== side0 || d < -6.5) continue
       const vc = c.v, gain = Math.max(2.5, Math.min(vmax, Math.max(r.v, vc + 5)) - vc), sight = 16 + Math.max(0, r.v - vc) * 2.6; if (d > sight) continue
-      const on = this.pass === c, time = (d + 9) / gain + (on ? .3 : .8), free = !cars.some(q => { const e = gapTo(q); return q.dir !== side0 && e > -6 && e < (r.v + q.v + (on ? 0 : 3)) * time + (on ? 3 : 12) }), out = Math.abs(r.lat - c.lat) > c.hw + .5
+      const on = this.pass === c, time = (d + 9) / gain + (on ? .3 : .8), free = !cars.some(q => { const e = gapTo(q); return q.dir !== side0 && e > -6 && e < (r.v + q.v + (on ? 0 : 3)) * time + (on ? 3 : 12) }), out = Math.abs(r.lat - c.lat) > c.hw + (d < 3 ? .2 : .5)   // beside it already: stay out
       if ((free && (bend < 3 || on)) || (out && d < 7) || (on && d < 14)) { this.pass = c; want = cars.some(q => { const e = gapTo(q); return q.dir !== side0 && e > -6 && e < 90 }) ? 0 : -.4 * side0; if (!out && d > 0) slow = Math.min(slow, Math.sqrt(vc * vc + 2 * 3.2 * Math.max(0, d - 5))) }
-      else if (d > 0) this.pass = null, slow = Math.min(slow, d < 8 ? vc * .85 : Math.sqrt(vc * vc + 2 * 3.0 * (d - 8)))
+      else if (d > 0) this.pass = this.pass === c ? null : this.pass, slow = Math.min(slow, d < 8 ? vc * .85 : Math.sqrt(vc * vc + 2 * 3.0 * (d - 8)))
     }
     // another rider beside: stay an arm's length apart, or drop back when there is no room
     const m = this.mate, ahead = m ? m.dist - r.dist : 99; if (ahead > -4 && ahead < 14) {
@@ -150,7 +150,7 @@ export class Pilot {
     const tx = q.x - q.tz * tgt, tz = q.z + q.tx * tgt, e = wrapAngle(Math.atan2(tx - r.x, -(tz - r.z)) - r.heading), yr = 2 * r.v * Math.sin(e) / look
     const roll = Math.atan(r.v * yr / 9.81), lim = Math.min(r.scrapeAt - .06, Math.atan(r.v * r.v / (9.81 * 3.2)) + .10), c0 = R.frame(r.s, f).curv, track = Math.atan(r.v * r.v * c0 / 9.81) * HELP
     o.steer = clamp(r.v < 2.5 ? e * 2 : (roll - track * .6) / lim, -.88, .88)
-    const dv = vmax - r.v; o.punch = r.load > .87 ? 0 : clamp(dv * .5); o.brake = clamp(-dv * .35 - .12); if (r.wobble > .5 && this.calm) { o.punch = 0; o.brake = .35 }
+    const dv = vmax - r.v; o.punch = r.load > .87 ? 0 : clamp(dv * .5); o.brake = clamp(-dv * .35 - .22); if (r.wobble > .5 && this.calm) { o.punch = 0; o.brake = .35 }
     return o
   }
 }

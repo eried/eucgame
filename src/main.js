@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import * as R from './road.js'
-import { clamp, lerp, damp, smooth, glide, wrapAngle, noise } from './util.js'
+import { clamp, lerp, damp, smooth, glide, wrapAngle, noise, tries } from './util.js'
 import { SUN, makeSky, makeSun, STATIC, NEAR } from './sky.js'
 import { loadGround, makeLand, makeRoad, makeLake, shades } from './terrain.js'
 import { makeFlora } from './flora.js'
@@ -28,7 +28,7 @@ const $ = id => document.getElementById(id), Q = new URLSearchParams(location.se
 function saved(k) { try { return JSON.parse(localStorage.getItem('euc') || '{}')[k] } catch { return undefined } }
 function keep(o) { try { localStorage.setItem('euc', JSON.stringify({ ...JSON.parse(localStorage.getItem('euc') || '{}'), ...o })) } catch { /* private window */ } }
 const phone = matchMedia('(pointer: coarse)').matches, want = Q.get('q') || saved('q')
-const TIERS = { high: { px: 1.5, grass: 1, trees: 1, near: 2048, far: 8192, post: {}, reach: 1 }, medium: { px: 1, grass: .6, trees: 1, near: 2048, far: 4096, post: { gloom: false }, reach: .8 }, low: { px: 1.35, grass: .3, trees: .6, near: 1024, far: 4096, post: { gloom: false, rays: false, taps: 5, samples: 4 }, reach: .6, small: false } }
+const TIERS = { high: { px: 1.5, grass: 1, trees: 1, near: 2048, far: 8192, post: {}, reach: 1 }, medium: { px: 1, grass: .6, trees: 1, near: 2048, far: 4096, post: { gloom: false }, reach: .8 }, low: { px: 2, inner: 1.35, grass: .3, trees: .6, near: 1024, far: 4096, post: { gloom: false, rays: false, taps: 5, samples: 4, film: false, crisp: .55 }, reach: .6, small: false } }
 const tier = TIERS[want] ? want : phone ? 'low' : 'high', TIER = TIERS[tier]
 const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches, START = 60, LAP = R.LENGTH, MPH = .44704
 let units = Q.get('units') || saved('units') || (/^en-(US|GB|LR|MM)/.test(navigator.language) ? 'mph' : 'km/h')
@@ -45,7 +45,7 @@ const S = { mode: 'menu', wheel: Q.get('wheel') || 'v14', clock: 0, slow: 1, foe
 async function boot() {
   await renderer.init(); renderer.onDeviceLost = () => { renderer.setAnimationLoop(null); sound.c?.suspend(); stopped('The graphics stopped', 'Tap to load again'); $('load').onclick = () => location.reload() }; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap
   const tl = new THREE.TextureLoader(), got = {}, small = u => tier === 'low' && !/linen/.test(u) ? u.replace(/^assets\/(.*)\.\w+$/, 'assets/low/$1.webp') : u
-  const load = (u, s) => got[u] ||= tl.loadAsync(small(u)).then(t => { if (s) t.colorSpace = THREE.SRGBColorSpace; return t })
+  const load = (u, s) => got[u] ||= tries(() => tl.loadAsync(small(u))).then(t => { if (s) t.colorSpace = THREE.SRGBColorSpace; return t })
   for (const id of ['fir_a', 'fir_b', 'oak_a', 'oak_b', 'bush_a', 'bush_b', 'bush_c', 'rock_a', 'rock_b', 'rock_c']) { load(`assets/plants/${id}_d.${/rock/.test(id) ? 'jpg' : 'webp'}`, true); load(`assets/plants/${id}_n.jpg`); if (/fir|oak/.test(id)) { load(`assets/plants/${id}_bd.jpg`, true); load(`assets/plants/${id}_bn.jpg`) } }   // everything starts at once
   const fill = p => $('bar').style.setProperty('--p', fill.p = Math.max(fill.p || 0, p || 0))
   const skyP = makeSky(scene, renderer, load)
@@ -63,7 +63,7 @@ async function boot() {
   if (phone && saved('steer') === 'tilt') input.mode = 'tilt'
   app = new App(specs, { play: () => { app.go('scan'); if (saved('wheel')) app.show(S.wheel) }, connect, sound: () => { S.mute = !S.mute; sound.mute(S.mute); keep({ mute: S.mute }) }, units: () => { units = units === 'mph' ? 'km/h' : 'mph'; keep({ units }) }, quality: () => { const o = Object.keys(TIERS), u = new URL(location.href); keep({ q: o[(o.indexOf(tier) + 1) % o.length] }); u.searchParams.delete('q'); u.href === location.href ? location.reload() : location.assign(u) }, steer: async () => { const t = input.mode === 'touch' && await input.tiltOn(); if (!t) input.tiltOff(); keep({ steer: input.mode }); app.dirty = true } }, stats)
   held3 = await makePhone(cloth, app.c, renderer); scene.add(held3.root)
-  traffic = new Traffic(scene, phone ? 5 : 7); fx = new Fx(scene, T, camera); bits = new Debris(scene, phone ? 90 : 220); shards = new Shards(scene, SUN, phone ? 80 : 160); glare = new Glare(scene, traffic.cars.length); rush = new Rush(scene, phone ? 70 : 130); post = new Post(renderer, scene, camera, TIER.post); meter = new Meter(renderer, $('stats'), post, tier)
+  traffic = new Traffic(scene, phone ? 5 : 7); fx = new Fx(scene, T, camera); bits = new Debris(scene, phone ? 90 : 220); shards = new Shards(scene, SUN, phone ? 80 : 160); glare = new Glare(scene, traffic.cars.length); rush = new Rush(scene, phone ? 70 : 130); post = new Post(renderer, scene, camera, TIER.post); meter = new Meter(renderer, $('stats'), post, tier); fit()
   $('gpu').textContent = /^intel/i.test(meter.gpu) && !phone ? 'Running on Intel graphics. If this computer has a bigger GPU, set the browser to High performance in the Windows graphics settings.' : meter.gpu.startsWith('WebGL') ? 'No WebGPU here, so this runs on WebGL and is slower.' : ''; setWheel(S.wheel); size(); toMenu()
   scene.traverse(o => { if (o.isMesh && o.castShadow && !o.userData.own && o.parent?.name !== 'land' && (tier !== 'low' || !o.layers.isEnabled(STATIC))) o.layers.enable(NEAR) })   // phones: trees keep the big map's softer shadow
   for (const o of [me.mesh.group, foe.mesh.group, foe.w.root, held3.root]) first(o); for (const c of traffic.cars) first(c.o, false)
@@ -78,7 +78,9 @@ async function warm() {
   const cut = [], vis = []; scene.traverse(o => { if (o.isMesh && o.frustumCulled) { o.frustumCulled = false; cut.push(o) } }); for (const w of [wheels, { p6: foe.w }]) for (const k in w) { vis.push([w[k].root, w[k].root.visible]); w[k].root.visible = true }
   S.mode = 'ride'; S.intro = 1; mode(''); rush.warm = true; tick(1 / 60); await one(); S.intro = .5; tick(1 / 60); await one(); rush.warm = false; for (const o of cut) o.frustumCulled = true; for (const [o, v] of vis) o.visible = v; toMenu(); tick(1 / 60); await one()
 }
-function size() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, TIER.px)); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); post?.cut(); if (S.paused) requestAnimationFrame(() => draw(1 / 60)) }
+/** phones: the picture is drawn smaller than the canvas and sharpened */
+const fit = () => { if (post && TIER.inner) { post.base = Math.min(1, TIER.inner / renderer.getPixelRatio()); post.scale() } }
+function size() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, TIER.px)); renderer.setSize(w, h, false); fit(); camera.aspect = w / h; camera.updateProjectionMatrix(); post?.cut(); if (S.paused) requestAnimationFrame(() => draw(1 / 60)) }
 addEventListener('resize', size)
 
 // ------------------------------------------------------------------ menu and state
@@ -88,18 +90,21 @@ const dist = m => units === 'mph' ? (m / 1609.344).toFixed(1) + ' mi' : (m / 100
 function stats() { const o = saved('st') || {}, n = v => v ? v.toFixed(1) + ' s' : '--'; return { units, phone, easy: (o.rides || 0) < 3, steer: input.mode, sound: !S.mute, quality: tier[0].toUpperCase() + tier.slice(1), best: n(Object.values(o.best || {}).sort((a, b) => a - b)[0]), last: n(o.last), top: o.top ? Math.round(show(o.top)) + ' ' + units : '--', rides: String(o.rides || 0), falls: String(o.falls || 0), trip: dist(o.trip || 0), odo: dist(o.odo || 0) } }
 /** add what was ridden since the last call; tests do not count */
 function bank() { const d = me.ride.dist - S.bank; if (d < 1 || S.auto || S.script || S.solo) return; S.bank = me.ride.dist; log(p => ({ odo: (p.odo || 0) + d, trip: me.ride.dist, top: Math.max(p.top || 0, S.topV) })) }
-$('again').onclick = () => { if (input.mode === 'tilt') input.tiltOn(); again() }; $('home').onclick = () => toMenu()
+$('again').onclick = () => { if (input.mode === 'tilt') input.tiltOn(); full(); again() }; $('home').onclick = () => toMenu()
 /** the back key (or Esc) while riding: everything stops behind a small menu */
 function pause(on) {
   if (on) voice.hush()
-  if (!ready || on === !!S.paused || (on && (S.mode !== 'ride' || S.intro < 1))) return; S.paused = on; $('pause').hidden = !on; input.k.clear(); input.finger = null; last = 0; if (!on) { sound.c?.resume(); if (S.mode === 'ride') { ridden(); canvas.focus() } return }
+  if (!ready || on === !!S.paused || (on && (S.mode !== 'ride' || S.intro < 1))) return; S.paused = on; S.pausedAt = performance.now(); $('pause').hidden = !on; input.k.clear(); input.finger = null; last = 0; if (S.mode === 'ride') awake(!on); if (!on) { sound.c?.resume(); if (S.mode === 'ride') { S.back = 0; canvas.focus() } return }
   sound.c?.suspend(); const m = Math.floor(S.clock / 60), d = Math.round(Math.abs(foe.ride.dist - me.ride.dist) * (units === 'mph' ? 1.0936 : 1)); $('pinfo').textContent = `${m}:${String(Math.floor(S.clock % 60)).padStart(2, '0')}, Gio ${d} ${units === 'mph' ? 'yd' : 'm'} ${foe.ride.dist > me.ride.dist ? 'ahead' : 'behind'}`; pauseSound(); $('pgo').focus({ preventScroll: true })
 }
-const pauseSound = () => { $('psound').lastElementChild.textContent = S.mute ? 'Sound off' : 'Sound on'; $('psound').querySelector('path').setAttribute('d', ICON[S.mute ? 'volume_off' : 'volume_up']) }, ridden = () => { if (touch() && !history.state?.ride) history.pushState({ ride: 1 }, '') }   // one step in the history, so the back key comes here
+const pauseSound = () => { $('psound').lastElementChild.textContent = S.mute ? 'Sound off' : 'Sound on'; $('psound').querySelector('path').setAttribute('d', ICON[S.mute ? 'volume_off' : 'volume_up']) }, ridden = () => { if (touch()) for (let k = history.state?.ride || 0; k < 2; k++) history.pushState({ ride: k + 1 }, '') }   // two steps in the history: one Back opens the small menu, the next closes it, a touch arms both again
+/** the whole screen for the ride, as soon as a tap allows it. Leaving it is a pause */
+const full = () => { if (phone && !document.fullscreenElement) try { document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.catch(() => {}) } catch { /* not in this frame */ } }
+addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && S.mode === 'ride') pause(true) }); $('hold').onclick = () => pause(true)
 $('pagain').querySelector('path').setAttribute('d', ICON.replay); $('pmenu').querySelector('path').setAttribute('d', ICON.bluetooth)
-$('pgo').onclick = () => { if (input.mode === 'tilt') input.tiltOn(); pause(false) }; $('pagain').onclick = () => { pause(false); start() }; $('pmenu').onclick = () => toMenu(); $('psound').onclick = () => { S.mute = !S.mute; sound.mute(S.mute); keep({ mute: S.mute }); if (app) app.dirty = true; pauseSound() }; $('pause').onclick = e => { if (e.target === $('pause')) pause(false) }
+$('pgo').onclick = () => { if (input.mode === 'tilt') input.tiltOn(); ridden(); full(); pause(false) }; $('pagain').onclick = () => { ridden(); full(); pause(false); start() }; $('pmenu').onclick = () => toMenu(); $('psound').onclick = () => { S.mute = !S.mute; sound.mute(S.mute); keep({ mute: S.mute }); if (app) app.dirty = true; pauseSound() }; $('pause').onclick = e => { if (e.target === $('pause')) pause(false) }
 /** a wheel was tapped on the phone: link to it, then pull the camera back and ride. Runs inside the tap, so sound and the motion question are allowed */
-function connect(k) { if (input.mode === 'tilt') input.tiltOn(); sound.start(); voice.wake(); sound.mute(S.mute); S.want = k; S.link = 0; keep({ wheel: k }) }
+function connect(k) { if (input.mode === 'tilt') input.tiltOn(); sound.start(); voice.wake(); sound.mute(S.mute); S.want = k; S.link = 0; keep({ wheel: k }); full() }
 /** a wheel is built the first time somebody picks it, while the phone says "Connecting" */
 const wheel = k => wheels[k] ||= (() => { const w = makeWheel(k, specs[k]); w.root.traverse(o => { if (o.isMesh && o.castShadow) o.layers.enable(NEAR) }); first(w.root); scene.add(w.root); S.fresh = 4; return w })()
 /** what moves: marked for the blur, and drawn before the road and the land it hides */
@@ -111,7 +116,7 @@ function setWheel(k) {
 }
 function place(s, lat = R.LANE, v = 0, heading) { me.ride.soc = foe.ride.soc = 1; me.ride.reset(s, lat, v); if (heading !== undefined) me.ride.heading = heading; foe.ride.reset(s + 5, R.LANE * .3); foe.ride.dist = 5; me.doll = null; for (const a of [me, foe]) { a.poser = new Poser(); for (let i = 0; i < 60; i++) a.poser.update(a.ride, 1 / 60) } traffic.reset(s); S.cam.hard = true }
 const mode = c => { document.body.className = (document.body.classList.contains('ready') ? 'ready ' : '') + c }
-function toMenu() { voice.hush(); awake(false); if (history.state?.ride) history.back(); bank(); S.mode = 'menu'; pause(false); S.note = null; S.link = null; S.slow = S.intro = 1; mode('menu'); app.go('home'); say(''); $('end').hidden = true; place(START); S.bank = 0; post?.cut() }
+function toMenu() { voice.hush(); awake(false); if (history.state?.ride) history.go(-history.state.ride); bank(); S.mode = 'menu'; pause(false); S.note = null; S.link = null; S.slow = S.intro = 1; mode('menu'); app.go('home'); say(''); $('end').hidden = true; place(START); S.bank = 0; post?.cut() }
 /** from the phone to the road */
 function launch() { ridden(); awake(true); start(); S.intro = 0; mode('intro'); S.cam.hard = true }
 function start(s = START, lat, v, heading) { sound.start(); voice.wake(); S.was = undefined; S.apart = true; sound.mute(S.mute); sound.next = 0; bank(); { const st = saved('st') || {}; S.easy = (st.rides || 0) < 3; S.level = Math.min(6, st.wins?.[S.wheel] || 0); S.bestSplit = saved('split_' + S.wheel) || []; S.best = st.best?.[S.wheel] || 0; S.split = []; S.closest = 9; S.home = false; S.suck = null } S.go = Q.has('manual'); place(s, lat, v, heading); S.bank = 0; log(p => S.auto || S.solo ? p : { rides: (p.rides || 0) + 1 }); S.mode = 'ride'; S.clock = S.t = 0; S.meT = S.foeT = 0; S.crashes = 0; S.slow = S.intro = 1; S.topV = 0; S.trip = []; S.hudN = S.hudT = 0; mode(''); $('end').hidden = true; S.note = null; canvas.focus(); say(''); me.mesh?.wash() }
@@ -141,7 +146,7 @@ function buzz(p, every) { const n = performance.now(); if (!touch() || S.mute ||
 /** no screen sleep while riding. The phone's back key opens the small menu, or closes it; after a fall or a lap it goes to the wheels */
 let lock = null
 async function awake(on) { try { if (on && !lock && !document.hidden) { lock = await navigator.wakeLock?.request('screen'); lock?.addEventListener('release', () => lock = null) } else if (!on) await lock?.release() } catch { /* low battery */ } }
-addEventListener('popstate', () => { if (!ready || S.mode === 'menu') return; if (S.paused) return pause(false); if (S.mode !== 'ride' || S.intro < 1) return toMenu(); ridden(); pause(true) })
+addEventListener('popstate', () => { if (!ready || S.mode === 'menu') return; if (S.paused) return performance.now() - S.pausedAt < 400 ? ridden() : pause(false); if (S.mode !== 'ride' || S.intro < 1) return toMenu(); pause(true) })
 /** a quiet line at the bottom. Warnings are lamps in the strip at the top, lap news takes the place of the word TIME */
 /** Gio speaks from where he is */
 const talk = (key, must = false) => { const r = me.ride, f = foe.ride, dx = f.x - r.x, dz = f.z - r.z, far = Math.hypot(dx, dz); return voice.say(key, { far, must, mute: S.mute, pan: clamp((dx * Math.cos(r.heading) + dz * Math.sin(r.heading)) / Math.max(4, far), -.8, .8) }) }
@@ -348,15 +353,15 @@ function draw(dt) {
 }
 let tour = null
 const under = b => R.surface(R.project(b.p.x, b.p.z, b.s ?? me.ride.s).lat)   // what a loose body lies on
-function frame(raw) { tour?.step(raw); voice.step(raw); const dt = raw * S.slow; tick(dt); look(raw); draw(raw); sound.frame(me.ride, S.mode === 'ride' || S.mode === 'done', traffic.cars, me.doll ? me.doll.slide : 0, dt, { slow: S.slow, doll: me.doll, surf: under }) }
+function frame(raw) { tour?.step(raw); voice.step(raw); if (S.back < 1) S.back = Math.min(1, S.back + raw / 1.2); const dt = raw * S.slow * lerp(.15, 1, smooth(0, 1, S.back ?? 1)); tick(dt); look(raw); draw(raw); sound.frame(me.ride, S.mode === 'ride' || S.mode === 'done', traffic.cars, me.doll ? me.doll.slide : 0, dt, { slow: S.slow, doll: me.doll, surf: under }) }
 let last = 0, held = false
-addEventListener('visibilitychange', () => { held = document.hidden; last = 0; if (S.mode !== 'menu') awake(true); if (sound.c) document.hidden || S.paused ? sound.c.suspend() : sound.c.resume() })
-for (const n of ['touchend', 'keydown', 'pointerup']) addEventListener(n, () => { if (sound.c && sound.c.state !== 'running' && !held && !S.paused) sound.c.resume() })   // iOS stops it for a call or an alarm
+addEventListener('visibilitychange', () => { held = document.hidden; last = 0; if (held && S.mode === 'ride' && !S.auto && !S.script) pause(true); else if (!held && S.paused) requestAnimationFrame(() => draw(1 / 60)); if (S.mode !== 'menu' && !S.paused) awake(true); if (sound.c) document.hidden || S.paused ? sound.c.suspend() : sound.c.resume() })
+for (const n of ['touchend', 'keydown', 'pointerup']) addEventListener(n, () => { if (ready && S.mode === 'ride' && !S.paused && S.intro >= 1) ridden(); if (sound.c && sound.c.state !== 'running' && !held && !S.paused) sound.c.resume() })   // iOS stops it for a call or an alarm
 function loop(t) {
   if (held || S.paused || t <= last || (phone && last && t - last < (S.mode === 'menu' || S.mode === 'done' || !$('end').hidden ? 29 : 13))) return   // phones: 60 a second riding, 30 on the menu
-  const raw = last ? Math.min((t - last) / 1000, .1) : 1 / 60; const real = last ? t - last : 0; last = t; meter.begin(); frame(Math.min(raw, 1 / 20)); meter.end(S.mode === 'ride' ? real : 0)
+  const raw = last ? Math.min((t - last) / 1000, .1) : 1 / 60; const real = last ? t - last : 0; last = t; meter.begin(); try { frame(Math.min(raw, 1 / 20)) } finally { meter.end(S.mode === 'ride' ? real : 0) }
 }
 
 /** hooks for tools/ride-test.mjs and for screenshots */
 window.game = { S, input, sound, voice, under, me, foe, get traffic() { return traffic }, get tour() { return tour }, R, start, again, toMenu, pause, setWheel, camera, frame, tick, look, draw, renderer, get post() { return post }, get app() { return app }, get phone() { return held3 }, onScreen, run(sec, inp, dt = 1 / 60) { S.force = inp || null; for (let t = 0; t < sec; t += dt) { tick(dt * S.slow); look(dt) } S.force = null }, async shot(n = 2) { for (let i = 0; i < n; i++) { await new Promise(requestAnimationFrame); frame(1 / 60) } await renderer.backend.device?.queue.onSubmittedWorkDone() } }
-boot().catch(fail)
+boot().catch(e => { fail(e instanceof Event ? Error('A file did not arrive. Tap to try again') : e); $('load').onclick = () => location.reload() })

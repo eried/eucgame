@@ -44,3 +44,6 @@ h1 { margin-top: 26px; font-size: clamp(38px, 9vw, 60px); font-weight: 800; lett
 #stats { position: fixed; right: 12px; top: 12px; font: 500 12px/1.5 ui-monospace, Consolas, monospace; background: #000b; padding: 9px 12px; border-radius: 8px; white-space: pre; z-index: 5 }
 @media (max-height: 480px) { #trip { display: none } #esum { margin: 12px 0 } #dash { width: 40vh } }
 @media (max-aspect-ratio: 3/4) { #dash { left: max(12px, env(safe-area-inset-left)); bottom: max(12px, env(safe-area-inset-bottom)); width: min(210px, 38vw) } #say { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 38vw + 14px) } #pause { align-items: end; padding-bottom: max(5vh, env(safe-area-inset-bottom)) } }
+/* the strip at the top is the pause button; nothing extra is drawn */
+#hold { position: absolute; left: 50%; top: 0; transform: translateX(-50%); width: min(100vw, max(400px, 46vh)); height: calc(max(12px, env(safe-area-inset-top)) + 80px); background: none; border: 0; pointer-events: auto }
+.menu #hold, .intro #hold, .down #hold, .over #hold { display: none }

@@ -1,0 +1,19 @@
+{
+  "name": "EUC Ride",
+  "short_name": "EUC Ride",
+  "start_url": "./",
+  "display": "fullscreen",
+  "display_override": [
+    "fullscreen",
+    "standalone"
+  ],
+  "background_color": "#07090d",
+  "theme_color": "#07090d",
+  "icons": [
+    {
+      "src": "assets/planet.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

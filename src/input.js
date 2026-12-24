@@ -16,7 +16,7 @@ export class Input {
     if (matchMedia('(pointer: coarse)').matches) touchy(true)
     addEventListener('keydown', e => {
       if (/^(Enter|Space)$/.test(e.code) && e.target.closest?.('button')) return; if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); if (e.ctrlKey || e.metaKey || e.altKey) return
-      if (!e.repeat) { this.k.add(e.code); this.on.key?.(e.code, e) }
+      this.k.add(e.code); if (!e.repeat) this.on.key?.(e.code, e)
     })
     addEventListener('keyup', e => e.key === 'Meta' ? this.k.clear() : this.k.delete(e.code))      // macOS sends no keyup while Cmd is down
     addEventListener('blur', () => { this.k.clear(); this.finger = null })
