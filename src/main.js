@@ -126,7 +126,7 @@ function start(s = START, lat, v, heading) { board.hide(); sound.start(); voice.
 /** get up where you fell, on the lane */
 function again() { if (S.mode === 'done') { if (S.t < .6) return; return start() } const d = me.ride.dist, soc = me.ride.soc, s = me.ride.s; me.ride.reset(s, R.LANE, 5); me.ride.dist = d; me.ride.soc = soc; const f = foe.ride; if (f.dist - d > 40 && !f.crash) { const fd = d + 40, fs = f.soc; f.reset((s + 40) % R.N, R.LANE * .5, 9); f.dist = fd; f.soc = fs } me.doll = null; me.mesh.wash(.6); me.poser = new Poser(); for (let i = 0; i < 30; i++) me.poser.update(me.ride, 1 / 60); traffic.reset(s, true); S.suck = null; S.mode = 'ride'; S.slow = 1; S.clock += 3; S.cam.hard = true; mode(''); $('end').hidden = true; canvas.focus(); say(''); note('+3 S', '#FFA726', 1.8) }
 input.on.key = c => {
-  if (c === 'KeyF') meter?.toggle(); if (c === 'KeyU') { units = units === 'mph' ? 'km/h' : 'mph'; keep({ units }); if (app) app.dirty = true } if (!ready) return
+  if (c === 'KeyF') meter?.toggle(); if (c === 'KeyU') { units = units === 'mph' ? 'km/h' : 'mph'; keep({ units }); if (app) app.dirty = true } if (!ready) return; if (board.sign) return c === 'Escape' && board.back()
   if (S.mode === 'menu') return $('end').hidden ? app.key(c) : c === 'Escape' && shut()
   else if ((S.mode === 'crash' && S.rt > 1.2) || (S.mode === 'done' && S.t > 1.4)) { if (c === 'Enter' || c === 'Space') again() } if (c === 'KeyR' && S.mode !== 'menu') { pause(false); start() } if ((c === 'Escape' || c === 'KeyP') && S.mode === 'ride' && S.intro >= 1) return pause(!S.paused); if (c === 'KeyN' || c === 'Escape') toMenu()
 }
@@ -140,7 +140,7 @@ canvas.addEventListener('pointerdown', e => { panned = false; const y = inList()
 addEventListener('pointermove', e => { if (!pan) return; const y = onScreen(e.clientX, e.clientY)[1]; if (y === undefined || (!panned && Math.abs(y - pan.y) < 9)) return; if (panned) { pan.v = lerp(pan.v, (pan.y - y) * 1000 / Math.max(4, e.timeStamp - pan.t), .5); app.drag(pan.y - y) } panned = true; pan.y = y; pan.t = e.timeStamp })
 for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (pan && panned) app.drag(0, e.timeStamp - pan.t > 90 ? 0 : clamp(pan.v, -2600, 2600)); pan = null })
 canvas.addEventListener('wheel', e => { if (inList()) app.drag(e.deltaY * (e.deltaMode ? 26 : .7)) }, { passive: true })
-canvas.addEventListener('click', e => { if (ready && !panned && S.mode === 'menu') press(e.clientX, e.clientY) }); const press = (x, y) => $('end').hidden ? app.tap(...onScreen(x, y)) : shut()
+canvas.addEventListener('click', e => { if (ready && !panned && S.mode === 'menu') press(e.clientX, e.clientY) }); const press = (x, y) => $('end').hidden ? app.tap(...onScreen(x, y)) : board.back() || shut()
 input.on.down = () => { if (S.mode === 'crash' && S.rt > 1.2) again() }
 input.on.tap = (x, y) => { if (ready && !panned && S.mode === 'menu') press(x, y) }
 /** the phone buzzes with the wheel: beep, tiltback, fall. Not on iPhones: Safari has no vibration */

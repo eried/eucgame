@@ -10,14 +10,14 @@ const helmet = gio => `<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="$
 
 export class Board {
   /** box: where it is drawn. mem: get(key) and put(object), what the browser remembers. name: a wheel's id -> its name. track: laps on another road do not count */
-  constructor(box, mem, { name, track, phone, chime }) { Object.assign(this, { box, mem, name, track, phone, chime, one: true, wheel: '', now: null, far: {}, sent: {} }) }
+  constructor(box, mem, { name, track, phone, chime }) { Object.assign(this, { box, mem, name, track, phone, chime, one: true, wheel: '', now: null, far: {}, sent: {} }); document.addEventListener('visibilitychange', () => document.hidden || this.poll()) }   // back from the app: ask at once
   /** a finished lap: { wheel, t, falls, splits, gio: his time } */
   lap(l) {
     const laps = this.mem.get('laps') || {}, gio = this.mem.get('gio') || {}, mine = [...laps[l.wheel] || [], [+l.t.toFixed(2), l.falls, Math.floor(Date.now() / 864e5)]].sort((a, b) => a[0] - b[0]).slice(0, KEEP)
     const o = { laps: { ...laps, [l.wheel]: mine }, gio: { ...gio, [l.wheel]: Math.min(+l.gio.toFixed(2), gio[l.wheel] || 1e9) } }; if (mine[0][0] === +l.t.toFixed(2)) o['split_' + l.wheel] = l.splits; this.mem.put(o); this.now = { ...l, t: +l.t.toFixed(2) }
   }
   show(wheel, all) { this.wheel = wheel; this.one = !all; this.sign = null; this.open = true; this.box.hidden = false; this.draw(true); this.sync() }
-  hide() { this.open = false; this.sign = null; this.box.hidden = true; clearTimeout(this.timer) }
+  hide() { this.open = false; this.sign = null; this.box.hidden = true; this.box.parentElement.classList.remove('signing'); clearTimeout(this.timer) }
 
   // ---------------------------------------------------------------- EUC Stats
   async ask(path, body, key) {
@@ -35,14 +35,19 @@ export class Board {
   async sync() { this.busy = true; if (!(this.off > Date.now())) await this.send(); await this.load(); this.busy = false; if (this.open && !this.sign) this.draw() }
   /** the crew pass: EUC Stats gives a code, the phone with EUC Planet says yes to it */
   async pair() {
-    this.sign = {}; this.draw(); try { this.sign = { ...await this.ask('/pair', {}), until: Date.now() + 14 * 6e4 } } catch { this.sign = { bad: 'EUC Stats does not answer.' } }
-    if (!this.open) return; this.draw(); if (this.sign.token) this.poll()
+    const s = this.sign = {}; this.draw()
+    let a; try { a = { ...await this.ask('/pair', {}), until: Date.now() + 14 * 6e4 } } catch (e) { a = { bad: e.status === 429 ? 'Too many tries. Wait a few minutes.' : 'EUC Stats does not answer.' } }
+    if (this.sign !== s || !this.open) return; this.sign = a; this.draw(); if (a.token) this.poll()
   }
   async poll() {
-    clearTimeout(this.timer); const s = this.sign; if (!s?.token || !this.open) return
-    try { const a = await this.ask('/pair/poll', { token: s.token }); if (this.sign !== s) return; if (a.key) { this.sign = null; this.mem.put({ pass: { key: a.key, ...a.rider } }); this.sent = {}; this.chime?.(); await this.sync(); return } } catch (e) { if (this.sign !== s) return; if (e.status === 410 || Date.now() > s.until) { this.sign = { bad: 'That code has expired.' }; return this.draw() } }
+    clearTimeout(this.timer); const s = this.sign; if (!s?.token || !this.open || s.asking) return; s.asking = true
+    let a, e; try { a = await this.ask('/pair/poll', { token: s.token }) } catch (x) { e = x } s.asking = false; if (this.sign !== s) return
+    if (a?.key) { this.sign = null; this.mem.put({ pass: { key: a.key, ...a.rider } }); this.sent = {}; this.chime?.(); return this.sync() }
+    if (e && (e.status === 410 || Date.now() > s.until)) { this.sign = { bad: 'That code has expired.' }; return this.draw() }
     this.timer = setTimeout(() => this.poll(), 2000)
   }
+  /** from the crew pass back to the laps. false: it was not open */
+  back() { if (!this.sign) return false; this.sign = null; clearTimeout(this.timer); this.draw(); this.box.querySelector('.save')?.focus({ preventScroll: true }); return true }
   out() { const p = this.mem.get('pass'); this.mem.put({ pass: undefined }); this.sent = {}; if (p) this.ask('/signout', {}, p.key).catch(() => {}); this.draw() }
 
   // ---------------------------------------------------------------- the picture
@@ -62,19 +67,24 @@ export class Board {
   }
   who(e) { const b = el('b', '', e.name || 'Rider'); if (/^[a-z]{2}$/i.test(e.flag || '')) { const f = el('img', 'flag'); f.alt = e.flag; f.onerror = () => f.remove(); f.src = `https://flagcdn.com/24x18/${e.flag.toLowerCase()}.png`; b.prepend(f) } return b }
   draw(first) {
+    this.box.parentElement.classList.toggle('signing', !!this.sign); if (this.sign) { this.box.replaceChildren(...this.step()); return this.box.firstChild.focus({ preventScroll: true }) }
     const rows = this.rows(), sub = e => !this.one && e.wheel ? this.name(e.wheel) : e.note || (e.falls ? e.falls + (e.falls > 1 ? ' falls' : ' fall') : e.falls === 0 ? 'No falls' : ''), tag = e => (e?.now ? ' now' : '') + (e?.draft ? ' draft' : ''), far = !!this.far[this.one ? this.wheel : '']
     const tabs = el('div', 'tabs', ...[[true, this.name(this.wheel)], [false, 'All wheels']].map(([one, text]) => { const b = button(this.one === one ? 'on' : '', text, () => { this.one = one; this.draw(true) }); b.setAttribute('aria-pressed', this.one === one); return b }), el('small', '', far ? 'All riders' : 'This device'))
     const pod = el('ol', 'podium' + (first ? ' rise' : ''), ...PLACE.map((p, i) => { const e = rows[i]; return e ? el('li', `p${i + 1}${tag(e)}`, el('small', '', p), this.face(e), this.who(e), el('strong', '', clock(e.t)), el('span', '', sub(e))) : el('li', `p${i + 1} free`, el('small', '', p), el('i', 'av', '?'), el('b', '', 'Free')) }))
-    const list = !this.sign && rows.length > 3 && el('ol', 'blist' + (first ? ' rise' : ''), ...rows.slice(3).map((e, i) => { const r = el('li', tag(e).trim(), el('small', '', i + 4), this.face(e), this.who(e), el('span', '', sub(e)), el('strong', '', clock(e.t))); r.style.setProperty('--i', Math.min(i, 8)); return r }))
+    const list = rows.length > 3 && el('ol', 'blist' + (first ? ' rise' : ''), ...rows.slice(3).map((e, i) => { const r = el('li', tag(e).trim(), el('small', '', i + 4), this.face(e), this.who(e), el('span', '', sub(e)), el('strong', '', clock(e.t))); r.style.setProperty('--i', Math.min(i, 8)); return r }))
     this.box.replaceChildren(tabs, pod, ...[list, this.foot(far)].filter(Boolean)); if (list) { const end = () => list.classList.toggle('more', list.scrollHeight - list.scrollTop > list.clientHeight + 6); list.onscroll = end; end() } const me = list && list.querySelector('.now'); if (me) list.scrollTop = me.offsetTop - list.clientHeight / 2 + me.offsetHeight / 2
   }
   /** below the list: the crew pass */
   foot(far) {
-    const s = this.sign, p = this.mem.get('pass'), best = (this.mem.get('laps') || {})[this.wheel]?.[0], ok = !best || this.sent[this.wheel] <= best[0], stop = () => { this.sign = null; clearTimeout(this.timer); this.draw() }; if (!far && !s) return null
-    if (!s) return p ? el('p', 'pass', el('span', '', ok ? 'Saved as ' : this.busy ? 'Saving as ' : 'Not saved for ', el('b', '', p.name || 'Rider')), !ok && !this.busy && button('link', 'Try again', () => this.sync()), button('link', 'Sign out', () => this.out())) : el('div', 'pass', button('save', 'Save with Crew Pass', () => this.pair()), el('small', '', 'In the EUC Planet app'))
-    if (s.bad) return el('div', 'pass', el('p', '', s.bad), button('save', 'Try again', () => this.pair()), button('link', 'Cancel', stop)); if (!s.code) return el('div', 'pass', el('p', '', 'One moment'))
-    const code = el('strong', 'code', s.code), how = this.phone ? el('a', 'save', 'Open EUC Planet') : el('p', '', 'Scan with EUC Planet'); if (this.phone) how.href = `eucplanet://pair?code=${s.code}&host=${SITE}`   // not encoded: older versions of the app do not decode it
-    const more = el('a', 'link', 'No app yet?'); more.href = s.url; more.target = '_blank'; more.rel = 'noopener'; return el('div', 'pass scan', !this.phone && this.qr(s.qr_rows), el('div', '', how, code, el('div', '', this.phone && more, button('link', 'Cancel', stop))))
+    const p = this.mem.get('pass'), best = (this.mem.get('laps') || {})[this.wheel]?.[0], ok = !best || this.sent[this.wheel] <= best[0]; if (!far) return null
+    return p ? el('p', 'pass', el('span', '', ok ? 'Saved as ' : this.busy ? 'Saving as ' : 'Not saved for ', el('b', '', p.name || 'Rider')), !ok && !this.busy && button('link', 'Try again', () => this.sync()), button('link', 'Sign out', () => this.out())) : el('div', 'pass', button('save', 'Save with Crew Pass', () => this.pair()))
   }
-  qr(rows) { const n = rows.length, c = el('canvas'), g = c.getContext('2d'); c.width = c.height = n * 6; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#07090d'; rows.forEach((r, y) => [...r].forEach((v, x) => v === '1' && g.fillRect(x * 6, y * 6, 6, 6))); c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'Code to scan with EUC Planet'); return c }
+  /** the crew pass on its own in the middle, like on EUC Stats: the code to scan is also the link to the app */
+  step() {
+    const s = this.sign, h = el('h3', '', 'Crew Pass'), stop = button('link', 'Cancel', () => this.back()); h.tabIndex = -1; if (s.bad) return [h, el('p', '', s.bad), button('save', 'Try again', () => this.pair()), stop]
+    const to = this.phone && s.code && `eucplanet://pair?code=${s.code}&host=${SITE}`, link = (cls, kid) => { const a = el(to ? 'a' : 'div', cls, kid); if (to) a.href = to; return a }   // the address is not encoded: older versions of the app do not decode it
+    const app = el('a', '', 'EUC Planet'); app.href = 'https://eucplanet.ried.no'; app.target = '_blank'; app.rel = 'noopener'
+    return [h, link('qr', s.qr_rows ? this.qr(s.qr_rows) : el('i', 'spin')), el('strong', 'code', s.code || '······'), this.phone && link('save', 'Open EUC Planet'), el('p', '', app, ' 0.22.0 or newer. In the app: Settings, Backups & leaderboards, Crew pass.'), stop].filter(Boolean)
+  }
+  qr(rows) { const n = rows.length, c = el('canvas'), g = c.getContext('2d'); c.width = c.height = n * 6; g.fillStyle = '#07090d'; rows.forEach((r, y) => [...r].forEach((v, x) => v === '1' && g.fillRect(x * 6, y * 6, 6, 6))); c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'Code to scan with EUC Planet'); return c }
 }
