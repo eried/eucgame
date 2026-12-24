@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu'
 import { makeSky, makeSun, SUN } from './sky.js'
 import { loadSpecs, makeWheel } from './wheel.js'
-import { PARTS, RiderMesh, loadRider, LOOKS, riderMaterials, Poser } from './rider.js'
+import { PARTS, RiderMesh, loadRider, loadHelmet, LOOKS, riderMaterials, Poser } from './rider.js'
 const q = Object.fromEntries(new URLSearchParams(location.search)), n = (k, d) => +(q[k] ?? d)
 const renderer = new THREE.WebGPURenderer({ canvas: document.getElementById('c'), antialias: true }); renderer.setSize(innerWidth, innerHeight, false); renderer.shadowMap.enabled = true; renderer.toneMapping = THREE.ACESFilmicToneMapping; await renderer.init()
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, .1, 9000), tl = new THREE.TextureLoader()
@@ -10,7 +10,7 @@ const load = (u, s) => tl.loadAsync(u).then(t => { if (s) t.colorSpace = THREE.S
 await makeSky(scene, renderer, load); const sun = makeSun(scene, { near: 2048, far: 1024 })
 const T = { leatherN: await load('assets/tex/leather_n.jpg'), linenN: await load('assets/tex/linen_n.jpg'), denimN: await load('assets/tex/denim_n.jpg'), denimD: await load('assets/tex/denim_d.jpg', true) }; for (const k in T) T[k].wrapS = T[k].wrapT = THREE.RepeatWrapping
 const fl = new THREE.Mesh(new THREE.CircleGeometry(30, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardNodeMaterial({ color: 0x55524e, roughness: .9 })); fl.receiveShadow = true; scene.add(fl)
-await loadRider(); const specs = await loadSpecs(), t0 = performance.now(), mats = riderMaterials(T, LOOKS[q.look || 'black']), wheels = {}, rm = new RiderMesh(scene, mats)
+await loadRider(); await loadHelmet(); const specs = await loadSpecs(), t0 = performance.now(), mats = riderMaterials(T, LOOKS[q.look || 'black']), wheels = {}, rm = new RiderMesh(scene, mats)
 for (const k in specs) { wheels[k] = makeWheel(k, { ...specs[k], livery: k === 'p6' && q.look === 'gio' && 'gio' }); scene.add(wheels[k].root) }
 console.log('build', performance.now() - t0 | 0, 'tris', rm.meshes.map(m => m.geometry.index.count / 3 | 0).join())
 window.rm = rm; window.THREE = THREE; window.TSL = await import('three/tsl')

@@ -33,7 +33,7 @@ export function shareTwist(w, x, y) {
 }
 
 // ---------------------------------------------------------------- shapes, baked by tools/bake-rider.mjs
-let GEO
+let GEO, MX = {}
 export async function loadRider(url = 'assets/rider/rider.bin') {
   const b = await (await get(url)).arrayBuffer(), n = new Uint32Array(b, 0, 1)[0], H = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), o = 4 + n; GEO = {}
   for (const k in H) {
@@ -49,7 +49,7 @@ export async function loadRider(url = 'assets/rider/rider.bin') {
 // change these to dress the riders: gloss 0 = matt cloth, 1 = polished leather and lacquer
 export const SKIN = 0xb9917f, LOOKS = {
   black: { main: 0x202329, trim: 0x2b2e35, light: 0x62666d, shell: 0x0d0e10, sole: 0x1b1c1e, pants: 0x1f2228, armor: 0x141518, gloss: 1 },
-  gio: { main: 0x1560a8, trim: 0x15171b, light: 0xe9ebe6, stripe: 0xe8c51c, shell: 0x1560a8, crest: 0xe8c51c, sole: 0xe0640f, pants: 0x25272b, armor: 0x1b1d21, guard: 0xd4d7da, peak: true, gloss: .35, print: ['GIO', 'WHEEL IN MOTION'] },   // the one to beat, in the colours he rides in: blue and yellow
+  gio: { main: 0x1560a8, trim: 0x15171b, light: 0xe9ebe6, stripe: 0xe8c51c, shell: 0x1560a8, crest: 0xe8c51c, sole: 0xe0640f, pants: 0x25272b, armor: 0x1b1d21, guard: 0xd4d7da, mx: true, gloss: .35, print: ['GIO', 'WHEEL IN MOTION'] },   // the one to beat, in the colours he rides in: blue and yellow
 }
 
 /** name and team across the back */
@@ -59,19 +59,30 @@ function print([name, team]) {
   const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return t
 }
 
-/** the sun peak of a motocross helmet: a thin curved plate over the forehead, in the helmet's rest place */
-function peak(look) {
-  const P = [], I = [], NU = 16, NV = 6, C = c => vec3(...new THREE.Color(c).toArray())
-  for (const low of [0, 1]) { const o = P.length / 3
-    for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) { const u = i / NU * 2 - 1, v = j / NV, q = u * u, fin = Math.max(0, Math.abs(u) - .72) * .07, e = low * (1 - v * .5) * .009
-      P.push(lerp(.114, .088, v) * u, HU + lerp(1.768 - .024 * q, 1.806 - .016 * q, v) + .012 * Math.sin(v * Math.PI) * (1 - q) - fin * v - e + .006 * Math.max(0, 1 - Math.abs(u) * 7), lerp(-.103 + .070 * q, -.276 + .036 * q, v) + low * .002) }
-    for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) { const a = o + j * (NU + 1) + i, b = a + 1, c = a + NU + 1, d = c + 1; low ? I.push(a, c, b, b, c, d) : I.push(a, b, c, b, d, c) } }
-  const n = (NU + 1) * (NV + 1), rim = []; for (let i = 0; i <= NU; i++) rim.push(NV * (NU + 1) + i); for (let j = NV - 1; j >= 0; j--) rim.push(j * (NU + 1) + NU); for (let i = NU - 1; i >= 0; i--) rim.push(i); for (let j = 1; j < NV; j++) rim.push(j * (NU + 1))
-  const o = P.length / 3; for (const k of [...rim, rim[0]]) for (const l of [0, n]) P.push(...P.slice((k + l) * 3, (k + l) * 3 + 3)); for (let k = 0; k < rim.length; k++) { const a = o + k * 2; I.push(a, a + 1, a + 2, a + 2, a + 1, a + 3) }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals()
-  const m = new THREE.MeshPhysicalNodeMaterial({ roughness: .34, clearcoat: .5, clearcoatRoughness: .1, side: THREE.DoubleSide }), ax = abs(pg.x), z = pg.z, edge = ax.add(z.mul(.22))
-  m.colorNode = mix(mix(C(look.shell), C(look.crest), smoothstep(.034, .036, edge)), C(look.trim), smoothstep(.0125, .0110, ax).add(smoothstep(.028, .029, edge).mul(smoothstep(.034, .033, edge))).clamp(0, 1))
-  const mesh = new THREE.Mesh(g, m); mesh.name = 'peak'; mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.position.set(-PARTS[2].a[0], -PARTS[2].a[1], -PARTS[2].a[2]); return mesh
+/** a motocross helmet with goggles and a sun peak, in blue, yellow and orange. Shapes: tools/bake-gio.mjs */
+export async function loadHelmet(url = 'assets/rider/gio.bin') {
+  const b = await (await get(url)).arrayBuffer(), n = new Uint32Array(b, 0, 1)[0], H = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), o = 4 + n
+  for (const k in H) { const h = H[k], g = MX[k] = new THREE.BufferGeometry(), q = new Uint16Array(b, o + h.p, h.n * 4), m = new Int8Array(b, o + h.m, h.n * 4), P = new Float32Array(h.n * 3), N = new Float32Array(h.n * 3)
+    for (let i = 0; i < h.n; i++) for (let c = 0; c < 3; c++) { P[i * 3 + c] = h.mn[c] + q[i * 4 + c] / 65535 * h.sc[c]; N[i * 3 + c] = m[i * 4 + c] / 127 }
+    g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('dark', new THREE.BufferAttribute(Float32Array.from({ length: h.n }, (_, i) => m[i * 4 + 3] / 127), 1)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(b, o + h.i, h.t), 1)) }
+}
+function motocross() {
+  const C = c => vec3(...new THREE.Color(c).toArray()), blue = C(0x0b4db4), navy = C(0x0b1433), black = C(0x0e0f12), orange = C(0xe9860f), yellow = C(0xf0bd12), a = abs(pg.x), y = pg.y.sub(HU), z = pg.z, dark = attribute('dark', 'float')
+  const cut = d => { const w = fwidth(d).max(1e-5); return smoothstep(w.mul(.7), w.mul(-.7), d) }, all = (...d) => cut(d.reduce((p, q) => max(p, q)))      // 1 where every distance is below zero, with a clean edge at any size
+  const paint = (o = {}) => new THREE.MeshPhysicalNodeMaterial({ roughness: .30, clearcoat: 1, clearcoatRoughness: .05, ...o }), out = []
+  const add = (k, m) => { const q = new THREE.Mesh(MX[k], m); q.name = k; q.castShadow = q.receiveShadow = true; q.frustumCulled = false; q.position.set(-PARTS[2].a[0], -PARTS[2].a[1], -PARTS[2].a[2]); out.push(q) }
+  { const e = a.div(.1).pow(1.35).mul(.036).add(1.620).sub(y), m = paint(), side = a.sub(.064).add(z.add(.12).mul(.35)); let c = blue                                           // e: how far below the edge of the eye port
+    c = mix(c, navy, all(y.sub(1.655), z.negate().add(y.sub(1.60).mul(-.55)).sub(.012)))                                        // the panel low at the back, with a dark line round it
+    c = mix(c, yellow, all(y.sub(1.651), z.negate().add(y.sub(1.60).mul(-.55)).add(-.018).add(.012), float(1.560).sub(y)))
+    c = mix(c, navy, all(z.add(.125), e.negate().add(.052)))                                                                   // lower lip
+    c = mix(c, orange, max(all(z.add(.038), e.sub(.030), y.sub(1.652)), all(z.add(.128).add(a.mul(.4)), e.sub(.056), y.sub(1.69)))); c = mix(c, blue, all(abs(side).sub(.017), abs(e.sub(.037)).sub(.010), z.add(.1)))
+    c = mix(c, black, max(all(a.sub(.018), abs(y.sub(1.583)).sub(.0065), z.add(.15)), all(float(1.717).sub(y), z.add(.095), y.sub(1.772)))); m.colorNode = mix(c, black.mul(.5), smoothstep(.35, .65, dark)); m.roughnessNode = mix(float(.30), float(.85), dark); m.clearcoatNode = dark.oneMinus(); add('mxshell', m) }
+  { const zf = a.div(.1).pow(2.4).mul(.017).sub(.254), W = mix(float(.116), float(.1255), smoothstep(-.235, -.10, z)), m = paint({ clearcoatRoughness: .12 }), arc = z.add(a.mul(a).mul(2.4)), rim = max(cut(z.sub(zf).sub(.030)), cut(W.sub(a).sub(.013))), crown = cut(float(-.052).sub(arc))
+    const matt = max(max(rim, crown), smoothstep(.35, .65, dark)); m.colorNode = mix(mix(blue, black, matt), orange, min(cut(abs(arc.add(.004)).sub(.0016)), cut(a.sub(.092))).mul(dark.oneMinus())); m.roughnessNode = mix(float(.30), float(.52), matt); m.clearcoatNode = mix(float(.8), float(.12), matt); add('mxpeak', m) }
+  add('mxframe', new THREE.MeshStandardNodeMaterial({ color: 0x0d0e10, roughness: .62 }))
+  { const m = new THREE.MeshPhysicalNodeMaterial({ metalness: 1, roughness: .07, clearcoat: 1, clearcoatRoughness: .02 }), f = saturate(dot(normalView, positionViewDirection)); m.colorNode = mix(C(0x7a2bd8), mix(C(0x1f9cff), C(0x0f2cff), smoothstep(.55, .95, f)), smoothstep(.15, .55, f)); add('mxlens', m) }       // a mirrored lens: blue, violet where you look along it
+  { const m = new THREE.MeshStandardNodeMaterial({ roughness: .82 }), d = abs(y.sub(z.mul(.05)).sub(1.672)); m.colorNode = mix(C(0x101114), C(0x1c57b8), cut(abs(d.sub(.0125)).sub(.0016))); add('mxstrap', m) }
+  return out
 }
 
 export function riderMaterials(T, look) {
@@ -138,7 +149,7 @@ export function riderMaterials(T, look) {
   const ax = abs(pg.x), along = dot(vec2(ax.sub(SH), pg.y.sub(1.435)), vec2(sa, -ca))
   const S = new THREE.MeshPhysicalNodeMaterial({ roughness: .55, sheen: .3 }); { const fl = C(look.skin ?? SKIN), stub = smoothstep(1.52, 1.60, pg.y.sub(pg.z.mul(.5))).mul(step(pg.z, .05)); S.colorNode = mix(mix(fl, fl.mul(vec3(1.0, .76, .70)), mx_noise_float(pg.mul(38)).mul(.5).add(.15).clamp(0, 1)).mul(mix(vec3(1), vec3(.72, .74, .78), stub.mul(mx_noise_float(pg.mul(1500)).mul(.35).add(.65)))).mul(mx_noise_float(pg.mul(300)).mul(.06).add(1)), vec3(.022), smoothstep(1.495, 1.505, pg.y)); S.roughnessNode = mix(float(.55), float(.9), smoothstep(1.495, 1.505, pg.y)) }   // above the collar a black neck tube
   const plates = metal(band(pg.y, 1.262, 1.300).mul(step(pg.z, 0)).add(band(ax, 0, .008).mul(step(0, pg.z)))), bracers = metal(band(along, .455, .485)), K = metal(band(pg.y, .572, .60), look.guard)
-  return { peak: look.peak && peak(look), air: { wind, blow, gust, mid }, soil, noLeft, jacket: J, pants: P, base: U, boots: B, gloves: G, helmet: H, visor: VI, guards: K, neck: S, plates, bracers }
+  return { mx: look.mx && motocross(), air: { wind, blow, gust, mid }, soil, noLeft, jacket: J, pants: P, base: U, boots: B, gloves: G, helmet: look.mx ? null : H, visor: look.mx ? null : VI, guards: K, neck: S, plates, bracers }
 }
 
 export class RiderMesh {
@@ -147,7 +158,7 @@ export class RiderMesh {
     this.bones = PARTS.map(p => { const b = new THREE.Bone(); b.position.set(...p.a); this.group.add(b); return b })
     for (const i of [...TWIST, ...WRIST]) { const b = new THREE.Bone(); this.group.add(b); this.bones.push(b) }
     const inv = [...PARTS, ...TWIST.map(e => PARTS[e[0]]), ...WRIST.map(a => ({ a }))].map(p => new THREE.Matrix4().makeTranslation(-p.a[0], -p.a[1], -p.a[2])), sk = new THREE.Skeleton(this.bones, inv), G = GEO
-    this.noLeft = mats.noLeft; this.air = mats.air; this.soil = mats.soil; this.at = new THREE.Vector3(NaN, 0, 0); this.meshes = Object.keys(G).map(k => { const m = new THREE.SkinnedMesh(G[k], mats[k]); m.name = k; m.bind(sk, new THREE.Matrix4()); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; this.group.add(m); return m }); if (mats.peak) this.bones[2].add(mats.peak)
+    this.noLeft = mats.noLeft; this.air = mats.air; this.soil = mats.soil; this.at = new THREE.Vector3(NaN, 0, 0); this.meshes = Object.keys(G).filter(k => mats[k]).map(k => { const m = new THREE.SkinnedMesh(G[k], mats[k]); m.name = k; m.bind(sk, new THREE.Matrix4()); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; this.group.add(m); return m }); if (mats.mx) this.bones[2].add(...mats.mx)
   }
   /** part i rubbed along something for d metres; n points from that thing to the body */
   dirty(i, n, d) { const s = this.soil[i], k = Math.min(1, d * .9); t1.copy(n).negate().applyQuaternion(qr.copy(this.bones[i].quaternion).invert()); s.x += (t1.x - s.x) * k; s.y += (t1.y - s.y) * k; s.z += (t1.z - s.z) * k; s.w = Math.min(.45, s.w + d * .07) }
