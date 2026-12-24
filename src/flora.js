@@ -1,6 +1,6 @@
 // Trees, bushes, grass, rocks, guard rails, posts.
 import * as THREE from 'three/webgpu'
-import { Fn, float, vec2, vec3, vec4, attribute, texture, positionLocal, positionWorld, normalLocal, normalView, normalWorld, cameraViewMatrix, cameraPosition, positionViewDirection, normalize, dot, pow, max, min, mix, smoothstep, saturate, sin, cos, time, varying, length, uv, uniform, instanceIndex, diffuseColor, modelWorldMatrix, mat3, hash, fwidth } from 'three/tsl'
+import { Fn, float, vec2, vec3, vec4, attribute, texture, positionLocal, positionWorld, normalLocal, normalView, normalWorld, cameraViewMatrix, cameraPosition, positionViewDirection, normalize, dot, pow, max, min, mix, smoothstep, saturate, sin, cos, time, varying, length, uv, uniform, instanceIndex, diffuseColor, modelWorldMatrix, mat3, hash, fwidth, cameraProjectionMatrix, screenSize } from 'three/tsl'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as R from './road.js'
@@ -39,7 +39,7 @@ function cells(scene, items, size, parts, { cast = true, still = true, reach = 1
     list.forEach((it, i) => { M.compose(v.set(it.x, it.y, it.z), q.setFromEuler(e.set(it.rx || 0, it.r, it.rz || 0, 'YXZ')), s.set(it.s, it.s * (it.sy || 1), it.s)); im.setMatrixAt(i, M) })
     im.castShadow = cast; im.receiveShadow = true; im.matrixAutoUpdate = false; im.computeBoundingSphere()
     if (still) im.layers.enable(STATIC)
-    im.userData.reach = p.reach || reach; scene.add(im); out.push(im)
+    im.userData.reach = p.reach || reach; im.userData.from = p.from || 0; scene.add(im); out.push(im)
   }
   return out
 }
@@ -75,7 +75,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1 } = {}) {
   const K = {
     firA: kind(firA, fir, vec3(.9, 1, .35), .05, vec3(.9, .78, .66), .5), firB: kind(firB, fir, vec3(.9, 1, .35), .05, vec3(.9, .78, .66), .5),
     oakA: kind(oakA, oak, vec3(1.5, 1.35, .4), .05, vec3(.8, .72, .62)), oakB: kind(oakB, oak, vec3(1.5, 1.35, .4), .05, vec3(.8, .72, .62)),
-    bushA: kind(bushA, vec3(.95, .82, .42), vec3(1.5, 1.3, .4), .03), bushB: kind(bushB, vec3(1.0, .82, .5), vec3(1.5, 1.2, .4), .03), bushC: kind(bushC, vec3(1.25, .95, .55), vec3(1.6, 1.2, .4), .02)
+    bushA: kind(bushA, vec3(.95, .82, .42), vec3(1.5, 1.3, .4), .03), bushB: kind(bushB, vec3(1.0, .82, .5), vec3(1.5, 1.2, .4), .03), bushC: kind(bushC, vec3(5.6, 4.5, 3.0), vec3(1.6, 1.2, .4), .02)   // its picture is eight times darker than the others
   }
 
   // ---- where things grow
@@ -113,12 +113,12 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1 } = {}) {
   const rockMats = rocks.map(q => { const m = new THREE.MeshStandardNodeMaterial({ roughness: .95 }); m.map = q.d; m.normalMap = q.n; m.color.set(0xcdbca6); return m })
   ;['r0', 'r1', 'r2'].forEach((k, i) => all.push(...cells(scene, L[k], 160, [{ geo: rocks[i].geo, mat: rockMats[i] }], { reach: 320 })))
 
-  // ---- grass: clumps of bent blades
-  const blades = (n, rad, hgt, seed) => {
+  // ---- grass: clumps of bent blades. A blade is a line; the shader makes it 2 to 5 mm wide, and never thinner than a pixel, so far grass does not flicker
+  const blades = (n, rad, hgt, seed, wide = 1) => {
     const q = rng(seed), P = [], N = [], C = [], I = []
     for (let i = 0; i < n; i++) {
-      const a = q() * 6.283, d = Math.sqrt(q()) * rad, bx = Math.cos(a) * d, bz = Math.sin(a) * d, h = hgt * (.5 + q() * .6), t = q() * 6.283, w = .006 + q() * .007, bend = h * (.15 + q() * .55), dx = Math.cos(t), dz = Math.sin(t), v = P.length / 3, hue = q()
-      for (const [k, wk] of [[0, 1], [.45, .85], [.8, .5]]) for (const sd of [-1, 1]) { P.push(bx + dx * bend * k * k - dz * w * wk * sd, h * k * (1 - .12 * k), bz + dz * bend * k * k + dx * w * wk * sd); N.push(dx * .4, .9, dz * .4); C.push(k, hue, 0) }
+      const a = q() * 6.283, d = Math.sqrt(q()) * rad, bx = Math.cos(a) * d, bz = Math.sin(a) * d, h = hgt * (.45 + q() * .65), t = q() * 6.283, bend = h * (.12 + q() * q() * .75), dx = Math.cos(t), dz = Math.sin(t), v = P.length / 3, hue = q()
+      for (const [k, wk] of [[0, .8], [.45, 1], [.8, .6]]) for (const sd of [-1, 1]) { P.push(bx + dx * bend * k * k, h * k * (1 - .12 * k), bz + dz * bend * k * k); N.push(dx * .4, .9, dz * .4); C.push(k, hue, sd * wk * wide) }
       P.push(bx + dx * bend, h * .88, bz + dz * bend); N.push(dx * .4, .9, dz * .4); C.push(1, hue, 0)
       I.push(v, v + 1, v + 2, v + 1, v + 3, v + 2, v + 2, v + 3, v + 4, v + 3, v + 5, v + 4, v + 4, v + 5, v + 6)
     }
@@ -126,12 +126,14 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1 } = {}) {
   }
   const gm = new LeafMaterial({ side: THREE.DoubleSide }, vec3(1.25, 1.0, .55)), c = attribute('color', 'vec3'), rnd = varying(hash(instanceIndex))
   const wp = positionWorld.xz, big = varying(texture(T.noise, wp.mul(1 / 90)).level(0).g), k = varying(c.x)
-  const dry = mix(vec3(.40, .27, .11), vec3(.98, .74, .38), k), green = mix(vec3(.14, .17, .05), vec3(.52, .52, .20), k)
+  const dry = mix(vec3(.14, .10, .045), vec3(.98, .74, .38), k.pow(.8)), green = mix(vec3(.07, .08, .03), vec3(.52, .52, .20), k.pow(.8))
   gm.colorNode = mix(dry, green, smoothstep(.45, .75, big).mul(.75).add(rnd.sub(.5).mul(.35)).clamp()).mul(mix(.75, 1.15, varying(c.y)))
   const gn = normalize(varying(normalLocal)); gm.normalNode = rot(gn); gm.emissiveNode = gm.colorNode.mul(hemi(gn)).mul(k.mul(.65).add(.45))
   const gust = sin(time.mul(2.1).add(wp.x.mul(.35)).add(wp.y.mul(.22))).add(sin(time.mul(5.3).add(rnd.mul(20))).mul(.35)).mul(.05).mul(c.x.mul(c.x))
   const fade = smoothstep(uniform(86), uniform(58), length(positionWorld.xz.sub(cameraPosition.xz)))
-  gm.positionNode = positionLocal.mul(vec3(1, fade, 1)).add(vec3(gust, 0, gust.mul(.5)))
+  const eye = cameraPosition.sub(positionLocal), dist = length(eye), pixel = dist.div(cameraProjectionMatrix.element(1).element(1).mul(screenSize.y))                    // half a pixel, in metres
+  const half = max(mix(float(.0010), float(.0025), c.y), pixel.mul(.95)).mul(c.z), across = normalize(vec3(eye.z, 0, eye.x.negate()))
+  gm.positionNode = positionLocal.mul(vec3(1, fade, 1)).add(vec3(gust, 0, gust.mul(.5))).add(across.mul(half))
   const G = [[], []], G2 = rng(5)
   for (let s = 0; s < R.N; s += .25 / grass) for (const side of [-1, 1]) for (let j = 0; j < 9; j++) {
     const e = 1.25 + Math.pow(G2(), 1.5) * 26, ss = s + G2() * .5; R.frame(ss, o); const l = side * (R.HALF + e), x = o.x - o.tz * l, z = o.z + o.tx * l
@@ -142,8 +144,8 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1 } = {}) {
     const f = R.forest(x, z), tall = lerp(.55, 1.25, noise(x * .06, z * .06 + 30)) * (1 - f * .45) * (e < 2.2 ? .55 : 1)
     G[G2() < .5 ? 0 : 1].push({ x, y: y - .03, z, r: G2() * 6.283, s: .75 + G2() * .6, sy: tall })
   }
-  const gg = [blades(11, .20, .52, 3), blades(9, .26, .68, 4)]
-  G.forEach((l, i) => all.push(...cells(scene, l, 32, [{ geo: gg[i], mat: gm }], { cast: false, still: false, reach: 100 })))
+  const gg = [[blades(26, .20, .52, 3), blades(11, .20, .52, 3, 1.6)], [blades(22, .26, .68, 4), blades(9, .26, .68, 4, 1.6)]]                       // full clumps near the eye, a third of the blades further out
+  G.forEach((l, i) => all.push(...cells(scene, l, 32, [{ geo: gg[i][0], mat: gm, reach: 26 }, { geo: gg[i][1], mat: gm, from: 26 }], { cast: false, still: false, reach: 100 })))
 
   // ---- guard rail and marker posts
   const steel = new THREE.MeshStandardNodeMaterial({ color: 0x9a9892, metalness: .75, roughness: .48 }), wood = new THREE.MeshLambertNodeMaterial({ color: 0x5d4a37 }); wood.emissiveNode = vec3(.018, .016, .014)
@@ -176,6 +178,6 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1 } = {}) {
   return {
     all, near, counts: Object.fromEntries(Object.entries(L).map(([k, v]) => [k, v.length]).concat([['grass', G[0].length + G[1].length]])),
     /** hide cells out of reach */
-    cull(eye, scale = 1) { for (const m of all) { const b = m.boundingSphere || m.geometry.boundingSphere; m.visible = cen.copy(b.center).distanceTo(eye) - b.radius < m.userData.reach * scale } }
+    cull(eye, scale = 1) { for (const m of all) { const b = m.boundingSphere || m.geometry.boundingSphere; const d = cen.copy(b.center).distanceTo(eye) - b.radius; m.visible = d < m.userData.reach * scale && !(m.userData.from && d < m.userData.from * scale) } }
   }
 }

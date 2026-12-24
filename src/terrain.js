@@ -30,7 +30,7 @@ export async function loadGround(load, sharp = 1) {
 export const groundLook = (T, w, N) => {
   const p = positionWorld.xz, big = texture(T.noise, p.mul(1 / 90)), mid = texture(T.noise, p.mul(1 / 17))
   const slope = float(1).sub(N.y), rockW = smoothstep(.16, .34, slope.add(mid.r.sub(.5).mul(.22)))
-  const woods = saturate(w.y.add(mid.g.sub(.5).mul(.7))), near = smoothstep(4.5, 1.2, w.x.add(mid.b.sub(.5).mul(3)))
+  const woods = saturate(w.y.add(mid.g.sub(.5).mul(.7))), near = smoothstep(3.4, .6, w.x.add(mid.b.sub(.5).mul(3.4))).mul(float(1).sub(smoothstep(.05, .17, slope.add(mid.r.sub(.5).mul(.10))).mul(.85)))
   const straw = mix(texture(T.strawD, p.mul(1 / 2.6)).rgb, texture(T.strawD, p.yx.mul(1 / 9.7)).rgb, .4)
   // dry gold on top, greener in the dips
   const grass = straw.mul(mix(vec3(1.02, .80, .47), vec3(.62, .66, .36), smoothstep(.45, .75, big.g))).mul(mix(.72, 1.12, big.r))
@@ -38,12 +38,15 @@ export const groundLook = (T, w, N) => {
   const gravel = texture(T.gravelD, p.mul(1 / 1.7)).rgb.mul(vec3(.74, .66, .54)).mul(mix(.7, 1.05, mid.r))
   const spot = texture(T.noise, p.mul(1 / 31)), scrub = smoothstep(.58, .72, spot.b.mul(.6).add(mid.a.mul(.4))).mul(float(1).sub(near)), far = smoothstep(14, 60, length(positionWorld.sub(cameraPosition)))
   const soil = mix(mix(mix(grass, floor, woods.mul(.85)), vec3(.17, .155, .075).mul(mix(.7, 1.3, mid.r)), scrub.mul(far.mul(.42).add(.12))), gravel, near)
-  // rock from two sides
-  const q = positionWorld, wx = saturate(abs(N.x).sub(abs(N.z)).mul(3).add(.5))
-  const ra = texture(T.rockD, q.zy.mul(1 / 6.5)).rgb, rb = texture(T.rockD, q.xy.mul(1 / 6.5)).rgb
-  const rock = mix(rb, ra, wx).mul(mix(.75, 1.25, big.b)).mul(vec3(1.05, .95, .84))
-  const na = nrm(T.rockN, q.zy.mul(1 / 6.5), 1.5), nb = nrm(T.rockN, q.xy.mul(1 / 6.5), 1.5)
-  const nr = mix(vec3(nb.x, nb.y, 0), vec3(0, na.y, na.x), wx), ng = nrm(T.strawN, p.mul(1 / 2.6), 1.1).add(vec2(mid.g.sub(texture(T.noise, p.add(vec2(.35, 0)).mul(1 / 17)).g), mid.g.sub(texture(T.noise, p.add(vec2(0, .35)).mul(1 / 17)).g)).mul(far.mul(1.5).add(.5)))
+  // rock from two sides, each in two sizes so the picture never lines up with itself; layers of older and younger stone run through it at a slant
+  const q = positionWorld, wx = saturate(abs(N.x).sub(abs(N.z)).mul(3).add(.5)), swap = smoothstep(.40, .60, mid.a.mul(.6).add(big.r.mul(.4)))
+  const two = (t, uv) => mix(texture(t, uv.mul(1 / 6.5)), texture(t, uv.yx.mul(vec2(1 / 23.7, -1 / 23.7)).add(.37)), swap.mul(.75).add(.12))
+  const ra = two(T.rockD, q.zy).rgb, rb = two(T.rockD, q.xy).rgb
+  const lay = q.y.add(p.x.mul(.11)).add(p.y.mul(.06)).add(mid.r.sub(.5).mul(2.4)), layer = texture(T.noise, vec2(lay.mul(1 / 21), .31)), thin = texture(T.noise, vec2(lay.mul(1 / 6.3), .77)), ledge = thin.r.sub(texture(T.noise, vec2(lay.add(.22).mul(1 / 6.3), .77)).r)
+  const strata = mix(vec3(.80, .66, .56), vec3(1.26, 1.14, 1.02), smoothstep(.36, .64, layer.r.mul(.62).add(thin.g.mul(.38)))).mul(mix(vec3(1.10, .92, .80), vec3(.94, 1.0, 1.04), smoothstep(.4, .6, layer.b)))
+  const rock = mix(rb, ra, wx).mul(mix(.75, 1.25, big.b)).mul(vec3(1.05, .95, .84)).mul(strata)
+  const tw = (uv) => two(T.rockN, uv).xy.mul(2).sub(1).mul(1.6), na = tw(q.zy), nb = tw(q.xy)
+  const nr = mix(vec3(nb.x, nb.y, 0), vec3(0, na.y, na.x), wx).add(vec3(0, ledge.mul(3.2).clamp(-.8, .8), 0)), ng = nrm(T.strawN, p.mul(1 / 2.6), 1.1).add(vec2(mid.g.sub(texture(T.noise, p.add(vec2(.35, 0)).mul(1 / 17)).g), mid.g.sub(texture(T.noise, p.add(vec2(0, .35)).mul(1 / 17)).g)).mul(far.mul(1.5).add(.5)))
   return { col: mix(soil, rock, rockW), n: normalize(N.add(mix(vec3(ng.x, 0, ng.y), nr, rockW))), rockW, near }
 }
 

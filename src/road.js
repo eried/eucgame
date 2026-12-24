@@ -101,7 +101,11 @@ export function height(x, z, pr = project(x, z)) {
   const steep = lerp(.55, 1.25, smooth(.42, .62, noise(pr.s * .009 + 11, pr.lat > 0 ? 3.3 : 8.8)))  // cut faces differ along the road
   const base = edge - .14 + rough
   const up = base + steep * Math.max(0, o - .6) + .04 * o, down = base - .5 * Math.max(0, o - 1.2) - .02 * o
-  return clamp(B + rough, down, up)
+  // rain cuts gullies into the faces: narrow at the top, a fan of loose stones at the foot. Not where the loop closes, the pattern does not wrap there
+  const cut = smooth(0, 3, B - up), fill = smooth(0, 3, down - B), h = clamp(B + rough, down, up), k = cut + fill * .5; if (k < .01) return h
+  const side = pr.lat > 0 ? 0 : 50, t = pr.s + o * .22 * (noise(pr.s * .03 + side, 4) - .5) + (noise(pr.s * .11 + side, o * .12) - .5) * 5
+  const g1 = 1 - Math.abs(noise(t * .062 + side, 1.7) * 2 - 1), g2 = 1 - Math.abs(noise(t * .15 + side, 9.1) * 2 - 1), deep = g1 ** 3 * 2.4 + g2 ** 2.5 * .8, bulge = (noise(pr.s * .045 + side, o * .10 + 3) - .5) * 2.2
+  return h - (deep - bulge) * k * smooth(1.2, 9, o) * smooth(0, 30, pr.s) * smooth(0, 30, N - pr.s)
 }
 const NR = { x: 0, y: 1, z: 0 }
 export function normalAt(x, z, hint, o = NR) {
