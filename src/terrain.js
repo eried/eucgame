@@ -1,6 +1,6 @@
 // Land, road surface, lake and far mountains.
 import * as THREE from 'three/webgpu'
-import { Fn, float, vec2, vec3, vec4, uv, attribute, texture, positionWorld, normalWorld, normalLocal, normalGeometry, cameraViewMatrix, cameraPosition, normalize, dot, pow, max, min, mix, smoothstep, saturate, abs, fract, step, time, varying, length, sin, reflect, pmremTexture, normalView } from 'three/tsl'
+import { Fn, float, vec2, vec3, vec4, uv, attribute, texture, positionWorld, normalWorld, normalLocal, normalGeometry, cameraViewMatrix, cameraPosition, normalize, dot, pow, max, min, mix, smoothstep, saturate, abs, fract, step, time, varying, length, sin, reflect, pmremTexture, normalView, sign, If, mat3, dFdx, dFdy } from 'three/tsl'
 import * as R from './road.js'
 import { clamp, smooth, noise, fbm } from './util.js'
 import { STATIC, sunDir, hazeColor } from './sky.js'
@@ -24,7 +24,23 @@ export async function loadGround(load, sharp = 1) {
   const names = ['road', 'crack', 'gravel', 'straw', 'floor', 'rock'], T = { noise: noiseTexture() }
   await Promise.all(names.flatMap(n => [load(`assets/tex/${n}_d.jpg`, true).then(t => T[n + 'D'] = t), load(`assets/tex/${n}_n.jpg`).then(t => T[n + 'N'] = t)]))
   for (const k in T) if (k !== 'noise') { T[k].wrapS = T[k].wrapT = THREE.RepeatWrapping; T[k].anisotropy = (/road|crack/.test(k) ? 16 : 8) * sharp }
-  return T
+  T.fine = sharp === 1; return T   // fine: this device can afford the close-up detail
+}
+
+/** gravel in two stone sizes, half drowned in fine dust; only worked out where on > 0. h: how high the stones stand, 0 to 1 */
+const gravelLook = (T, p, on) => {
+  const all = Fn(() => {
+    const C = vec3(.25, .2, .14).toVar(), D = vec3(0).toVar(), gx = dFdx(p).toVar(), gy = dFdy(p).toVar(), pic = (t, u, k) => texture(t, u).grad(gx.mul(k), gy.mul(k)), nor = (t, u, k, f) => pic(t, u, k).xy.mul(2).sub(1).mul(f)   // slopes are taken outside the branch
+    If(on.greaterThan(.002), () => {
+      const a = pic(T.gravelD, p.mul(1 / 1.7), 1 / 1.7).rgb, m = pic(T.noise, p.mul(1 / 17), 1 / 17), t = pic(T.noise, p.mul(1 / 4.3), 1 / 4.3); let c = a, n = nor(T.gravelN, p.mul(1 / 1.7), 1 / 1.7, 1.35)
+      if (T.fine) { const w = smoothstep(.44, .56, t.r), u = p.yx.mul(vec2(1 / 3.4, -1 / 3.4)).add(.31), g = (x, f) => texture(x, u).grad(gx.yx.mul(vec2(1 / 3.4, -1 / 3.4)), gy.yx.mul(vec2(1 / 3.4, -1 / 3.4))); c = mix(a, g(T.gravelD).rgb, w); n = mix(n, g(T.gravelN).xy.mul(2).sub(1).mul(1.7).yx, w) }
+      const h = c.g.mul(.72).clamp(0, 1), dust = smoothstep(.36, .66, t.g.mul(.62).add(pic(T.noise, p.mul(1 / 1.1), 1 / 1.1).r.mul(.38))).mul(.74), up = smoothstep(-.06, .10, h.sub(dust.mul(.62)))
+      const tone = mix(vec3(.70, .60, .47), vec3(.80, .77, .72), pic(T.noise, p.mul(1.9), 1.9).g), stone = c.mul(tone).mul(mix(.62, 1.05, m.r)), fines = vec3(.285, .225, .155).mul(mix(.75, 1.1, m.r)).mul(c.g.mul(.35).add(.86))
+      C.assign(mix(fines, stone, up)); D.assign(vec3(n.mul(mix(.35, 1, up)), h))
+    })
+    return mat3(C, D, vec3(0))
+  })().toVar()
+  return { col: all.element(0), n: all.element(1).xy, h: all.element(1).z }
 }
 
 /** colour + world normal of the open ground; w = (road distance, forest) */
@@ -36,7 +52,7 @@ export const groundLook = (T, w, N) => {
   // dry gold on top, greener in the dips
   const grass = straw.mul(mix(vec3(1.02, .80, .47), vec3(.62, .66, .36), smoothstep(.45, .75, big.g))).mul(mix(.72, 1.12, big.r))
   const floor = texture(T.floorD, p.mul(1 / 3.1)).rgb.mul(vec3(.62, .55, .42))
-  const gravel = texture(T.gravelD, p.mul(1 / 1.7)).rgb.mul(vec3(.74, .66, .54)).mul(mix(.7, 1.05, mid.r))
+  const gl = gravelLook(T, p, near), gravel = gl.col
   const spot = texture(T.noise, p.mul(1 / 31)), scrub = smoothstep(.58, .72, spot.b.mul(.6).add(mid.a.mul(.4))).mul(float(1).sub(near)), far = smoothstep(14, 60, length(positionWorld.sub(cameraPosition)))
   const soil = mix(mix(mix(grass, floor, woods.mul(.85)), vec3(.17, .155, .075).mul(mix(.7, 1.3, mid.r)), scrub.mul(far.mul(.42).add(.12))), gravel, near)
   // rock from two sides, each in two sizes so the picture never lines up with itself; layers of older and younger stone run through it at a slant
@@ -48,7 +64,7 @@ export const groundLook = (T, w, N) => {
   const rock = mix(rb, ra, wx).mul(mix(.75, 1.25, big.b)).mul(vec3(1.05, .95, .84)).mul(strata)
   const tw = (uv) => two(T.rockN, uv).xy.mul(2).sub(1).mul(1.6), na = tw(q.zy), nb = tw(q.xy)
   const nr = mix(vec3(nb.x, nb.y, 0), vec3(0, na.y, na.x), wx).add(vec3(0, ledge.mul(3.2).clamp(-.8, .8), 0)), ng = nrm(T.strawN, p.mul(1 / 2.6), 1.1).add(vec2(mid.g.sub(texture(T.noise, p.add(vec2(.35, 0)).mul(1 / 17)).g), mid.g.sub(texture(T.noise, p.add(vec2(0, .35)).mul(1 / 17)).g)).mul(far.mul(1.5).add(.5)))
-  return { col: mix(soil, rock, rockW), n: normalize(N.add(mix(vec3(ng.x, 0, ng.y), nr, rockW))), rockW, near }
+  const nf = mix(ng, gl.n, near); return { col: mix(soil, rock, rockW), n: normalize(N.add(mix(vec3(nf.x, 0, nf.y), nr, rockW))), rockW, near }
 }
 
 export function makeLand(scene, T) {
@@ -117,25 +133,38 @@ export function makeRoad(scene, T) {
   const m = new THREE.MeshStandardNodeMaterial({ metalness: 0 })
   const q = varying(attribute('q', 'vec2')), lat = q.x, s = q.y, N = normalize(varying(normalLocal)), tan = normalize(varying(attribute('t', 'vec3')))
   const n1 = texture(T.noise, vec2(lat.mul(.11), s.mul(.035))), n2 = texture(T.noise, vec2(lat.mul(.45), s.mul(.4))), n3 = texture(T.noise, vec2(lat.mul(.02).add(.3), s.mul(.011))), n4 = texture(T.noise, vec2(lat.mul(.9), s.mul(.55)))
-  const al = abs(lat), edge = al.sub(R.HALF).add(n2.g.sub(.5).mul(.34)).add(n1.b.sub(.5).mul(.3)).add(smoothstep(.56, .66, n4.r).mul(smoothstep(.45, .6, n1.g)).mul(.34)), spill = smoothstep(-.9, 0, edge).mul(smoothstep(.50, .72, n4.g.mul(.6).add(n2.r.mul(.4)))).mul(.75), gw = max(smoothstep(-.015, .035, edge), spill)   // lumps have broken off the edge, gravel lies on the tarmac next to it
+  // the tarmac ends in a broken lip a few centimetres high: rag is its outline, its slope gives the lip a lit and a dark side
+  const p = positionWorld.xz, near = T.fine ? smoothstep(12, 2.5, length(positionWorld.sub(cameraPosition))) : float(0)
+  const rag = (a, b) => texture(T.noise, vec2(a.mul(.45), b.mul(.4))).g.sub(.5).mul(.34).add(smoothstep(.56, .66, texture(T.noise, vec2(a.mul(.9), b.mul(.55))).r).mul(smoothstep(.45, .6, n1.g)).mul(.34)).add(texture(T.noise, vec2(a.mul(3.1), b.mul(2.3))).r.sub(.5).mul(.10))
+  const al = abs(lat), r0 = rag(lat, s), edge = al.sub(R.HALF).add(n1.b.sub(.5).mul(.3)).add(r0), lip = smoothstep(-.07, -.015, edge).mul(smoothstep(.02, -.004, edge))
+  const flat = (a, b) => texture(T.noise, vec2(a.mul(.45), b.mul(.4))).level(0).g.sub(.5).mul(.34).add(smoothstep(.56, .66, texture(T.noise, vec2(a.mul(.9), b.mul(.55))).level(0).r).mul(smoothstep(.45, .6, n1.g)).mul(.34)).add(texture(T.noise, vec2(a.mul(3.1), b.mul(2.3))).level(0).r.sub(.5).mul(.10))
+  const fall = T.fine ? Fn(() => { const o = vec2(sign(lat).mul(lip).mul(.7), 0).toVar(); If(lip.mul(near).greaterThan(.01), () => { const f0 = flat(lat, s); o.assign(vec2(flat(lat.add(.025), s).sub(f0).div(.025).add(sign(lat)), flat(lat, s.add(.025)).sub(f0).div(.025)).clamp(-2, 2).mul(lip).mul(.9)) }); return o })() : vec2(sign(lat).mul(lip).mul(.7), 0)
+  const gr = gravelLook(T, p, smoothstep(-1.05, -.95, edge))
+  const loose = smoothstep(-1, 0, edge).mul(smoothstep(.44, .70, n4.g.mul(.6).add(n2.r.mul(.4)))), spill = smoothstep(0, .12, gr.h.add(loose.mul(.95)).sub(1)), gw = max(smoothstep(-.006, .010, edge), spill)   // single stones lie on the tarmac
   const pr = vec2(lat, s).mul(1 / 3.2), pc = vec2(lat.mul(1 / 4.1).add(.37), s.mul(1 / 4.1)), crackW = smoothstep(.5, .62, n3.r)
-  const tar = mix(texture(T.roadD, pr).rgb.mul(vec3(.40, .385, .37)), texture(T.crackD, pc).rgb.mul(vec3(.92, .88, .84)), crackW.mul(.85))
+  const rd = texture(T.roadD, pr).rgb, ck = texture(T.crackD, pc).rgb, z = mix(rd.g.sub(.216).mul(14), ck.g.sub(.095).mul(16), crackW).clamp(-1.6, 1.6)   // z: how far a stone in the tarmac stands out
+  const grit = T.fine ? mix(float(1), texture(T.roadD, pr.yx.mul(3.7).add(.21)).g.div(.216), near.mul(.6)) : float(1), tar = mix(rd.mul(vec3(.40, .385, .37)), ck.mul(vec3(.92, .88, .84)), crackW.mul(.85)).mul(grit)
   const polish = smoothstep(.42, .12, abs(abs(al.sub(R.LANE)).sub(.78)))                             // where car tyres run
   const patch = smoothstep(.56, .565, n3.b).mul(step(.3, lat.mul(n3.g.sub(.5).sign())))              // newer, darker repairs
   const wear = smoothstep(.25, .62, n2.b.mul(.6).add(n2.r.mul(.4)).add(polish.mul(-.05)))
   const line = (c, h) => smoothstep(h.add(.012), h.sub(.004), abs(al.sub(c)))
-  const yellow = line(float(.115), float(.052)).mul(wear.mul(.55).add(.4)), white = line(float(3.62), float(.055)).mul(wear.mul(.6).add(.35))
+  // paint wears off the stones that stand out first, and breaks where the tarmac is cracked
+  const keep = smoothstep(-.4, .4, wear.mul(1.7).sub(.38).sub(z.mul(.30))).mul(.80).add(.16).mul(mix(1, smoothstep(.02, .055, ck.g), crackW)), grain = z.mul(.10).add(1)
+  const yellow = line(float(.115), float(.052)).mul(keep), white = line(float(3.62), float(.055)).mul(keep)
   // black tyre marks where cars brake for the bends: attribute k holds how much, per lane
   const k = varying(attribute('k', 'vec2')), kk = mix(k.y, k.x, step(0, lat)), wob = texture(T.noise, vec2(.5, s.mul(.0021))).r.sub(.5).mul(1.5), skid = smoothstep(.115, .05, abs(abs(al.sub(R.LANE).add(wob)).sub(.74)))
     .add(smoothstep(.10, .05, abs(abs(al.sub(R.LANE).add(texture(T.noise, vec2(.2, s.mul(.0026))).r.sub(.5).mul(1.8)).add(.22)).sub(.70))).mul(.6)).mul(smoothstep(.34, .52, texture(T.noise, vec2(lat.sign().mul(.2).add(.4), s.mul(.017))).g)).mul(mix(.6, 1, n2.r)).mul(kk).clamp(0, 1)
   const base = tar.mul(mix(.86, 1.16, n1.r)).mul(polish.mul(-.13).add(1)).mul(patch.mul(-.28).add(1)).mul(skid.mul(-.74).add(1)).mul(smoothstep(-.10, -.01, edge).mul(-.35).add(1))
   const finish = step(abs(s.sub(60)), .5).mul(step(al, R.HALF - .22)).mul(lat.mul(2).floor().add(s.sub(59.5).mul(2).floor()).mod(2)).mul(wear.mul(.45).add(.5))   // start and finish: two rows of checks
-  const painted = mix(mix(mix(base, vec3(.70, .42, .06), yellow), vec3(.72, .70, .66), white), vec3(.74, .72, .68), finish)
-  const p = positionWorld.xz, gravel = texture(T.gravelD, p.mul(1 / 1.7)).rgb.mul(vec3(.74, .66, .54)).mul(mix(.7, 1.05, texture(T.noise, p.mul(1 / 17)).r))
-  m.colorNode = mix(painted, gravel, gw)
-  const tn = mix(nrm(T.roadN, pr, .75), nrm(T.crackN, pc, 1), crackW), gn = nrm(T.gravelN, p.mul(1 / 1.7), 1.3), side = normalize(tan.cross(N))
+  const painted = mix(mix(mix(base, vec3(.70, .42, .06).mul(grain), yellow), vec3(.72, .70, .66).mul(grain), white), vec3(.74, .72, .68), finish)
+  // cracks sealed with black tar, as road crews do it: some run along the road, others straight across a lane, over the paint too
+  const wig = (x, k) => texture(T.noise, vec2(x, k)), l1 = wig(s.mul(.006), .13), l2 = wig(s.mul(.055), .37), run = (c, k, on) => smoothstep(.030, .016, abs(lat.sub(c).add(wig(s.mul(.006), k).r.sub(.5).mul(1.5)).add(l2.g.sub(.5).mul(.24)))).mul(smoothstep(.50, .53, on))
+  const cell = s.div(9).floor(), pick = wig(cell.mul(.317), cell.mul(.173).add(.05)), at = s.sub(cell.add(.5).mul(9)).add(pick.r.sub(.5).mul(5)).add(wig(lat.mul(.16), cell.mul(.391)).g.sub(.5).mul(.9))
+  const seal = max(max(run(float(.55), .61, l1.g), run(float(-2.75), .83, l1.b)), smoothstep(.028, .015, abs(at)).mul(step(.52, pick.b)).mul(step(lat.mul(pick.a.sub(.5).sign()), .35))).mul(smoothstep(-.02, -.12, edge)).mul(patch.oneMinus()).mul(l2.b.mul(.5).add(.6)).clamp(0, 1)
+  m.colorNode = mix(mix(painted, vec3(.024, .023, .022), seal.mul(.85)), gr.col.mul(mix(.40, 1, smoothstep(-.004, .085, edge).max(spill.mul(.8)))), gw)
+  const tn = mix(nrm(T.roadN, pr, .75), nrm(T.crackN, pc, 1), crackW).mul(near.mul(.6).add(1)).mul(seal.mul(-.8).add(1)).add(fall), gn = gr.n, side = normalize(tan.cross(N))
   m.normalNode = toView(normalize(N.add(mix(side.mul(tn.x).add(tan.mul(tn.y)), vec3(gn.x, 0, gn.y), gw))))
-  m.roughnessNode = mix(float(.80).sub(polish.mul(.14)).sub(n1.g.mul(.1)).sub(yellow.add(white).mul(.12)), float(1), gw)
+  m.roughnessNode = mix(float(.80).sub(polish.mul(.14)).sub(n1.g.mul(.1)).sub(yellow.add(white).mul(.12)).sub(seal.mul(.13)), float(1), gw)
 
   const L = 60, count = Math.ceil(R.N / L), o = {}, W = across.length, group = new THREE.Group(); group.name = 'road'
   for (let c = 0; c < count; c++) {

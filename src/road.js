@@ -37,7 +37,7 @@ for (let i = 0; i < N; i++) { const a = at(i - 1), b = at(i + 1), l = Math.hypot
   const c = new Float64Array(N)
   for (let i = 0; i < N; i++) { const a = at(i - 4), b = at(i + 4); c[i] = Math.asin(clamp(TX[a] * TZ[b] - TZ[a] * TX[b], -1, 1)) / 8 } // + = bends right
   for (let i = 0; i < N; i++) { let s = 0; for (let k = -8; k <= 8; k++) s += c[at(i + k)]; CURV[i] = s / 17 }
-  for (let i = 0; i < N; i++) { let s = 0; for (let k = -14; k <= 14; k++) s += CURV[at(i + k)]; BANK[i] = clamp(s / 29 * 5, -.07, .07) }
+  for (let i = 0; i < N; i++) { let s = 0; for (let k = -14; k <= 14; k++) s += CURV[at(i + k)]; BANK[i] = clamp(-s / 29 * 5, -.07, .07) }   // + = the right side is higher; the outside of a bend must be, so a right bend (+) leans to minus
 }
 
 /** Road frame at arc length s: position, forward (tx,tz), right = (-tz, tx) */

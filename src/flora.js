@@ -1,6 +1,6 @@
 // Trees, bushes, grass, rocks, guard rails, posts.
 import * as THREE from 'three/webgpu'
-import { Fn, float, vec2, vec3, vec4, attribute, texture, positionLocal, positionWorld, normalLocal, normalView, normalWorld, cameraViewMatrix, cameraPosition, positionViewDirection, normalize, dot, pow, max, min, mix, smoothstep, saturate, sin, cos, time, varying, length, uv, uniform, instanceIndex, diffuseColor, modelWorldMatrix, mat3, hash, fwidth, cameraProjectionMatrix, screenSize, positionGeometry } from 'three/tsl'
+import { Fn, float, vec2, vec3, vec4, attribute, texture, positionLocal, positionWorld, normalLocal, normalView, normalWorld, cameraViewMatrix, cameraPosition, positionViewDirection, normalize, dot, pow, max, min, mix, smoothstep, saturate, sin, cos, time, varying, length, uv, uniform, instanceIndex, diffuseColor, modelWorldMatrix, mat3, hash, fwidth, cameraProjectionMatrix, screenSize, positionGeometry, abs, mx_noise_float } from 'three/tsl'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as R from './road.js'
@@ -149,20 +149,28 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1 } = {}) {
   G.forEach((l, i) => all.push(...cells(scene, l, 32, [{ geo: gg[i][0], mat: gm, reach: 26 }, { geo: gg[i][1], mat: gm, from: 26 }], { cast: false, still: false, reach: 100 })))
 
   // ---- guard rail and marker posts
-  const steel = new THREE.MeshStandardNodeMaterial({ color: 0x9a9892, metalness: .75, roughness: .48 }), wood = new THREE.MeshLambertNodeMaterial({ color: 0x5d4a37 }); wood.emissiveNode = vec3(.018, .016, .014)
+  const steel = new THREE.MeshStandardNodeMaterial({ color: 0x9a9892, metalness: .75, roughness: .48 }), wood = new THREE.MeshLambertNodeMaterial(); wood.emissiveNode = vec3(.018, .016, .014)
+  { // weathered timber: long grain, paler where rain and sun get at the top
+    const g = positionGeometry, n = mx_noise_float(g.mul(vec3(55, 3.2, 55))).mul(.5).add(.5), split = smoothstep(.60, .72, mx_noise_float(g.mul(vec3(80, 1.7, 80)).add(9)).mul(.5).add(.5)); wood.colorNode = mix(vec3(.115, .080, .054), vec3(.27, .215, .165), n).mul(split.mul(-.65).add(1)).mul(mix(.62, 1.15, smoothstep(.1, 1.25, g.y)))
+    // rail: zinc with stains, a seam and bolts where two lengths overlap at a post
+    const q = varying(attribute('q', 'vec2')), a = q.x.sub(q.x.div(4).round().mul(4)), z1 = mx_noise_float(vec3(q.x.mul(9), q.y.mul(60), 0)).mul(.5).add(.5), z2 = mx_noise_float(vec3(q.x.mul(.9), q.y.mul(7), 3)).mul(.5).add(.5), streak = mx_noise_float(vec3(q.x.mul(14), q.y.mul(1.5), 7)).mul(.5).add(.5)
+    const bolt = (x, y, r) => length(vec2(abs(a).sub(x), q.y.sub(y))).sub(r), d = min(min(bolt(.10, .535, .015), bolt(.10, .700, .015)), min(bolt(.24, .535, .015), min(bolt(.24, .700, .015), bolt(0, .615, .022)))), head = smoothstep(.002, -.002, d), ring = smoothstep(.012, .001, d).mul(head.oneMinus()), seam = smoothstep(.005, .0015, abs(a.sub(.34)))
+    const dirt = smoothstep(.45, .8, streak.mul(.5).add(z2.mul(.5))).mul(.55).add(smoothstep(.55, .46, q.y).mul(.35))
+    steel.colorNode = mix(vec3(.34, .335, .32), vec3(.25, .20, .145), dirt.clamp(0, .8)).mul(mix(.86, 1.10, z1)).mul(ring.mul(-.6).add(1)).mul(seam.mul(-.75).add(1)).mul(head.mul(.12).add(1)); steel.roughnessNode = mix(.40, .66, z2).add(dirt.mul(.3)).add(head.mul(-.08)); steel.metalnessNode = dirt.mul(-.6).add(.75).clamp(0, 1)
+  }
   const rail = [], posts = []
   const prof = [[0, .47], [-.075, .505], [-.075, .56], [0, .60], [0, .63], [-.075, .67], [-.075, .725], [0, .76]]  // W-beam: offset toward the road, height
   for (const sd of [0, 1]) { const side = sd ? 1 : -1; for (let a = 0; a < R.N; a++) if (R.RAIL[sd][a] && !R.RAIL[sd][(a + R.N - 1) % R.N]) {
     let len = 0; while (R.RAIL[sd][(a + len) % R.N]) len++
     for (let c0 = 0; c0 < len; c0 += 80) {
-      const P = [], N = [], I = [], n = prof.length, end = Math.min(len, c0 + 80)
+      const P = [], N = [], I = [], A = [], n = prof.length, end = Math.min(len, c0 + 80)
       for (let i = c0, row = 0; i <= end; i += 2, row++) {
         R.frame(a + i, o); const l = side * R.RAIL_LAT, x = o.x - o.tz * l, z = o.z + o.tx * l, y = o.y + o.bank * side * R.HALF - .06, drop = Math.min(1, Math.min(i, len - i) / 6 + .15)
-        prof.forEach(([dx, h], q) => { P.push(x - o.tz * side * dx, y + h * drop, z + o.tx * side * dx); const pa = prof[Math.max(0, q - 1)], pb = prof[Math.min(n - 1, q + 1)], ny = -(pb[0] - pa[0]), nx = pb[1] - pa[1], l2 = Math.hypot(nx, ny); N.push(o.tz * side * nx / l2, -ny / l2, -o.tx * side * nx / l2) })
+        prof.forEach(([dx, h], q) => { A.push(i, h); P.push(x - o.tz * side * dx, y + h * drop, z + o.tx * side * dx); const pa = prof[Math.max(0, q - 1)], pb = prof[Math.min(n - 1, q + 1)], ny = -(pb[0] - pa[0]), nx = pb[1] - pa[1], l2 = Math.hypot(nx, ny); N.push(o.tz * side * nx / l2, -ny / l2, -o.tx * side * nx / l2) })
         if (row) for (let q = 0; q < n - 1; q++) { const v = row * n + q; I.push(v - n, v, v - n + 1, v, v + 1, v - n + 1) }
         if (i % 4 === 0) { const l3 = side * (R.RAIL_LAT + .13); posts.push({ x: o.x - o.tz * l3, z: o.z + o.tx * l3, y: y - .5, r: -Math.atan2(o.tz, o.tx), s: 1, sy: drop }) }
       }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setIndex(I); rail.push(g)
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('q', new THREE.Float32BufferAttribute(A, 2)); g.setIndex(I); rail.push(g)
     }
   } }
   steel.side = THREE.DoubleSide
@@ -181,6 +189,6 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1 } = {}) {
   return {
     all, near, counts: Object.fromEntries(Object.entries(L).map(([k, v]) => [k, v.length]).concat([['grass', G[0].length + G[1].length]])),
     /** hide cells out of reach */
-    cull(eye, scale = 1) { fly(performance.now() * .001); for (const m of all) { const b = m.boundingSphere || m.geometry.boundingSphere; const d = cen.copy(b.center).distanceTo(eye) - b.radius; m.visible = d < m.userData.reach * scale && !(m.userData.from && d < m.userData.from * scale) } }
+    cull(eye, scale = 1) { fly(performance.now() * .001, eye); for (const m of all) { const b = m.boundingSphere || m.geometry.boundingSphere; const d = cen.copy(b.center).distanceTo(eye) - b.radius; m.visible = d < m.userData.reach * scale && !(m.userData.from && d < m.userData.from * scale) } }
   }
 }

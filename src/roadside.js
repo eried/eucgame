@@ -1,6 +1,6 @@
 // What people put along a road, and the birds above it: power line, bend signs, chevrons, vultures.
 import * as THREE from 'three/webgpu'
-import { attribute, cameraPosition, cameraProjectionMatrix, clamp, cross, float, length, max, mix, mx_noise_float, normalize, normalLocal, positionGeometry, positionLocal, screenSize, smoothstep, texture, uv, vec3 } from 'three/tsl'
+import { attribute, cameraPosition, cameraProjectionMatrix, clamp, cross, float, hash, instanceIndex, length, max, mix, mx_noise_float, normalize, normalLocal, positionGeometry, positionLocal, screenSize, smoothstep, texture, uv, varying, vec3 } from 'three/tsl'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as R from './road.js'
 import { rng } from './util.js'
@@ -98,10 +98,27 @@ export function makeRoadside(scene, cells, solid, all) {
   const bm = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide }), k = attribute('color', 'vec3').x; bm.colorNode = mix(mix(vec3(.022, .017, .014), vec3(.11, .098, .088), clamp(k, 0, 1)), vec3(.30, .05, .04), smoothstep(1.2, 1.9, k))
   const flock = []; for (let s = 150; s < R.N; s += 420) { R.frame(s, o); const n = 2 + (r() * 3 | 0), l = (r() - .5) * 90; for (let i = 0; i < n; i++) flock.push({ x: o.x - o.tz * l, z: o.z + o.tx * l, y: o.y + 30 + r() * 30, R: 16 + r() * 22, a: r() * 6.283, w: (8 + r() * 3) * (r() < .5 ? 1 : -1), p: r() * 9 }) }
   const birds = new THREE.InstancedMesh(bg, bm, flock.length); birds.frustumCulled = false; birds.matrixAutoUpdate = false; scene.add(birds)
-  const E = new THREE.Euler(0, 0, 0, 'YXZ'), Q = new THREE.Quaternion(), V = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1)
-  return t => flock.forEach((b, i) => {
+  const E = new THREE.Euler(0, 0, 0, 'YXZ'), Q = new THREE.Quaternion(), V = new THREE.Vector3(), V2 = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1)
+  // ---- loose stones on the shoulder and the edge of the tarmac, only around the camera: every metre of road owns a fixed row of slots
+  const ROWS = 34, PER = 46, stone = new THREE.IcosahedronGeometry(1, 1), sp = stone.attributes.position, dent = rng(4), seen = new Map()
+  for (let i = 0; i < sp.count; i++) { const key = [sp.getX(i), sp.getY(i), sp.getZ(i)].map(v => v.toFixed(3)).join(); if (!seen.has(key)) seen.set(key, .72 + dent() * .42); const k = seen.get(key); sp.setXYZ(i, sp.getX(i) * k, sp.getY(i) * k * .66, sp.getZ(i) * k * .84) } stone.computeVertexNormals()
+  const sm = new THREE.MeshStandardNodeMaterial({ roughness: .95 }), tone = varying(hash(instanceIndex)), tone2 = varying(hash(instanceIndex.add(7919))); sm.colorNode = mix(mix(vec3(.30, .245, .175), vec3(.36, .345, .32), tone2), vec3(.13, .115, .10), smoothstep(.72, .95, tone)).mul(mx_noise_float(positionGeometry.mul(2.6)).mul(.35).add(.9)).mul(smoothstep(-.6, .5, positionGeometry.y).mul(.55).add(.45))
+  const stones = new THREE.InstancedMesh(stone, sm, ROWS * PER), row = new Int32Array(ROWS).fill(-1), F = {}, zero = new THREE.Matrix4().makeScale(0, 0, 0); stones.frustumCulled = false; stones.receiveShadow = true; stones.matrixAutoUpdate = false; scene.add(stones); for (let i = 0; i < ROWS * PER; i++) stones.setMatrixAt(i, zero)
+  const Es = new THREE.Euler(), lay = eye => {
+    const pr = R.project(eye.x, eye.z), a = Math.floor(pr.s) - ROWS / 2; let hit = false
+    for (let k = 0; k < ROWS; k++) {
+      const s = ((a + k) % R.N + R.N) % R.N, j = s % ROWS; if (row[j] === s) continue
+      row[j] = s; hit = true; const q = rng(s * 131 + 7)
+      for (let i = 0; i < PER; i++) {
+        const ss = s + q(), sd = i & 1 ? 1 : -1, e = q() < .16 ? -.55 * q() * q() : q() * 1.9, l = sd * (R.HALF + .06 + e), z = .007 + q() ** 5 * .034 + (e > .3 ? q() * .006 : 0); R.frame(ss, F)
+        const x = F.x - F.tz * l, y = R.height(x, F.z + F.tx * l, { s: F.s, lat: l, f: F }), w = F.z + F.tx * l; stones.setMatrixAt(j * PER + i, M4.compose(V.set(x, y + z * .22, w), Q.setFromEuler(Es.set(q() * .8, q() * 6.283, q() * .8)), V2.set(z, z, z)))
+      }
+    }
+    if (hit) stones.instanceMatrix.needsUpdate = true
+  }
+  return (t, eye) => { lay(eye); flock.forEach((b, i) => {
     const rad = b.R + Math.sin(t * .11 + b.p) * 5, a = b.a + t * b.w / b.R, d = Math.sign(b.w)
     E.set(Math.sin(t * .23 + b.p) * .05, Math.atan2(Math.sin(a) * d, -Math.cos(a) * d), -d * .32 + Math.sin(t * .9 + b.p * 3) * .07)
     birds.setMatrixAt(i, M4.compose(V.set(b.x + Math.cos(a) * rad + Math.sin(t * .02 + b.p) * 20, b.y + Math.sin(t * .13 + b.p) * 5, b.z + Math.sin(a) * rad), Q.setFromEuler(E), one)); birds.instanceMatrix.needsUpdate = true
-  })
+  }) }
 }
