@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>EUC Ride</title>
+<html lang="en"><head><meta charset="utf-8"><title>EUC Game</title>
 <meta name="claude:search" content="A playable prototype of a realistic electric unicycle ride on a mountain road at golden hour. Pick a wheel in the EUC Planet app on the rider's phone, lean to punch and brake, carve the bends, watch the PWM, race a rival, and crash with a ragdoll. Runs in the browser with WebGPU.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="/assets/planet.svg"><meta name="theme-color" content="#07090d">
 <link rel="preload" href="/assets/font/russo-one-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="./src/style.css"></head>
 <body class="menu">
-<canvas id="c" tabindex="0" aria-label="EUC ride. On the phone: Enter plays, arrows choose a wheel, Enter connects."></canvas>
+<canvas id="c" tabindex="0" aria-label="EUC Game. On the phone: Enter plays, arrows choose a wheel, Enter connects."></canvas>
 <div id="hud">
   <div id="head"><canvas id="top"></canvas></div><button id="hold" tabindex="-1" aria-label="Pause"></button>
   <canvas id="dash"></canvas>
@@ -17,7 +17,7 @@
 <nav id="keys" aria-label="Phone"></nav>
 <section id="pause" role="dialog" aria-modal="true" aria-labelledby="ph" hidden><div class="card"><h2 id="ph">Paused</h2><p id="pinfo"></p><div class="tiles"><button id="pagain"><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg>Start over</button><button id="psound"><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg><span></span></button><button id="pmenu"><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg>Change wheel</button></div><button id="pgo">Ride on</button></div></section>
 <section id="end" hidden><h2 id="ewhy" tabindex="-1"></h2><p id="etip"></p><canvas id="trip" aria-hidden="true"></canvas><dl id="esum"></dl><div id="board" hidden></div><div class="row"><button id="home" class="ghost">Change wheel</button><button id="again">Ride on</button></div></section>
-<div id="load" role="status" aria-label="Loading"><div class="disc" id="bar"><img src="/assets/planet.svg" alt=""><span><img src="/assets/planet.svg" alt=""></span></div><h1><b>EUC</b> Ride</h1><p id="goal"></p><script>document.getElementById('goal').textContent = (l => l[Math.random() * l.length | 0])(['Beat Gio. Keep your teeth.', 'One wheel. What could go wrong?', 'Gio is already stretching.', 'Helmet on. Common sense off.', 'Gravity is racing too.', 'Catch Gio, or eat his dust.', 'Do not tell your insurance.', 'One lap. One wheel. No refunds.'])</script><script>
+<div id="load" role="status" aria-label="Loading"><div class="disc" id="bar"><img src="/assets/planet.svg" alt=""><span><img src="/assets/planet.svg" alt=""></span></div><h1><b>EUC</b> Game</h1><p id="goal"></p><script>document.getElementById('goal').textContent = (l => l[Math.random() * l.length | 0])(['Beat Gio. Keep your teeth.', 'One wheel. What could go wrong?', 'Gio is already stretching.', 'Helmet on. Common sense off.', 'Gravity is racing too.', 'Catch Gio, or eat his dust.', 'Do not tell your insurance.', 'One lap. One wheel. No refunds.'])</script><script>
 /* the logo fills from the bottom, on a soft spring that never quite stops. The browser moves it by itself, so it glides on while the page is busy building the world */
 { const box = document.querySelector('#bar span'), D = 40, K = [...Array(70)].map((_, i) => (i / 69) ** 2); let run = [], from = 0, speed = 0, goal = 0, w = 1
   const at = t => { const a = goal - from; return 1 - (1 - goal + (a + (w * a - speed) * t) * Math.exp(-w * t)) * Math.exp(-.012 * t) }

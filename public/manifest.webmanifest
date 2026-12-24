@@ -1,6 +1,6 @@
 {
-  "name": "EUC Ride",
-  "short_name": "EUC Ride",
+  "name": "EUC Game",
+  "short_name": "EUC Game",
   "start_url": "./",
   "display": "fullscreen",
   "display_override": [

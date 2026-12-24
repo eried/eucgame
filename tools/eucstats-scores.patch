@@ -1,12 +1,12 @@
 diff --git a/README.md b/README.md
-index 9fc66cb..e9f677a 100644
+index 9fc66cb..d1cee4c 100644
 --- a/README.md
 +++ b/README.md
 @@ -22,6 +22,7 @@ Public **GRATIS** leaderboards and a world heatmap for electric unicycle riders,
  - The flag next to your name is the one **you picked**, not reverse-geocoded from GPS
  - You can opt out of public stats entirely, or delete everything
  - **Crews is the one exception, and it is opt-in.** If you join a crew, the squares you ride are painted in your crew's colour and your name is on the crew's roster
-+- **EUC Ride**, the browser game, is opt-in too. If you sign in there with your Crew Pass, your best laps are shown with your name. They have nothing to do with your real rides
++- **EUC Game**, the browser game, is opt-in too. If you sign in there with your Crew Pass, your best laps are shown with your name. They have nothing to do with your real rides
  - We keep aggregates, not details about rides
  
  ## Run it
@@ -56,7 +56,7 @@ index d009f15..1413fd0 100644
  app.include_router(crews_admin_router)   # before admin_router: more specific prefix
  app.include_router(admin_router)
 diff --git a/models.py b/models.py
-index b027ed3..8857b2c 100644
+index b027ed3..b4eb460 100644
 --- a/models.py
 +++ b/models.py
 @@ -344,7 +344,7 @@ class PairToken(Base):
@@ -79,7 +79,7 @@ index b027ed3..8857b2c 100644
  
  
 +class GameLap(Base):
-+    """A rider's best lap in EUC Ride, the browser game, on one road with one wheel.
++    """A rider's best lap in EUC Game, the browser game, on one road with one wheel.
 +
 +    `track` is the version of the road: when the game changes it, laps start over on a new
 +    number and the old ones stay where they are. See `services/game.py`."""
@@ -97,11 +97,11 @@ index b027ed3..8857b2c 100644
  
 diff --git a/services/game.py b/services/game.py
 new file mode 100644
-index 0000000..d7ea401
+index 0000000..8af89dc
 --- /dev/null
 +++ b/services/game.py
 @@ -0,0 +1,105 @@
-+"""Lap times from EUC Ride, the browser game (https://github.com/eried/eucgame).
++"""Lap times from EUC Game, the browser game (https://github.com/eried/eucgame).
 +
 +A rider signs in with the crew pass, the way the crews panel does, and the game may then keep
 +one row per road and wheel: the best lap. It gets a session of its own scope, `game`, so what
@@ -228,7 +228,7 @@ index 2e3180b..7c8d161 100644
      db.commit()
      rebuild_all(db)                     # recompute records / map / country cleanly
 diff --git a/services/pairing.py b/services/pairing.py
-index 5a8416b..f70d9f1 100644
+index 5a8416b..c88b4e3 100644
 --- a/services/pairing.py
 +++ b/services/pairing.py
 @@ -40,7 +40,8 @@ Scope
@@ -236,7 +236,7 @@ index 5a8416b..f70d9f1 100644
  cannot upload a ride, rename a rider, download anything or delete an account — those stay with
  the app and the store_id it holds. `admin` scope exists too, and it is never granted by
 -pairing alone: see `services/adminauth.py`.
-+pairing alone: see `services/adminauth.py`. `game` scope is what EUC Ride, the browser game,
++pairing alone: see `services/adminauth.py`. `game` scope is what EUC Game, the browser game,
 +gets: it can post lap times and nothing else.
  """
  from __future__ import annotations
@@ -567,11 +567,11 @@ index 37ec08d..68da99b 100644
  
 diff --git a/web/game_api.py b/web/game_api.py
 new file mode 100644
-index 0000000..73ef78b
+index 0000000..29ecf9b
 --- /dev/null
 +++ b/web/game_api.py
 @@ -0,0 +1,91 @@
-+"""The endpoints EUC Ride, the browser game, talks to. See `services/game.py`.
++"""The endpoints EUC Game, the browser game, talks to. See `services/game.py`.
 +
 +The game lives on another address, so these answer cross-origin requests, and they are the only
 +ones on this server that do (`GameCORS` in main.py). That is safe because no cookie is involved:
