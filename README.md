@@ -36,7 +36,8 @@ A gamepad works too. R restart, N back to the phone, U mph or km/h, F frame rate
 - `tools/bake-rider.mjs`: makes the rider (`public/assets/rider/rider.bin`) from the MakeHuman body: build, clothes, armour. Colours stay in `LOOKS` in `src/rider.js`.
 - `src/rider.js`: the rider. Colours are in `LOOKS` at the top of the materials.
 - `npm test`: rides laps and causes each kind of crash, no screen needed.
-- `npm run assets`: rebuilds `public/assets` from polyhaven.com. Needs Playwright for the plants.
+- `npm run assets`: rebuilds `public/assets` from polyhaven.com. Needs Playwright for the plants. `tools/pack-low.mjs` makes the half-size set phones load.
+- `tools/hear.cjs`: records the game's sound to a WAV file, for checking it without speakers.
 
 ## Credits
 

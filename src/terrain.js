@@ -19,10 +19,10 @@ export function noiseTexture(size = 256) {
   return t
 }
 
-export async function loadGround(load) {
+export async function loadGround(load, sharp = 1) {
   const names = ['road', 'crack', 'gravel', 'straw', 'floor', 'rock'], T = { noise: noiseTexture() }
   await Promise.all(names.flatMap(n => [load(`assets/tex/${n}_d.jpg`, true).then(t => T[n + 'D'] = t), load(`assets/tex/${n}_n.jpg`).then(t => T[n + 'N'] = t)]))
-  for (const k in T) if (k !== 'noise') { T[k].wrapS = T[k].wrapT = THREE.RepeatWrapping; T[k].anisotropy = /road|crack/.test(k) ? 16 : 8 }
+  for (const k in T) if (k !== 'noise') { T[k].wrapS = T[k].wrapT = THREE.RepeatWrapping; T[k].anisotropy = (/road|crack/.test(k) ? 16 : 8) * sharp }
   return T
 }
 
@@ -119,7 +119,8 @@ export function makeRoad(scene, T) {
   const line = (c, h) => smoothstep(h.add(.012), h.sub(.004), abs(al.sub(c)))
   const yellow = line(float(.115), float(.052)).mul(wear.mul(.55).add(.4)), white = line(float(3.62), float(.055)).mul(wear.mul(.6).add(.35))
   const base = tar.mul(mix(.86, 1.16, n1.r)).mul(polish.mul(-.13).add(1)).mul(patch.mul(-.28).add(1))
-  const painted = mix(mix(base, vec3(.70, .42, .06), yellow), vec3(.72, .70, .66), white)
+  const finish = step(abs(s.sub(60)), .5).mul(step(al, R.HALF - .22)).mul(lat.mul(2).floor().add(s.sub(59.5).mul(2).floor()).mod(2)).mul(wear.mul(.45).add(.5))   // start and finish: two rows of checks
+  const painted = mix(mix(mix(base, vec3(.70, .42, .06), yellow), vec3(.72, .70, .66), white), vec3(.74, .72, .68), finish)
   const p = positionWorld.xz, gravel = texture(T.gravelD, p.mul(1 / 1.7)).rgb.mul(vec3(.74, .66, .54)).mul(mix(.7, 1.05, texture(T.noise, p.mul(1 / 17)).r))
   m.colorNode = mix(painted, gravel, gw)
   const tn = mix(nrm(T.roadN, pr, .75), nrm(T.crackN, pc, 1), crackW), gn = nrm(T.gravelN, p.mul(1 / 1.7), 1.3), side = normalize(tan.cross(N))

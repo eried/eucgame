@@ -24,7 +24,7 @@ const $ = id => document.getElementById(id), Q = new URLSearchParams(location.se
 function saved(k) { try { return JSON.parse(localStorage.getItem('euc') || '{}')[k] } catch { return undefined } }
 function keep(o) { try { localStorage.setItem('euc', JSON.stringify({ ...JSON.parse(localStorage.getItem('euc') || '{}'), ...o })) } catch { /* private window */ } }
 const phone = matchMedia('(pointer: coarse)').matches, want = Q.get('q') || saved('q')
-const TIERS = { high: { px: 1.5, grass: 1, trees: 1, near: 2048, far: 8192, post: {}, reach: 1 }, medium: { px: 1, grass: .6, trees: 1, near: 2048, far: 4096, post: { gloom: false }, reach: .8 }, low: { px: 1, grass: .3, trees: .6, near: 1024, far: 4096, post: { gloom: false, rays: false, taps: 5, samples: 4 }, reach: .6 } }
+const TIERS = { high: { px: 1.5, grass: 1, trees: 1, near: 2048, far: 8192, post: {}, reach: 1 }, medium: { px: 1, grass: .6, trees: 1, near: 2048, far: 4096, post: { gloom: false }, reach: .8 }, low: { px: 1.35, grass: .3, trees: .6, near: 1024, far: 4096, post: { gloom: false, rays: false, taps: 5, samples: 4 }, reach: .6 } }
 const tier = TIERS[want] ? want : phone ? 'low' : 'high', TIER = TIERS[tier]
 const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches, START = 60, LAP = R.LENGTH, MPH = .44704
 let units = Q.get('units') || saved('units') || (/^en-(US|GB|LR|MM)/.test(navigator.language) ? 'mph' : 'km/h')
@@ -40,12 +40,15 @@ const S = { mode: 'menu', wheel: Q.get('wheel') === 'p6' ? 'p6' : 'v14', clock: 
 
 async function boot() {
   await renderer.init(); renderer.onDeviceLost = () => { renderer.setAnimationLoop(null); sound.c?.suspend(); $('load').querySelector('b').textContent = 'The graphics stopped'; $('lt').textContent = 'Tap to load again'; document.body.classList.remove('ready'); $('load').onclick = () => location.reload() }; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap
-  const tl = new THREE.TextureLoader(), load = (u, s) => tl.loadAsync(u).then(t => { if (s) t.colorSpace = THREE.SRGBColorSpace; return t })
+  const tl = new THREE.TextureLoader(), got = {}, small = u => tier === 'low' ? u.replace(/^assets\/(.*)\.\w+$/, 'assets/low/$1.webp') : u
+  const load = (u, s) => got[u] ||= tl.loadAsync(small(u)).then(t => { if (s) t.colorSpace = THREE.SRGBColorSpace; return t })
+  for (const id of ['fir_a', 'fir_b', 'oak_a', 'oak_b', 'bush_a', 'bush_b', 'bush_c', 'rock_a', 'rock_b', 'rock_c']) { load(`assets/plants/${id}_d.${/rock/.test(id) ? 'jpg' : 'webp'}`, true); load(`assets/plants/${id}_n.jpg`); if (/fir|oak/.test(id)) { load(`assets/plants/${id}_bd.jpg`, true); load(`assets/plants/${id}_bn.jpg`) } }   // everything starts at once
+  const skyP = makeSky(scene, renderer, load)
   THREE.DefaultLoadingManager.onProgress = (u, a, b) => { $('bar').style.transform = `scaleX(${Math.min(1, a / Math.max(b, 42))})` }
   const step = s => { $('lt').textContent = s; $('bar').style.transform = 'none'; return new Promise(r => setTimeout(r, 0)) }
-  const [T, sp, ln, dn, dd, , wn] = await Promise.all([loadGround(load), loadSpecs(), load('assets/tex/leather_n.jpg'), load('assets/tex/denim_n.jpg'), load('assets/tex/denim_d.jpg', true), loadRider(), load('assets/tex/linen_n.jpg')])
+  const [T, sp, ln, dn, dd, , wn] = await Promise.all([loadGround(load, tier === 'low' ? .5 : 1), loadSpecs(), load('assets/tex/leather_n.jpg'), load('assets/tex/denim_n.jpg'), load('assets/tex/denim_d.jpg', true), loadRider(), load('assets/tex/linen_n.jpg')])
   for (const t of [ln, dn, dd]) t.wrapS = t.wrapT = THREE.RepeatWrapping; specs = sp
-  sky = await makeSky(scene, renderer, load); sun = makeSun(scene, TIER)
+  sky = await skyP; sun = makeSun(scene, TIER)
   await step('Shaping the land'); makeLand(scene, T); makeRoad(scene, T); makeLake(scene, T, sky.tex)
   await step('Growing trees'); flora = await makeFlora(scene, T, load, TIER)
   await step('Dressing riders'); const cloth = { leatherN: ln, denimN: dn, denimD: dd, linenN: wn }
@@ -177,7 +180,7 @@ function tick(dt) {
     if (riding && r.surf !== 'road' && r.v > 3 && Math.random() < dt * r.v * 4) fx.dust(r.x, r.y, r.z, 1, .7, .8); if (r.landed) { if (r.landed > 1.5) { fx.dust(r.x, r.y, r.z, 5, .8, .7); sound.hit(r.landed, false) } r.landed = 0 }
   }
   me.mesh.apply(me.poser.pose, dt); foe.poser.update(f, dt); foe.mesh.apply(foe.poser.pose, dt); foe.w.root.position.set(f.x, f.y, f.z); foe.w.root.quaternion.copy(f.wheelQ); foe.w.set(f.spin, f.squash, f.lean < -.1 ? 1 : .1)
-  const gone = S.mode === 'menu' || S.solo || !!f.crash; foe.mesh.group.visible = foe.w.root.visible = !gone
+  const gone = S.mode === 'menu' || S.solo || !!f.crash || (S.mode === 'ride' && f.dist - r.dist < -14); foe.mesh.group.visible = foe.w.root.visible = !gone
   fx.step(dt); hud(dt, r, f); hint(dt, r, inp)
 }
 // the phone in the rider's hand, in rider space (metres, forward is -z)
@@ -239,7 +242,7 @@ function look(dt) {
     const hard = c.mode !== 'ride' || c.hard, P = smooth(1.15, .65, camera.aspect), k = smooth(0, 14, r.v), q = clamp(r.v / 32), lim = smooth(.8, 1, r.load), wob = r.wobble; c.mode = 'ride'; c.hard = false
     const f = R.frame(r.s), e = R.frame(r.s + 12 + r.v * 1.5), dir = Math.cos(r.heading - Math.atan2(f.tx, -f.tz)), rise = (R.frame(r.s + 6).y - f.y) * dir
     const to = dir < .5 ? 0 : clamp(wrapAngle(Math.atan2(e.x - e.tz * r.lat - r.x, r.z - e.z - e.tx * r.lat) - r.heading), -.5, .5) // where the road goes next
-    if (hard) { c.yaw = r.heading; c.y = r.y; c.g = f.grade * dir; c.lean = r.lean; c.turn = to; c.roll = 0; c.sd = 1 }
+    if (hard) { post?.cut(); c.yaw = r.heading; c.y = r.y; c.g = f.grade * dir; c.lean = r.lean; c.turn = to; c.roll = 0; c.sd = 1 }
     if (to > .10) c.sd = 1; else if (to < 0) c.sd = -1 // ride on the inside of the next bend
     c.yaw += wrapAngle(r.heading + r.yawRate * .10 - c.yaw) * (1 - Math.exp(-dt * 6.5)); c.y = damp(c.y, r.y, r.airborne ? 5 : 14, dt); c.g = damp(c.g, f.grade * dir, 4, dt); c.turn = damp(c.turn, to, 3, dt); c.lean = damp(c.lean, r.lean, 1.6, dt)
     const side = c.sd * lerp(.75, .65, P) + r.roll * lerp(.30, .15, P), kick = r.lean - c.lean; c.side = hard ? side : damp(c.side, side, 2.6, dt)
@@ -263,7 +266,7 @@ function draw(dt) {
   sky.dome.position.copy(camera.position)
   const vel = (q, h) => ({ x: q.x, y: q.y, z: q.z, r: .72, h, vx: Math.sin(q.heading) * q.v, vy: q.vy || 0, vz: -Math.cos(q.heading) * q.v, ...tiltAt(q.x, q.z) }); mv.length = 0
   if (me.doll) { const b = me.doll.b[0]; mv.push({ x: b.p.x, y: Math.max(b.p.y - .9, R.height(b.p.x, b.p.z)), z: b.p.z, r: 1.15, h: 1.2, vx: b.v.x, vy: b.v.y, vz: b.v.z, ...tiltAt(b.p.x, b.p.z) }); const w = me.doll.wheel; mv.push({ x: w.p.x, y: Math.max(w.p.y - .3, R.height(w.p.x, w.p.z)), z: w.p.z, r: .42, h: .3, vx: w.v.x, vy: w.v.y, vz: w.v.z, ...tiltAt(w.p.x, w.p.z) }) } else mv.push(vel(r, 1.7)); if (S.slow !== 1) for (const m of mv) { m.vx *= S.slow; m.vy *= S.slow; m.vz *= S.slow } mv.push(vel(f, 1.7)); for (const c of [...traffic.cars].sort((a, b) => Math.hypot(a.x - r.x, a.z - r.z) - Math.hypot(b.x - r.x, b.z - r.z)).slice(0, 3)) mv.push({ x: c.x, y: c.y, z: c.z, r: 2.5, h: .5, vx: c.vx, vy: 0, vz: c.vz, ...tiltAt(c.x, c.z) })
-  { const near = S.mode === 'menu' || S.intro < .35; post.dof.value = S.mode === 'menu' ? 1 : near ? 1 - smooth(0, .35, S.intro) : .05 * smooth(.35, 1, S.intro); near ? post.focus.value.set(.55, 2.6) : post.focus.value.set(9, 90) } post.hurt.value = damp(post.hurt.value, S.mode === 'crash' ? 1 : 0, 3, dt); { // speed: a longer shutter, and edges that stream away from where the road goes
+  { const near = S.mode === 'menu' || S.intro < .35; post.dof.value = S.mode === 'menu' ? 1 : near ? 1 - smooth(0, .35, S.intro) : (tier === 'low' ? 0 : .05) * smooth(.35, 1, S.intro); near ? post.focus.value.set(.55, 2.6) : post.focus.value.set(9, 90) } post.hurt.value = damp(post.hurt.value, S.mode === 'crash' ? 1 : 0, 3, dt); { // speed: a longer shutter, and edges that stream away from where the road goes
     const v = S.mode === 'menu' || S.intro < 1 || me.doll || CALM ? 0 : r.v, d = 24 + v * 1.2, q = R.frame(r.s + d), m = tmp2.set(q.x - q.tz * r.lat, q.y + 1, q.z + q.tx * r.lat).project(camera); if (Math.abs(m.z) < 1) { post.eye.value.x = damp(post.eye.value.x, clamp(m.x * .5 + .5, .15, .85), 4, dt); post.eye.value.y = damp(post.eye.value.y, clamp(.5 - m.y * .5, .25, .7), 4, dt) }
     post.speed = smooth(6, 30, v); post.rush.value = .03 * smooth(12, 32, v); post.cap.value = lerp(.055, phone ? .065 : .085, post.speed)
   }

@@ -30,8 +30,8 @@ function fitSky(t, gain = .56, cap = 3) {
 }
 
 export async function makeSky(scene, renderer, load) {
-  const tex = await load('assets/sky.jpg', true); tex.wrapS = THREE.RepeatWrapping; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter
-  const hdr = await new HDRLoader().loadAsync('assets/sky_1k.hdr'); hdr.mapping = THREE.EquirectangularReflectionMapping
+  const [tex, hdr] = await Promise.all([load('assets/sky.jpg', true), new HDRLoader().loadAsync('assets/sky_1k.hdr')]); tex.wrapS = THREE.RepeatWrapping; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter
+  hdr.mapping = THREE.EquirectangularReflectionMapping
   fitSky(hdr); scene.environment = hdr; scene.environmentIntensity = 1
   scene.add(new THREE.HemisphereLight(0xa8c2e6, 0x7a6440, .45))         // soft light only, no mirror image
 
