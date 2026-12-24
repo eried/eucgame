@@ -2,6 +2,8 @@
 
 Electric unicycle ride in the browser. Three.js on WebGPU. First playable prototype.
 
+Play: https://eucgame.ried.no
+
 ## Run
 
 Needs Node 20.19 or newer.
