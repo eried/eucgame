@@ -1,0 +1,76 @@
+// Parts for building wheels: dusty materials, plates cut from outlines, tubes, bolts, coil springs.
+import * as THREE from 'three/webgpu'
+import { positionGeometry, normalGeometry, vec3, float, length, smoothstep, mix, uniform, fract, fwidth, max, mx_noise_float } from 'three/tsl'
+import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+
+const M = {}
+/** body materials carry road dust: thick near the ground and on ledges, thin at the top */
+let wiped = false
+/** parts built in here get no dust: they move, so the ground is not at their y = 0 */
+export const clean = f => { wiped = true; const r = f(); wiped = false; return r }
+const mat = (k, o) => wiped ? M[k + '-'] ||= new THREE.MeshStandardNodeMaterial(o) : M[k] ||= (() => {
+  const m = new THREE.MeshStandardNodeMaterial(o), c = new THREE.Color(o.color), p = positionGeometry, n = mx_noise_float(p.mul(vec3(34, 13, 34))).mul(.5).add(.5), f = mx_noise_float(p.mul(140)).mul(.5).add(.5)
+  const d = smoothstep(.42, .08, p.y.add(n.mul(.22)).sub(.02)).mul(.17).add(smoothstep(.6, 1, normalGeometry.y).mul(.05)).mul(mix(.3, 1.1, f)).clamp(0, .4)
+  m.colorNode = mix(vec3(c.r, c.g, c.b), vec3(.30, .235, .165), d); m.roughnessNode = mix(float(o.roughness).add(f.sub(.5).mul(.10)), float(.95), d.mul(1.2).clamp(0, 1)); m.metalnessNode = float(o.metalness || 0).mul(d.oneMinus()); return m
+})()
+export const black = () => mat('black', { color: 0x17181a, roughness: .55, metalness: .15 }), dark = () => mat('dark', { color: 0x25272a, roughness: .50, metalness: .25 }), grey = () => mat('grey', { color: 0x4a4d50, roughness: .42, metalness: .55 }), pad = () => mat('pad', { color: 0x0e0e0f, roughness: .80 }), cloth = () => mat('cloth', { color: 0x0b0b0c, roughness: .98 })
+export const orange = () => mat('orange', { color: 0xf0560c, roughness: .40, metalness: .1 }), anodised = () => mat('anodised', { color: 0xf25a10, roughness: .28, metalness: .65 }), red = () => mat('red', { color: 0xc4161a, roughness: .28, metalness: .5 }), amber = () => mat('amber', { color: 0xf0a010, roughness: .35 }), cyan = () => mat('cyan', { color: 0x0a84c4, roughness: .30, metalness: .3 })
+export const steel = () => mat('steel', { color: 0xb4b8bc, roughness: .25, metalness: .95 }), chrome = () => M.chrome ||= new THREE.MeshStandardNodeMaterial({ color: 0xb9bec2, roughness: .16, metalness: 1 }), gold = () => mat('gold', { color: 0xc99a3c, roughness: .30, metalness: .9 }), white = () => mat('white', { color: 0xe2e4e4, roughness: .30, metalness: .1 }), carbon = () => mat('carbon', { color: 0x1d1f22, roughness: .22, metalness: .35 })
+/** a light strip that is always on */
+export const led = (k, c, p) => M['led' + k] ||= (() => { const m = new THREE.MeshStandardNodeMaterial({ color: 0x111111, roughness: .3 }); m.emissiveNode = vec3(...new THREE.Color(c).toArray()).mul(p); return m })()
+
+export const rbox = (w, h, d, r, x, y, z, rx = 0, ry = 0, rz = 0) => new RoundedBoxGeometry(w, h, d, 2, r).applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z))
+/** outline with its corners rounded by r metres */
+const outline = (pts, r, S = THREE.Shape) => {
+  const s = new S(), n = pts.length; if (!r) { pts.forEach(([a, b], i) => i ? s.lineTo(a, b) : s.moveTo(a, b)); s.closePath(); return s }
+  pts.forEach((p, i) => { const a = pts[(i + n - 1) % n], b = pts[(i + 1) % n], la = Math.hypot(a[0] - p[0], a[1] - p[1]), lb = Math.hypot(b[0] - p[0], b[1] - p[1]), ka = Math.min(r, la * .45) / la, kb = Math.min(r, lb * .45) / lb, P = [p[0] + (a[0] - p[0]) * ka, p[1] + (a[1] - p[1]) * ka]; i ? s.lineTo(...P) : s.moveTo(...P); s.quadraticCurveTo(p[0], p[1], p[0] + (b[0] - p[0]) * kb, p[1] + (b[1] - p[1]) * kb) }); s.closePath(); return s
+}
+const flip = g => { const idx = []; for (let i = 0; i < g.attributes.position.count; i += 3) idx.push(i, i + 2, i + 1); g.setIndex(idx); return g }
+const cut = (pts, depth, bevel, r, holes) => {
+  const s = outline(pts, r); for (const h of holes) s.holes.push(outline(h, Math.min(r || .004, .006), THREE.Path)); const g = new THREE.ExtrudeGeometry(s, { depth: depth - bevel * 2, bevelSize: bevel, bevelThickness: bevel, bevelOffset: -bevel, bevelSegments: bevel > .008 ? 4 : 2, steps: 1, curveSegments: 4 }); return bevel > .008 ? toCreasedNormals(g, .75) : g
+}
+/** plate from a side outline [z,y], from x0 to x1; z runs backwards, so -z is the front. holes: more outlines */
+export const plate = (pts, x0, x1, bevel = .004, r = .008, holes = []) => flip(cut(pts, Math.abs(x1 - x0), bevel, r, holes).applyMatrix4(new THREE.Matrix4().set(0, 0, 1, Math.min(x0, x1) + bevel, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1)))
+/** flat piece from a top outline [x,z], y0 to y1 */
+export const deck = (pts, y0, y1, bevel = .003, r = .006, holes = []) => flip(cut(pts, y1 - y0, bevel, r, holes).applyMatrix4(new THREE.Matrix4().set(1, 0, 0, 0, 0, 0, 1, y0 + bevel, 0, 1, 0, 0, 0, 0, 0, 1)))
+export const tube = (pts, r, n = 7) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p)), false, 'catmullrom', .25), pts.length * n, r, 8)
+export const bar = (y, z, r, w) => new THREE.CylinderGeometry(r, r, w, 14).rotateZ(Math.PI / 2).translate(0, y, z)
+export const rod = (x, z, y0, y1, r) => new THREE.CylinderGeometry(r, r, y1 - y0, 16).translate(x, (y0 + y1) / 2, z)
+/** screw heads on the outside, at [z,y] */
+export const bolts = (x, pts, r = .0045) => pts.map(([z, y]) => new THREE.CylinderGeometry(r, r, .003, 8).rotateZ(Math.PI / 2).translate(x, y, z))
+/** mudguard: an arc round the axle, a0 to a1 degrees up from the back */
+export const guard = (R, axle, a0, a1, w, t = .005) => { const o = [], i = []; for (let k = 0; k <= 8; k++) { const a = (a0 + (a1 - a0) * k / 8) * Math.PI / 180; o.push([Math.cos(a) * (R + t), axle + Math.sin(a) * (R + t)]); i.unshift([Math.cos(a) * R, axle + Math.sin(a) * R]) } return plate([...o, ...i], -w / 2, w / 2, .0015, 0) }
+
+export class Kit { // gathers geometry by material, one mesh each
+  constructor() { this.m = new Map() }
+  add(mt, ...gs) { const l = this.m.get(mt) || this.m.set(mt, []).get(mt); for (const g of gs.flat()) { const n = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(n.attributes)) if (!['position', 'normal'].includes(k)) n.deleteAttribute(k); l.push(n) } return this }
+  both(mt, f) { return this.add(mt, f(1), f(-1)) }
+  build(name) { const o = new THREE.Group(); o.name = name; for (const [mt, l] of this.m) { const h = new THREE.Mesh(mergeGeometries(l), mt); h.castShadow = h.receiveShadow = true; o.add(h) } return o }
+}
+export const lights = () => {
+  const head = new THREE.MeshStandardNodeMaterial({ color: 0x222222, roughness: .2 }), tail = new THREE.MeshStandardNodeMaterial({ color: 0x300000, roughness: .3 }), glow = uniform(.5)
+  head.emissiveNode = vec3(1, .95, .84).mul(5); // the tail light is rows of small cells behind one red lens; further off they melt into one light
+  const p = positionGeometry.xy.mul(95), e = max(fwidth(p.x), fwidth(p.y)), cell = smoothstep(.62, .10, length(fract(p).sub(.5))).mul(2.1).add(.12); tail.emissiveNode = vec3(1, .03, .015).mul(glow.mul(9).add(.6)).mul(mix(cell, float(.8), smoothstep(.22, .5, e))); return { head, tail, glow }
+}
+/** a foot plate, cut out like the real ones, with studs. y: top at the hinge side, x0..x1: its reach */
+export function pedal(k, y, x0, x1, { up = .10, stud = steel, mt = black, half = .118 } = {}) {
+  const w = x1 - x0, P = [[0, -.075], [.028, -half], [w * .80, -half * .93], [w, -half * .55], [w, half * .55], [w * .80, half * .93], [.028, half], [0, .075]], h = (a, b) => [[w * .22, a * half], [w * .72, a * half], [w * .86, b * half], [w * .5, b * half], [w * .22, (a * .4 + b * .6) * half]]
+  const holes = [h(-.86, -.40), h(.86, .40).reverse(), [[w * .30, -.030], [w * .88, -.036], [w * .88, .036], [w * .30, .030]]], studs = [[.12, -.8], [.5, -.92], [.8, -.84], [.95, -.45], [.95, 0], [.95, .45], [.8, .84], [.5, .92], [.12, .8], [.5, -.34], [.5, .34], [.15, -.3], [.15, .3]]
+  k.both(mt(), s => { const g = deck(P, -.012, 0, .003, .010, holes).rotateZ(up).translate(x0, y, 0); return s > 0 ? g : mirror(g) }); k.both(mt(), s => rbox(.036, .034, .11, .005, s * (x0 - .004), y - .018, 0)); for (const [a, b] of studs) k.both(stud(), s => { const g = new THREE.CylinderGeometry(.0026, .0034, .009, 6).translate(a * w, .003, b * half).rotateZ(up).translate(x0, y, 0); return s > 0 ? g : mirror(g) })
+}
+/** the other side of a piece */
+export const mirror = g => { const n = (g.index ? g.toNonIndexed() : g).applyMatrix4(new THREE.Matrix4().makeScale(-1, 1, 1)); return flip(n) }
+
+/** a shock absorber between a point on the body and one that stays with the axle, both [x,y,z]. The coil really shortens */
+export const shock = (...a) => clean(() => makeShock(...a))
+function makeShock(top, low, { coil, body = black, r = .021, wire = .0042, turns = 6.5, cap, ratio = .5 } = {}) {
+  const A = new THREE.Vector3(...top), B = new THREE.Vector3(...low), L = A.distanceTo(B), g = new THREE.Group(), upper = new THREE.Group(), k = new Kit(), u = new Kit(), Y = new THREE.Vector3(0, 1, 0), d = new THREE.Vector3(), lo = new THREE.Vector3(), hi = new THREE.Vector3()
+  k.add(chrome(), rod(0, 0, .01, L * .62, r * .34)); k.add(body(), bar(0, 0, r * .55, r * 2.0), rod(0, 0, .010, .024, r * 1.18)); u.add(body(), rod(0, 0, -L * .50, -.012, r * .62), rod(0, 0, -.030, -.016, r * 1.18), bar(0, 0, r * .55, r * 2.0)); if (cap) u.add(cap(), rod(0, 0, -.050, -.032, r * .8))
+  let spring = null; const seat = .026, S = L - seat - .031
+  if (coil) { const c = new THREE.Curve(); c.getPoint = (t, v = new THREE.Vector3()) => { const a = t * turns * Math.PI * 2; return v.set(Math.cos(a) * r, t * S, Math.sin(a) * r) }; spring = new THREE.Mesh(new THREE.TubeGeometry(c, turns * 14 | 0, wire, 6), coil()); spring.position.y = seat; spring.castShadow = true; g.add(spring) }
+  upper.add(u.build('shock')); g.add(k.build('shaft'), upper)
+  /** drop: how far the body has come down. ratio: how much of that the shock takes, the linkage takes the rest */
+  g.step = drop => { hi.copy(A); hi.y -= drop; lo.copy(B); lo.y -= drop * (1 - ratio); d.subVectors(hi, lo); const l = d.length(); g.position.copy(lo); g.quaternion.setFromUnitVectors(Y, d.divideScalar(l)); upper.position.y = l; if (spring) spring.scale.y = Math.max(.2, (l - seat - .031) / S) }
+  g.step(0); return g
+}

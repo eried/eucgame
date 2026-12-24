@@ -17,7 +17,7 @@ if (!only || only === 'laps') for (const w in specs) for (let k = 0; k < 4; k++)
 
 // a person on a keyboard: keys are on or off, and 0.15 s late
 if (!only || only === 'keys') for (const w in specs) {
-  const r = new Ride(specs[w]), p = new Pilot({ skill: .5, top: w === 'v14' ? 40 : 55, ahead: 1.25 }), late = []; r.reset(60); let t = 0, off = 0, key = { punch: 0, brake: 0, steer: 0 }
+  const r = new Ride(specs[w]), p = new Pilot({ skill: .5, top: Math.min(55, specs[w].topMph * .8), ahead: 1.25 }), late = []; r.reset(60); let t = 0, off = 0, key = { punch: 0, brake: 0, steer: 0 }
   for (let i = 0; r.dist < R.LENGTH && t < 400 && !r.crash; i++, t += dt) { const o = p.drive(r, dt), on = (v, was) => Math.abs(v) > (was ? .22 : .42) ? Math.sign(v) : 0; late.push([on(o.punch), on(o.brake), Math.abs(o.steer) < .1 ? 0 : o.steer > 0 ? +(key.steer < o.steer - .05) : -(key.steer > o.steer + .05)]); if (late.length > 18) { const k = late.shift(); key = { punch: k[0], brake: k[1], steer: keySteer(key.steer, k[2], dt) } } r.step(dt, key); if (Math.abs(r.lat) > R.HALF) off += dt }
   check(!r.crash && off < 4, 'keys ' + w, `${t.toFixed(1)} s, off road ${off.toFixed(1)} s${r.crash ? ', crash: ' + r.crash.why + ' at ' + (r.dist | 0) + ' m, ' + (r.mph | 0) + ' mph' : ''}`)
 }

@@ -16,7 +16,7 @@ import { Input } from './input.js'
 import { Post } from './post.js'
 import { Meter, bench } from './meter.js'
 import { Tour } from './tour.js'
-import { App, drawHud, drawTop, drawTrip, W as AW, H as AH } from './app.js'
+import { App, drawHud, drawTop, drawTrip, W as AW, H as AH, short } from './app.js'
 import { makePhone } from './phone.js'
 
 const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
@@ -36,7 +36,7 @@ const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, .12
 let sky, sun, flora, traffic, fx, rush, post, specs, meter, app, held3, ready = false
 const mats = {}, wheels = {}, wheels2 = {}
 const me = { poser: new Poser() }, foe = { poser: new Poser(), pilot: new Pilot({ skill: .72, lane: R.LANE * .55 }) }
-const S = { mode: 'menu', wheel: Q.get('wheel') === 'p6' ? 'p6' : 'v14', clock: 0, slow: 1, foeT: 0, meT: 0, msg: 0, said: '', cam: { yaw: 0, d: 4, h: 1.5, fov: 60, shake: 0, roll: 0, p: V(), t: V(), hard: true }, crashes: 0, t: 0, best: 0, auto: Q.has('auto'), link: null, intro: 1, trip: [], hudT: 0, hudN: 0, histT: 0, topV: 0, bank: 0, split: [], bestSplit: [], mute: !!saved('mute') }
+const S = { mode: 'menu', wheel: Q.get('wheel') || 'v14', clock: 0, slow: 1, foeT: 0, meT: 0, msg: 0, said: '', cam: { yaw: 0, d: 4, h: 1.5, fov: 60, shake: 0, roll: 0, p: V(), t: V(), hard: true }, crashes: 0, t: 0, best: 0, auto: Q.has('auto'), link: null, intro: 1, trip: [], hudT: 0, hudN: 0, histT: 0, topV: 0, bank: 0, split: [], bestSplit: [], mute: !!saved('mute') }
 
 async function boot() {
   await renderer.init(); renderer.onDeviceLost = () => { renderer.setAnimationLoop(null); sound.c?.suspend(); stopped('The graphics stopped', 'Tap to load again'); $('load').onclick = () => location.reload() }; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap
@@ -47,7 +47,7 @@ async function boot() {
   THREE.DefaultLoadingManager.onProgress = (u, a, b) => { $('bar').style.strokeDashoffset = 1 - Math.min(1, a / Math.max(b, 42)) }
   const step = s => { $('lt').textContent = s; $('bar').style.strokeDashoffset = 0; $('load').className = 'busy'; return new Promise(r => setTimeout(r, 0)) }
   const [T, sp, ln, dn, dd, , wn] = await Promise.all([loadGround(load, tier === 'low' ? .5 : 1), loadSpecs(), load('assets/tex/leather_n.jpg'), load('assets/tex/denim_n.jpg'), load('assets/tex/denim_d.jpg', true), loadRider(), load('assets/tex/linen_n.jpg')])
-  for (const t of [ln, dn, dd]) t.wrapS = t.wrapT = THREE.RepeatWrapping; specs = sp
+  for (const t of [ln, dn, dd]) t.wrapS = t.wrapT = THREE.RepeatWrapping; specs = sp; if (!Object.hasOwn(specs, S.wheel)) S.wheel = 'v14'
   sky = await skyP; sun = makeSun(scene, TIER)
   await step('Shaping the land'); makeLand(scene, T); makeRoad(scene, T); makeLake(scene, T, sky.tex)
   await step('Growing trees'); flora = await makeFlora(scene, T, load, TIER)
@@ -134,7 +134,7 @@ function crash(c) {
 /** what the lap was worth */
 function lapTip() {
   const d = S.best ? S.meT - S.best : 0, won = !S.foeT || S.foeT >= S.meT, a = [], B = S.bestSplit
-  if (!S.best) a.push('First lap on the ' + me.ride.spec.name.replace('InMotion ', '') + '.'); else if (d <= 0) a.push(`New best, ${(-d).toFixed(1)} s faster.`)
+  if (!S.best) a.push('First lap on the ' + short(me.ride.spec.name) + '.'); else if (d <= 0) a.push(`New best, ${(-d).toFixed(1)} s faster.`)
   else { let w = 0, at = 0; for (let i = 5; i < Math.min(B.length, S.split.length); i++) { const l = S.split[i] - S.split[i - 5] - (B[i] - B[i - 5]); if (l > w) { w = l; at = i } } a.push(`${d.toFixed(1)} s off your best${w > .3 ? `, most lost near ${units === 'mph' ? (at * .0621).toFixed(1) + ' mi' : (at * .1).toFixed(1) + ' km'}` : ''}.`) }
   if (S.closest < 1.3) a.push(`Closest car: ${units === 'mph' ? (S.closest * 3.281).toFixed(1) + ' ft' : S.closest.toFixed(1) + ' m'}.`); if (won && S.level < 6) a.push('Nova will ride harder now.'); return a.join(' ')
 }

@@ -2,6 +2,8 @@
 import { ICON } from './icons.js'
 import { clamp } from './util.js'
 
+export const short = n => n.replace(/^(InMotion|Begode|LeaperKim) /, '')   // the maker's name left out
+
 export const C = { bg: '#0D0D0D', tile: '#2A2A2A', off: '#1A1A1A', text: '#E0E0E0', dim: '#9E9E9E', faint: '#6E6E6E', teal: '#26C6DA', green: '#66BB6A', live: '#2ECC40', blue: '#4FC3F7', orange: '#FFA726', red: '#EF5350', line: '#3A3A3A' }
 const SHEET = '#0a0c1080', paths = {}, FONT = 'Roboto, "Segoe UI", system-ui, sans-serif'
 export function icon(g, name, x, y, size, color, alpha = 1) { const p = paths[name] ||= new Path2D(ICON[name]); g.save(); g.globalAlpha *= alpha; g.translate(x - size / 2, y - size / 2); g.scale(size / 24, size / 24); g.fillStyle = color; g.fill(p); g.restore() }
@@ -57,11 +59,11 @@ export class App {
   }
   home() {
     const g = this.g, q = this.get(), link = this.screen === 'link' ? this.specs[this.sel] : null
-    g.fillStyle = link ? C.live : C.red; g.beginPath(); g.arc(27, 79, 5, 0, 7); g.fill(); text(g, link ? link.name.replace('InMotion ', '') : 'Disconnected', 39, 80, 17, C.text, { w: 500 })
+    g.fillStyle = link ? C.live : C.red; g.beginPath(); g.arc(27, 79, 5, 0, 7); g.fill(); text(g, link ? short(link.name) : 'Disconnected', 39, 80, 17, C.text, { w: 500 })
     icon(g, 'radio_button_unchecked', 235, 79, 25, C.dim); icon(g, 'battery_full', 283, 79, 24, C.dim); icon(g, 'bluetooth', 330, 79, 24, link ? C.teal : C.dim); icon(g, 'settings', 377, 79, 24, C.dim); if (!link) this.hits.push({ id: 'bt', label: 'Bluetooth', x: 308, y: 57, w: 44, h: 44, f: () => this.on.play() })
     text(g, 'P', 35, 138, 36, '#2c2c2c', { w: 700, a: 'center' }); text(g, 'D', 35, 186, 36, link ? C.green : '#2c2c2c', { w: 700, a: 'center' }); icon(g, 'my_location', 377, 135, 30, link ? C.green : C.faint); icon(g, 'map', 36, 366, 27, link ? C.green : C.faint); icon(g, 'photo_camera', 377, 367, 28, link ? C.green : C.faint)
     dial(g, 202, 257, 290, { v: 0, max: link ? Math.round(q.units === 'mph' ? link.topMph : link.topMph * 1.609) : q.units === 'mph' ? 50 : 80 }); text(g, q.units, 202, 366, 38, C.dim, { a: 'center' })
-    const T = link ? [['BATTERY', '100%', C.green], ['TEMP', q.units === 'mph' ? '75°F' : '24°C', C.orange], ['VOLTAGE', (this.sel === 'p6' ? '235.2' : '134.4') + 'V', C.blue], ['AMPS', '0.0A', C.green], ['PWM', '0%', C.orange], ['TRIP', q.units === 'mph' ? '0.0 mi' : '0.0 km', C.green]]
+    const T = link ? [['BATTERY', '100%', C.green], ['TEMP', q.units === 'mph' ? '75°F' : '24°C', C.orange], ['VOLTAGE', (link.volts || 134.4).toFixed(1) + 'V', C.blue], ['AMPS', '0.0A', C.green], ['PWM', '0%', C.orange], ['TRIP', q.units === 'mph' ? '0.0 mi' : '0.0 km', C.green]]
       : [['BEST LAP', q.best, C.green], ['TOP SPEED', q.top, C.orange], ['LAST LAP', q.last, C.blue], ['RIDES', q.rides, C.green], ['FALLS', q.falls, C.orange], ['TRIP', q.trip, C.green]]
     T.forEach(([a, b, c], i) => tile(g, i % 2 ? 206 : 16, 408 + (i >> 1) * 70, 183, 60, a, b, c))
     if (link) { for (const [i, a, b] of [[0, 'campaign', 'Horn'], [1, 'flashlight_on', 'Light'], [2, 'record_voice_over', 'Voice'], [3, 'shield', 'Legal Mode'], [4, 'lock_open', 'Lock Wheel'], [5, 'fiber_manual_record', 'Recorder']]) this.btn('x' + i, 16 + (i % 3) * 127, 621 + (i > 2 ? 110 : 0), 119, 102, a, b, null, i === 3 && q.easy ? { on: true, color: C.orange } : i > 2 ? { off: i < 5, ink: i === 5 && C.red } : {}) }
@@ -72,13 +74,13 @@ export class App {
   bar(title) { const g = this.g; icon(g, 'arrow_back', 28, 80, 24, C.text); text(g, title, 56, 81, 21, C.text); if (!this.sel) this.hits.push({ id: 'back', label: 'Back', x: 4, y: 56, w: 50, h: 48, f: () => this.go('home') }) }
   scan() {
     const g = this.g, t = this.t, sel = this.sel; this.bar('Connect to wheel')
-    const a = t * 5; g.lineWidth = 4; g.lineCap = 'round'; g.strokeStyle = C.teal; g.beginPath(); g.arc(40, 146, 17, a, a + 1.2 + Math.sin(t * 3) * .9 + 1.2); g.stroke(); text(g, sel ? `Connecting to ${this.specs[sel].name.replace('InMotion ', '')}…` : 'Searching…', 74, 147, 17, C.text)
+    const a = t * 5; g.lineWidth = 4; g.lineCap = 'round'; g.strokeStyle = C.teal; g.beginPath(); g.arc(40, 146, 17, a, a + 1.2 + Math.sin(t * 3) * .9 + 1.2); g.stroke(); text(g, sel ? `Connecting to ${short(this.specs[sel].name)}…` : 'Searching…', 74, 147, 17, C.text)
     text(g, 'Show all devices', 16, 200, 17, C.text); text(g, 'Turn on if your wheel does not appear.', 16, 222, 13, C.dim); g.lineWidth = 2; g.strokeStyle = C.faint; g.beginPath(); g.roundRect(338, 194, 50, 30, 15); g.stroke(); g.fillStyle = C.faint; g.beginPath(); g.arc(353, 209, 8, 0, 7); g.fill()
     Object.entries(this.specs).forEach(([id, s], i) => {
-      const at = .45 + i * .4; if (t < at) return; const k = Math.min(1, (t - at) / .2), y = 258 + i * 92 + (1 - k) * 14, mph = this.get().units === 'mph'; g.globalAlpha = k; const hot = this.over === id || (!this.over && this.focus === i && !sel) || sel === id
-      rect(g, 16, y, 373, 84, 12, C.tile, k * (sel && sel !== id ? .4 : 1)); if (hot) { g.strokeStyle = C.teal; g.lineWidth = 2; g.globalAlpha = k * .9; g.beginPath(); g.roundRect(17, y + 1, 371, 82, 11); g.stroke() } g.globalAlpha = 1
-      const al = k * (sel && sel !== id ? .4 : 1); icon(g, 'bluetooth', 44, y + 42, 26, C.teal, al); text(g, s.name, 70, y + 31, 21, C.text, { alpha: al }); text(g, `${mph ? s.topMph + ' mph' : Math.round(s.topMph * 1.609) + ' km/h'} · ${s.mass} kg · ${s.torque} N·m`, 70, y + 58, 14, C.dim, { alpha: al })
-      text(g, `${-41 - i * 9 - (Math.floor(t * 1.5 + i) % 3)} dBm`, 374, y + 31, 13, C.dim, { a: 'right', alpha: al }); if (!sel) this.hits.push({ id, label: 'Connect ' + this.specs[id].name, x: 16, y, w: 373, h: 84, f: () => this.pick(id) })
+      const at = .45 + i * .22; if (t < at) return; const k = Math.min(1, (t - at) / .2), y = 250 + i * 85 + (1 - k) * 14, mph = this.get().units === 'mph'; g.globalAlpha = k; const hot = this.over === id || (!this.over && this.focus === i && !sel) || sel === id
+      rect(g, 16, y, 373, 77, 12, C.tile, k * (sel && sel !== id ? .4 : 1)); if (hot) { g.strokeStyle = C.teal; g.lineWidth = 2; g.globalAlpha = k * .9; g.beginPath(); g.roundRect(17, y + 1, 371, 75, 11); g.stroke() } g.globalAlpha = 1
+      const al = k * (sel && sel !== id ? .4 : 1); icon(g, 'bluetooth', 44, y + 38, 26, C.teal, al); text(g, s.name, 70, y + 28, 20, C.text, { alpha: al }); text(g, `${mph ? s.topMph + ' mph' : Math.round(s.topMph * 1.609) + ' km/h'} · ${s.mass} kg · ${s.torque} N·m`, 70, y + 54, 14, C.dim, { alpha: al })
+      text(g, `${-41 - i * 9 - (Math.floor(t * 1.5 + i) % 3)} dBm`, 374, y + 28, 13, C.dim, { a: 'right', alpha: al }); if (!sel) this.hits.push({ id, label: 'Connect ' + this.specs[id].name, x: 16, y, w: 373, h: 77, f: () => this.pick(id) })
     })
   }
   help() {

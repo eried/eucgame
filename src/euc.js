@@ -13,7 +13,7 @@ export class Ride {
       lean: 0, acc: 0, roll: 0, rollV: 0, steer: 0, hold: 0, wheelRoll: 0, wheelYaw: 0, pitch: 0, pitchV: 0, was: 0, yawRate: 0, squash: 0, squashV: 0, bump: 0, spin: 0,
       load: 0, over: 0, tilt: 0, fight: 0, spike: 0, soft: 0, wobble: 0, wobPhase: 0, scrape: 0, scraping: false, slip: 0, grip: 0, need: 0, airborne: false, air: 0, surf: 'road', soc: this.soc ?? 1, ground: { x: 0, y: 1, z: 0 }, event: null, crash: null })
     { const n = R.normalAt(this.x, this.z, this.s, this.ground); this.vy = -(Math.sin(this.heading) * n.x - Math.cos(this.heading) * n.z) * v / n.y }
-    this.scrapeAt = Math.atan(this.spec.pedal.height / (this.spec.pedal.x + .062)); return this
+    this.scrapeAt = Math.atan((this.spec.pedal.height - .02) / (this.spec.pedal.x + .062)) / 1.10; return this   // .02: a bend presses the suspension down; 1.10: the wheel leans more than the rider
   }
   get mph() { return this.v / MPH }
 
@@ -30,13 +30,13 @@ export class Ride {
     this.soft += (punch - this.soft) * (1 - Math.exp(-5 * dt)); if (punch - this.soft > .45 && !this.spike) this.spike = 1           // a sudden hard lean overshoots
     this.spike = Math.max(0, this.spike - dt / .55)
     const want = punch - brake; this.lean += clamp(want - this.lean, -dt * 4.5, dt * 3.4)
-    const aMax = sp.peak > 15000 ? 5.6 : 4.1, bMax = sp.peak > 15000 ? 6.6 : 5.6
+    const pw = clamp((sp.peak - 9000) / 11000, -.1, 1), aMax = lerp(4.1, 5.6, pw), bMax = lerp(5.6, 6.6, pw)
     let a = this.lean > 0 ? this.lean * aMax * (1 + .35 * this.spike) : this.lean * bMax * smooth(0, 1.2, this.v + .2)
     if (want === 0 && Math.abs(this.lean) < .1) a = -.30 - .0011 * this.v * this.v                                                    // standing neutral: slowly loses speed
     if (this.tilt > 0 && a > 0) a *= 1 - this.tilt * .72                                    // tiltback pushes the rider back
 
     // --- motor: duty = speed share + torque share, both worse on a low battery
-    const gn = R.normalAt(this.x, this.z, this.s, this.ground), grade = -(fwd[0] * gn.x + fwd[1] * gn.z) / gn.y, volt = .78 + .22 * Math.pow(this.soc, .8), v0 = sp.freeSpinMph * MPH * volt, stall = sp.torque / r * volt, sag = sp.peak > 15000 ? .34 : .55
+    const gn = R.normalAt(this.x, this.z, this.s, this.ground), grade = -(fwd[0] * gn.x + fwd[1] * gn.z) / gn.y, volt = .78 + .22 * Math.pow(this.soc, .8), v0 = sp.freeSpinMph * MPH * volt, stall = sp.torque / r * volt, sag = lerp(.55, .34, pw)
     const drag = .36 * this.v * this.v, roll = m * G * (.014 + .05 * off), F = m * (a + G * grade) / Math.cos(this.roll) + drag + roll
     const give = Math.max(0, (sp.peak * .85 * volt / Math.max(3, this.v) - drag - roll - m * G * Math.max(0, grade)) / m); if (a > give) a = give      // the motor's peak power: the push fades as speed grows
     const load = F >= 0 ? this.v / v0 + sag * F / stall : this.v / v0 * .80 + sag * 1.05 * -F / stall     // hard braking downhill uses the margin too

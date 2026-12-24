@@ -19,7 +19,7 @@ window.view = async (o) => {
   for (let i = 0; i < 200; i++) P.update(r, 1 / 60)
   if (o.arms !== undefined) for (const [i, k] of [[3, 1], [5, -1]]) { // arms out by this many degrees, straight, as after a fall
     const q = P.pose.q[1].clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), k * (o.arms - 40) * Math.PI / 180)), a = PARTS[i].a, b = PARTS[i].b; P.pose.q[i].copy(q); P.pose.q[i + 1].copy(q); P.pose.p[i + 1].set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).applyQuaternion(q).add(P.pose.p[i]) }
-  rm.apply(P.pose); rm.air.wind.value.set(0, 0, r.v); rm.air.blow.value = o.t ?? 3; rm.group.visible = !o.bare; rm.meshes.forEach(m => { m.visible = !(o.hide || []).includes(m.name) && (!o.only || o.only.includes(m.name)) }); for (const k in wheels) wheels[k].root.visible = wheels[k] === w; w.root.quaternion.copy(r.wheelQ)
+  rm.apply(P.pose); rm.air.wind.value.set(0, 0, r.v); rm.air.blow.value = o.t ?? 3; rm.group.visible = !o.bare; rm.meshes.forEach(m => { m.visible = !(o.hide || []).includes(m.name) && (!o.only || o.only.includes(m.name)) }); for (const k in wheels) wheels[k].root.visible = wheels[k] === w; w.root.quaternion.copy(r.wheelQ); w.set(o.spin ?? 0, r.squash, o.brake ?? .1)
   const a = o.az ?? .6, d = o.d ?? 4.2, h = o.h ?? 1.2; camera.position.set(Math.sin(a) * d, h, Math.cos(a) * d); camera.lookAt(0, o.ty ?? .85, 0); sun.follow(new THREE.Vector3(0, 0, 0))
   renderer.render(scene, camera); await renderer.backend.device.queue.onSubmittedWorkDone()
 }

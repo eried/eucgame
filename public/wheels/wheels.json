@@ -1,17 +1,57 @@
 {
   "v14": {
-    "name": "InMotion V14 Pro", "model": null,
+    "name": "InMotion V14 Pro", "model": null, "volts": 134.4,
     "size": { "length": 0.480, "width": 0.229, "height": 0.681 },
-    "tire": { "radius": 0.213, "width": 0.078, "knobby": true },
-    "pedal": { "height": 0.165, "x": 0.185 }, "travel": 0.085,
+    "tire": { "radius": 0.229, "width": 0.078, "knobby": true },
+    "pedal": { "height": 0.222, "x": 0.185 }, "travel": 0.085, "sag": 0.028,
     "mass": 39, "battery": 2400, "torque": 276, "peak": 9000,
     "topMph": 50, "freeSpinMph": 74, "wobbleMph": 33
   },
-  "p6": {
-    "name": "InMotion P6", "model": null,
-    "size": { "length": 0.535, "width": 0.209, "height": 0.710 },
+  "lynx": {
+    "name": "LeaperKim Lynx S", "model": null, "volts": 151.2,
+    "size": { "length": 0.510, "width": 0.210, "height": 0.704 },
+    "tire": { "radius": 0.250, "width": 0.084, "knobby": true },
+    "pedal": { "height": 0.212, "x": 0.185 }, "travel": 0.090, "sag": 0.030,
+    "mass": 42.5, "battery": 2700, "torque": 300, "peak": 10000,
+    "topMph": 62, "freeSpinMph": 90, "wobbleMph": 39
+  },
+  "oryx": {
+    "name": "LeaperKim Oryx", "model": null, "volts": 176.4,
+    "size": { "length": 0.585, "width": 0.236, "height": 0.764 },
+    "tire": { "radius": 0.292, "width": 0.090, "knobby": true },
+    "pedal": { "height": 0.207, "x": 0.188 }, "travel": 0.090, "sag": 0.030,
+    "mass": 57.5, "battery": 4700, "torque": 350, "peak": 10500,
+    "topMph": 68, "freeSpinMph": 98, "wobbleMph": 43
+  },
+  "extreme": {
+    "name": "Begode Extreme", "model": null, "volts": 134.4,
+    "size": { "length": 0.460, "width": 0.300, "height": 0.722 },
+    "tire": { "radius": 0.229, "width": 0.078, "knobby": true },
+    "pedal": { "height": 0.180, "x": 0.182 }, "travel": 0.115, "sag": 0.036,
+    "mass": 39, "battery": 2400, "torque": 260, "peak": 9000,
+    "topMph": 50, "freeSpinMph": 74, "wobbleMph": 33
+  },
+  "blitz": {
+    "name": "Begode Blitz Pro", "model": null, "volts": 168,
+    "size": { "length": 0.520, "width": 0.222, "height": 0.689 },
     "tire": { "radius": 0.250, "width": 0.080, "knobby": false },
-    "pedal": { "height": 0.180, "x": 0.180 }, "travel": 0.090,
+    "pedal": { "height": 0.182, "x": 0.185 }, "travel": 0.090, "sag": 0.030,
+    "mass": 42, "battery": 3000, "torque": 280, "peak": 8500,
+    "topMph": 62, "freeSpinMph": 88, "wobbleMph": 39
+  },
+  "panther": {
+    "name": "Begode Panther", "model": null, "volts": 168,
+    "size": { "length": 0.590, "width": 0.230, "height": 0.776 },
+    "tire": { "radius": 0.288, "width": 0.086, "knobby": false },
+    "pedal": { "height": 0.195, "x": 0.188 }, "travel": 0.090, "sag": 0.030,
+    "mass": 52.6, "battery": 4400, "torque": 330, "peak": 11000,
+    "topMph": 62, "freeSpinMph": 92, "wobbleMph": 42
+  },
+  "p6": {
+    "name": "InMotion P6", "model": null, "volts": 235.2,
+    "size": { "length": 0.535, "width": 0.209, "height": 0.712 },
+    "tire": { "radius": 0.250, "width": 0.080, "knobby": false },
+    "pedal": { "height": 0.205, "x": 0.180 }, "travel": 0.090, "sag": 0.030,
     "mass": 51, "battery": 4200, "torque": 300, "peak": 20000,
     "topMph": 93, "freeSpinMph": 124, "wobbleMph": 47
   }
