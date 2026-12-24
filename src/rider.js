@@ -60,10 +60,10 @@ export function riderMaterials(T, look) {
   const C = c => vec3(...new THREE.Color(c).toArray()), main = C(look.main), trim = C(look.trim), light = C(look.light)
   const band = (d, a, b) => smoothstep(a - .001, a + .001, d).mul(smoothstep(b + .001, b - .001, d))
   // ---- cloth in the wind: waves run down the loose parts, the tail and the open front stream back
-  const wind = uniform(new THREE.Vector3(0, 0, 4)), blow = uniform(0), mid = uniform(new THREE.Vector3())
+  const wind = uniform(new THREE.Vector3(0, 0, 4)), blow = uniform(0), gust = uniform(1), mid = uniform(new THREE.Vector3())
   const flutter = Fn(() => {
     const loose = attribute('loose', 'float'), q = positionLocal.sub(mid).toVar(), n = normalize(normalLocal).toVar(), sp = length(wind).toVar(), W = wind.div(sp.max(.01)).toVar(), k = saturate(sp.div(20)).pow(.55).toVar(), X = normalize(cross(W, vec3(0, 1, .001))).toVar()
-    const lee = smoothstep(-.75, .15, dot(n, W)).mul(.8).add(.2), amp = loose.mul(k.mul(.020).add(.003)).mul(lee).toVar(), a = dot(q, W), b = dot(q, X)
+    const lee = smoothstep(-.75, .15, dot(n, W)).mul(.8).add(.2), amp = loose.mul(k.mul(.022).add(.003)).mul(lee).mul(gust).toVar(), a = dot(q, W), b = dot(q, X)
     const wave = p => { const u = dot(p, W), v = dot(p, X); return mx_noise_float(vec3(u.mul(5.5).sub(blow), v.mul(6), p.y.mul(6.5).add(blow.mul(.35)))).add(mx_noise_float(vec3(u.mul(13).sub(blow.mul(2.3)), v.mul(13), p.y.mul(16).add(blow.mul(.7)))).mul(.42)) }
     const e = .012, h = wave(q).toVar(), g = X.mul(wave(q.add(X.mul(e))).sub(h)).add(W.mul(wave(q.add(W.mul(e))).sub(h))).add(vec3(0, 1, 0).mul(wave(q.add(vec3(0, e, 0))).sub(h))).div(e).mul(amp)
     normalLocal.assign(normalize(n.sub(g.sub(n.mul(dot(g, n))))))
@@ -99,7 +99,7 @@ export function riderMaterials(T, look) {
   const ax = abs(pg.x), along = dot(vec2(ax.sub(SH), pg.y.sub(1.435)), vec2(sa, -ca))
   const S = new THREE.MeshPhysicalNodeMaterial({ roughness: .55, sheen: .3 }); { const fl = C(look.skin ?? SKIN), stub = smoothstep(1.52, 1.60, pg.y.sub(pg.z.mul(.5))).mul(step(pg.z, .05)); S.colorNode = mix(fl, fl.mul(vec3(1.0, .76, .70)), mx_noise_float(pg.mul(38)).mul(.5).add(.15).clamp(0, 1)).mul(mix(vec3(1), vec3(.72, .74, .78), stub.mul(mx_noise_float(pg.mul(1500)).mul(.35).add(.65)))).mul(mx_noise_float(pg.mul(300)).mul(.06).add(1)) }
   const plates = metal(band(pg.y, 1.262, 1.300).mul(step(pg.z, 0)).add(band(ax, 0, .008).mul(step(0, pg.z)))), bracers = metal(band(along, .455, .485)), K = metal(band(pg.y, .572, .60))
-  return { air: { wind, blow, mid }, noLeft, jacket: J, pants: P, base: U, boots: B, gloves: G, helmet: H, visor: VI, guards: K, neck: S, plates, bracers }
+  return { air: { wind, blow, gust, mid }, noLeft, jacket: J, pants: P, base: U, boots: B, gloves: G, helmet: H, visor: VI, guards: K, neck: S, plates, bracers }
 }
 
 export class RiderMesh {
@@ -114,7 +114,7 @@ export class RiderMesh {
   apply(pose, dt = 1 / 60) {
     this.bones.forEach((b, i) => { if (i < N13) { b.position.copy(pose.p[i]); b.quaternion.copy(pose.q[i]) } else { b.position.copy(pose.p[TWIST[i - N13][0]]); twistBone(i - N13, pose.q, b.quaternion) } })
     // the air he feels: his own speed turned round, plus a light breeze
-    const { wind, blow, mid } = this.air, p = pose.p[1]; if (dt > 0) { t1.copy(this.at).sub(p).divideScalar(dt); if (t1.lengthSq() < 4900) { t1.x += .8; t1.z += 1.6; wind.value.lerp(t1, 1 - Math.exp(-9 * dt)) } } this.at.copy(p); mid.value.copy(p); blow.value = (blow.value + dt * (1.2 + Math.min(wind.value.length(), 30) * .62)) % 4096
+    const { wind, blow, gust, mid } = this.air, p = pose.p[1]; if (dt > 0) { t1.copy(this.at).sub(p).divideScalar(dt); if (t1.lengthSq() < 4900) { t1.x += .8; t1.z += 1.6; wind.value.lerp(t1, 1 - Math.exp(-9 * dt)) } } this.at.copy(p); mid.value.copy(p); blow.value = (blow.value + Math.min(.62, dt * (1.5 + Math.min(wind.value.length(), 36) * 1.75))) % 4096; gust.value = 1 + .4 * Math.sin(blow.value * .13) * Math.sin(blow.value * .051 + 1)   // cloth snaps many times a second; more than .62 a picture would look slower again, like a wagon wheel
   }
 }
 export const newPose = () => ({ p: PARTS.map(p => V(...p.a)), q: PARTS.map(() => new THREE.Quaternion()) })

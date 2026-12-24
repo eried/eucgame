@@ -56,12 +56,14 @@ export class Ragdoll {
     for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; w.c.push({ o: V(0, r + Math.sin(a) * (r - .035), Math.cos(a) * (r - .035)).sub(w.com), r: .035, tyre: true }) }
     for (const x of [-1, 1]) { w.c.push({ o: V(x * .19, spec.pedal.height, 0).sub(w.com), r: .03 }); for (const z of [-1, 1]) w.c.push({ o: V(x * .07, H - .10, z * .16).sub(w.com), r: .03 }) } w.c.push({ o: V(0, H - .02, -.22).sub(w.com), r: .02 })
     this.wheel = w; this.all = [...this.b, w]; this.rel = new THREE.Quaternion()
+    // tyre, rim and rotor turn on their own inside the body: spin in rad/s (+ rolls forward), roll in metres for the drawing
+    this.hub = V(0, r, 0).sub(w.com); this.It = spec.mass * .30 * r * r; this.free = spec.freeSpinMph * .447 / r; this.spin = this.roll = this.scrub = 0; this.motor = false; this.down = 0
   }
   /** start from the riding pose; dt is the time between the two poses */
   start(poser, ride, crash) {
     const { p, q } = poser.pose, pr = poser.prev, dt = Math.max(poser.dt, 1e-3), base = V(Math.sin(ride.heading) * ride.v, ride.vy, -Math.cos(ride.heading) * ride.v), fw = V(Math.sin(ride.heading), 0, -Math.cos(ride.heading)), rt = V(Math.cos(ride.heading), 0, Math.sin(ride.heading))
     this.b.forEach((b, i) => { const off = V().copy(b.com).sub(V(...PARTS[i].a)); b.q.copy(q[i]); b.p.copy(off).applyQuaternion(b.q).add(p[i]); const old = off.applyQuaternion(pr.q[i]).add(pr.p[i]); b.v.copy(b.p).sub(old).multiplyScalar(1 / dt).clampLength(0, ride.v + 6); if (b.v.distanceTo(base) > 5) b.v.copy(base); b.w.set(0, 0, 0) })
-    const w = this.wheel; w.q.copy(ride.wheelQ); w.p.copy(w.com).applyQuaternion(w.q).add(V(ride.x, ride.y, ride.z)); w.v.copy(base); w.w.set(0, 0, 0)
+    const w = this.wheel; w.q.copy(ride.wheelQ); w.p.copy(w.com).applyQuaternion(w.q).add(V(ride.x, ride.y, ride.z)); w.v.copy(base); w.w.set(0, 0, 0); this.spin = ride.v / ride.spec.tire.radius; this.roll = ride.spin; this.motor = crash.why !== 'cutout'; this.down = 0   // a cutout means no more power, else the board keeps trying to stand the wheel up
     const all = f => this.b.forEach(f), y0 = ride.y, side = Math.sign(ride.roll) || (Math.random() < .5 ? -1 : 1)
     this.kind = crash.why; this.t = 0; this.effort = 1; this.still = 0; this.hits = []; this.slide = 0; this.pose = 'brace'; for (const b of this.all) b.railSide = -1
     const spinBody = (axis, rate, about) => all(b => { b.w.addScaledVector(axis, rate); b.v.add(V().crossVectors(axis, V().subVectors(b.p, about)).multiplyScalar(rate)) }), foot = V(ride.x, ride.y + .2, ride.z)
@@ -73,7 +75,7 @@ export class Ragdoll {
       case 'tree': case 'rock': all(b => b.v.multiplyScalar(crash.why === 'tree' ? .85 : 1)); spinBody(rt, -1.8, foot); w.v.multiplyScalar(-.15); w.w.addScaledVector(rt, 4).addScaledVector(fw, 3); break
       case 'car': w.v.copy(crash.cv).multiplyScalar(.9).addScaledVector(fw, 1).y += 2.2; w.w.set(Math.random() * 8 - 4, Math.random() * 8 - 4, 5); break
     }
-    all(b => { b.w.x += Math.random() - .5; b.w.z += Math.random() - .5 })
+    all(b => { b.w.x += Math.random() - .5; b.w.z += Math.random() - .5 }); w.w.x += (Math.random() - .5) * 2; w.w.y += (Math.random() - .5) * 2; w.w.z += (Math.random() - .5) * 2
   }
   /** cars: [{x,y,z,h,hw,hl,hh,vx,vz}] boxes near the crash; solids: trees and rocks */
   step(dt, cars, solids) {
@@ -82,10 +84,19 @@ export class Ragdoll {
     if (this.t > .35 && low && this.pose !== 'tuck') this.pose = 'tuck'; if (this.pose === 'tuck' && sp < 3.2) this.pose = 'star'
     this.effort = lerp(.05, 1, smooth(.6, 4, sp)) * (1 - smooth(3.5, 6, this.t) * .85); this.still = sp < .35 ? this.still + dt : 0
     for (const b of this.all) b.contact = Math.max(0, b.contact - dt * 6)
-    for (let s = 0; s < n; s++) this.sub(h, cars, solids)
+    this.scrub = Math.max(0, this.scrub - dt * 40); for (let s = 0; s < n; s++) this.sub(h, cars, solids)
     this.slide = this.b.reduce((m, b) => Math.max(m, b.contact > .5 ? b.v.length() : 0), 0)
   }
+  /** the motor and the spinning mass. Leaned forward it speeds up, leaned back it spins backwards; on its side the board gives up and the tyre runs out */
+  drive(h) {
+    const w = this.wheel, ax = V(1, 0, 0).applyQuaternion(w.q), up = V(0, 1, 0).applyQuaternion(w.q), side = Math.abs(ax.y)
+    this.down = side > .8 ? this.down + h : 0; if (this.down > .30 || this.t > 2.6) this.motor = false
+    if (this.motor) { const fw = V().crossVectors(up, ax), e = Math.atan2(-fw.y, up.y), T = clamp(e * 150, -55, 55) * (1 - Math.min(1, Math.abs(this.spin) / this.free) ** 4); this.spin += T / this.It * h; w.w.addScaledVector(ax, T * .35 * w.ii.x * h) }   // the shell gets a part of the push back
+    else this.spin -= this.spin * h * .22 + Math.sign(this.spin) * Math.min(Math.abs(this.spin), h * 1.6)
+    const L = V().copy(ax).multiplyScalar(-this.spin * this.It * .55); a2.crossVectors(w.w, L).negate(); q3.copy(w.q).conjugate(); a2.applyQuaternion(q3); a2.multiply(w.ii).applyQuaternion(w.q).multiplyScalar(h); w.w.add(a2).addScaledVector(ax, -a2.dot(ax)); this.roll += this.spin * this.spec.tire.radius * h   // a spinning wheel does not like to fall over
+  }
   sub(h, cars, solids) {
+    this.drive(h)
     for (const b of this.all) {
       b.pp.copy(b.p); b.pq.copy(b.q); b.v.y -= 9.81 * h; const l = b.v.length(); if (l > 3) b.v.multiplyScalar(1 - h * .0045 * l); if (l > 60) b.v.multiplyScalar(60 / l); b.w.multiplyScalar(1 - h * .5); if (b.w.length() > 34) b.w.setLength(34)
       b.p.addScaledVector(b.v, h); b.turn(b.w, h)
@@ -118,9 +129,13 @@ export class Ragdoll {
     for (const j of this.joints) { const b0 = this.b[j.p], b1 = this.b[j.i]; a4.subVectors(b1.w, b0.w).multiplyScalar(Math.min(1, h * (5 + 10 * ef))); pair(b0, b1, a4, 0, h, null, null, true) }
     for (const k of list) { // friction and bounce on velocities
       const b = k.b, r = V().subVectors(k.at, b.p), u = V().crossVectors(b.w, r).add(b.v); if (k.cv) u.sub(k.cv)
-      const vn = u.dot(k.n), t = u.clone().addScaledVector(k.n, -vn), ax = k.tyre && V(1, 0, 0).applyQuaternion(b.q); if (ax && Math.abs(ax.dot(k.n)) < .8) { const go = V().crossVectors(ax, k.n).normalize(); t.addScaledVector(go, -t.dot(go) * .96) } const vt = t.length()   // a tyre rolls on, it only drags sideways
-      if (vt > 1e-4) { const dv = Math.min(k.mu * k.f / (h * h) * h * b.invMass(t.clone().multiplyScalar(1 / vt), k.at), vt); pair(b, null, t.multiplyScalar(-dv / vt), 0, h, k.at, null, true) }
-      const e = k.vn < -1.2 ? (b.wheel ? .45 : .12) : 0, dn = -vn + Math.max(-e * k.vn, 0); if (dn > 0 || vn > 0) pair(b, null, V().copy(k.n).multiplyScalar(dn), 0, h, k.at, null, true)
+      const vn = u.dot(k.n), t = u.clone().addScaledVector(k.n, -vn); let room = k.mu * k.f / h
+      if (k.tyre) { // the rubber moves against the road: what is left of that pushes the wheel on (or back) and slows the tyre
+        const hub = b.at(this.hub, V()), S = V().crossVectors(V(1, 0, 0).applyQuaternion(b.q), V().subVectors(k.at, hub)); S.addScaledVector(k.n, -S.dot(k.n)); const arm = S.length()
+        if (arm > .02) { const go = S.clone().multiplyScalar(1 / arm), slip = t.dot(go) - this.spin * arm, wb = b.invMass(go, hub), J = clamp(slip / (wb + arm * arm / this.It), -room, room); pair(b, null, V().copy(go).multiplyScalar(-J * wb), 0, h, hub, null, true); this.spin += J * arm / this.It; t.addScaledVector(go, -t.dot(go)); room = Math.sqrt(Math.max(0, room * room - J * J)); if (Math.abs(slip) > 2) this.scrub = Math.max(this.scrub, Math.min(30, Math.abs(slip))) }
+      } const vt = t.length()
+      if (vt > 1e-4) { const dv = Math.min(room * b.invMass(t.clone().multiplyScalar(1 / vt), k.at), vt); pair(b, null, t.multiplyScalar(-dv / vt), 0, h, k.at, null, true) }
+      const e = k.vn < -1.2 ? (k.tyre ? .58 : b.wheel ? .45 : .12) : 0, dn = -vn + Math.max(-e * k.vn, 0); if (dn > 0 || vn > 0) pair(b, null, V().copy(k.n).multiplyScalar(dn), 0, h, k.at, null, true)
       if (k.vn < -1.8) { const o = this.hits.find(o => o.b === b); if (o) { if (-k.vn > o.v) { o.v = -k.vn; o.p = k.at; o.tyre = k.tyre } } else if (!(b.quiet > this.t)) { b.quiet = this.t + .12; this.hits.push({ b, p: k.at, v: -k.vn, part: b.wheel ? 'wheel' : b.name, tyre: !!k.tyre }) } }   // the hardest touch of each part
     }
   }

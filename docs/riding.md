@@ -26,11 +26,11 @@ Touch is the default. Tilt: iOS asks permission for motion sensors after a tap, 
 - The push fades with speed: the motor gives its peak power, no more (85 % reaches the road, a guess). Hills slow the wheel down or push it on.
 - The wheel leans slower at speed: its spin resists (feel, not measured).
 - 100 % PWM is a fall, at once. Leaning into tiltback for more than a second gets there.
-- Bends: a card shows the safe speed. A little over it, the wheel leans deeper; about 15 % over, the pedal digs in and the rider goes down.
+- Bends: the strip at the top shows the next bend and its safe speed. Too fast, the picture and the phone shake; no words. A little over it, the wheel leans deeper; about 15 % over, the pedal digs in and the rider goes down.
 - Leaning and braking share the tire's grip. Braking hard in a deep lean slides the tire away: brake first, then turn.
 
 ## Ways to fall (design)
-Cutout: forward, over the wheel. Wobble: thrown sideways. Pedal scrape in a deep lean: low side. Car or rail: as in Low Sun. The wheel rolls and tumbles on by itself.
+Cutout: forward, over the wheel. Wobble: thrown sideways. Pedal scrape in a deep lean: low side. Car or rail: as in Low Sun. The wheel goes on by itself: its tyre keeps the speed it had, and until the board gives up the motor drives it toward the side it leans to, so it bites, jumps and runs off. After a cutout the motor is dead and the tyre only runs out.
 
 ## Race (design)
 - One lap against Nova. Nova rides ahead, waits when you drop back and presses when you lead. Each win on a wheel makes Nova faster, up to six steps.

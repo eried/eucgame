@@ -19,7 +19,7 @@ Opens http://localhost:5173 in the browser. The menu is the EUC Planet app on th
 | Brake | Down, S, Space | slide down |
 | Carve | Left, Right (A, D) | slide sideways, or tilt |
 
-A gamepad works too. R restart, N back to the phone, U mph or km/h, F frame rate.
+A gamepad works too. Esc or the phone's back key opens the small menu: ride on, start over, sound, change wheel. R restart, N back to the phone, U mph or km/h, F frame rate.
 
 - Phone: `npm run phone`, open the `https://` network address, accept the certificate, tap Play and a wheel. The steering tile switches touch and tilt; tilt asks for motion access.
 - Benchmark: http://localhost:5173/?bench rides alone for 40 s and shows the result.
@@ -42,4 +42,4 @@ A gamepad works too. R restart, N back to the phone, U mph or km/h, F frame rate
 
 ## Credits
 
-Sky, textures and plants: [Poly Haven](https://polyhaven.com/license), CC0. App design: [EUC Planet](https://github.com/eried/eucplanet), MIT, redrawn here. Rider's body and hands: [MakeHuman](https://github.com/makehumancommunity/makehuman) base mesh, [CC0](https://github.com/makehumancommunity/makehuman/blob/master/LICENSE.ASSETS.md); clothes, armour, pose and skin are made here. Icons: Material Icons, Apache-2.0. Font: Roboto, OFL-1.1. Everything else is own code. Look inspired by [Low Sun](https://claude.ai/artifact/WfpTw8v4z8oeo58bimeKEn) by @brandongalang; none of its code or assets are used.
+Sky, textures and plants: [Poly Haven](https://polyhaven.com/license), CC0. App design: [EUC Planet](https://github.com/eried/eucplanet), MIT, redrawn here. Rider's body and hands: [MakeHuman](https://github.com/makehumancommunity/makehuman) base mesh, [CC0](https://github.com/makehumancommunity/makehuman/blob/master/LICENSE.ASSETS.md); clothes, armour, pose and skin are made here. Icons: Material Icons, Apache-2.0. Fonts: Roboto and Orbitron (titles), OFL-1.1. Everything else is own code. Look inspired by [Low Sun](https://claude.ai/artifact/WfpTw8v4z8oeo58bimeKEn) by @brandongalang; none of its code or assets are used.

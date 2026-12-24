@@ -1,22 +1,21 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>EUC ride</title>
+<html lang="en"><head><meta charset="utf-8"><title>EUC Ride</title>
 <meta name="claude:search" content="A playable prototype of a realistic electric unicycle ride on a mountain road at golden hour. Pick a wheel in the EUC Planet app on the rider's phone, lean to punch and brake, carve the bends, watch the PWM, race a rival, and crash with a ragdoll. Runs in the browser with WebGPU.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<link rel="icon" href="data:,">
+<link rel="icon" type="image/svg+xml" href="/assets/planet.svg"><meta name="theme-color" content="#07090d">
 <link rel="stylesheet" href="./src/style.css"></head>
 <body class="menu">
 <canvas id="c" tabindex="0" aria-label="EUC ride. On the phone: Enter plays, arrows choose a wheel, Enter connects."></canvas>
 <div id="hud">
-  <canvas id="race"></canvas>
-  <canvas id="bend"></canvas>
+  <canvas id="top"></canvas>
   <canvas id="dash"></canvas>
   <div id="hint" aria-hidden="true"><b></b><i></i><span></span></div>
-  <div id="say" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg><span></span></div>
+  <div id="say" role="status"></div>
 </div>
 <nav id="keys" aria-label="Phone"></nav>
-<button id="leave" aria-label="Back to the menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg></button>
+<section id="pause" role="dialog" aria-modal="true" aria-labelledby="ph" hidden><div class="card"><h2 id="ph">Paused</h2><p id="pinfo"></p><div class="tiles"><button id="pagain"><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg>Start over</button><button id="psound"><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg><span></span></button><button id="pmenu"><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg>Change wheel</button></div><button id="pgo">Ride on</button></div></section>
 <section id="end" hidden><h2 id="ewhy" tabindex="-1"></h2><p id="etip"></p><canvas id="trip" aria-hidden="true"></canvas><dl id="esum"></dl><div class="row"><button id="home" class="ghost">Change wheel</button><button id="again">Ride on</button></div></section>
-<p id="load"><b>EUC ride</b><span id="lt">Loading</span><i><i id="bar"></i></i></p>
+<div id="load" role="status"><div class="disc"><img src="/assets/planet.svg" alt=""><i></i><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="48"/><circle id="bar" cx="50" cy="50" r="48" pathLength="1"/></svg></div><h1><b>EUC</b> Ride</h1><p id="goal">One lap. Beat Nova to the finish line.</p><strong id="lb" hidden></strong><span id="lt">Loading</span></div>
 <p id="gpu"></p>
 <pre id="stats" hidden></pre>
 <script type="module" src="./src/main.js"></script>

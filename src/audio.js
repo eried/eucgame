@@ -75,9 +75,9 @@ export class Sound {
     const gust = .45 + 1.1 * noise(T * .6, 3) * (.6 + .8 * noise(T * 2.7, 9)); this.put(this.wind, Math.min(1.4, (v / 22) ** 2) * gust, .7 + v / 45, (260 + v * 45) * (.6 + .7 * gust), .12)
     this.put(this.tyre, on && !r.airborne ? clamp(v / 20) ** .8 * (road ? 1 : .4) : 0, .35 + v / 17, 350 + v * 65, .04)
     this.put(this.dirt, on && !road && !r.airborne ? clamp(v / 10) : 0, .5 + v / 22, r.surf === 'grass' ? 900 : 6000, .04)
-    // motor: hum at the electrical frequency (30 pole pairs), whine at six times that, both beat with the turning wheel. In a fall it races free, then the board cuts it
-    const turn = 6.283 * r.spec.tire.radius; if (on) { this.spin = v; this.fall = 0 } else { this.fall += dt; this.spin = lerp(r.v * 1.45 + 6, this.spin, Math.exp(-dt / .16)) }
-    const run = on ? clamp(v / 2) : D && this.fall < .42 ? 2 : 0, f = Math.max(12, this.spin / turn * 30), tm = run ? .05 : .012; this.set(this.hum.f, f, .03); this.set(this.whine.f, f * 6 * (1 + .006 * (noise(T * 5, 1) - .5)), .03); this.set(this.lfo.f, f / 15, .03); this.set(this.lfo.g, .22)
+    // motor: hum at the electrical frequency (30 pole pairs), whine at six times that, both beat with the turning wheel. In a fall you hear the loose wheel race, bite and run out
+    const turn = 6.283 * r.spec.tire.radius; if (on) { this.spin = v; this.fall = 0 } else { this.fall += dt; this.spin = D ? lerp(Math.abs(D.spin) * r.spec.tire.radius, this.spin, Math.exp(-dt / .05)) : 0 }
+    const run = on ? clamp(v / 2) : D ? (D.motor ? 1.7 : .6) * clamp(this.spin / 3) / (1 + Math.hypot(D.wheel.p.x - at.x, D.wheel.p.z - at.z) / 9) : 0, f = Math.max(12, this.spin / turn * 30), tm = run ? .05 : .012; this.set(this.hum.f, f, .03); this.set(this.whine.f, f * 6 * (1 + .006 * (noise(T * 5, 1) - .5)), .03); this.set(this.lfo.f, f / 15, .03); this.set(this.lfo.g, .22)
     this.set(this.hum.g, run * (.45 + .55 * load), tm); this.set(this.whine.g, run * (.05 + .28 * load) * clamp(this.spin / 8), tm); this.set(this.tone, 500 + this.spin * 35 + load * 1500)
     // rubbing: the body on road or grass, the wheel's shell on the road, a pedal in a deep lean
     const soft = D && game.surf ? game.surf(D.b[0]) !== 'road' : 0, n = D ? D.b.reduce((n, b) => n + (b.contact > .5), 0) : 0, rubG = D ? clamp((slide - .7) / 13) ** .7 * (.55 + .45 * clamp(n / 4)) : 0, q = slide / 20, ts = rubG ? .012 : .06
