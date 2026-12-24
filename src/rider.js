@@ -137,7 +137,7 @@ const E = new THREE.Euler(), Q = (q, x, y, z, o = 'YXZ') => q.setFromEuler(E.set
 
 /** Turns the ride state into a body. Holds its own springs so the rider lags, dips and swings. */
 export class Poser {
-  constructor() { this.pose = newPose(); this.prev = newPose(); this.s = { lean: 0, crouch: .25, sit: 0, roll: 0, tuck: 0, dip: 0, dipV: 0, sway: 0, swayV: 0, look: 0, fl: 0 }; this.t = Math.random() * 10; this.dt = 1 / 60; this.hold = 0; this.wrist = V(0, 0, 0) }
+  constructor() { this.pose = newPose(); this.prev = newPose(); this.s = { lean: 0, crouch: .25, sit: 0, roll: 0, tuck: 0, dip: 0, dipV: 0, sq: 0, sway: 0, swayV: 0, look: 0, fl: 0 }; this.t = Math.random() * 10; this.dt = 1 / 60; this.hold = 0; this.wrist = V(0, 0, 0) }
   update(r, dt) {
     const s = this.s, sp = r.spec, P = this.pose, k = Math.min(1, r.v / 22), wob = r.wobble; this.t += dt; this.dt = dt
     for (let i = 0; i < PARTS.length; i++) { this.prev.p[i].copy(P.p[i]); this.prev.q[i].copy(P.q[i]) }
@@ -146,6 +146,7 @@ export class Poser {
     s.crouch = damp(s.crouch, .16 + k * .22 + Math.max(0, acc) * .34 + s.sit * .55 + Math.abs(r.roll) * .35 + wob * .25, 7, dt)
     s.roll = damp(s.roll, r.roll, 12, dt); s.look = damp(s.look, clamp(r.yawRate * .55, -.7, .7), 5, dt)
     s.dipV += (-(s.dip) * 190 - s.dipV * 17 - r.bump * 26) * dt; s.dip = clamp(s.dip + s.dipV * dt, -.09, .16)
+    s.sq = damp(s.sq, r.squash, 2.5, dt)                                                  // the knees swallow what the suspension does
     s.swayV += ((r.roll - s.sway) * 70 - s.swayV * 9) * dt; s.sway += s.swayV * dt
     s.fl = damp(s.fl, r.airborne ? 1 : 0, 8, dt)
     const shake = wob * wob * .10, w1 = Math.sin(r.wobPhase), w2 = Math.sin(r.wobPhase - 1.1)
@@ -160,7 +161,7 @@ export class Poser {
     const up = L(0, 1, 0).applyQuaternion(wl)
     const anR = fR.clone().addScaledVector(up, .087).add(L(0, 0, .055)), anL = fL.clone().addScaledVector(up, .087).add(L(0, 0, .055))
     // hips: over the pedals along the lean, back and low when braking
-    const broll = s.roll * .82 + w2 * shake * .5, h = lerp(.925, .60, clamp(s.crouch)) - s.dip + s.fl * .05
+    const broll = s.roll * .82 + w2 * shake * .5, h = lerp(.925, .60, clamp(s.crouch)) - s.dip + s.fl * .05 + (r.squash - s.sq) * .8
     const hip = L(0, h, .015 + s.sit * .30 + s.tuck * .03).applyQuaternion(Q(new THREE.Quaternion(), -s.lean * .62, 0, -broll)).add(mid)
     const tor = clamp(.10 + s.tuck * .70 + s.sit * .62 + k * .16 + s.crouch * .22, 0, 1.25), twist = s.look * .35 + Math.sin(this.t * .9) * .02
     const qp = Q(P.q[0], -(tor * .42), -twist * .4, -broll * .9), qc = Q(P.q[1], -tor, -twist, -(broll * .62 + (s.roll - s.sway) * .5) + w1 * shake * .6)

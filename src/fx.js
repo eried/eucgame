@@ -1,7 +1,7 @@
 // Dust, sparks and rubber: one instanced sprite cloud.
 import * as THREE from 'three/webgpu'
 import * as R from './road.js'
-import { mx_noise_float, instanceIndex, Fn, vec2, vec3, vec4, float, uv, instancedBufferAttribute, instancedDynamicBufferAttribute, length, smoothstep, saturate, mix } from 'three/tsl'
+import { attribute, cameraPosition, cross, normalize, uniform, fract, positionGeometry, mx_noise_float, instanceIndex, Fn, vec2, vec3, vec4, float, uv, instancedBufferAttribute, instancedDynamicBufferAttribute, length, smoothstep, saturate, mix } from 'three/tsl'
 const N = 260
 export class Fx {
   constructor(scene) {
@@ -18,4 +18,20 @@ export class Fx {
     this.p.forEach((p, i) => { p.t += dt; const u = p.t / p.life, o = i * 4; if (u >= 1) { this.a[o + 1] = -99; this.a[o + 3] = 0; this.b[o] = 0; return } p.vy -= (p.k ? 9.8 : -.15) * dt; const d = p.k ? .995 : Math.exp(-dt * 2.4); p.vx *= d; p.vz *= d; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt
       this.a[o] = p.x; this.a[o + 1] = p.y; this.a[o + 2] = p.z; this.a[o + 3] = p.s0 + (p.s1 - p.s0) * Math.sqrt(u); this.b[o] = (1 - u) * (p.k ? 1 : Math.min(1, u * 8) * p.o); this.b[o + 1] = p.k }); this.A.needsUpdate = this.B.needsUpdate = true
   }
+}
+
+/** Dust and seeds hanging in the air. They stand still in the world; what the camera's speed does to them is the effect: points at a walk, long streaks at 40 mph */
+export class Rush {
+  constructor(scene, n = 130) {
+    const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.instanceCount = n
+    const sd = new Float32Array(n * 4); for (let i = 0; i < sd.length; i++) sd[i] = Math.random(); g.setAttribute('seed', new THREE.InstancedBufferAttribute(sd, 4))
+    const S = attribute('seed', 'vec4'), vel = this.vel = uniform(new THREE.Vector3()), mid = this.mid = uniform(new THREE.Vector3()), amt = this.amt = uniform(0), box = vec3(9, 3.6, 9)
+    const at = mid.add(fract(S.xyz.sub(mid.div(box))).sub(.5).mul(box)), m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }), look = at.sub(cameraPosition), far = length(look), len = length(vel).max(1e-4), thick = mix(float(.0016), float(.0042), S.w).add(far.mul(.0007))
+    m.positionNode = Fn(() => { const d = vel.div(len), w = normalize(cross(d, look).add(vec3(1e-5, 0, 0))); return at.add(d.mul(positionGeometry.x.mul(len.add(thick)))).add(w.mul(positionGeometry.y.mul(thick))) })()
+    const p = positionGeometry.xy.mul(2), soft = smoothstep(1, .2, p.y.abs()).mul(smoothstep(1, .35, p.x.abs()))
+    m.colorNode = mix(vec3(1.25, .98, .68), vec3(.75, .70, .62), smoothstep(.45, .55, S.w)); m.opacityNode = soft.mul(amt).mul(smoothstep(.35, 1.1, far)).mul(smoothstep(4.4, 2.6, far)).mul(mix(float(.35), float(1), S.w)); m.fog = false
+    const o = this.o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 21; o.visible = false; scene.add(o)
+  }
+  /** v: speed, 0 = off */
+  step(cam, r, v) { this.o.visible = v > 6; if (v <= 6) return; const q = Math.min(1, (v - 6) / 20); this.amt.value = q * .34; this.vel.value.set(Math.sin(r.heading), 0, -Math.cos(r.heading)).multiplyScalar(v / 48); this.mid.value.copy(cam.position).addScaledVector(this.vel.value.clone().normalize(), 3.4); this.mid.value.y += .5 }
 }

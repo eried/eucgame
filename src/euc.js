@@ -10,7 +10,7 @@ export class Ride {
   constructor(spec) { this.spec = spec; this.reset(0, R.LANE) }
   reset(s, lat = R.LANE, v = 0) {
     const f = R.frame(s); Object.assign(this, { x: f.x - f.tz * lat, z: f.z + f.tx * lat, y: f.y, v, vy: 0, heading: Math.atan2(f.tx, -f.tz), s: f.s, lat, dist: 0, odo: 0,
-      lean: 0, acc: 0, roll: 0, rollV: 0, steer: 0, hold: 0, wheelRoll: 0, wheelYaw: 0, pitch: 0, yawRate: 0, squash: 0, squashV: 0, bump: 0, spin: 0,
+      lean: 0, acc: 0, roll: 0, rollV: 0, steer: 0, hold: 0, wheelRoll: 0, wheelYaw: 0, pitch: 0, pitchV: 0, was: 0, yawRate: 0, squash: 0, squashV: 0, bump: 0, spin: 0,
       load: 0, over: 0, tilt: 0, fight: 0, spike: 0, soft: 0, wobble: 0, wobPhase: 0, scrape: 0, scraping: false, slip: 0, grip: 0, need: 0, airborne: false, air: 0, surf: 'road', soc: this.soc ?? 1, ground: { x: 0, y: 1, z: 0 }, event: null, crash: null })
     { const n = R.normalAt(this.x, this.z, this.s, this.ground); this.vy = -(Math.sin(this.heading) * n.x - Math.cos(this.heading) * n.z) * v / n.y }
     this.scrapeAt = Math.atan(this.spec.pedal.height / (this.spec.pedal.x + .062)); return this
@@ -49,14 +49,14 @@ export class Ride {
     this.acc = a; if (!this.airborne) this.v = Math.max(0, this.v + a * dt * (off && a > 0 ? 1 - off * .4 : 1) - off * dt * .05 * this.v)
 
     // --- turning: lean the wheel, the curve follows
-    const st = clamp(inp.steer, -1, 1); this.steer += clamp(st - this.steer, -dt * 5, dt * 5)
+    const st = clamp(inp.steer, -1, 1); this.steer += clamp(st - this.steer, -dt * 9, dt * 9)
     this.hold = Math.abs(st) > .9 && Math.sign(st) === Math.sign(this.roll || st) ? this.hold + dt : 0
     const base = this.scrapeAt - .06, need = Math.abs(this.v * this.v * f.curv / G) / Math.tan(base), into = Math.abs(this.lat) < R.HALF && f.curv * (this.steer || this.roll) > 0   // need > 1: faster than this bend allows
     this.need = need; const deep = Math.max(smooth(2, 3.8, this.hold), into ? smooth(1.02, 1.30, need) : 0) * .24, lim = Math.min(this.scrapeAt - .06 + deep, Math.atan(this.v * this.v / (G * 3.2)) + .10)
     const track = Math.abs(this.lat) < R.HALF + .8 ? Math.atan(this.v * this.v * f.curv / G) * (this.help ?? HELP) : 0      // design: a little help to follow the bend
     const tgt = clamp(this.steer * lim + track * (1 - Math.abs(this.steer) * .8), -lim, lim)
-    const stiff = lerp(80, 22, smooth(5, 26, this.v)); this.rollV += ((tgt - this.roll) * stiff - this.rollV * 1.8 * Math.sqrt(stiff)) * dt      // the spinning wheel resists more with speed
-    this.rollV = clamp(this.rollV, -2.4, 2.4); this.roll += this.rollV * dt
+    const stiff = lerp(120, 48, smooth(5, 30, this.v)); this.rollV += ((tgt - this.roll) * stiff - this.rollV * 1.8 * Math.sqrt(stiff)) * dt      // the spinning wheel resists more with speed
+    this.rollV = clamp(this.rollV, -3.4, 3.4); this.roll += this.rollV * dt
     const ar = Math.abs(this.roll), grip = (surf === 'road' ? 1.16 : surf === 'gravel' ? .62 : .66)
     this.yawRate = this.airborne ? this.yawRate * .98 : this.v > 2.2 ? G * Math.tan(this.roll) / this.v : lerp(this.steer * 1.9, G * Math.tan(this.roll) / 2.2, this.v / 2.2)
     this.heading += this.yawRate * dt
@@ -79,8 +79,10 @@ export class Ride {
     const g = gy + rough
     if (this.airborne) { this.vy -= G * dt; this.y += this.vy * dt; this.air += dt; if (this.y <= g) { const n = R.normalAt(this.x, this.z, this.s, this.ground), hit = -(this.vy * n.y + (fwd[0] * n.x + fwd[1] * n.z) * this.v); this.airborne = false; this.y = g; this.squashV += hit * .9; this.bump += hit * .5; this.wobble = clamp(this.wobble + Math.max(0, hit - 1.5) * .10); if (hit > 6.5) return this.fall('landing'); this.vy = -(fwd[0] * n.x + fwd[1] * n.z) * this.v / n.y; this.landed = hit } }
     else { const vy = (g - this.y) / dt, free = this.vy - G * dt; if (vy < free - 1.1 && this.v > 7) { this.airborne = true; this.air = 0; this.y += Math.max(free, -3) * dt; this.vy = free } else { const j = vy - this.vy; this.squashV += clamp(j, -3, 3) * .16; this.bump = clamp(j * .35, -2, 2); this.vy = damp(this.vy, vy, 30, dt); this.y = g } }
-    const tr = sp.travel; this.squashV += (-(this.squash) * 420 - this.squashV * 22) * dt; this.squash = clamp(this.squash + this.squashV * dt, -tr * .35, tr * .62)
-    this.pitch = damp(this.pitch, clamp(this.lean * .13 - this.tilt * .24 + this.over * .5, -.3, .3), 10, dt); this.wheelRoll = this.roll * 1.10 + Math.sin(this.wobPhase + 1) * wa * .10
+    // --- suspension: the body hangs on the axle. Punch, brakes and carves make it heavier (shown 2.5x), a sudden lean stamps on the pedals, then it springs back. Dips its nose on punch, its tail on brakes
+    const tr = sp.travel, g1 = this.airborne ? 0 : Math.hypot(1, this.acc / G) / Math.max(.5, Math.cos(this.roll)), stamp = Math.min(4, Math.abs(this.lean - this.was) / dt); this.was = this.lean
+    this.squashV += ((g1 - 1) * 25 + stamp * 3.6 - this.squash * 330 - this.squashV * 13 - Math.max(0, this.squash - tr * .42) * 2600) * dt; this.squash += this.squashV * dt; { const q = clamp(this.squash, -tr * .35, tr * .66); if (q !== this.squash) { this.squash = q; this.squashV = 0 } }
+    this.pitchV += ((clamp(this.lean * (this.lean > 0 ? .15 : .17) - this.tilt * .24 + this.over * .5, -.3, .3) - this.pitch) * 150 - this.pitchV * 11) * dt; this.pitch += this.pitchV * dt; this.wheelRoll = this.roll * 1.10 + Math.sin(this.wobPhase + 1) * wa * .10
 
     // --- things to hit
     const al = Math.abs(this.lat), side = Math.sign(this.lat)

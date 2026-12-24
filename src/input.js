@@ -11,24 +11,24 @@ export function thumb(t, side = true) {
 }
 const touchy = v => document.documentElement.classList.toggle('touch', v)
 export class Input {
-  constructor(el, ring = document.getElementById('ring')) {
-    this.k = new Set(); this.mode = 'touch'; this.tilt = null; this.steer = 0; this.on = {}; this.ring = ring; this.finger = null
+  constructor(el) {
+    this.k = new Set(); this.mode = 'touch'; this.tilt = null; this.steer = 0; this.on = {}; this.finger = null
     if (matchMedia('(pointer: coarse)').matches) touchy(true)
     addEventListener('keydown', e => {
       if (/^(Enter|Space)$/.test(e.code) && e.target.closest?.('button')) return; if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); if (e.ctrlKey || e.metaKey || e.altKey) return
       if (!e.repeat) { this.k.add(e.code); this.on.key?.(e.code, e) }
     })
     addEventListener('keyup', e => e.key === 'Meta' ? this.k.clear() : this.k.delete(e.code))      // macOS sends no keyup while Cmd is down
-    addEventListener('blur', () => { this.k.clear(); this.finger = null; this.paint() })
+    addEventListener('blur', () => { this.k.clear(); this.finger = null })
     for (const n of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) el.addEventListener(n, e => { e.preventDefault(); touchy(true); const p = n === 'touchend' && e.changedTouches[0]; if (p) this.on.tap?.(p.clientX, p.clientY); this.touch(e) }, { passive: false })
   }
   touch(e) {
     const T = TRAVEL; let t = this.finger, p = [...e.targetTouches].find(p => p.identifier === t?.id)
     if (!p) { // the first finger, or the next one with its own centre. Near an edge the travel shrinks to the room that is left
-      p = e.targetTouches[0]; if (!p) { this.finger = null; return this.paint() } const x = p.clientX, y = p.clientY, room = (a, m) => clamp(a, m / 2, m)
+      p = e.targetTouches[0]; if (!p) { this.finger = null; return } const x = p.clientX, y = p.clientY, room = (a, m) => clamp(a, m / 2, m)
       t = this.finger = { id: p.identifier, x0: x, y0: y, l: room(x - 8, T.side), r: room(innerWidth - 8 - x, T.side), d: room(innerHeight - 34 - y, T.down) }; if (this.tilt !== null) this.level = this.tilt; if (e.type === 'touchstart') this.on.down?.()
     }
-    const x = p.clientX, y = p.clientY, m = x < t.x0 ? t.l : t.r; t.x0 = clamp(t.x0, x - m, x + m); t.y0 = clamp(t.y0, y - t.d, y + T.up); t.dx = x - t.x0; t.dy = t.y0 - y; this.paint()   // the centre follows, so turning back is instant
+    const x = p.clientX, y = p.clientY, m = x < t.x0 ? t.l : t.r; t.x0 = clamp(t.x0, x - m, x + m); t.y0 = clamp(t.y0, y - t.d, y + T.up); t.dx = x - t.x0; t.dy = t.y0 - y   // the centre follows, so turning back is instant
   }
   /** tilt steering; false when the phone has no motion sensor or its owner says no. Must run inside a tap: iOS shows its question then */
   async tiltOn() {
@@ -41,11 +41,6 @@ export class Input {
     }) || true; return true
   }
   tiltOff() { this.mode = 'touch'; this.tilt = null }
-  /** the ring shows under the finger and fades when it lifts */
-  paint() {
-    const t = this.finger, c = this.ring, s = c.style; c.classList.toggle('on', !!t); if (!t) return
-    const q = thumb(t, this.mode !== 'tilt'); s.transform = `translate(${t.x0}px, ${t.y0}px)`; s.setProperty('--x', t.dx + 'px'); s.setProperty('--y', -t.dy + 'px'); s.setProperty('--up', q.punch); s.setProperty('--down', q.brake)
-  }
   /** first connected gamepad: left stick carves, right trigger or A punches, left trigger or B brakes */
   pad() {
     const p = navigator.getGamepads?.().find?.(p => p?.connected && p.mapping === 'standard'); if (!p) return null

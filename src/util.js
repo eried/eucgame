@@ -2,6 +2,8 @@ export const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x
 export const lerp = (a, b, t) => a + (b - a) * t
 export const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t) }
 export const damp = (a, b, rate, dt) => lerp(a, b, 1 - Math.exp(-rate * dt))
+/** moves o[k] to a target with a soft start and a soft stop; w: how quick, 1/s */
+export const glide = (o, k, to, w, dt) => { const v = o[k + 'V'] || 0, x = o[k] - to, e = Math.exp(-w * dt), t = (v + w * x) * dt; o[k + 'V'] = (v - w * t) * e; return o[k] = to + (x + t) * e }
 export const wrapAngle = a => { a = (a + Math.PI) % (2 * Math.PI); return a < 0 ? a + Math.PI : a - Math.PI }
 export const rng = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
 const hash = (x, y) => { let h = Math.imul(x, 374761393) + Math.imul(y, 668265263); h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296 }

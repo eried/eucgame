@@ -14,7 +14,7 @@ export class Post {
     const pInv = uniform(camera.projectionMatrixInverse), cw = uniform(camera.matrixWorld), prev = this.prev = uniform(new THREE.Matrix4()), shutter = this.shutter = uniform(1), aspect = this.aspect = uniform(1.7)
     // things that move with their own speed: capsule foot (xyz, radius), top offset by height, and velocity * frame time
     this.mp = Array.from({ length: MOVERS }, () => new THREE.Vector4(0, -999, 0, 1)); this.mv = Array.from({ length: MOVERS }, () => new THREE.Vector4()); this.mg = Array.from({ length: MOVERS }, () => new THREE.Vector4()); const mp = uniformArray(this.mp, 'vec4'), mv = uniformArray(this.mv, 'vec4'), mg = uniformArray(this.mg, 'vec4')
-    this.sun = uniform(new THREE.Vector3()); this.fade = uniform(1); this.hurt = uniform(0); this.expo = uniform(.95); this.dof = uniform(0); this.dofN = uniform(28, 'int'); this.eye = uniform(new THREE.Vector2(.5, .42)); this.rush = uniform(0); this.cap = uniform(.055); this.speed = 0; this.focus = uniform(new THREE.Vector2(.55, 2.6)) // sharp up to x metres, fully soft from y
+    this.sun = uniform(new THREE.Vector3()); this.fade = uniform(1); this.hurt = uniform(0); this.expo = uniform(.95); this.dof = uniform(0); this.dofN = uniform(28, 'int'); this.eye = uniform(new THREE.Vector2(.5, .42)); this.rush = uniform(0); this.split = uniform(0); this.cap = uniform(.055); this.speed = 0; this.focus = uniform(new THREE.Vector2(.55, 2.6)) // sharp up to x metres, fully soft from y
 
     // rgb + how much this pixel belongs to the player (kept sharp), velocity in the second picture
     const vel = Fn(() => {
@@ -39,7 +39,9 @@ export class Post {
       return vec4(s.div(n), 1)
     })()
     const B = rtt(blur), glow = this.bloom = bloom(B, .17, .72, 1.25)
-    let out = B.rgb.add(glow.rgb).add(glow.rgb.mul(vec3(.34, .09, .02))) // the red fringe film gets around bright light
+    // at speed the lens pulls red and blue apart, only near the edges
+    const fringe = Fn(() => { const q = uv(), e = q.sub(this.eye), k = this.split.mul(smoothstep(.10, .60, dot(e, e))), c = B.sample(q).rgb.toVar(); If(this.split.greaterThan(1e-4), () => { c.r.assign(B.sample(q.sub(e.mul(k))).r); c.b.assign(B.sample(q.add(e.mul(k))).b) }); return c })()
+    let out = fringe.add(glow.rgb).add(glow.rgb.mul(vec3(.34, .09, .02))) // the red fringe film gets around bright light
     if (rays) {
       const R = rtt(Fn(() => { // light streaming past hills and trees
         const q = uv(), to = this.sun.xy.sub(q), j = interleavedGradientNoise(screenCoordinate), s = float(0).toVar()
