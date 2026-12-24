@@ -33,5 +33,5 @@ export class Rush {
     const o = this.o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 21; o.visible = false; scene.add(o)
   }
   /** v: speed, 0 = off */
-  step(cam, r, v) { this.o.visible = v > 6; if (v <= 6) return; const q = Math.min(1, (v - 6) / 20); this.amt.value = q * .34; this.vel.value.set(Math.sin(r.heading), 0, -Math.cos(r.heading)).multiplyScalar(v / 48); this.mid.value.copy(cam.position).addScaledVector(this.vel.value.clone().normalize(), 3.4); this.mid.value.y += .5 }
+  step(cam, r, v) { this.o.visible = v > 6 || !!this.warm; if (v <= 6) return; const q = Math.min(1, (v - 6) / 20); this.amt.value = q * .34; this.vel.value.set(Math.sin(r.heading), 0, -Math.cos(r.heading)).multiplyScalar(v / 48); this.mid.value.copy(cam.position).addScaledVector(this.vel.value.clone().normalize(), 3.4); this.mid.value.y += .5 }
 }

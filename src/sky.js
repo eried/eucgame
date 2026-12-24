@@ -63,16 +63,17 @@ export function makeSun(scene, { near = 2048, far = 8192 } = {}) {
     const s = new THREE.DirectionalLight().shadow; s.mapSize.set(w, h); Object.assign(s.camera, { left: -r, right: r, top: t, bottom: -t, near: n, far: f }); s.camera.updateProjectionMatrix()
     p.shadow = s; scene.add(p, p.target); return p
   }
-  const N = mk(near, near, 27, 27, 1, 130), F = mk(far, far / 4, 1000, 250, 1, 2600)
+  // the big map lies along the road as the sun sees it: 20 cm a texel, fine enough for the shadow of a rail or a post
+  const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), SUN).normalize(), up = new THREE.Vector3().crossVectors(SUN, right), q = new THREE.Vector3(), fine = far >= 8192, mid = new THREE.Vector3().addScaledVector(right, 57).addScaledVector(up, 40)
+  const N = mk(near, near, 27, 27, 1, 130), F = mk(far, fine ? far / 4 : far / 2, 800, 200, 1, 2600)
   N.shadow.bias = -.00022; N.shadow.camera.layers.set(NEAR); N.shadow.normalBias = .02; N.shadow.radius = 1.6
-  F.shadow.bias = -.0012; F.shadow.normalBias = .35; F.shadow.radius = 1.2
+  F.shadow.bias = fine ? -.000154 : -.00021; F.shadow.normalBias = fine ? .10 : .12; F.shadow.radius = fine ? 1.4 : 1.2
   F.shadow.camera.layers.set(STATIC); F.shadow.autoUpdate = false; F.shadow.needsUpdate = true
-  F.position.copy(SUN).multiplyScalar(1300).add(new THREE.Vector3(0, 45, 0)); F.target.position.set(0, 45, 0); F.target.updateMatrixWorld(); F.updateMatrixWorld()
+  F.position.copy(mid).addScaledVector(SUN, 1300); F.target.position.copy(mid); F.target.updateMatrixWorld(); F.updateMatrixWorld()
   sun.position.copy(SUN).multiplyScalar(100); sun.shadow.shadowNode = min(shadow(N, N.shadow), shadow(F, F.shadow))
 
-  const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), SUN).normalize(), up = new THREE.Vector3().crossVectors(SUN, right), q = new THREE.Vector3()
   return {
-    sun, N, F,
+    sun, N, F, right, up, dir: SUN,
     /** keep the small map on the rider, snapped to its own texels so edges don't crawl */
     follow(p) {
       const t = 54 / near, a = Math.round(p.dot(right) / t) * t, b = Math.round(p.dot(up) / t) * t, c = p.dot(SUN)

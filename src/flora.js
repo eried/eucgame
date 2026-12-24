@@ -1,11 +1,11 @@
 // Trees, bushes, grass, rocks, guard rails, posts.
 import * as THREE from 'three/webgpu'
-import { Fn, float, vec2, vec3, vec4, attribute, texture, positionLocal, positionWorld, normalLocal, normalView, normalWorld, cameraViewMatrix, cameraPosition, positionViewDirection, normalize, dot, pow, max, min, mix, smoothstep, saturate, sin, cos, time, varying, length, uv, uniform, instanceIndex, diffuseColor, modelWorldMatrix, mat3, hash, fwidth, cameraProjectionMatrix, screenSize, positionGeometry, abs, mx_noise_float } from 'three/tsl'
+import { Fn, float, vec2, vec3, vec4, attribute, texture, positionLocal, positionWorld, normalLocal, normalView, normalWorld, cameraViewMatrix, cameraPosition, positionViewDirection, normalize, dot, pow, max, min, mix, smoothstep, saturate, sin, cos, time, varying, length, uv, uniform, instanceIndex, diffuseColor, modelWorldMatrix, mat3, hash, fract, fwidth, interleavedGradientNoise, referenceAttribute, cameraProjectionMatrix, screenSize, positionGeometry, abs, mx_noise_float } from 'three/tsl'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as R from './road.js'
 import { rng, clamp, lerp, smooth, noise } from './util.js'
-import { STATIC, sunDir } from './sky.js'
+import { STATIC, NEAR, sunDir } from './sky.js'
 import { groundLook } from './terrain.js'
 import { makeRoadside } from './roadside.js'
 
@@ -45,7 +45,26 @@ function cells(scene, items, size, parts, { cast = true, still = true, reach = 1
   return out
 }
 
-export async function makeFlora(scene, T, load, { grass = 1, trees = 1 } = {}) {
+/** trees: one list per plant part, refilled with what the picture and the small shadow map really see. parts: [{ geo, mat, from, to }], shade: [[geo, mat]] */
+export function herd(scene, items, parts, shade, small) {
+  const n = items.length, A = new Float32Array(n * 16), M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3(), g0 = parts[0].geo; g0.computeBoundingSphere(); const cy = g0.boundingSphere.center.y, R0 = Math.max(g0.boundingSphere.radius, cy)
+  items.forEach((it, i) => M.compose(v.set(it.x, it.y, it.z), q.setFromEuler(e.set(0, it.r, 0)), s.setScalar(it.s)).toArray(A, i * 16))
+  const mk = (geo, mat, layer) => { const im = new THREE.InstancedMesh(geo, mat, n); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.count = 0; im.frustumCulled = im.matrixAutoUpdate = false; im.receiveShadow = !layer; im.castShadow = !!layer; im.layers.set(layer); im.userData.own = true; scene.add(im); return im }
+  const L = parts.map(p => mk(p.geo, p.mat, 0)), N = small ? shade.map(([g, m]) => mk(g, m, NEAR)) : [], B = shade.map(([g, m]) => { const im = mk(g, m, STATIC); im.instanceMatrix.array.set(A); im.count = n; return im }), at = new Int32Array(L.length)
+  const copy = (im, i, k) => { const O = im.instanceMatrix.array; for (let j = 0, a = i * 16, b = k * 16; j < 16; j++) O[b + j] = A[a + j] }, sent = (im, k) => { im.count = k; im.visible = k > 0; if (k) { im.instanceMatrix.clearUpdateRanges(); im.instanceMatrix.addUpdateRange(0, k * 16); im.instanceMatrix.needsUpdate = true } }
+  return { L, N, B, fill(eye, planes, box, scale) {
+    at.fill(0); let sh = 0
+    for (let i = 0, a = 0; i < n; i++, a += 16) {
+      const k = A[a + 5], r = R0 * k, x = A[a + 12], y = A[a + 13] + cy * k, z = A[a + 14], dx = x - eye.x, dz = z - eye.z, d = Math.sqrt(dx * dx + dz * dz); let on = true
+      for (let p = 0; p < 4; p++) { const f = planes[p]; if (f.normal.x * x + f.normal.y * y + f.normal.z * z + f.constant < -r - 3 - d * .04) { on = false; break } }
+      if (on) for (let p = 0; p < L.length; p++) { const o = parts[p]; if (d >= (o.from || 0) * scale && d < o.to * scale) copy(L[p], i, at[p]++) }
+      if (small && d < 170) { const { t, right: u, up: w, sun: c } = box, X = x - t.x, Y = y - t.y, Z = z - t.z; if (Math.abs(X * u.x + Y * u.y + Z * u.z) < 28 + r && Math.abs(X * w.x + Y * w.y + Z * w.z) < 28 + r && Math.abs(X * c.x + Y * c.y + Z * c.z) < 70 + r) { for (const m of N) copy(m, i, sh); sh++ } }
+    }
+    L.forEach((m, p) => sent(m, at[p])); N.forEach(m => sent(m, sh))
+  } }
+}
+
+export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 1, small = true } = {}) {
   const tex = async (u, s) => { const t = await load(u, s); t.flipY = false; t.anisotropy = 4; return t }
   const P = async (id, bark) => {
     const [g, d, n, bd, bn] = await Promise.all([gl.loadAsync(`assets/plants/${id}.glb`), tex(`assets/plants/${id}_d.webp`, true), tex(`assets/plants/${id}_n.jpg`), bark && tex(`assets/plants/${id}_bd.jpg`, true), bark && tex(`assets/plants/${id}_bn.jpg`)])
@@ -59,12 +78,12 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1 } = {}) {
   const leafMat = (p, tint, through, sway, cut = .42, deepest = .42) => {
     // baked pictures are stored bottom-up in card space
     const m = new LeafMaterial({ side: THREE.DoubleSide }, through), at = attribute('color', 'vec3'), t = texture(p.d, vec2(uv().x, uv().y.oneMinus())).bias(-.8)
-    const deep = varying(at.x), rnd = varying(hash(instanceIndex))
+    const spot = referenceAttribute('instanceMatrix', 'mat4').element(3), deep = varying(at.x), rnd = varying(hash(spot.x.add(3000).mul(16).floor().add(spot.z.add(3000).mul(16).floor().mul(7919))))
     m.colorNode = vec4(t.rgb.mul(tint).mul(mix(deepest, 1.12, deep)).mul(mix(vec3(.82, .86, .8), vec3(1.2, 1.1, .92), rnd)), 1)
     m.opacityNode = saturate(t.a.sub(cut).div(max(fwidth(t.a), .06)).add(.5)); m.alphaTest = .02; m.alphaToCoverage = true
-    const nm = texture(p.n, vec2(uv().x, uv().y.oneMinus())).xyz.mul(2).sub(1)
-    const soft = normalize(varying(normalLocal))                 // crown direction, turned by the instance matrix
-    m.normalNode = rot(normalize(mix(soft, nm, .35)))
+    m.maskShadowNode = texture(p.d, vec2(uv().x, uv().y.oneMinus())).a.greaterThan(interleavedGradientNoise(uv().mul(2048).floor()).mul(.7).add(.15))   // the shadow pass does not read opacityNode; without this every card casts a full rectangle
+    const soft = normalize(varying(normalLocal)), nm = p.n && texture(p.n, vec2(uv().x, uv().y.oneMinus())).xyz.mul(2).sub(1)                 // crown direction, turned by the instance matrix
+    m.normalNode = rot(nm ? normalize(mix(soft, nm, .35)) : soft)
     m.emissiveNode = m.colorNode.rgb.mul(hemi(soft)).mul(mix(.35, 1, deep))
     const w = sin(time.mul(1.7).add(positionWorld.x.mul(.21)).add(at.z.mul(6.28))).mul(sway).mul(at.y).mul(at.x.add(.2))
     m.positionNode = positionLocal.add(vec3(w, w.mul(.3), w.mul(.6)))
@@ -116,32 +135,41 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1 } = {}) {
     else if (u > .80) { const [x, z, y, e] = at(R.HALF + 2.35 + v * v * 1.5); if (e < 2.2) continue; const s2 = .08 + w * w * .42; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .25 }) }
   }
   const all = []
-  for (const k of ['firA', 'firB', 'oakA', 'oakB']) all.push(...cells(scene, L[k], 200, K[k]))
+  // from ~400 m a tree is two crossed pictures: 4 triangles instead of 1400
+  const farT = await tex('assets/plants/trees_far.webp', true), thinB = new Uint16Array(await (await fetch('assets/plants/trunks_thin.bin')).arrayBuffer()), TILE = { firA: [0, 0, 128, 256], firB: [256, 0, 128, 256], oakA: [0, 256, 128, 128], oakB: [256, 256, 128, 128] }
+  const crossed = (cards, [x, y, w, h]) => { cards.computeBoundingBox(); const b = cards.boundingBox, hw = Math.max(-b.min.x, b.max.x, -b.min.z, b.max.z), t = b.max.y, P = [], N = [], U = [], C = [], I = []
+    for (const v of [0, 1]) { for (const [a, c] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { P.push(v ? 0 : a * hw, c * t, v ? -a * hw : 0); N.push(v ? 0 : a * .8, .25 + c * .5, v ? -a * .8 : 0); U.push((x + v * w + (a + 1) / 2 * w) / 512, 1 - (y + (1 - c) * h) / 384); C.push(.7, c, 0) } const o = v * 4; I.push(o, o + 1, o + 2, o, o + 2, o + 3) }
+    const g = new THREE.BufferGeometry(); for (const [k, a, n] of [['position', P, 3], ['normal', N, 3], ['uv', U, 2], ['color', C, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); g.setIndex(I); return g }
+  const farMat = (tint, thr) => { const m = leafMat({ d: farT }, tint, thr, 0, .35, 1.12); m.receivedShadowPositionNode = positionWorld.add(sunDir.mul(3)); return m }, fF = farMat(fir, vec3(.9, 1, .35)), fO = farMat(oak, vec3(1.5, 1.35, .4)); let at0 = 4
+  const thin = (g, n) => { const q = new THREE.BufferGeometry(); for (const k in g.attributes) q.setAttribute(k, g.attributes[k]); q.setIndex(new THREE.BufferAttribute(thinB.slice(at0, at0 += n), 1)); return q }
+  const herds = ['firA', 'firB', 'oakA', 'oakB'].map((k, i) => { const [c, t] = K[k]   // the picture stands in the middle of the crown, light is taken nearer the sun side
+    return herd(scene, L[k], [{ geo: c.geo, mat: c.mat, to: 400 }, { geo: t.geo, mat: t.mat, to: 60 }, { geo: thin(t.geo, thinB[i]), mat: t.mat, from: 60, to: 400 }, { geo: crossed(c.geo, TILE[k]), mat: i < 2 ? fF : fO, from: 400, to: 1e9 }], [[c.geo, c.mat], [t.geo, t.mat]], small) })
   for (const k of ['bushA', 'bushB', 'bushC']) all.push(...cells(scene, L[k], 120, K[k], { reach: 260 }))
   const rockMats = rocks.map(q => { const m = new THREE.MeshStandardNodeMaterial({ roughness: .95 }); m.map = q.d; m.normalMap = q.n; m.color.set(0xcdbca6); return m })
   ;['r0', 'r1', 'r2'].forEach((k, i) => all.push(...cells(scene, L[k], 160, [{ geo: rocks[i].geo, mat: rockMats[i] }], { reach: 320 })))
 
   // ---- grass: clumps of bent blades. A blade is a line; the shader makes it 2 to 5 mm wide, and never thinner than a pixel, so far grass does not flicker
-  const blades = (n, rad, hgt, seed, wide = 1) => {
+  const blades = (n, rad, hgt, seed, keep) => {
     const q = rng(seed), P = [], N = [], C = [], I = []
     for (let i = 0; i < n; i++) {
       const a = q() * 6.283, d = Math.sqrt(q()) * rad, bx = Math.cos(a) * d, bz = Math.sin(a) * d, h = hgt * (.45 + q() * .65), t = q() * 6.283, bend = h * (.12 + q() * q() * .75), dx = Math.cos(t), dz = Math.sin(t), v = P.length / 3, hue = q()
-      for (const [k, wk] of [[0, .8], [.45, 1], [.8, .6]]) for (const sd of [-1, 1]) { P.push(bx + dx * bend * k * k, h * k * (1 - .12 * k), bz + dz * bend * k * k); N.push(dx * .4, .9, dz * .4); C.push(k, hue, sd * wk * wide) }
-      P.push(bx + dx * bend, h * .88, bz + dz * bend); N.push(dx * .4, .9, dz * .4); C.push(1, hue, 0)
+      for (const [k, wk] of [[0, .8], [.45, 1], [.8, .6]]) for (const sd of [-1, 1]) { P.push(bx + dx * bend * k * k, h * k * (1 - .12 * k), bz + dz * bend * k * k); N.push(dx * .4, .9, dz * .4); C.push(k, hue + (i < keep ? 0 : 1), sd * wk) }
+      P.push(bx + dx * bend, h * .88, bz + dz * bend); N.push(dx * .4, .9, dz * .4); C.push(1, hue + (i < keep ? 0 : 1), 0)
       I.push(v, v + 1, v + 2, v + 1, v + 3, v + 2, v + 2, v + 3, v + 4, v + 3, v + 5, v + 4, v + 4, v + 5, v + 6)
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I); return g
   }
-  const gm = new LeafMaterial({ side: THREE.DoubleSide }, vec3(1.25, 1.0, .55)), c = attribute('color', 'vec3'), rnd = varying(hash(instanceIndex))
+  const gm = new LeafMaterial({ side: THREE.DoubleSide }, vec3(1.25, 1.0, .55)), c0 = attribute('color', 'vec3'), c = vec3(c0.x, fract(c0.y), c0.z), rnd = varying(hash(instanceIndex))
   const wp = positionWorld.xz, big = varying(texture(T.noise, wp.mul(1 / 90)).level(0).g), k = varying(c.x)
   const dry = mix(vec3(.14, .10, .045), vec3(.98, .74, .38), k.pow(.8)), green = mix(vec3(.07, .08, .03), vec3(.52, .52, .20), k.pow(.8))
   gm.colorNode = mix(dry, green, smoothstep(.45, .75, big).mul(.75).add(rnd.sub(.5).mul(.35)).clamp()).mul(mix(.75, 1.15, varying(c.y)))
   const gn = normalize(varying(normalLocal)); gm.normalNode = rot(gn); gm.emissiveNode = gm.colorNode.mul(hemi(gn)).mul(k.mul(.65).add(.45))
   const gust = sin(time.mul(2.1).add(wp.x.mul(.35)).add(wp.y.mul(.22))).add(sin(time.mul(5.3).add(rnd.mul(20))).mul(.35)).mul(.05).mul(c.x.mul(c.x))
-  const fade = smoothstep(uniform(86), uniform(58), length(positionWorld.xz.sub(cameraPosition.xz)))
+  const fade = smoothstep(float(98 * reach), float(62 * reach), length(positionWorld.xz.sub(cameraPosition.xz)))
+  const close = smoothstep(float(26 * reach), float(17 * reach), length(positionWorld.xz.sub(cameraPosition.xz))), stay = mix(float(1), close, c0.y.floor())
   const eye = cameraPosition.sub(positionLocal), dist = length(eye), pixel = dist.div(cameraProjectionMatrix.element(1).element(1).mul(screenSize.y))                    // half a pixel, in metres
-  const half = max(mix(float(.0010), float(.0025), c.y), pixel.mul(.95)).mul(c.z), across = normalize(vec3(eye.z, 0, eye.x.negate()))
-  gm.positionNode = positionLocal.mul(vec3(1, fade, 1)).add(vec3(gust, 0, gust.mul(.5))).add(across.mul(half))
+  const half = max(mix(float(.0010), float(.0025), c.y), pixel.mul(.95)).mul(c.z).mul(mix(1.6, 1, close)).mul(stay), across = normalize(vec3(eye.z, 0, eye.x.negate()))
+  gm.positionNode = positionLocal.sub(vec3(0, positionGeometry.y.mul(fade.mul(stay).oneMinus()).mul(1.4), 0)).add(vec3(gust, 0, gust.mul(.5))).add(across.mul(half))
   const G = [[], []], G2 = rng(5)
   for (let s = 0; s < R.N; s += .25 / grass) for (const side of [-1, 1]) for (let j = 0; j < 9; j++) {
     const e = 1.25 + Math.pow(G2(), 1.5) * 26, ss = s + G2() * .5; R.frame(ss, o); const l = side * (R.HALF + e), x = o.x - o.tz * l, z = o.z + o.tx * l
@@ -152,7 +180,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1 } = {}) {
     const f = R.forest(x, z), tall = lerp(.55, 1.25, noise(x * .06, z * .06 + 30)) * (1 - f * .45) * (e < 2.2 ? .55 : 1)
     G[G2() < .5 ? 0 : 1].push({ x, y: y - .03, z, r: G2() * 6.283, s: .75 + G2() * .6, sy: tall })
   }
-  const gg = [[blades(26, .20, .52, 3), blades(11, .20, .52, 3, 1.6)], [blades(22, .26, .68, 4), blades(9, .26, .68, 4, 1.6)]]                       // full clumps near the eye, a third of the blades further out
+  const gg = [[blades(26, .20, .52, 3, 11), blades(11, .20, .52, 3, 11)], [blades(22, .26, .68, 4, 9), blades(9, .26, .68, 4, 9)]]                       // full clumps near the eye, a third of the blades further out
   G.forEach((l, i) => all.push(...cells(scene, l, 32, [{ geo: gg[i][0], mat: gm, reach: 26 }, { geo: gg[i][1], mat: gm, from: 26 }], { cast: false, still: false, reach: 100 })))
 
   // ---- guard rail and marker posts
@@ -192,9 +220,15 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1 } = {}) {
   // hits: small hash of solid things
   const H = new Map(); for (const q of solid) { const kx = Math.floor(q.x / 8), kz = Math.floor(q.z / 8); (H.get(kx + ',' + kz) || H.set(kx + ',' + kz, []).get(kx + ',' + kz)).push(q) }
   const near = (x, z) => { const a = []; const kx = Math.floor(x / 8), kz = Math.floor(z / 8); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const c = H.get((kx + i) + ',' + (kz + j)); if (c) a.push(...c) } return a }
-  const cen = new THREE.Vector3()
+  const cen = new THREE.Vector3(), PM = new THREE.Matrix4(), FR = new THREE.Frustum(), was = { p: new THREE.Vector3(1e9), d: new THREE.Vector3(), t: new THREE.Vector3(), f: 0 }, dir = new THREE.Vector3()
   return {
-    all, near, counts: Object.fromEntries(Object.entries(L).map(([k, v]) => [k, v.length]).concat([['grass', G[0].length + G[1].length]])),
+    all, near, herds,
+    /** fill the tree lists again when the view has moved: about 13 times a second at speed */
+    see(cam, sun, bake) {
+      for (const h of herds) for (const b of h.B) b.visible = bake; cam.updateMatrixWorld(); cam.getWorldDirection(dir); const t = sun.N.target.position; if (!bake && cam.position.distanceToSquared(was.p) < 2 && dir.dot(was.d) > .9997 && t.distanceToSquared(was.t) < 1 && Math.abs(cam.fov - was.f) < 1 && cam.aspect === was.a) return
+      was.p.copy(cam.position); was.d.copy(dir); was.t.copy(t); was.f = cam.fov; was.a = cam.aspect; FR.setFromProjectionMatrix(PM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), cam.coordinateSystem)
+      for (const h of herds) h.fill(cam.position, FR.planes, { t, right: sun.right, up: sun.up, sun: sun.dir }, reach < .7 ? .67 : 1)
+    }, counts: Object.fromEntries(Object.entries(L).map(([k, v]) => [k, v.length]).concat([['grass', G[0].length + G[1].length]])),
     /** hide cells out of reach */
     cull(eye, scale = 1) { fly(performance.now() * .001, eye); for (const m of all) { const b = m.boundingSphere || m.geometry.boundingSphere; const d = cen.copy(b.center).distanceTo(eye) - b.radius; m.visible = d < m.userData.reach * scale && !(m.userData.from && d < m.userData.from * scale) } }
   }

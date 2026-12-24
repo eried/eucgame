@@ -94,7 +94,7 @@ export function height(x, z, pr = project(x, z)) {
   const a = Math.abs(pr.lat), f = pr.f, e = a - HALF
   if (e <= 0) return f.y + f.bank * pr.lat
   const edge = f.y + f.bank * Math.sign(pr.lat) * HALF
-  const sh = edge - .05 * Math.min(e, SHOULDER) - .22 * smooth(1.2, SHOULDER, e) * (1 - smooth(SHOULDER, 3.6, e))
+  const sh = edge - .05 * Math.min(e, SHOULDER) - .055 * smooth(1.2, SHOULDER, e) * (1 - smooth(SHOULDER, 3.6, e))
   if (e <= SHOULDER) return sh
   const o = e - SHOULDER, B = land(x, z)
   const rough = (noise(x * .35, z * .35) - .5) * .5 * smooth(0, 5, o)
