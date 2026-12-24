@@ -35,7 +35,7 @@ A gamepad works too. Esc or the phone's back key opens the small menu: ride on, 
 - `src/rider.js`: the rider. Colours are in `LOOKS` at the top of the materials.
 - `tools/bake-gio.mjs`: makes Gio's motocross helmet, goggles and sun peak (`public/assets/rider/gio.bin`). Its paint is `motocross()` in `src/rider.js`.
 - `src/board.js`: the podium and the list after a lap, and behind "Best lap" on the phone. Laps stay in the browser; with the crew pass in EUC Planet the best ones also go to [EUC Stats](https://github.com/eried/eucstats) (`services/game.py` there).
-- `npm run check`: builds the game and makes sure it starts, rides, falls and ends a lap in Chrome. Run it before every push. Needs Playwright.
+- `npm run check`: builds the game and makes sure it starts, rides, falls and ends a lap in Chrome, and that the cards fit on every screen, also sideways. Run it before every push. Needs Playwright.
 - `npm test`: rides laps and causes each kind of crash, no screen needed.
 - `npm run assets`: rebuilds `public/assets` from polyhaven.com. Needs Playwright for the plants. `tools/pack-low.mjs` makes the half-size set phones load.
 - `tools/hear.cjs`: records the game's sound to a WAV file, for checking it without speakers.
