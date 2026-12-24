@@ -63,10 +63,10 @@ export class Ragdoll {
     this.b.forEach((b, i) => { const off = V().copy(b.com).sub(V(...PARTS[i].a)); b.q.copy(q[i]); b.p.copy(off).applyQuaternion(b.q).add(p[i]); const old = off.applyQuaternion(pr.q[i]).add(pr.p[i]); b.v.copy(b.p).sub(old).multiplyScalar(1 / dt).clampLength(0, ride.v + 6); if (b.v.distanceTo(base) > 5) b.v.copy(base); b.w.set(0, 0, 0) })
     const w = this.wheel; w.q.copy(ride.wheelQ); w.p.copy(w.com).applyQuaternion(w.q).add(V(ride.x, ride.y, ride.z)); w.v.copy(base); w.w.set(0, 0, 0)
     const all = f => this.b.forEach(f), y0 = ride.y, side = Math.sign(ride.roll) || (Math.random() < .5 ? -1 : 1)
-    this.kind = crash.why; this.t = 0; this.effort = 1; this.still = 0; this.hits = []; this.slide = 0; this.pose = 'brace'; this.cool = 0; for (const b of this.all) b.railSide = -1
+    this.kind = crash.why; this.t = 0; this.effort = 1; this.still = 0; this.hits = []; this.slide = 0; this.pose = 'brace'; for (const b of this.all) b.railSide = -1
     const spinBody = (axis, rate, about) => all(b => { b.w.addScaledVector(axis, rate); b.v.add(V().crossVectors(axis, V().subVectors(b.p, about)).multiplyScalar(rate)) }), foot = V(ride.x, ride.y + .2, ride.z)
     switch (crash.why) {
-      case 'cutout': case 'landing': spinBody(rt, -2.6 - ride.v * .05, foot); w.v.multiplyScalar(.80); w.w.addScaledVector(rt, -5 + Math.random() * 2).addScaledVector(fw, side * 1.5); break                                       // face first, over the front
+      case 'cutout': case 'landing': spinBody(rt, -2.6 - ride.v * .05, foot); w.v.multiplyScalar(.97).y += 1.2 + ride.v * .07; w.w.addScaledVector(rt, -6 - ride.v * .5).addScaledVector(fw, side * 1.5); break                                       // face first, over the front
       case 'wobble': spinBody(fw, side * 2.2, foot); spinBody(V(0, 1, 0), -side * 3.2, this.b[0].p); all(b => { b.v.addScaledVector(rt, side * 1.9); b.v.y += .9 }); w.v.multiplyScalar(.9).addScaledVector(rt, -side * 2.4); w.w.set(0, side * 11, 0).addScaledVector(fw, side * -5); this.pose = 'star'; break
       case 'scrape': case 'washout': spinBody(fw, side * 1.9, foot); w.v.addScaledVector(rt, -side * 2.0); w.w.addScaledVector(fw, -side * 3.5).y += side * 4; this.pose = 'star'; break                                                         // low side
       case 'rail': all(b => { if (b.p.y - y0 < .9) b.v.multiplyScalar(.45) }); spinBody(rt, -1.5, foot); spinBody(fw, crash.side * Math.min(2.6, .6 + crash.into * .35), foot); w.v.multiplyScalar(.35).addScaledVector(rt, -crash.side * 2.2).y += .8; w.w.addScaledVector(rt, -4).addScaledVector(fw, crash.side * 3); break  // over the rail
@@ -77,7 +77,7 @@ export class Ragdoll {
   }
   /** cars: [{x,y,z,h,hw,hl,hh,vx,vz}] boxes near the crash; solids: trees and rocks */
   step(dt, cars, solids) {
-    const n = 12, h = dt / n; this.t += dt; this.hits.length = 0; this.cool -= dt
+    const n = 12, h = dt / n; this.t += dt; this.hits.length = 0
     const sp = this.b[0].v.length(), low = this.b[1].contact > 0 || this.b[0].contact > 0
     if (this.t > .35 && low && this.pose !== 'tuck') this.pose = 'tuck'; if (this.pose === 'tuck' && sp < 3.2) this.pose = 'star'
     this.effort = lerp(.05, 1, smooth(.6, 4, sp)) * (1 - smooth(3.5, 6, this.t) * .85); this.still = sp < .35 ? this.still + dt : 0
@@ -106,7 +106,7 @@ export class Ragdoll {
     const list = []
     for (const b of this.all) for (const c of b.c) {
       const w = b.at(c.o, V()), pr = R.project(w.x, w.z, b.s); b.s = pr.s; const gy = R.height(w.x, w.z, pr), hard = Math.abs(pr.lat) < R.HALF + .1
-      if (w.y - c.r < gy + .3) { const n = R.normalAt(w.x, w.z, b.s, { x: 0, y: 1, z: 0 }), d = (gy - w.y) * n.y + c.r; if (d > 0) this.touch(list, b, w, V(n.x, n.y, n.z), d, c.r, hard ? (c.tyre ? .75 : .52) : .8, h, null) }
+      if (w.y - c.r < gy + .3) { const n = R.normalAt(w.x, w.z, b.s, { x: 0, y: 1, z: 0 }), d = (gy - w.y) * n.y + c.r; if (d > 0) this.touch(list, b, w, V(n.x, n.y, n.z), d, c.r, hard ? (c.tyre ? .75 : .52) : .8, h, null, c.tyre) }
       if (Math.abs(Math.abs(pr.lat) - R.RAIL_LAT) < .22 + c.r && R.railAt(pr.s, pr.lat)) { const f = pr.f, sd = Math.sign(pr.lat), top = f.y + f.bank * sd * R.HALF + .70, e = Math.abs(pr.lat) - R.RAIL_LAT; if (w.y < top) { const from = b.railSide || -1, d = c.r + .04 - e * from; if (d > 0 && d < .4) this.touch(list, b, w, V(-f.tz * sd * from, 0, f.tx * sd * from), d, c.r, .35, h, null) } else if (b.railSide = e < 0 ? -1 : 1, w.y - c.r < top + .02 && Math.abs(e) < .1) this.touch(list, b, w, V(0, 1, 0), top + .02 - w.y + c.r, c.r, .35, h, null) }
       for (const q of solids) { const dx = w.x - q.x, dz = w.z - q.z, d = Math.hypot(dx, dz); if (d < q.r + c.r && (q.kind === 'tree' || w.y < gy + q.r * 1.1)) this.touch(list, b, w, V(dx / d, 0, dz / d), q.r + c.r - d, c.r, .5, h, null) }
       for (const q of cars) { const s = Math.sin(q.h), k = Math.cos(q.h), dx = w.x - q.x, dz = w.z - q.z, lx = dx * k + dz * s, lz = -dx * s + dz * k, roof = Math.abs(lz + .2) < q.hl * .45 ? q.hh : q.hh * .62, ly = w.y - q.y   // local: x right, z back
@@ -118,15 +118,15 @@ export class Ragdoll {
     for (const j of this.joints) { const b0 = this.b[j.p], b1 = this.b[j.i]; a4.subVectors(b1.w, b0.w).multiplyScalar(Math.min(1, h * (5 + 10 * ef))); pair(b0, b1, a4, 0, h, null, null, true) }
     for (const k of list) { // friction and bounce on velocities
       const b = k.b, r = V().subVectors(k.at, b.p), u = V().crossVectors(b.w, r).add(b.v); if (k.cv) u.sub(k.cv)
-      const vn = u.dot(k.n), t = u.clone().addScaledVector(k.n, -vn), vt = t.length()
+      const vn = u.dot(k.n), t = u.clone().addScaledVector(k.n, -vn), ax = k.tyre && V(1, 0, 0).applyQuaternion(b.q); if (ax && Math.abs(ax.dot(k.n)) < .8) { const go = V().crossVectors(ax, k.n).normalize(); t.addScaledVector(go, -t.dot(go) * .96) } const vt = t.length()   // a tyre rolls on, it only drags sideways
       if (vt > 1e-4) { const dv = Math.min(k.mu * k.f / (h * h) * h * b.invMass(t.clone().multiplyScalar(1 / vt), k.at), vt); pair(b, null, t.multiplyScalar(-dv / vt), 0, h, k.at, null, true) }
-      const e = k.vn < -1.2 ? (b.wheel ? .32 : .12) : 0, dn = -vn + Math.max(-e * k.vn, 0); if (dn > 0 || vn > 0) pair(b, null, V().copy(k.n).multiplyScalar(dn), 0, h, k.at, null, true)
-      if (k.vn < -1.8 && this.cool <= 0) { this.hits.push({ p: k.at, v: -k.vn, part: b.wheel ? 'wheel' : b.name }); this.cool = .05 }
+      const e = k.vn < -1.2 ? (b.wheel ? .45 : .12) : 0, dn = -vn + Math.max(-e * k.vn, 0); if (dn > 0 || vn > 0) pair(b, null, V().copy(k.n).multiplyScalar(dn), 0, h, k.at, null, true)
+      if (k.vn < -1.8) { const o = this.hits.find(o => o.b === b); if (o) { if (-k.vn > o.v) { o.v = -k.vn; o.p = k.at; o.tyre = k.tyre } } else if (!(b.quiet > this.t)) { b.quiet = this.t + .12; this.hits.push({ b, p: k.at, v: -k.vn, part: b.wheel ? 'wheel' : b.name, tyre: !!k.tyre }) } }   // the hardest touch of each part
     }
   }
-  touch(list, b, w, n, d, r, mu, h, cv) {
+  touch(list, b, w, n, d, r, mu, h, cv, tyre) {
     const at = V().copy(w).addScaledVector(n, -r), v = V().crossVectors(b.w, V().subVectors(at, b.p)).add(b.v); if (cv) v.sub(cv); const vn = v.dot(n)
-    const dd = Math.min(d, .012 + Math.max(0, -vn) * h * 1.2), f = pair(b, null, V().copy(n).multiplyScalar(dd), 0, h, at); list.push({ b, at, n, f, mu, vn, cv }); b.contact = 1
+    const dd = Math.min(d, .012 + Math.max(0, -vn) * h * 1.2), f = pair(b, null, V().copy(n).multiplyScalar(dd), 0, h, at); list.push({ b, at, n, f, mu, vn, cv, tyre }); b.contact = 1
   }
   /** write part transforms back for the mesh */
   out(pose) { this.b.forEach((b, i) => { pose.q[i].copy(b.q); pose.p[i].set(PARTS[i].a[0], PARTS[i].a[1], PARTS[i].a[2]).sub(b.com).applyQuaternion(b.q).add(b.p) }); return pose }

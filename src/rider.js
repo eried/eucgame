@@ -47,7 +47,7 @@ export async function loadRider(url = 'assets/rider/rider.bin') {
 
 // change these to dress the riders: gloss 0 = matt cloth, 1 = polished leather and lacquer
 export const SKIN = 0xb9917f, LOOKS = {
-  black: { main: 0x16181d, trim: 0x262930, light: 0x5a6069, shell: 0x07080a, sole: 0x17181a, pants: 0x17191e, armor: 0x101215, gloss: 1 },
+  black: { main: 0x1f2228, trim: 0x2f333b, light: 0x5a6069, shell: 0x101216, sole: 0x1d1e20, pants: 0x212429, armor: 0x14161a, gloss: 1 },
   white: { main: 0xd8d6cf, trim: 0x0f6f8c, light: 0x16181c, pants: 0x23262b, armor: 0x2f8aa3, skin: 0x7a4d36, gloss: 0 },
 }
 

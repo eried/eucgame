@@ -66,25 +66,27 @@ function paint(kind) {
 }
 const COLORS = [0xb9bdc0, 0x7c1518, 0x1d3557, 0xe6e3da, 0x2b2d30, 0x47614a, 0xb57b28, 0x5d7f9c]
 
+/** seeded, so every lap meets the same traffic */
 export class Traffic {
   constructor(scene, n = 7) {
     const tyre = new THREE.MeshStandardNodeMaterial({ color: 0x131313, roughness: .9 }), alloy = new THREE.MeshStandardNodeMaterial({ color: 0x9a9da0, roughness: .32, metalness: .85 }), dark = new THREE.MeshStandardNodeMaterial({ color: 0x0c0c0d, roughness: .7 }), plastic = new THREE.MeshStandardNodeMaterial({ color: 0x17181a, roughness: .72 }), r = this.r = rng(42)
     this.cars = Array.from({ length: n }, (_, i) => {
       const kind = ['sedan', 'suv', 'pickup'][i % 3], g = carGeo(kind), o = new THREE.Group(), body = new THREE.Mesh(g.body, paint(kind)), color = new THREE.Color(COLORS[i % COLORS.length]), brake = { get value() { return body.userData.brake }, set value(v) { body.userData.brake = v } }; body.userData.color = color; body.userData.brake = 0; body.castShadow = body.receiveShadow = true; const trim = new THREE.Mesh(g.trim, plastic), mirror = new THREE.Mesh(g.mirror, mirrorPaint()); mirror.userData.color = color; mirror.castShadow = trim.receiveShadow = true; o.add(body, trim, mirror)
       const wheels = []; for (const z of g.K.axle) for (const s of [-1, 1]) { const w = new THREE.Group(), a = new THREE.Mesh(g.wheel, tyre), b = new THREE.Mesh(g.rim, alloy); a.castShadow = true; w.add(a, b, new THREE.Mesh(g.drum, dark)); w.position.set(s * (g.K.hw - .12), g.K.wr, z); o.add(w); wheels.push(w) }
-      scene.add(o); return { o, wheels, brake, kind, K: g.K, hw: g.K.hw, hl: g.len, hh: g.K.roof, dir: i % 5 < 2 ? 1 : -1, s: 0, lat: 0, v: 14, base: 12 + r() * 4, spin: 0, horn: 0, x: 0, y: 0, z: 0, h: 0, vx: 0, vz: 0 }
+      scene.add(o); return { i, o, wheels, brake, kind, K: g.K, hw: g.K.hw, hl: g.len, hh: g.K.roof, dir: i % 5 < 2 ? 1 : -1, s: 0, lat: 0, v: 14, base: 12 + r() * 4, spin: 0, horn: 0, x: 0, y: 0, z: 0, h: 0, vx: 0, vz: 0 }
     })
   }
-  reset(s) { let a = 90, b = 60; for (const c of this.cars) { if (c.dir > 0) { c.s = s + a; a += 260 + this.r() * 120 } else { c.s = s + b; b += 120 + this.r() * 140 } c.s = (c.s % R.N + R.N) % R.N; c.v = c.base; c.horn = 0; c.hurt = false; this.place(c, 0) } }
+  reset(s, again) { if (!again) this.r = rng(42); let a = 90, b = 60; for (const c of this.cars) { if (c.dir > 0) { c.s = s + a; a += 260 + this.r() * 120 } else { c.s = s + b; b += 120 + this.r() * 140 } c.s = (c.s % R.N + R.N) % R.N; c.v = c.base; c.horn = 0; c.hurt = false; this.place(c, 0) } }
   place(c, dt) {
-    const f = R.frame(c.s), lat = c.lat = R.LANE * c.dir * 1.02; c.x = f.x - f.tz * lat; c.z = f.z + f.tx * lat; c.y = f.y + f.bank * lat; c.h = Math.atan2(f.tx, -f.tz) + (c.dir < 0 ? Math.PI : 0); c.vx = f.tx * c.v * c.dir; c.vz = f.tz * c.v * c.dir
+    const f = R.frame(c.s), lat = c.lat = c.dir * (R.LANE * 1.02 - .32 * (1 + Math.sin(c.s * .021 + c.i * 2.4)));   // real drivers wander toward the middle line
+    c.x = f.x - f.tz * lat; c.z = f.z + f.tx * lat; c.y = f.y + f.bank * lat; c.h = Math.atan2(f.tx, -f.tz) + (c.dir < 0 ? Math.PI : 0); c.vx = f.tx * c.v * c.dir; c.vz = f.tz * c.v * c.dir
     c.o.position.set(c.x, c.y, c.z); c.o.rotation.set(Math.atan(f.grade) * c.dir, -c.h, -Math.atan(f.bank) * c.dir + clamp(f.curv * c.v * c.v * .003 * c.dir, -.03, .03), 'YXZ'); c.spin -= c.v * dt / c.K.wr; for (const w of c.wheels) w.rotation.x = c.spin
   }
   /** riders: rides to avoid; crashed: brake to a stop near s */
   step(dt, me, others, crashed) {
     for (const c of this.cars) {
       let want = c.base * (1 - clamp(Math.abs(R.frame(c.s + 14 * c.dir).curv) * 14, 0, .42)); c.horn = Math.max(0, c.horn - dt)
-      for (const r of [me, ...others]) { let d = (r.s - c.s) * c.dir; if (d > R.N / 2) d -= R.N; if (d < -R.N / 2) d += R.N; if (d > 0 && d < 45 && Math.abs(r.lat - c.lat) < 1.9) { const rv = c.dir > 0 ? r.v : 0, gap = d - c.hl - 2.5; if (c.dir > 0 || crashed) want = Math.min(want, rv + clamp(gap * .5, -4, 20)); else { if (d < 38 && !c.horn) c.horn = 2.5, c.honk = true; want = Math.min(want, 7) } } }
+      for (const r of [me, ...others]) { let d = (r.s - c.s) * c.dir; if (d > R.N / 2) d -= R.N; if (d < -R.N / 2) d += R.N; if (d > 0 && d < 45 && Math.abs(r.lat - c.lat) < 1.9) { const rv = c.dir > 0 && !r.crash ? r.v : 0, gap = d - c.hl - 2.5; if (c.dir > 0 || crashed) want = Math.min(want, rv + clamp(gap * .5, -4, 20)); else { if (d < 38 && !c.horn) c.horn = 2.5, c.honk = true; want = Math.min(want, 7) } } }
       for (const q of this.cars) if (q !== c && q.dir === c.dir) { let d = (q.s - c.s) * c.dir; if (d < -R.N / 2) d += R.N; if (d > 0 && d < 22) want = Math.min(want, q.v - 1) }
       if (c.hurt) want = 0                                                                                         // hit someone: stop
       want = Math.max(0, want); const b = want < c.v - 1; c.brake.value = damp(c.brake.value, b ? 1 : 0, 12, dt); c.v += clamp(want - c.v, -8 * dt, 2.2 * dt); c.s = (c.s + c.v * c.dir * dt + R.N) % R.N

@@ -9,9 +9,12 @@ export class Meter {
   end(ms) {
     this.cpu = performance.now() - this.t0; this.c.push(this.cpu); if (this.c.length > 6000) this.c.shift()
     if (this.timing) { this.busy = true; Promise.resolve(this.timer.end()).then(r => { this.busy = false; if (r?.delta) { this.g.push(r.delta); if (this.g.length > 4000) this.g.shift() } }, () => { this.timer = null }) }
-    if (ms > 0) { this.f.push(ms); if (this.f.length > 6000) this.f.shift() }
-    if (!this.fixed && ++this.n % 45 === 0) { // hold 55+ fps by drawing fewer pixels
-      const a = this.f.slice(-45).reduce((x, y) => x + y, 0) / 45; let s = this.scale; if (a > 18.5) s = Math.max(.55, s - .08); else if (a < 12 || (a < 17.2 && this.g.length && this.g.at(-1) < 11)) s = Math.min(1, s + .04); if (s !== this.scale) { this.scale = s; this.post.pass.setResolutionScale(s) }
+    if (!(ms > 0)) return; this.f.push(ms); if (this.f.length > 6000) this.f.shift(); this.n++
+    if (!this.fixed && this.n % 45 === 0) { // hold 55+ fps by drawing fewer pixels
+      const a = pct(this.f.slice(-45), .5), g = this.g.length ? this.g.at(-1) : 0; let s = this.scale // the middle frame: one hitch does not count
+      if (a > 18.5 && !(g && g < 11)) { if (this.low && ++this.vain > 2 && a > this.low * .93) { s = 1; this.vain = -40 } else if ((this.vain ??= 0) >= 0) { this.low ||= a; s = Math.max(.55, s - .08) } else this.vain++ } // fewer pixels did not help (a 30 fps power saver, a slow processor): full size again
+      else { this.low = 0; this.vain = Math.min(0, this.vain || 0); if (a < 12 || (a < 17.8 && (g ? g < 11 : this.n % 495 === 0))) s = Math.min(1, s + .04) }
+      if (s !== this.scale) { this.scale = s; this.post.pass.setResolutionScale(s) }
     }
     if (this.on && this.n % 15 === 0) { const l = this.f.slice(-90), a = l.reduce((x, y) => x + y, 0) / l.length, s = this.size(); this.el.textContent = `${(1000 / a).toFixed(0)} fps   ${a.toFixed(1)} ms\ngpu ${this.g.length ? this.g.at(-1).toFixed(1) + ' ms' : 'n/a'}   cpu ${this.cpu.toFixed(1)} ms\n${s}   ${this.tier}\n${this.gpu}` }
   }

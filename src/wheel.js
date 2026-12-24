@@ -10,7 +10,7 @@ const M = {}
 const mat = (k, o) => M[k] ||= new THREE.MeshStandardNodeMaterial(o)
 const black = () => mat('black', { color: 0x17181a, roughness: .62, metalness: .15 }), grey = () => mat('grey', { color: 0x4a4d50, roughness: .42, metalness: .55 })
 const rubber = () => mat('rubber', { color: 0x141414, roughness: .86 }), white = () => mat('white', { color: 0xd9dcdc, roughness: .36, metalness: .1 })
-const blue = () => mat('blue', { color: 0x1c4fd0, roughness: .3, metalness: .25 }), orange = () => mat('orange', { color: 0xf0560c, roughness: .5 }), red = () => mat('red', { color: 0xc4161a, roughness: .4 })
+const blue = () => mat('blue', { color: 0x24489a, roughness: .42, metalness: .15 }), orange = () => mat('orange', { color: 0xf0560c, roughness: .5 }), red = () => mat('red', { color: 0xc4161a, roughness: .4 })
 const amber = () => mat('amber', { color: 0xf0a010, roughness: .35 }), steel = () => mat('steel', { color: 0x8d9094, roughness: .32, metalness: .9 }), copper = () => mat('copper', { color: 0xc9713f, roughness: .3, metalness: .85 })
 
 const rbox = (w, h, d, r, x, y, z, rx = 0, ry = 0, rz = 0) => new RoundedBoxGeometry(w, h, d, 2, r).applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z))

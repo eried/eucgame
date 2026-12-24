@@ -17,9 +17,9 @@ export function dial(g, cx, cy, dim, { v = 0, max = 80, color = C.green, ink = C
   const st = Math.max(5, Math.floor(max / 3)); [0, st, st * 2, Math.floor(max)].forEach((n, i) => { const a = a0 + sw * i / 3, R = r + th + dim * .08; text(g, String(n), cx + Math.cos(a) * R, cy + Math.sin(a) * R, dim * .115, ink, { a: 'center' }) })
   const s = String(Math.round(v)); text(g, s, cx, cy - dim * .02, dim * (s.length > 2 ? .34 : .42), f > .004 ? color : ink, { w: 700, a: 'center' })
 }
-export function tile(g, x, y, w, h, label, value, color, spark) {
+export function tile(g, x, y, w, h, label, value, color, spark, ink) {
   rect(g, x, y, w, h, 12, C.tile); if (spark && spark.length > 1) { g.save(); g.beginPath(); g.roundRect(x, y, w, h, 12); g.clip(); g.beginPath(); spark.forEach((v, i) => g[i ? 'lineTo' : 'moveTo'](x + w * i / (spark.length - 1), y + h - 5 - clamp(v) * (h - 10))); g.strokeStyle = color; g.globalAlpha = .55; g.lineWidth = 1.2; g.stroke(); g.lineTo(x + w, y + h); g.lineTo(x, y + h); g.fillStyle = color; g.globalAlpha = .18; g.fill(); g.restore() }
-  text(g, label, x + w / 2, y + h * .29, 11, C.dim, { w: 500, a: 'center' }); text(g, value, x + w / 2, y + h * .61, 20, color, { w: 700, a: 'center' })
+  text(g, label, x + w / 2, y + h * .29, ink ? 12.5 : 11, ink || C.dim, { w: 500, a: 'center' }); text(g, value, x + w / 2, y + h * .61, 20, color, { w: 700, a: 'center' })
 }
 
 export const W = 405, H = 900
@@ -39,11 +39,16 @@ export class App {
   }
   pick(id) { if (this.sel) return; this.sel = id; this.selT = this.t; this.dirty = true; this.on.connect(id) }
   /** true when the picture changed */
-  update(dt) { this.t += dt; if (this.press) { this.pressT += dt; this.dirty = true; if (this.pressT > .18) this.press = null } const live = this.screen === 'scan' || this.screen === 'link', tick = Math.floor(this.t * 30); if (live && tick !== this.last) { this.last = tick; this.dirty = true } if (!this.dirty) return false; this.dirty = false; this.draw(); return true }
+  update(dt) { this.t += dt; if (this.press) { this.pressT += dt; this.dirty = true; if (this.pressT > .18) this.press = null } const live = this.screen === 'scan' || this.screen === 'link', tick = Math.floor(this.t * 30); if (live && tick !== this.last) { this.last = tick; this.dirty = true } if (!this.dirty) return false; this.dirty = false; this.draw(); this.keys(); return true }
+  /** real buttons behind the drawn ones, for Tab, Enter and screen readers */
+  keys() {
+    const box = document.getElementById('keys'), sig = this.hits.map(h => h.id + h.label).join(); if (!box || sig === this.sig) return; this.sig = sig; const keep = box.contains(document.activeElement) && document.activeElement.dataset.id
+    box.replaceChildren(...this.hits.map(h => { const b = document.createElement('button'); b.textContent = h.label; b.dataset.id = h.id; b.onclick = () => { const n = this.hits.find(q => q.id === h.id); n && this.tap(n.x + 1, n.y + 1) }; b.onfocus = () => { this.focused = h.id; this.dirty = true }; b.onblur = () => { this.focused = null; this.dirty = true }; return b })); if (keep !== false) (box.querySelector(`[data-id="${keep}"]`) || box.firstChild)?.focus()
+  }
 
-  btn(id, x, y, w, h, ic, label, f, { on, color = C.teal, off } = {}) {
+  btn(id, x, y, w, h, ic, label, f, { on, color = C.teal, off, ink: own } = {}) {
     const g = this.g, hot = this.over === id || this.press === id; rect(g, x, y, w, h, 12, on ? C.bg : off ? C.off : C.tile); if (on) rect(g, x, y, w, h, 12, color, hot ? .34 : .2); else if (hot) rect(g, x, y, w, h, 12, '#fff', .08)
-    const ink = on ? color : off ? C.faint : C.dim; icon(g, ic, x + w / 2, y + h * .42, on ? 38 : 27, ink); text(g, label, x + w / 2, y + h * (on ? .74 : .66), on ? 17 : 11.5, ink, { w: 500, a: 'center' }); if (f) this.hits.push({ id, x, y, w, h, f })
+    const ink = own || (on ? color : off ? C.faint : C.dim); icon(g, ic, x + w / 2, y + h * .42, on ? 38 : 27, ink); text(g, label, x + w / 2, y + h * (on ? .74 : .66), on ? 17 : 11.5, ink, { w: 500, a: 'center' }); if (this.focused === id) { g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.roundRect(x + 2, y + 2, w - 4, h - 4, 11); g.stroke() } if (f) this.hits.push({ id, label, x, y, w, h, f })
   }
   draw() {
     const g = this.g; g.setTransform(this.s, 0, 0, this.s, 0, 0); g.fillStyle = C.bg; g.fillRect(0, 0, W, H); this.hits = []
@@ -53,18 +58,18 @@ export class App {
   home() {
     const g = this.g, q = this.get(), link = this.screen === 'link' ? this.specs[this.sel] : null
     g.fillStyle = link ? C.live : C.red; g.beginPath(); g.arc(27, 79, 5, 0, 7); g.fill(); text(g, link ? link.name.replace('InMotion ', '') : 'Disconnected', 39, 80, 17, C.text, { w: 500 })
-    icon(g, 'radio_button_unchecked', 235, 79, 25, C.dim); icon(g, 'battery_full', 283, 79, 24, C.dim); icon(g, 'bluetooth', 330, 79, 24, link ? C.teal : C.dim); icon(g, 'settings', 377, 79, 24, C.dim); if (!link) this.hits.push({ id: 'bt', x: 308, y: 57, w: 44, h: 44, f: () => this.on.play() })
-    text(g, 'P', 35, 138, 36, link ? '#2c2c2c' : C.dim, { w: 700, a: 'center' }); text(g, 'D', 35, 186, 36, link ? C.green : '#2c2c2c', { w: 700, a: 'center' }); icon(g, 'my_location', 377, 135, 30, link ? C.green : C.faint); icon(g, 'map', 36, 366, 27, link ? C.green : C.faint); icon(g, 'photo_camera', 377, 367, 28, link ? C.green : C.faint)
+    icon(g, 'radio_button_unchecked', 235, 79, 25, C.dim); icon(g, 'battery_full', 283, 79, 24, C.dim); icon(g, 'bluetooth', 330, 79, 24, link ? C.teal : C.dim); icon(g, 'settings', 377, 79, 24, C.dim); if (!link) this.hits.push({ id: 'bt', label: 'Bluetooth', x: 308, y: 57, w: 44, h: 44, f: () => this.on.play() })
+    text(g, 'P', 35, 138, 36, '#2c2c2c', { w: 700, a: 'center' }); text(g, 'D', 35, 186, 36, link ? C.green : '#2c2c2c', { w: 700, a: 'center' }); icon(g, 'my_location', 377, 135, 30, link ? C.green : C.faint); icon(g, 'map', 36, 366, 27, link ? C.green : C.faint); icon(g, 'photo_camera', 377, 367, 28, link ? C.green : C.faint)
     dial(g, 202, 257, 290, { v: 0, max: link ? Math.round(q.units === 'mph' ? link.topMph : link.topMph * 1.609) : q.units === 'mph' ? 50 : 80 }); text(g, q.units, 202, 366, 38, C.dim, { a: 'center' })
-    const T = link ? [['BATTERY', '100%', C.green], ['TEMP', '24°C', C.orange], ['VOLTAGE', (this.sel === 'p6' ? '235.2' : '134.4') + 'V', C.blue], ['AMPS', '0.0A', C.green], ['PWM', '0%', C.orange], ['TRIP', '0.0 km', C.green]]
+    const T = link ? [['BATTERY', '100%', C.green], ['TEMP', q.units === 'mph' ? '75°F' : '24°C', C.orange], ['VOLTAGE', (this.sel === 'p6' ? '235.2' : '134.4') + 'V', C.blue], ['AMPS', '0.0A', C.green], ['PWM', '0%', C.orange], ['TRIP', q.units === 'mph' ? '0.0 mi' : '0.0 km', C.green]]
       : [['BEST LAP', q.best, C.green], ['TOP SPEED', q.top, C.orange], ['LAST LAP', q.last, C.blue], ['RIDES', q.rides, C.green], ['FALLS', q.falls, C.orange], ['TRIP', q.trip, C.green]]
     T.forEach(([a, b, c], i) => tile(g, i % 2 ? 206 : 16, 408 + (i >> 1) * 70, 183, 60, a, b, c))
-    if (link) { for (const [i, a, b] of [[0, 'volume_up', 'Horn'], [1, 'my_location', 'Light'], [2, 'play_arrow', 'Voice'], [3, 'help', 'Legal mode'], [4, 'sports_score', 'Race'], [5, 'replay', 'Recorder']]) this.btn('x' + i, 16 + (i % 3) * 127, 621 + (i > 2 ? 110 : 0), 119, 102, a, b, null, { off: i > 2 && i !== 4 }) }
+    if (link) { for (const [i, a, b] of [[0, 'campaign', 'Horn'], [1, 'flashlight_on', 'Light'], [2, 'record_voice_over', 'Voice'], [3, 'shield', 'Legal Mode'], [4, 'lock_open', 'Lock Wheel'], [5, 'fiber_manual_record', 'Recorder']]) this.btn('x' + i, 16 + (i % 3) * 127, 621 + (i > 2 ? 110 : 0), 119, 102, a, b, null, i === 3 && q.easy ? { on: true, color: C.orange } : i > 2 ? { off: i < 5, ink: i === 5 && C.red } : {}) }
     else { this.btn('play', 16, 621, 246, 102, 'play_arrow', 'Play', () => this.on.play(), { on: true }); this.btn('sound', 270, 621, 119, 102, q.sound ? 'volume_up' : 'volume_off', q.sound ? 'Sound on' : 'Sound off', () => this.on.sound()); const row = [['units', 'straighten', q.units, () => this.on.units()], ['quality', 'tune', q.quality + ' quality', () => this.on.quality()], ...q.phone ? [['steer', q.steer === 'tilt' ? 'screen_rotation' : 'touch_app', q.steer === 'tilt' ? 'Tilt steering' : 'Touch steering', () => this.on.steer()]] : [], ['help', 'help', 'How to ride', () => this.go('help')]], w = (381 - row.length * 8) / row.length
       row.forEach(([id, ic, label, f], i) => this.btn(id, 16 + i * (w + 8), 731, w, 102, ic, label, f)) }
-    text(g, 'ODO', 29, 861, 10, C.dim, { w: 500 }); text(g, q.odo, 52, 861, 12.5, C.text, { w: 700 }); text(g, 'EUC Planet', 202, 861, 11.5, C.dim, { a: 'center' }); text(g, 'game 0.1', 375, 861, 11, C.faint, { a: 'right' })
+    text(g, 'ODO', 29, 861, 10, C.dim, { w: 500 }); text(g, q.odo, 52, 861, 12.5, C.text, { w: 700 }); text(g, link ? q.easy ? 'One lap against Nova. Legal Mode: 28 mph for your first rides' : 'One lap against Nova' : 'EUC Planet', 202, 861, link ? 13 : 11.5, link ? C.teal : C.dim, { a: 'center', w: link ? 500 : 400 }); text(g, 'game 0.1', 375, 861, 11, C.faint, { a: 'right' })
   }
-  bar(title) { const g = this.g; icon(g, 'arrow_back', 28, 80, 24, C.text); text(g, title, 56, 81, 21, C.text); if (!this.sel) this.hits.push({ id: 'back', x: 4, y: 56, w: 50, h: 48, f: () => this.go('home') }) }
+  bar(title) { const g = this.g; icon(g, 'arrow_back', 28, 80, 24, C.text); text(g, title, 56, 81, 21, C.text); if (!this.sel) this.hits.push({ id: 'back', label: 'Back', x: 4, y: 56, w: 50, h: 48, f: () => this.go('home') }) }
   scan() {
     const g = this.g, t = this.t, sel = this.sel; this.bar('Connect to wheel')
     const a = t * 5; g.lineWidth = 4; g.lineCap = 'round'; g.strokeStyle = C.teal; g.beginPath(); g.arc(40, 146, 17, a, a + 1.2 + Math.sin(t * 3) * .9 + 1.2); g.stroke(); text(g, sel ? `Connecting to ${this.specs[sel].name.replace('InMotion ', '')}…` : 'Searching…', 74, 147, 17, C.text)
@@ -73,35 +78,40 @@ export class App {
       const at = .45 + i * .4; if (t < at) return; const k = Math.min(1, (t - at) / .2), y = 258 + i * 92 + (1 - k) * 14, mph = this.get().units === 'mph'; g.globalAlpha = k; const hot = this.over === id || (!this.over && this.focus === i && !sel) || sel === id
       rect(g, 16, y, 373, 84, 12, C.tile, k * (sel && sel !== id ? .4 : 1)); if (hot) { g.strokeStyle = C.teal; g.lineWidth = 2; g.globalAlpha = k * .9; g.beginPath(); g.roundRect(17, y + 1, 371, 82, 11); g.stroke() } g.globalAlpha = 1
       const al = k * (sel && sel !== id ? .4 : 1); icon(g, 'bluetooth', 44, y + 42, 26, C.teal, al); text(g, s.name, 70, y + 31, 21, C.text, { alpha: al }); text(g, `${mph ? s.topMph + ' mph' : Math.round(s.topMph * 1.609) + ' km/h'} · ${s.mass} kg · ${s.torque} N·m`, 70, y + 58, 14, C.dim, { alpha: al })
-      text(g, `${-41 - i * 9 - (Math.floor(t * 1.5 + i) % 3)} dBm`, 374, y + 31, 13, C.dim, { a: 'right', alpha: al }); if (!sel) this.hits.push({ id, x: 16, y, w: 373, h: 84, f: () => this.pick(id) })
+      text(g, `${-41 - i * 9 - (Math.floor(t * 1.5 + i) % 3)} dBm`, 374, y + 31, 13, C.dim, { a: 'right', alpha: al }); if (!sel) this.hits.push({ id, label: 'Connect ' + this.specs[id].name, x: 16, y, w: 373, h: 84, f: () => this.pick(id) })
     })
   }
   help() {
     const g = this.g; this.bar('How to ride'); const { phone: ph, steer } = this.get()
-    const L = ph ? [['Punch', 'Right thumb up'], ['Brake', 'Right thumb down'], ['Carve', steer === 'tilt' ? 'Tilt the phone' : 'Slide the left thumb']] : [['Punch', 'Up or W'], ['Brake', 'Down, S or Space'], ['Carve', 'Left and Right'], ['Restart', 'R'], ['Frame rate', 'F']]
-    const M = [['Beeps', 'PWM over 80%. Ease off.'], ['Tiltback', 'Over 90%. The wheel pushes back.'], ['Cutout', '100%. No torque left. You fall.'], ['Wobble', 'Fast and straight builds it. Carve or brake.'], ['Bends', 'The card shows the safe speed. Brake first.']]
-    let y = 130; for (const [h, l] of [['Controls', L], ['Limits', M]]) { text(g, h, 16, y, 21, C.dim, { w: 700 }); y += 24; for (const [a, b] of l) { rect(g, 16, y, 373, 54, 12, C.tile); text(g, a, 32, y + 28, 16, C.text, { w: 500 }); text(g, b, 374, y + 28, 13, C.dim, { a: 'right' }); y += 62 } y += 26 }
+    const L = ph ? [['Roll', 'Touch and hold anywhere'], ['Punch', 'Slide up'], ['Brake', 'Slide down'], ['Carve', steer === 'tilt' ? 'Tilt the phone' : 'Slide sideways']] : [['Punch', 'Up or W'], ['Brake', 'Down, S or Space'], ['Carve', 'Left and Right'], ['Restart', 'R'], ['Frame rate', 'F']]
+    const M = [['Beeps', 'PWM over 85%. Ease off.'], ['Tiltback', 'Over 90%. The wheel pushes back.'], ['Cutout', '100%. No torque left. You fall.'], ['Wobble', 'Fast and straight builds it. Carve or brake.'], ['Bends', 'The white mark is the safe speed. Brake first.'], ['Cars', 'A close pass shakes the wheel.']]
+    let y = 130; for (const [h, l] of [['Controls', L], ['Limits', M]]) { text(g, h, 16, y, 21, C.dim, { w: 700 }); y += 24; for (const [a, b] of l) { rect(g, 16, y, 373, 50, 12, C.tile); text(g, a, 32, y + 26, 16, C.text, { w: 500 }); text(g, b, 374, y + 26, 13, C.dim, { a: 'right' }); y += 57 } y += 22 }
   }
 }
 
-/** the small panel while riding: dial, battery and PWM, coloured like the app's alarms */
+/** the dial while riding, laid out like the EUC Planet watch face with PWM first (wear/.../SpeedGauge.kt): speed ring, PWM bar, battery. 236 units across */
+const WHEEL = ['M4.5 14.5V10a3 3 0 0 1 3-3h9a3 3 0 0 1 3 3v4.5a7.5 7.5 0 0 1-15 0zM12 9.5a5 5 0 1 0 0 10a5 5 0 1 0 0-10z', 'M8.1 14.9a3.9 3.9 0 0 1 7.8 0zM6.5 14.5h11a1 1 0 0 1 0 2h-11a1 1 0 0 1 0-2zM8 7.4q4-2.4 8 0v.4a.6 .6 0 0 1-.6 .6h-6.8a.6 .6 0 0 1-.6-.6z']; let wheelP
 export function drawHud(g, w, h, s) {
-  g.clearRect(0, 0, w, h); rect(g, 0, 0, w, h, 22, C.bg, .74); const col = s.load > .9 ? C.red : s.load > .8 ? C.orange : C.green
-  dial(g, w / 2, 122, s.max > 99 ? 226 : 240, { v: s.v, max: s.max, color: col, ink: '#c9c9c9', track: '#3a3a3a' }); text(g, s.units, w / 2, 214, 26, '#c9c9c9', { a: 'center' })
-  const tw = (w - 32) / 2; tile(g, 12, 240, tw, 58, 'BATTERY', Math.round(s.soc * 100) + '%', s.soc < .25 ? C.red : s.soc < .5 ? C.orange : C.green); tile(g, 20 + tw, 240, tw, 58, 'PWM', Math.round(clamp(s.load, 0, 1) * 100) + '%', col, s.hist)
+  const c = w / 2, A = Math.PI / 180, a0 = 140 * A, sw = 260 * A, r = 101, th = 13, tint = v => v > .9 ? C.red : v > .8 ? C.orange : C.green, col = tint(s.load), soc = s.soc <= .15 ? C.red : s.soc <= .30 ? C.orange : C.green, f = clamp(s.v / s.max), W = (t, f) => { g.font = f + ' ' + FONT; return g.measureText(t).width }
+  g.clearRect(0, 0, w, h); g.globalAlpha = .9; g.fillStyle = C.bg; g.beginPath(); g.arc(c, c, c, 0, 7); g.fill(); g.globalAlpha = 1
+  g.lineCap = 'round'; g.lineWidth = th; g.strokeStyle = '#3a3a3a'; g.beginPath(); g.arc(c, c, r, a0, a0 + sw); g.stroke(); if (f > .004) { g.strokeStyle = col; g.beginPath(); g.arc(c, c, r, a0, a0 + sw * f); g.stroke() }
+  if (s.safe) { const a = a0 + sw * clamp(s.safe / s.max); g.lineCap = 'butt'; g.lineWidth = 4; g.strokeStyle = '#fff'; g.beginPath(); g.moveTo(c + Math.cos(a) * (r - th * .8), c + Math.sin(a) * (r - th * .8)); g.lineTo(c + Math.cos(a) * (r + th * .8), c + Math.sin(a) * (r + th * .8)); g.stroke() } // the next bend's speed
+  const n = String(Math.round(s.v)), big = n.length > 2 ? 58 : 70, nw = W(n, `700 ${big}px`), uw = W(s.units, '400 17px'), x = c - (nw + 5 + uw) / 2 + 3; text(g, n, x, 73, big, col, { w: 700 }); text(g, s.units, x + nw + 5, 87, 17, '#c9c9c9')
+  const p = String(Math.round(clamp(s.load, 0, 1) * 100)), pw = W(p, '700 32px'), px = c - (86 + 8 + pw) / 2; rect(g, px, 119, 86, 12, 6, '#3a3a3a'); if (s.load > .02) rect(g, px, 119, Math.max(12, 86 * clamp(s.load)), 12, 6, col); text(g, p, px + 94, 126, 32, col, { w: 700 }); text(g, 'PWM %', px + 1, 109, 11.5, '#c9c9c9', { w: 500 })
+  const b = String(Math.round(s.soc * 100)), bw = W(b, '700 28px'), bx = c - (26 + 6 + bw) / 2; wheelP ||= WHEEL.map(d => new Path2D(d)); g.save(); g.translate(bx, 151); g.scale(26 / 24, 26 / 24); g.fillStyle = '#e0e0e0'; wheelP.forEach((q, i) => g.fill(q, i ? 'nonzero' : 'evenodd')); g.restore(); text(g, b, bx + 32, 166, 28, soc, { w: 700 })
 }
 
-/** time, rival and distance, with the lap as a bar */
+/** time and rival, with the lap as a bar */
 export function drawRace(g, w, h, s) {
-  g.clearRect(0, 0, w, h); rect(g, 0, 0, w, h, 22, C.bg, .74); const tw = (w - 40) / 3, m = Math.floor(s.t / 60), t = m ? `${m}:${(s.t % 60).toFixed(0).padStart(2, '0')}` : s.t.toFixed(1)
-  tile(g, 12, 12, tw, 58, 'TIME', t, C.blue); tile(g, 20 + tw, 12, tw, 58, 'NOVA', (s.gap > 0 ? '+' : '−') + Math.abs(s.gap | 0) + ' m', s.gap > 0 ? C.orange : C.green); tile(g, 28 + tw * 2, 12, tw, 58, 'TO GO', s.left, C.green)
+  g.clearRect(0, 0, w, h); rect(g, 0, 0, w, h, 22, C.bg, .9); const tw = (w - 32) / 2, m = Math.floor(s.t / 60), t = m ? `${m}:${String(Math.floor(s.t % 60)).padStart(2, '0')}` : s.t.toFixed(1), n = Math.abs(s.gap | 0)
+  tile(g, 12, 12, tw, 58, s.split === null ? 'TIME' : `BEST ${s.split > 0 ? '+' : '−'}${Math.abs(s.split).toFixed(1)}`, t, C.blue, null, s.split === null ? null : s.split > 0 ? C.orange : C.green); tile(g, 20 + tw, 12, tw, 58, s.gap > 0 ? 'NOVA AHEAD' : 'NOVA BEHIND', n > 999 ? (n / 1000).toFixed(1) + ' k' : n + ' ' + s.du, s.gap > 0 ? C.orange : C.green)
   rect(g, 14, h - 15, w - 28, 5, 2.5, C.line); rect(g, 14, h - 15, Math.max(5, (w - 28) * clamp(s.me)), 5, 2.5, C.teal); g.fillStyle = C.orange; g.beginPath(); g.arc(14 + (w - 28) * clamp(s.foe), h - 12.5, 4.5, 0, 7); g.fill()
 }
 /** the next bend: arrow, safe speed, distance. Red when it is time to brake */
 export function drawBend(g, w, h, s) {
-  g.clearRect(0, 0, w, h); const col = s.over > 1.18 ? C.red : s.over > 1.02 ? C.orange : C.green; rect(g, 0, 0, w, h, 22, C.bg, .74); rect(g, 10, 10, 66, h - 20, 14, col, s.over > 1.02 ? .26 : .14)
+  g.clearRect(0, 0, w, h); const col = s.over > 1.18 ? C.red : s.over > 1.02 ? C.orange : C.green; rect(g, 0, 0, w, h, 22, C.bg, .9); rect(g, 10, 10, 66, h - 20, 14, col, s.over > 1.02 ? .26 : .14)
   g.save(); g.translate(43, h / 2); g.scale(s.dir, 1); const k = clamp((60 - s.kmh) / 45); g.strokeStyle = col; g.lineWidth = 7; g.lineCap = g.lineJoin = 'round'; const a = .5 + k * 1.0, r = 22; g.beginPath(); g.moveTo(-9, 24); g.lineTo(-9, 8); const cx = -9 + r, ex = cx - Math.cos(a) * r, ey = 8 - Math.sin(a) * r; g.arc(cx, 8, r, Math.PI, Math.PI + a); g.stroke(); g.translate(ex, ey); g.rotate(a); g.beginPath(); g.moveTo(-9, -1); g.lineTo(0, -10); g.lineTo(9, -1); g.stroke(); g.restore()
-  text(g, String(s.v), 90, h * .42, 38, col, { w: 700 }); g.font = `700 38px ${FONT}`; const n = g.measureText(String(s.v)).width; text(g, s.units, 96 + n, h * .48, 15, C.dim); text(g, s.d > 4 ? `Bend in ${Math.round(s.d / 5) * 5} m` : 'Hold the line', 91, h * .76, 13, C.dim, { w: 500 })
+  text(g, String(s.v), 90, h * .42, 38, col, { w: 700 }); g.font = `700 38px ${FONT}`; const n = g.measureText(String(s.v)).width; text(g, s.units, 96 + n, h * .48, 15, C.dim); text(g, s.d > 4 ? `${s.over > 1.02 ? 'Brake' : 'Bend'}, ${Math.round(s.d / 5) * 5} ${s.du}` : s.over > 1.02 ? 'Too fast' : 'Hold the line', 91, h * .76, 14, s.over > 1.02 ? col : '#c9c9c9', { w: 500 })
 }
 /** speed and PWM of the last seconds, like the app's trip chart */
 export function drawTrip(g, w, h, a, top, end) {

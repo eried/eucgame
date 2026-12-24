@@ -1,51 +1,64 @@
-// Keys and touch. Left thumb: slide sideways to carve. Right thumb: up punches, down brakes, further is stronger. Or tilt the phone to carve.
-import { clamp } from './util.js'
+// Keys, touch, tilt, gamepad. One finger anywhere: rest to roll, slide up to punch, down to brake, sideways to carve. Or tilt the phone to carve.
+import { clamp, wrapAngle } from './util.js'
 /** a held key leans in slowly, so a tap is a small correction; letting go stands up quickly */
 export const keySteer = (now, dir, dt) => { const rate = dir && dir * now >= 0 ? (Math.abs(now) < .4 ? 4.5 : 1.5) : 6; return now + clamp(dir - now, -rate * dt, rate * dt) }
-/** thumb travel to steering: fine near the middle, full at the end */
-export const thumbSteer = d => { const a = Math.min(1, Math.abs(d)), k = Math.max(0, a - .06) / .94; return Math.sign(d) * (.55 * k + .45 * k * k) }
-/** height over the middle of the pedal, in half pedals: up = punch, down = brake */
-export const thumbPedal = d => { const a = clamp((Math.abs(d) - .12) / .5); return Math.sign(d) * a }
+/** the finger's travel in css pixels: full steer, full punch, full brake, and what counts as resting; it leans to .9, the pedal scrapes above that */
+export const TRAVEL = { side: 60, up: 72, down: 60, side0: 4, up0: 10, down0: 12, gate: .25, roll: 8.3 }
+/** what a finger asks for. t: { dx right, dy up, l r d travel left in each direction, brake: braking already } */
+export function thumb(t, side = true) {
+  const T = TRAVEL, a = side ? Math.abs(t.dx) : 0, k = clamp((a - T.side0) / ((t.dx < 0 ? t.l : t.r) - T.side0)), dead = T.down0 + (t.brake ? 0 : T.gate * a), brake = clamp((-t.dy - dead) / (t.d - dead)); t.brake = brake > 0
+  return { steer: Math.sign(t.dx) * .9 * (.65 * k + .35 * k * k), punch: clamp((t.dy - T.up0) / (T.up - T.up0)), brake }
+}
+const touchy = v => document.documentElement.classList.toggle('touch', v)
 export class Input {
-  constructor(el, pad = document.getElementById('steer'), pedal = document.getElementById('pedal')) {
-    this.k = new Set(); this.mode = 'touch'; this.tilt = null; this.steer = 0; this.slide = null; this.foot = 0; this.on = {}; this.pad = pad; this.pedal = pedal; let left = null, right = null // {id, x0}: the thumbs in use
-    if (matchMedia('(pointer: coarse)').matches) document.documentElement.classList.add('touch')
-    addEventListener('keydown', e => { if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); if (!e.repeat) { this.k.add(e.code); this.on.key?.(e.code, e) } }); addEventListener('keyup', e => this.k.delete(e.code))
-    const drop = () => { left = right = this.slide = null; this.foot = 0; this.paint() }; addEventListener('blur', () => { this.k.clear(); drop() })
-    const move = e => {
-      document.documentElement.classList.add('touch'); const T = [...e.targetTouches]; if (left && !T.some(p => p.identifier === left.id)) left = null; if (right && !T.some(p => p.identifier === right.id)) right = null
-      for (const p of T) { if (left?.id === p.identifier || right?.id === p.identifier) continue; if (this.tilt === null && p.clientX < innerWidth / 2) left ||= { id: p.identifier, x0: p.clientX, y0: p.clientY }; else right ||= { id: p.identifier } }
-      this.slide = null; this.foot = 0
-      for (const p of T) {
-        if (left?.id === p.identifier) { const R = this.reach(), d = p.clientX - left.x0; if (Math.abs(d) > R) left.x0 = p.clientX - Math.sign(d) * R; this.slide = clamp((p.clientX - left.x0) / R, -1, 1); this.at = left }   // the middle follows, so turning back is instant
-        if (right?.id === p.identifier) { const b = pedal.getBoundingClientRect(); this.foot = thumbPedal((b.top + b.height / 2 - p.clientY) / (b.height / 2)) }
-      } this.paint()
+  constructor(el, ring = document.getElementById('ring')) {
+    this.k = new Set(); this.mode = 'touch'; this.tilt = null; this.steer = 0; this.on = {}; this.ring = ring; this.finger = null
+    if (matchMedia('(pointer: coarse)').matches) touchy(true)
+    addEventListener('keydown', e => {
+      if (/^(Enter|Space)$/.test(e.code) && e.target.closest?.('button')) return; if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); if (e.ctrlKey || e.metaKey || e.altKey) return
+      if (!e.repeat) { this.k.add(e.code); this.on.key?.(e.code, e) }
+    })
+    addEventListener('keyup', e => e.key === 'Meta' ? this.k.clear() : this.k.delete(e.code))      // macOS sends no keyup while Cmd is down
+    addEventListener('blur', () => { this.k.clear(); this.finger = null; this.paint() })
+    for (const n of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) el.addEventListener(n, e => { e.preventDefault(); touchy(true); const p = n === 'touchend' && e.changedTouches[0]; if (p) this.on.tap?.(p.clientX, p.clientY); this.touch(e) }, { passive: false })
+  }
+  touch(e) {
+    const T = TRAVEL; let t = this.finger, p = [...e.targetTouches].find(p => p.identifier === t?.id)
+    if (!p) { // the first finger, or the next one with its own centre. Near an edge the travel shrinks to the room that is left
+      p = e.targetTouches[0]; if (!p) { this.finger = null; return this.paint() } const x = p.clientX, y = p.clientY, room = (a, m) => clamp(a, m / 2, m)
+      t = this.finger = { id: p.identifier, x0: x, y0: y, l: room(x - 8, T.side), r: room(innerWidth - 8 - x, T.side), d: room(innerHeight - 34 - y, T.down) }; if (this.tilt !== null) this.level = this.tilt; if (e.type === 'touchstart') this.on.down?.()
     }
-    for (const n of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) el.addEventListener(n, e => { e.preventDefault(); const p = n === 'touchend' && e.changedTouches[0]; if (p) this.on.tap?.(p.clientX, p.clientY); move(e) }, { passive: false })
+    const x = p.clientX, y = p.clientY, m = x < t.x0 ? t.l : t.r; t.x0 = clamp(t.x0, x - m, x + m); t.y0 = clamp(t.y0, y - t.d, y + T.up); t.dx = x - t.x0; t.dy = t.y0 - y; this.paint()   // the centre follows, so turning back is instant
   }
   /** tilt steering; false when the phone has no motion sensor or its owner says no. Must run inside a tap: iOS shows its question then */
   async tiltOn() {
     if (typeof DeviceOrientationEvent === 'undefined') return false
     try { if (DeviceOrientationEvent.requestPermission && await DeviceOrientationEvent.requestPermission() !== 'granted') return false } catch { return false }
-    this.mode = 'tilt'; this.sense ||= addEventListener('deviceorientation', e => {
-      if (e.beta === null || this.mode !== 'tilt') { if (this.tilt !== null) { this.tilt = null; document.documentElement.classList.remove('tilt') } return }
-      const b = e.beta * Math.PI / 180, g = e.gamma * Math.PI / 180, a = (screen.orientation?.angle ?? window.orientation ?? 0) * Math.PI / 180
-      const ux = -Math.cos(b) * Math.sin(g), uy = Math.sin(b); if (this.tilt === null) document.documentElement.classList.add('tilt')     // world up seen from the device
+    this.mode = 'tilt'; this.level = 0; this.sense ||= addEventListener('deviceorientation', e => {
+      if (e.beta === null || this.mode !== 'tilt') { if (this.tilt !== null) this.tilt = null; return }
+      const b = e.beta * Math.PI / 180, g = e.gamma * Math.PI / 180, a = (screen.orientation?.angle ?? window.orientation ?? 0) * Math.PI / 180, ux = -Math.cos(b) * Math.sin(g), uy = Math.sin(b) // world up seen from the device
       this.tilt = Math.asin(clamp(-(ux * Math.cos(a) - uy * Math.sin(a)), -1, 1))                                              // + = right side down
     }) || true; return true
   }
-  tiltOff() { this.mode = 'touch'; this.tilt = null; document.documentElement.classList.remove('tilt') }
-  reach() { return Math.max(30, (this.pad.offsetWidth - this.pad.offsetHeight) / 2) }
-  /** the pad slides under the thumb, the pedal lights up */
+  tiltOff() { this.mode = 'touch'; this.tilt = null }
+  /** the ring shows under the finger and fades when it lifts */
   paint() {
-    const s = this.pad.style, on = this.slide !== null; this.pad.classList.toggle('on', on); s.setProperty('--x', on ? this.slide * this.reach() + 'px' : '0px')
-    if (on) { const w = this.pad.offsetWidth / 2, h = this.pad.offsetHeight / 2, x = clamp(this.at.x0, w + 6, innerWidth / 2 + w * .4), y = clamp(this.at.y0, h + 6, innerHeight - h - 6); s.transform = `translate(${x - this.pad.offsetLeft - w}px, ${y - this.pad.offsetTop - h}px)` } else s.transform = ''
-    this.pedal.style.setProperty('--up', Math.max(0, this.foot)); this.pedal.style.setProperty('--down', Math.max(0, -this.foot))
+    const t = this.finger, c = this.ring, s = c.style; c.classList.toggle('on', !!t); if (!t) return
+    const q = thumb(t, this.mode !== 'tilt'); s.transform = `translate(${t.x0}px, ${t.y0}px)`; s.setProperty('--x', t.dx + 'px'); s.setProperty('--y', -t.dy + 'px'); s.setProperty('--up', q.punch); s.setProperty('--down', q.brake)
   }
-  read(dt) {
-    const k = this.k, has = (...c) => c.some(x => k.has(x)), dir = (has('ArrowRight', 'KeyD') ? 1 : 0) - (has('ArrowLeft', 'KeyA') ? 1 : 0)
-    if (this.tilt !== null && this.mode === 'tilt' && !dir) this.steer = clamp(Math.sign(this.tilt) * Math.max(0, Math.abs(this.tilt) - .03) / .42, -1, 1)
-    else this.steer = this.slide !== null && !dir ? this.steer + (thumbSteer(this.slide) - this.steer) * (1 - Math.exp(-16 * dt)) : keySteer(this.steer, dir, dt)
-    return { punch: has('ArrowUp', 'KeyW') ? 1 : Math.max(0, this.foot), brake: has('ArrowDown', 'KeyS', 'Space') ? 1 : Math.max(0, -this.foot), steer: this.steer }
+  /** first connected gamepad: left stick carves, right trigger or A punches, left trigger or B brakes */
+  pad() {
+    const p = navigator.getGamepads?.().find?.(p => p?.connected && p.mapping === 'standard'); if (!p) return null
+    const x = p.axes[0], b = i => p.buttons[i]?.value || 0, d = b(15) - b(14), q = { steer: d || Math.sign(x) * clamp((Math.abs(x) - .12) / .85) ** 1.4, punch: Math.max(b(7), b(0)), brake: Math.max(b(6), b(1)), go: p.buttons[0]?.pressed || p.buttons[9]?.pressed }
+    if (q.go && !this.went) this.on.key?.('Enter'); this.went = q.go; return Math.abs(q.steer) + q.punch + q.brake > .02 ? q : null
+  }
+  /** v: speed now, for the finger that only rests: it gets the wheel rolling, then holds the speed */
+  read(dt, v = 0) {
+    const k = this.k, has = (...c) => c.some(x => k.has(x)), dir = (has('ArrowRight', 'KeyD') ? 1 : 0) - (has('ArrowLeft', 'KeyA') ? 1 : 0), t = this.finger, tilt = this.mode === 'tilt' && this.tilt !== null, g = this.pad(), ease = (to, s) => this.steer += (to - this.steer) * (1 - Math.exp(-dt / s)); let punch = 0, brake = 0
+    if (t) { const q = thumb(t, !tilt); punch = q.punch; brake = q.brake; if (punch || brake) t.set = 0; else { t.set ||= Math.max(v, TRAVEL.roll); punch = clamp((t.set - v) * .3, 0, .4) } if (!tilt && !dir) ease(q.steer, .04) }
+    if (tilt && !dir) { const a = wrapAngle(this.tilt - (this.level || 0)); ease(Math.sign(a) * clamp((Math.abs(a) - .03) / .42, 0, .95), .06) }
+    else if (g && !dir) ease(g.steer * .95, .05); else if (!t || dir) this.steer = keySteer(this.steer, dir, dt)
+    if (g) { punch = Math.max(punch, g.punch); brake = Math.max(brake, g.brake) }
+    return { punch: has('ArrowUp', 'KeyW') ? 1 : punch, brake: has('ArrowDown', 'KeyS', 'Space') ? 1 : brake, steer: this.steer }
   }
 }

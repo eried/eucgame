@@ -8,21 +8,22 @@ import { SUN } from './sky.js'
 
 const MOVERS = 5
 export class Post {
-  constructor(renderer, scene, camera, { samples = 4, taps = 9, rays = true, gloom = true } = {}) {
+  constructor(renderer, scene, camera, { samples = 4, taps = 11, rays = true, gloom = true } = {}) {
     this.camera = camera; this.pipe = new THREE.RenderPipeline(renderer); this.pipe.outputColorTransform = false
     const P = this.pass = pass(scene, camera, { samples }), col = P.getTextureNode('output'), dep = P.getTextureNode('depth')
     const pInv = uniform(camera.projectionMatrixInverse), cw = uniform(camera.matrixWorld), prev = this.prev = uniform(new THREE.Matrix4()), shutter = this.shutter = uniform(1), aspect = this.aspect = uniform(1.7)
     // things that move with their own speed: capsule foot (xyz, radius), top offset by height, and velocity * frame time
     this.mp = Array.from({ length: MOVERS }, () => new THREE.Vector4(0, -999, 0, 1)); this.mv = Array.from({ length: MOVERS }, () => new THREE.Vector4()); this.mg = Array.from({ length: MOVERS }, () => new THREE.Vector4()); const mp = uniformArray(this.mp, 'vec4'), mv = uniformArray(this.mv, 'vec4'), mg = uniformArray(this.mg, 'vec4')
-    this.sun = uniform(new THREE.Vector3()); this.fade = uniform(1); this.hurt = uniform(0); this.expo = uniform(1.06); this.dof = uniform(0); this.dofN = uniform(28, 'int'); this.focus = uniform(new THREE.Vector2(.55, 2.6)) // sharp up to x metres, fully soft from y
+    this.sun = uniform(new THREE.Vector3()); this.fade = uniform(1); this.hurt = uniform(0); this.expo = uniform(.95); this.dof = uniform(0); this.dofN = uniform(28, 'int'); this.eye = uniform(new THREE.Vector2(.5, .42)); this.rush = uniform(0); this.cap = uniform(.055); this.speed = 0; this.focus = uniform(new THREE.Vector2(.55, 2.6)) // sharp up to x metres, fully soft from y
 
     // rgb + how much this pixel belongs to the player (kept sharp), velocity in the second picture
     const vel = Fn(() => {
       const q = uv(), d = dep.sample(q).r, w = cw.mul(vec4(getViewPosition(q, d, pInv), 1)).xyz.toVar(), was = w.toVar(), own = float(0).toVar()
       Loop(MOVERS, ({ i }) => { const m = mp.element(i), v = mv.element(i), h = clamp(w.y.sub(m.y), 0, v.w), k = step(length(vec3(w.x.sub(m.x), w.y.sub(m.y).sub(h), w.z.sub(m.z))), m.w).mul(step(m.y.add(mg.element(i).x.mul(w.x.sub(m.x))).add(mg.element(i).y.mul(w.z.sub(m.z))).add(mg.element(i).z), w.y));  // above the slope under it, so the road stays blurred
         was.assign(mix(was, w.sub(v.xyz), k)); own.assign(max(own, k)) })
-      const c = prev.mul(vec4(was, 1)), pu = c.xy.div(c.w).mul(vec2(.5, -.5)).add(.5), v = q.sub(pu).mul(shutter), l = length(v.mul(vec2(aspect, 1)))
-      return vec4(v.mul(min(float(1), float(.055).div(max(l, 1e-5)))), own, step(.999999, d))
+      const c = prev.mul(vec4(was, 1)), pu = c.xy.div(c.w).mul(vec2(.5, -.5)).add(.5), sky = step(.999999, d), off = length(q.sub(this.eye).mul(vec2(aspect, 1))), out = smoothstep(.12, .75, off)
+      const v = q.sub(pu).mul(shutter).add(q.sub(this.eye).mul(this.rush).mul(out).mul(float(1).sub(max(own, sky)))), l = length(v.mul(vec2(aspect, 1)))   // faster: the edges stream, the next bend stays sharp
+      return vec4(v.mul(min(float(1), this.cap.mul(mix(mix(float(1), float(.3), smoothstep(.055, .065, this.cap)), float(1), out)).div(max(l, 1e-5)))), own, sky)
     })()
     const V = rtt(vel)
     let lit = col
@@ -51,20 +52,20 @@ export class Post {
       out = out.add(vec3(1, .70, .40).mul(r).mul(air).mul(.20))
     }
     const film = Fn(() => {
-      const c = renderOutput(vec4(out.mul(this.expo), 1), THREE.AgXToneMapping, THREE.SRGBColorSpace).rgb.toVar(), l = luminance(c), q = uv().sub(.5)
-      c.assign(max(mix(vec3(l), c, 1.34), 0).pow(vec3(1.30)))
-      c.assign(mix(c, c.mul(c).mul(float(3).sub(c.mul(2))), .62))                                                             // a little more contrast
+      const q = uv().sub(.5), vg = dot(q.mul(vec2(1.05, 1.2)), q.mul(vec2(1.05, 1.2))), lens = float(1).sub(vg.mul(.42)), c = renderOutput(vec4(out.mul(this.expo).mul(lens.mul(lens)), 1), THREE.AgXToneMapping, THREE.SRGBColorSpace).rgb.toVar(), l = luminance(c)   // the lens darkens the corners before the film sees them, so the sun stays white
+      c.assign(max(mix(vec3(l), c, 1.34), 0).pow(vec3(1.12)))
+      c.assign(mix(c, c.mul(c).mul(float(3).sub(c.mul(2))), .45))                                                             // a little more contrast
       c.addAssign(mix(vec3(-.004, .004, .018), vec3(.016, .004, -.016), smoothstep(.1, .75, l)))                              // cool shadows, warm lights
-      const vg = dot(q.mul(vec2(1.05, 1.2)), q.mul(vec2(1.05, 1.2))); c.mulAssign(float(1).sub(vg.mul(.42)))
       c.assign(mix(c, vec3(l).mul(vec3(1.0, .82, .78)), this.hurt.mul(.45)))
-      c.addAssign(rand(uv().add(fract(time))).sub(.5).mul(mix(float(.040), float(.012), smoothstep(.05, .8, l)))); return vec4(c.mul(this.fade), 1)
+      c.addAssign(rand(screenCoordinate.div(1.5).floor().div(977).add(fract(time))).sub(.5).mul(smoothstep(0, .22, l).mul(float(1).sub(smoothstep(.45, .95, l))).mul(.034).add(.006)));   // grain lives in the middle tones
+      return vec4(c.mul(this.fade), 1)
     })()
     this.pipe.outputNode = film; this.first = true; this.now = new THREE.Matrix4(); this.v3 = new THREE.Vector3()
   }
   /** movers: [{x,y,z,r,h,vx,vy,vz}], first one is the player */
   render(dt, movers) {
     const c = this.camera; c.updateMatrixWorld(); this.now.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); if (this.first) { this.prev.value.copy(this.now); this.first = false }
-    this.shutter.value = Math.min(3, (1 / 72) / Math.max(dt, 1e-3)) ; this.aspect.value = c.aspect
+    this.shutter.value = Math.min(4, THREE.MathUtils.lerp(1 / 72, 1 / 45, this.speed) / Math.max(dt, 1e-3)) ; this.aspect.value = c.aspect
     for (let i = 0; i < MOVERS; i++) { const m = movers[i]; if (m) { this.mp[i].set(m.x, m.y, m.z, m.r); this.mv[i].set(m.vx * dt, m.vy * dt, m.vz * dt, m.h); this.mg[i].set(m.gx, m.gz, m.r > 2 ? .10 : .045, 0) } else this.mp[i].y = -999 }
     const v = this.v3.copy(SUN).multiplyScalar(5000).add(c.position).project(c), ahead = c.getWorldDirection(new THREE.Vector3()).dot(SUN); this.sun.value.set(v.x * .5 + .5, .5 - v.y * .5, THREE.MathUtils.smoothstep(ahead, .35, .8))
     this.dofN.value = this.dof.value > .5 ? 28 : 10 // the ride only needs a few pixels of softness

@@ -12,22 +12,30 @@ Status: first notes. Sources 1-6 were read as search summaries only: those sites
 ## Controls (design)
 | Action | Keys | Phone |
 |---|---|---|
-| Punch | Up / W | right thumb up |
-| Brake | Down / S / Space | right thumb down |
-| Turn, carve | Left / Right | slide left thumb; tilt (gyro) as option |
+| Roll | | one finger, touch and hold anywhere |
+| Punch | Up / W | slide up |
+| Brake | Down / S / Space | slide down |
+| Turn, carve | Left / Right | slide sideways; tilt (gyro) as option |
 
-Touch is the default. Tilt: iOS asks permission for motion sensors after a tap, and only on HTTPS. A claude.ai artifact frame blocks them. Without motion data the thumb pad stays.
+Touch is the default. Tilt: iOS asks permission for motion sensors after a tap, and only on HTTPS. A claude.ai artifact frame blocks them. Without motion data the finger steers. The first three rides hold 28 mph and follow the road by themselves (Legal Mode).
 
 ## Risk loop (design)
 - Load = speed + punch + hill + low battery. Beeps, then tiltback, then cutout and ragdoll.
 - Holding a straight line at high speed builds wobble; a carve or a gentle brake clears it.
 - Hard braking downhill also uses up the margin.
+- The push fades with speed: the motor gives its peak power, no more (85 % reaches the road, a guess). Hills slow the wheel down or push it on.
+- The wheel leans slower at speed: its spin resists (feel, not measured).
 - 100 % PWM is a fall, at once. Leaning into tiltback for more than a second gets there.
 - Bends: a card shows the safe speed. A little over it, the wheel leans deeper; about 15 % over, the pedal digs in and the rider goes down.
 - Leaning and braking share the tire's grip. Braking hard in a deep lean slides the tire away: brake first, then turn.
 
 ## Ways to fall (design)
-Cutout: forward, over the wheel. Wobble: thrown sideways. Pedal scrape in a deep lean: low side. Car or rail: as in Low Sun. The wheel tumbles on its own.
+Cutout: forward, over the wheel. Wobble: thrown sideways. Pedal scrape in a deep lean: low side. Car or rail: as in Low Sun. The wheel rolls and tumbles on by itself.
+
+## Race (design)
+- One lap against Nova. Nova rides ahead, waits when you drop back and presses when you lead. Each win on a wheel makes Nova faster, up to six steps.
+- The clock runs while you lie on the road, and getting up costs 3 s more.
+- Cars drift toward the middle line. Passing one closer than 1.3 m shakes the wheel.
 
 ## Physics
 - Forward/back: an inverted pendulum on a motor with a torque limit. Past the limit the rider can't be caught, which is the cutout. [9]
