@@ -1,6 +1,6 @@
 // Land, road surface, lake and far mountains.
 import * as THREE from 'three/webgpu'
-import { Fn, float, vec2, vec3, vec4, uv, attribute, texture, positionWorld, normalWorld, normalLocal, normalGeometry, cameraViewMatrix, cameraPosition, normalize, dot, pow, max, min, mix, smoothstep, saturate, abs, fract, step, time, varying, length, sin, reflect, pmremTexture, normalView, sign, If, mat3, dFdx, dFdy, log2, Loop, uniformArray } from 'three/tsl'
+import { Fn, float, vec2, vec3, vec4, uv, attribute, texture, positionWorld, normalWorld, normalLocal, normalGeometry, cameraViewMatrix, cameraPosition, normalize, dot, pow, max, min, mix, smoothstep, saturate, abs, fract, step, time, varying, length, sin, cos, reflect, pmremTexture, normalView, sign, If, mat3, dFdx, dFdy, log2, Loop, uniformArray } from 'three/tsl'
 import * as R from './road.js'
 import { clamp, smooth, noise, fbm } from './util.js'
 import { STATIC, sunDir, hazeColor } from './sky.js'
@@ -40,7 +40,7 @@ export function noiseTexture(size = 256) {
 }
 
 export async function loadGround(load, sharp = 1) {
-  const names = ['road', 'crack', 'gravel', 'straw', 'floor', 'rock'], T = { noise: noiseTexture() }
+  const names = ['road', 'crack', 'gravel', 'straw', 'floor', 'rock', 'sand'], T = { noise: noiseTexture() }
   await Promise.all(names.flatMap(n => [load(`assets/tex/${n}_d.jpg`, true).then(t => T[n + 'D'] = t), load(`assets/tex/${n}_n.jpg`).then(t => T[n + 'N'] = t)]))
   for (const k in T) if (k !== 'noise') { T[k].wrapS = T[k].wrapT = THREE.RepeatWrapping; T[k].anisotropy = (/road|crack/.test(k) ? 16 : 8) * sharp }
   T.fine = sharp === 1; if (!T.fine) T.noise.anisotropy = 1; return T   // fine: this device can afford the close-up detail
@@ -182,8 +182,8 @@ export function makeRoad(scene, T) {
   // strips of 60 m; across: gravel edge, tarmac, gravel edge
   const across = [-R.HALF - R.SHOULDER - .7, -R.HALF - R.SHOULDER, -R.HALF - 1.2, -R.HALF, -2.7, -1.3, 0, 1.3, 2.7, R.HALF, R.HALF + 1.2, R.HALF + R.SHOULDER, R.HALF + R.SHOULDER + .7]
   const m = new THREE.MeshStandardNodeMaterial({ metalness: 0 })
-  const q = varying(attribute('q', 'vec2')), lat = q.x, s = q.y, N = normalize(varying(normalLocal)), tan = normalize(varying(attribute('t', 'vec3')))
-  const q0 = attribute('q', 'vec2').y, at0 = (x, y) => texture(T.noise, vec2(x, y)).level(0), on = at0(q0.mul(.006), .13)
+  const q = varying(attribute('q', 'vec3')), lat = q.x, s = q.y, N = normalize(varying(normalLocal)), tan = normalize(varying(attribute('t', 'vec3')))
+  const q0 = attribute('q', 'vec3').y, at0 = (x, y) => texture(T.noise, vec2(x, y)).level(0), on = at0(q0.mul(.006), .13)
   const wv = varying(vec4(at0(.5, q0.mul(.0021)).r, at0(.2, q0.mul(.0026)).r, at0(.2, q0.mul(.017)).g, at0(.6, q0.mul(.017)).g)), rv = varying(vec4(at0(q0.mul(.006), .61).r, at0(q0.mul(.006), .83).r, on.g, on.b))
   const n1 = texture(T.noise, vec2(lat.mul(.11), s.mul(.035))), n2 = texture(T.noise, vec2(lat.mul(.45), s.mul(.4))), n3 = texture(T.noise, vec2(lat.mul(.02).add(.3), s.mul(.011))), n4 = texture(T.noise, vec2(lat.mul(.9), s.mul(.55)))
   // the tarmac ends in a broken lip a few centimetres high: rag is its outline, its slope gives the lip a lit and a dark side
@@ -214,28 +214,36 @@ export function makeRoad(scene, T) {
   const wig = (x, k) => texture(T.noise, vec2(x, k)), l2 = wig(s.mul(.055), .37), run = (c, k, o) => cover(abs(lat.sub(c).add(k.sub(.5).mul(1.5)).add(l2.g.sub(.5).mul(.24))), .023, wide).mul(smoothstep(.50, .53, o))
   const cell = s.div(9).floor(), pick = wig(cell.mul(.317), cell.mul(.173).add(.05)), at = s.sub(cell.add(.5).mul(9)).add(pick.r.sub(.5).mul(5)).add(wig(lat.mul(.16), cell.mul(.391)).g.sub(.5).mul(.9))
   const seal = max(max(run(float(.55), rv.x, rv.z), run(float(-2.75), rv.y, rv.w)), cover(abs(at), .021, tall).mul(step(.52, pick.b)).mul(step(lat.mul(pick.a.sub(.5).sign()), .35))).mul(smoothstep(-.02, -.12, edge)).mul(patch.oneMinus()).mul(l2.b.mul(.5).add(.6)).clamp(0, 1)
-  m.colorNode = mix(mix(painted, vec3(.024, .023, .022), seal.mul(.85)), gr.col.mul(mix(.40, 1, smoothstep(-.004, .085, edge).max(spill.mul(.8)))), gw)
+  // sand: q.z is how deep it lies. It fills the gaps between the stones first; the wind draws it out across the road and lays it in small waves
+  const sp = vec2(lat.mul(.06), s.mul(.42)), sx = dFdx(sp).toVar(), sy = dFdy(sp).toVar(), pgx = dFdx(p).toVar(), pgy = dFdy(p).toVar(), sandy = Fn(() => {
+    const C = vec3(0).toVar(), D = vec3(0).toVar(), tilt = float(0).toVar(); If(q.z.greaterThan(.004), () => {
+      const at = inside(T, pgx, pgy), w = texture(T.noise, sp).grad(sx, sy), g = at(T.noise, p.mul(1 / 1.3), 1 / 1.3), u = q.z.add(w.r.sub(.5).mul(.62).add(w.g.sub(.5).mul(.30)).add(g.r.sub(.5).mul(.16)).mul(smoothstep(0, .30, q.z)))
+      const film = smoothstep(.02, .20, u.sub(z.mul(.045))), deep = smoothstep(.20, .36, u), c = at(T.sandD, p.mul(1 / 1.5), 1 / 1.5).rgb, c2 = at(T.sandD, p.mul(1 / 5.3), 1 / 5.3).rgb, n = at(T.sandN, p.mul(1 / 1.5), 1 / 1.5).xy.mul(2).sub(1)
+      const calm = smoothstep(.060, .018, wide.max(tall.mul(.5))).mul(smoothstep(.34, .7, u)), f = lat.mul(54).add(g.g.mul(5)).add(w.b.mul(9)).add(sin(s.mul(2.3).add(w.a.mul(9))).mul(1.1)), wave = cos(f).add(cos(f.mul(2).add(.8)).mul(.35))
+      C.assign(c.mul(c2.g.div(.159).mul(.35).add(.65)).mul(vec3(1.42, 1.62, 1.86)).mul(mix(.80, 1.06, deep)).mul(sin(f).mul(calm).mul(.10).add(1))); D.assign(vec3(n.mul(.9), max(film.mul(.80), deep))); tilt.assign(wave.mul(calm).mul(.26))
+    }); return mat3(C, D, vec3(tilt, 0, 0)) })().toVar(), sand = sandy.element(1).z
+  m.colorNode = mix(mix(mix(painted, vec3(.024, .023, .022), seal.mul(.85)), gr.col.mul(mix(.40, 1, smoothstep(-.004, .085, edge).max(spill.mul(.8)))), gw), sandy.element(0), sand)
   const tn = mix(nrm(T.roadN, pr, .75), crk.element(1).xy, crackW).mul(near.mul(.6).add(1)).mul(seal.mul(-.8).add(1)).add(fall), gn = gr.n, side = normalize(tan.cross(N))
   const sh = under(true); m.aoNode = sh.x; m.receivedShadowNode = Fn(([lit]) => lit.mul(sh.y))
-  m.normalNode = toView(normalize(N.add(mix(side.mul(tn.x).add(tan.mul(tn.y)), vec3(gn.x, 0, gn.y), gw))))
-  m.roughnessNode = mix(float(.80).sub(polish.mul(.14)).sub(n1.g.mul(.1)).sub(yellow.add(white).mul(.12)).sub(seal.mul(.13)), float(1), gw)
+  m.normalNode = toView(normalize(N.add(mix(mix(side.mul(tn.x).add(tan.mul(tn.y)), vec3(gn.x, 0, gn.y), gw), vec3(sandy.element(1).x, 0, sandy.element(1).y).add(side.mul(sandy.element(2).x)), sand))))
+  m.roughnessNode = mix(float(.80).sub(polish.mul(.14)).sub(n1.g.mul(.1)).sub(yellow.add(white).mul(.12)).sub(seal.mul(.13)), float(1), max(gw, sand))
 
-  const L = 60, count = Math.ceil(R.N / L), o = {}, W = across.length, group = new THREE.Group(); group.name = 'road'
+  const L = 60, count = Math.ceil(R.N / L), o = {}, group = new THREE.Group(); group.name = 'road'
   for (let c = 0; c < count; c++) {
-    const P = [], N = [], Q = [], Tn = [], K = [], I = [], a = c * L, b = Math.min(R.N, a + L)
-    for (let i = a; i <= b; i += 1.5) {
-      const st = Math.min(i, b); R.frame(st, o); const rx = -o.tz, rz = o.tx
-      const row = across.map(l => { const x = o.x + rx * l, z = o.z + rz * l; return [x, R.height(x, z, { s: o.s, lat: l, f: o }) - (Math.abs(l) > R.HALF + R.SHOULDER ? .28 : 0), z] })
+    const P = [], N = [], Q = [], Tn = [], K = [], I = [], a = c * L, b = Math.min(R.N, a + L), heap = R.SAND.some(q => q.s + q.l * 1.6 > a && q.s - q.l * 1.6 < b), cols = heap ? [...across, ...Array.from({ length: 40 }, (_, i) => -5.5 + i * .282)].sort((x, y) => x - y) : across, W = cols.length
+    for (let st = a; ; st = Math.min(b, st + (heap ? .4 : 1.5))) {
+      R.frame(st, o); const rx = -o.tz, rz = o.tx
+      const row = cols.map(l => { const x = o.x + rx * l, z = o.z + rz * l; return [x, R.height(x, z, { s: o.s, lat: l, f: o }) - (Math.abs(l) > R.HALF + R.SHOULDER ? .28 : 0), z] })
       row.forEach((v, k) => {
-        const u = row[Math.max(0, k - 1)], w = row[Math.min(W - 1, k + 1)], ax = [w[0] - u[0], w[1] - u[1], w[2] - u[2]], t = [o.tx, o.grade, o.tz]
-        const n = [ax[1] * t[2] - ax[2] * t[1], ax[2] * t[0] - ax[0] * t[2], ax[0] * t[1] - ax[1] * t[0]], l = Math.hypot(...n)
-        P.push(...v); N.push(n[0] / l, n[1] / l, n[2] / l); Q.push(across[k], st); Tn.push(...t); K.push(...brakes(st))
+        const u = row[Math.max(0, k - 1)], w = row[Math.min(W - 1, k + 1)], ax = [w[0] - u[0], w[1] - u[1], w[2] - u[2]], t = [o.tx, o.grade, o.tz], up = heap ? o.grade + (R.sand(st + .2, cols[k]) - R.sand(st - .2, cols[k])) * .15 : o.grade
+        const n = [ax[1] * t[2] - ax[2] * up, ax[2] * t[0] - ax[0] * t[2], ax[0] * up - ax[1] * t[0]], l = Math.hypot(...n)
+        P.push(...v); N.push(n[0] / l, n[1] / l, n[2] / l); Q.push(cols[k], st, heap ? R.sand(st, cols[k]) : 0); Tn.push(...t); K.push(...brakes(st))
       })
       if (st === b) break
     }
     const rows = P.length / 3 / W
     for (let j = 0; j < rows - 1; j++) for (let k = 0; k < W - 1; k++) { const v = j * W + k; I.push(v, v + 1, v + W, v + 1, v + W + 1, v + W) }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('q', new THREE.Float32BufferAttribute(Q, 2)); g.setAttribute('t', new THREE.Float32BufferAttribute(Tn, 3)); g.setAttribute('k', new THREE.Float32BufferAttribute(K, 2)); g.setIndex(I)
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('q', new THREE.Float32BufferAttribute(Q, 3)); g.setAttribute('t', new THREE.Float32BufferAttribute(Tn, 3)); g.setAttribute('k', new THREE.Float32BufferAttribute(K, 2)); g.setIndex(I)
     const mesh = new THREE.Mesh(g, m); mesh.renderOrder = -1; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; group.add(mesh)
   }
   scene.add(group); return group

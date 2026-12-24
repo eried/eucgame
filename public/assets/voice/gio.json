@@ -6,6 +6,7 @@
   "home": [{ "text": "Last stretch. Let's go!" }],
   "fall": [{ "text": "Ooh. You okay back there?" }, { "text": "That's why we wear gear!" }],
   "sand": [{ "text": "Sand is dangerous!" }],
+  "told": [{ "text": "I told you! Sand is dangerous!" }],
   "ouch": [{ "text": "I'm okay! I'm okay!" }],
   "won": [{ "text": "You got me. Good ride!" }, { "text": "Okay, that was fast. Again?" }],
   "lost": [{ "text": "Better luck next lap!" }, { "text": "Enthusiasm intact!" }]

@@ -1,6 +1,6 @@
 // Every way to crash, reached by inputs alone. Used by "npm test" and, on screen, by ?tour (all crashes, then a full lap).
 import * as R from './road.js'
-const straight = (() => { let best = 0, at = 0, n = 0; for (let s = 0; s < R.N * 2; s++) { if (Math.abs(R.frame(s).curv) < .0035) { if (++n > best) { best = n; at = s - n + 1 } } else n = 0 } return at % R.N })()
+const straight = (() => { let best = 0, at = 0, n = 0; for (let s = 0; s < R.N * 2; s++) { if (Math.abs(R.frame(s).curv) < .004 && !R.sandy(s % R.N)) { if (++n > best) { best = n; at = s - n + 1 } } else n = 0 } return at % R.N })()
 const railed = R.RAIL[1].findIndex((v, i) => v && R.RAIL[1][(i + 40) % R.N])
 /** right side of the road at s, how steep the ground rises between the shoulder and 12 m out */
 const rise = s => { const f = R.frame(s % R.N), h = l => R.height(f.x - f.tz * l, f.z + f.tx * l); let m = -9; for (let l = 5; l < 12; l += .7) m = Math.max(m, (h(l + .7) - h(l)) / .7); return m }
@@ -15,6 +15,7 @@ export const CASES = {
   wobble: { wheel: 'v14', s: straight, v: 19, f: (r, t, p) => ({ steer: p.steer * .8, punch: r.load < .84 ? p.punch : 0, brake: 0 }) },
   scrape: { wheel: 'v14', s: straight, v: 4.8, lat: 3.9, f: r => ({ punch: r.v < 4.8 ? .5 : 0, brake: 0, steer: -1 }) },
   washout: { wheel: 'v14', s: open, v: 9, f: r => ({ punch: r.v < 9 ? .4 : 0, brake: 0, steer: r.lat < 7 && !r.turned ? .35 : (r.turned = 1) }) },
+  sand: { wheel: 'v14', s: R.SAND[0].s - 60, v: 16, f: (r, t, p) => ({ ...p, punch: r.dig > .3 ? 0 : p.punch, brake: r.dig > .3 ? 1 : 0 }) },
   bank: { wheel: 'v14', s: cut, v: 9, f: r => ({ punch: r.v < 9 ? .4 : 0, brake: 0, steer: .75 }) },
   rail: { wheel: 'v14', s: railed, v: 12, f: (r, t) => ({ punch: .3, brake: 0, steer: t < .5 ? .8 : 0 }) },
   bend: { wheel: 'v14', s: tight, v: 20, why: 'scrape', f: (r, t, p) => ({ steer: p.steer, punch: .5, brake: 0 }) },

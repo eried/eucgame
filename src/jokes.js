@@ -7,6 +7,7 @@ const LINES = {
   bend: ['The road turned. You had other plans.', 'That bend has been there for years.', 'Straight on is also a choice.'],
   slide: ['Brake or turn. Pick one.', 'Your tire filed a complaint.'],
   washout: ['Gravel: tiny rocks, big opinions.', 'Off-road. Then off-wheel.', 'That was not a shortcut.'],
+  sand: ['Sand is dangerous. He told you.', 'Beach day!', 'Nice sandcastle.', 'You brought a wheel to a sandbox.'],
   bank: ['The mountain was there first.', 'The hill did not move. We checked.', 'Mountain 1, you 0.'],
   rail: ['The guard rail did its job. Did you?', 'Rails are for trains.'],
   car: ['The car had lights, a horn and right of way.', 'The car is fine. Thanks for asking.', 'You looked. Just not at the car.', 'That will not buff out.'],

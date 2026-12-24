@@ -14,7 +14,7 @@ const get = (url, to) => {
 
 export const MODELS = ['fir_tree_01', 'island_tree_02', 'tree_small_02', 'shrub_02', 'searsia_lucida', 'wild_rooibos_bush',
   'boulder_01', 'namaqualand_boulder_02', 'namaqualand_boulder_05']
-export const TEXTURES = ['asphalt_02', 'asphalt_04', 'gravel_floor_02', 'withered_grass', 'forrest_ground_01', 'rock_face_03', 'denim_fabric', 'fabric_leather_01', 'rough_linen']
+export const TEXTURES = ['asphalt_02', 'asphalt_04', 'gravel_floor_02', 'withered_grass', 'forrest_ground_01', 'rock_face_03', 'gravelly_sand', 'denim_fabric', 'fabric_leather_01', 'rough_linen']
 export const SKY = 'evening_road_01_puresky'
 
 if (import.meta.url === 'file://' + process.argv[1]) {

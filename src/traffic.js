@@ -87,7 +87,7 @@ export class Traffic {
     c.o.position.set(c.x, c.y, c.z); c.o.rotation.set(Math.atan(f.grade) * c.dir - c.dive * .6, -c.h, -Math.atan(f.bank) * c.dir + clamp(f.curv * c.v * c.v * .003 * c.dir, -.03, .03), 'YXZ'); c.spin -= c.v * dt / c.K.wr * (1 - c.lock); c.wheels.forEach((w, i) => { w.rotation.x = c.spin; if (i < 2) w.rotation.y = -f.curv * c.dir * 2.7 - clamp(yaw * 1.6, -.3, .3) })
   }
   /** slows before the bend, not in it: 3.6 m/s2 to the side, 1.8 m/s2 on the way there */
-  pace(c) { let v = c.base; for (let d = 0; d < 72; d += 6) { const k = Math.abs(R.CURV[Math.floor(c.s + d * c.dir + R.N) % R.N]); if (k > .004) v = Math.min(v, Math.sqrt(3.6 / k + 3.6 * Math.max(0, d - 6))) } return v }
+  pace(c) { let v = c.base; for (let d = 0; d < 72; d += 6) { const k = Math.abs(R.CURV[Math.floor(c.s + d * c.dir + R.N) % R.N]); if (k > .004) v = Math.min(v, Math.sqrt(3.6 / k + 3.6 * Math.max(0, d - 6))); if (R.sandy(c.s + d * c.dir)) v = Math.min(v, Math.sqrt(190 + 3.6 * Math.max(0, d - 6))) } return v }
   /** a free piece of road out of sight, for a car that comes back into play */
   spot(c, me) {
     const e = R.frame(me.s), f = {}; for (let k = 0; k < 16; k++) {

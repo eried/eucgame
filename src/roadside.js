@@ -14,7 +14,7 @@ export const BENDS = (() => {
   return l
 })()
 
-/** one picture for all signs: two bend arrows, five speed plates, a chevron */
+/** one picture for all signs: two bend arrows, five speed plates, a chevron, loose sand */
 function signs() {
   const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const g = c.getContext('2d'), Y = '#d9930f', K = '#17140f'; g.fillStyle = Y; g.fillRect(0, 0, 1024, 512); g.strokeStyle = g.fillStyle = K; g.lineCap = 'butt'
   for (const [x, d] of [[0, -1], [256, 1]]) { // drawn upright, the board is turned by its corner
@@ -23,6 +23,7 @@ function signs() {
   g.textAlign = 'center'
   ;[15, 20, 25, 30, 35].forEach((n, i) => { const x = i * 200; g.lineWidth = 6; g.strokeRect(x + 12, 268, 176, 176); g.font = 'bold 112px "Arial Narrow", Arial, sans-serif'; g.fillText(n, x + 100, 372); g.font = 'bold 44px Arial, sans-serif'; g.fillText('MPH', x + 100, 424) })
   g.save(); g.translate(512, 0); g.beginPath(); g.moveTo(40, 20); g.lineTo(110, 20); g.lineTo(200, 128); g.lineTo(110, 236); g.lineTo(40, 236); g.lineTo(130, 128); g.fill(); g.restore()
+  g.save(); g.translate(896, 128); g.save(); g.rotate(Math.PI / 4); g.lineWidth = 5; g.strokeRect(-84, -84, 168, 168); g.restore(); g.font = 'bold 47px "Arial Narrow", Arial, sans-serif'; g.fillText('LOOSE', 0, -6); g.fillText('SAND', 0, 42); g.restore()
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t
 }
 /** flat board facing +z, picture taken from [x, y, w, h] of the sheet */
@@ -77,10 +78,12 @@ export function makeRoadside(scene, cells, solid, all) {
     const out = right ? -1 : 1, n = Math.max(3, Math.round((b.e - b.a + 16) / 11))
     for (let i = 0; i <= n; i++) { const s = b.a - 6 + (b.e - b.a + 16) * i / n, j = (r() - .5) * .12, t = (r() - .5) * .05; put(right ? 'c1' : 'c0', s, out * (R.HALF + 2.0), -1, j, t); put(right ? 'c0' : 'c1', s, out * (R.HALF + 2.0), 1, j, -t) }                 // two boards back to back on one post
   }
+  for (const q of R.SAND) { put('s', q.s - q.l - 80, R.HALF + 2.3, -1); put('s', q.s + q.l + 80, -R.HALF - 2.3, 1) }
   const post = h => new THREE.BoxGeometry(.05, h, .05).translate(0, h / 2 - .1, 0), back = (g) => { const b = g.clone().rotateY(Math.PI); b.translate(0, 0, .062); return b }
   for (const k in S) {
     let f, h
     if (k[0] === 'c') { f = [board(.46, .61, 1.35, [512 + 128, 0, 0, 0])]; const U = f[0].attributes.uv; for (let i = 0; i < 4; i++) { const u = i % 2, v = i < 2 ? 1 : 0; U.setXY(i, (512 + (k === 'c1' ? u : 1 - u) * 240) / 1024, 1 - (256 - v * 256) / 512) } h = 1.75 }
+    else if (k === 's') { f = [board(.80, .80, 2.05, [768, 0, 256, 256], Math.PI / 4)]; h = 2.6 }
     else { const p = +k[1]; f = [board(.76, .76, 2.35, [+k[0] * 256, 0, 256, 256], Math.PI / 4), board(.46, .46, 1.55, [p * 200, 256, 200, 200])]; h = 2.9 }
     const front = mergeGeometries(f), rear = mergeGeometries([...f.map(back), post(h)].map(g => g.index ? g.toNonIndexed() : g))
     all.push(...cells(scene, S[k], 240, [{ geo: front, mat: face }, { geo: rear, mat: metal }], { reach: 230 }))
@@ -111,7 +114,8 @@ export function makeRoadside(scene, cells, solid, all) {
       row[j] = s; hit = true; const q = rng(s * 131 + 7)
       for (let i = 0; i < PER; i++) {
         const ss = s + q(), sd = i & 1 ? 1 : -1, e = q() < .16 ? -.55 * q() * q() : q() * 1.9, l = sd * (R.HALF + .06 + e), z = .007 + q() ** 5 * .034 + (e > .3 ? q() * .006 : 0); R.frame(ss, F)
-        const x = F.x - F.tz * l, y = R.height(x, F.z + F.tx * l, { s: F.s, lat: l, f: F }), w = F.z + F.tx * l; stones.setMatrixAt(j * PER + i, M4.compose(V.set(x, y + z * .22, w), Q.setFromEuler(Es.set(q() * .8, q() * 6.283, q() * .8)), V2.set(z, z, z)))
+        const x = F.x - F.tz * l, y = R.height(x, F.z + F.tx * l, { s: F.s, lat: l, f: F }), w = F.z + F.tx * l; if (R.sand(ss, l) > .12) { stones.setMatrixAt(j * PER + i, zero); continue }
+        stones.setMatrixAt(j * PER + i, M4.compose(V.set(x, y + z * .22, w), Q.setFromEuler(Es.set(q() * .8, q() * 6.283, q() * .8)), V2.set(z, z, z)))
       }
     }
     if (hit) stones.instanceMatrix.needsUpdate = true

@@ -18,8 +18,19 @@ const cr = (p, t) => { // closed Catmull-Rom
   const i = Math.floor(t), f = t - i, [a, b, c, d] = [-1, 0, 1, 2].map(o => ctrl[(i + o + K) % K])
   return [0, 1].map(k => .5 * (2 * b[k] + (c[k] - a[k]) * f + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * f * f + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * f * f * f))
 }
-const raw = [], acc = [0]
-for (let i = 0; i <= K * 40; i++) { raw.push(cr(ctrl, (i / 40) % K)); if (i) acc.push(acc[i - 1] + Math.hypot(raw[i][0] - raw[i - 1][0], raw[i][1] - raw[i - 1][1])) }
+const raw = [], acc = [0], measure = () => { acc.length = 1; for (let i = 1; i < raw.length; i++) acc.push(acc[i - 1] + Math.hypot(raw[i][0] - raw[i - 1][0], raw[i][1] - raw[i - 1][1])) }
+for (let i = 0; i <= K * 40; i++) raw.push(cr(ctrl, (i / 40) % K))
+measure(); { const all = acc[acc.length - 1]; raw.forEach((p, i) => { const u = acc[i] / all * TAU; p.push(47 + 19 * Math.sin(2 * u + .4) + 6.8 * Math.sin(5 * u + 1.2) + 1.9 * Math.sin(11 * u + 2.6) + .45 * Math.sin(23 * u)) }) }
+// one stretch leaves the wave: over a hill in the south, then downhill into a hairpin, and back. [x, z, height] with a cubic spline through them
+export const PIN = { x: 187, z: 640, r: 18 }                         // the middle of the hairpin
+{
+  const A = acc.findIndex(a => a > 1395), B = acc.findIndex(a => a > 1850), way = (i, k) => (raw[i + 1][k] - raw[i - 1][k]) / (acc[i + 1] - acc[i - 1]), pin = [0, 30, 60, 90, 120, 150, 180].map((d, i) => [PIN.x + PIN.r * Math.cos(d / 57.3), PIN.z - PIN.r * Math.sin(d / 57.3), 47.6 - i * .22])
+  const P = [raw[A], [436, 476, 33.5], [402, 546, 38.4], [416, 628, 45], [444, 702, 51], [424, 778, 56], [370, 826, 59.6], [304, 840, 61.4], [252, 800, 60.4], [228, 738, 56.4], [210, 686, 51.2], ...pin, [167, 690, 45], [140, 748, 41.8], [92, 772, 39.8], [53, 736, 39.2], [49, 676, 40.2], [56, 610, 41.7], [61, 545, 43.1], [64.2, 484, 44.3], [58.3, 450.7, 45.1], raw[B]]
+  const H = P.slice(1).map((p, i) => Math.hypot(p[0] - P[i][0], p[1] - P[i][1])), M = P.map((p, i) => [0, 1, 2].map(k => i ? i === P.length - 1 ? way(B, k) : 0 : way(A, k))), out = []
+  for (let n = 0; n < 80; n++) for (let i = 1; i < P.length - 1; i++) for (let k = 0; k < 3; k++) { const a = H[i - 1], b = H[i]; M[i][k] = (3 * (b * (P[i][k] - P[i - 1][k]) / a + a * (P[i + 1][k] - P[i][k]) / b) - b * M[i - 1][k] - a * M[i + 1][k]) / (2 * (a + b)) }
+  H.forEach((h, i) => { const n = Math.ceil(h / .4); for (let j = 0; j < n; j++) { const t = j / n, u = 1 - t; out.push([0, 1, 2].map(k => u * u * (1 + 2 * t) * P[i][k] + t * t * (3 - 2 * t) * P[i + 1][k] + h * t * u * (u * M[i][k] - t * M[i + 1][k]))) } })
+  raw.splice(A, B - A, ...out); measure()
+}
 export const LENGTH = Math.round(acc[acc.length - 1])
 export const N = LENGTH                      // one sample per metre
 export const X = new Float64Array(N), Y = new Float64Array(N), Z = new Float64Array(N)
@@ -27,9 +38,7 @@ export const TX = new Float64Array(N), TZ = new Float64Array(N), CURV = new Floa
 for (let i = 0, j = 0; i < N; i++) {
   const s = i / N * acc[acc.length - 1]
   while (acc[j + 1] < s) j++
-  const f = (s - acc[j]) / (acc[j + 1] - acc[j]); X[i] = lerp(raw[j][0], raw[j + 1][0], f); Z[i] = lerp(raw[j][1], raw[j + 1][1], f)
-  const u = i / N * TAU
-  Y[i] = 47 + 19 * Math.sin(2 * u + .4) + 6.8 * Math.sin(5 * u + 1.2) + 1.9 * Math.sin(11 * u + 2.6) + .45 * Math.sin(23 * u)
+  const f = (s - acc[j]) / (acc[j + 1] - acc[j]); [X[i], Z[i], Y[i]] = [0, 1, 2].map(k => lerp(raw[j][k], raw[j + 1][k], f))
 }
 const at = i => (i % N + N) % N
 for (let i = 0; i < N; i++) { const a = at(i - 1), b = at(i + 1), l = Math.hypot(X[b] - X[a], Z[b] - Z[a]); TX[i] = (X[b] - X[a]) / l; TZ[i] = (Z[b] - Z[a]) / l; GRADE[i] = (Y[b] - Y[a]) / l }
@@ -76,26 +85,41 @@ export function project(x, z, hint) {
 
 // natural land: a smooth sheet through the road heights, plus hills, a lake inside, mountains outside
 const SOFT = []; for (let i = 0; i < N; i += Math.floor(N / 64)) SOFT.push([X[i], Z[i], Y[i]])
-export const LAKE = { x: -60, z: 40, r: 330 }
+export const LAKE = { x: -60, z: 40, r: 330 }, VAL = (([a, b]) => { const l = Math.hypot(a, b); return [a / l, b / l] })([LAKE.x - PIN.x, LAKE.z - PIN.z])
 export function land(x, z, far) {
   const R = Math.hypot(x, z / .86)
   let w = 0, h = 0
   if (!far) { for (const p of SOFT) { const e = x - p[0], g = z - p[1], q0 = 1 / (e * e + g * g + 900), q = q0 * q0; w += q; h += q * p[2] } h /= w } else h = 47
   const n = fbm(x * .0052 + 3.1, z * .0052 + 7.7, 5) - .5, n2 = fbm(x * .02 + 40, z * .02, 4) - .5
-  h += n * 66 + n2 * 12 + 5
+  const calm = far ? 1 : .12 + .88 * smooth(30, 150, Math.hypot(x - PIN.x, z - PIN.z - 20))        // an even slope between the legs of the hairpin, so you see the way out
+  h += (n * 66 + n2 * 12 + 5) * calm
+  // from the hairpin a valley runs down to the lake: the bend stands above it, with the view ahead
+  if (!far) { const a = (x - PIN.x) * VAL[0] + (z - PIN.z) * VAL[1]; if (a > 8 && a < 520) { const v = ((x - PIN.x) * VAL[1] - (z - PIN.z) * VAL[0] + (n2 * 30 + 14 * Math.sin(a * .017)) * smooth(40, 160, a)) / (58 + a * .18), b = Math.max(33 - a * .05, 60 - a * .60) + 27 * v * v + n2 * 4, t = clamp(.5 + (b - h) / 14); h = lerp(b, h, t) - 7 * t * (1 - t) } }
   const out = smooth(620, 1900, R)
   if (out > 0) h += out * (40 + 330 * ridge(x * .00105 + 1.7, z * .00105 + 4.2, 6) * smooth(700, 2600, R))
   const L = Math.hypot(x - LAKE.x, (z - LAKE.z) * 1.12) + (noise(x * .011, z * .011) - .5) * 110, bowl = 1 - smooth(LAKE.r * .62, LAKE.r * 1.35, L)
   return lerp(h, WATER - 7, bowl)
 }
 
+/** sand on the road: the middle s, half its length l, and the side it was blown in from */
+export const SAND = [{ s: 1240, l: 13, side: 1 }, { s: 4062, l: 12, side: -1 }]
+export const sandy = s => SAND.some(q => Math.abs(s - q.s) < q.l * 1.15)
+/** how deep it lies here, 0 to 1. Thin on the far side, and thin in the ruts of the cars */
+export function sand(s, lat) {
+  for (const q of SAND) {
+    const a = (s - q.s) / q.l; if (a < -1.6 || a > 1.6) continue; const al = Math.abs(lat), n = noise(s * .21, lat * .33 + q.s) - .5, n2 = noise(s * .9, lat * .8 + q.s) - .5
+    return smooth(1.2, .4, Math.abs(a + (noise(lat * .37 + 5, q.s) - .5) * .8) + n * .3 + n2 * .12) * smooth(-4.8, 1.2, lat * q.side + n * 3 + n2) * (1 - .72 * Math.exp(-(((Math.abs(al - LANE) - .78) / .18) ** 2))) * smooth(HALF + 1.65, HALF + .7, al)
+  }
+  return 0
+}
+
 /** Ground height with the road cut into the land. pr = project(x,z) */
 export function height(x, z, pr = project(x, z)) {
   const a = Math.abs(pr.lat), f = pr.f, e = a - HALF
-  if (e <= 0) return f.y + f.bank * pr.lat
+  const heap = e <= SHOULDER ? .06 * sand(pr.s, pr.lat) : 0; if (e <= 0) return f.y + f.bank * pr.lat + heap
   const edge = f.y + f.bank * Math.sign(pr.lat) * HALF
   const sh = edge - .05 * Math.min(e, SHOULDER) - .055 * smooth(1.2, SHOULDER, e) * (1 - smooth(SHOULDER, 3.6, e))
-  if (e <= SHOULDER) return sh
+  if (e <= SHOULDER) return sh + heap
   const o = e - SHOULDER, B = land(x, z)
   const rough = (noise(x * .35, z * .35) - .5) * .5 * smooth(0, 5, o)
   const steep = lerp(.55, 1.25, smooth(.42, .62, noise(pr.s * .009 + 11, pr.lat > 0 ? 3.3 : 8.8)))  // cut faces differ along the road
@@ -112,7 +136,7 @@ export function normalAt(x, z, hint, o = NR) {
   const e = .35, h = (a, b) => height(a, b, project(a, b, hint)), dx = h(x + e, z) - h(x - e, z), dz = h(x, z + e) - h(x, z - e), l = Math.hypot(dx, 2 * e, dz)
   o.x = -dx / l; o.y = 2 * e / l; o.z = -dz / l; return o
 }
-export const surface = lat => { const e = Math.abs(lat) - HALF; return e <= .1 ? 'road' : e <= SHOULDER ? 'gravel' : 'grass' }
+export const surface = (lat, s = 0) => { const e = Math.abs(lat) - HALF; return sand(s, lat) > .22 ? 'sand' : e <= .1 ? 'road' : e <= SHOULDER ? 'gravel' : 'grass' }
 /** 0 = open meadow, 1 = forest */
 export const forest = (x, z) => smooth(.43, .56, fbm(x * .0042 + 20, z * .0042 + 5, 3))
 /** guard rail where the outside drops away; side = +1 right, -1 left */
@@ -125,5 +149,6 @@ for (const r of RAIL) { // close small gaps, drop short bits
   const run = (v, min) => { for (let i = 0; i < N; i++) if (r[i] === v && r[at(i - 1)] !== v) { let l = 0; while (l < N && r[at(i + l)] === v) l++; if (l < min) for (let k = 0; k < l; k++) r[at(i + k)] = 1 - v } }
   run(0, 30); run(1, 45)
 }
+for (let i = 0; i < N; i++) if (Math.hypot(X[i] - PIN.x, Z[i] - PIN.z) < PIN.r + 4) RAIL[1][i] = 1            // the hairpin always has one outside
 export const railAt = (s, lat) => RAIL[lat > 0 ? 1 : 0][at(Math.floor(s))] === 1
 export const RAIL_LAT = HALF + 1.0
