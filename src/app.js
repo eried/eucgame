@@ -111,15 +111,15 @@ const LAMPS = {
 }
 /** the strip at the top: next bend with its safe speed, time, rival, three lamps. The lap runs along its lower edge */
 export function drawTop(g, w, h, s) {
-  g.clearRect(0, 0, w, h); rect(g, 0, 0, w, h, 16, SHEET); const b = s.bend, col = !b ? C.dim : b.over > 1.18 ? C.red : b.over > 1.02 ? C.orange : '#fff'
-  g.save(); g.translate(28, 26); g.scale((b ? b.dir : 1) * .74, .74); g.globalAlpha = b ? 1 : .4; g.strokeStyle = col; g.lineWidth = 6.5; g.lineCap = g.lineJoin = 'round'; const k = b ? clamp((60 - b.kmh) / 45) : 0, a = b ? .5 + k : 0, r = 22, x0 = b ? -9 : 0; g.beginPath(); g.moveTo(x0, 22); g.lineTo(x0, b ? 6 : -14); let ex = x0, ey = -14
+  g.clearRect(0, 0, w, h); const mid = w > 560 ? w / 2 - 82 : 104, b = s.bend, col = !b ? C.dim : b.over > 1.18 ? C.red : b.over > 1.02 ? C.orange : '#fff'
+  g.save(); g.translate(28, 25); g.scale((b ? b.dir : 1) * .74, .74); g.globalAlpha = b ? 1 : .4; g.strokeStyle = col; g.lineWidth = 6.5; g.lineCap = g.lineJoin = 'round'; const k = b ? clamp((60 - b.kmh) / 45) : 0, a = b ? .5 + k : 0, r = 22, x0 = b ? -9 : 0; g.beginPath(); g.moveTo(x0, 22); g.lineTo(x0, b ? 6 : -14); let ex = x0, ey = -14
   if (b) { const cx = x0 + r; ex = cx - Math.cos(a) * r; ey = 6 - Math.sin(a) * r; g.arc(cx, 6, r, Math.PI, Math.PI + a) } g.stroke(); g.translate(ex, ey); g.rotate(a); g.beginPath(); g.moveTo(-9, 1); g.lineTo(0, -8); g.lineTo(9, 1); g.stroke(); g.restore()
-  if (b) text(g, String(b.v), 52, 27, 25, col, { w: 700 })
-  const m = Math.floor(s.t / 60), t = `${m}:${String(Math.floor(s.t % 60)).padStart(2, '0')}`, n = Math.abs(s.gap | 0), cell = (x, l, v, c1, c2) => { text(g, l, x, 15, 10.5, c2 || '#c4c4c4', { w: 500 }); text(g, v, x, 34, 21, c1, { w: 700 }) }
+  if (b) text(g, String(b.v), 52, 26, 25, col, { w: 700 })
+  const m = Math.floor(s.t / 60), t = `${m}:${String(Math.floor(s.t % 60)).padStart(2, '0')}`, n = Math.abs(s.gap | 0), cell = (x, l, v, c1, c2) => { text(g, l, x, 13.5, 10.5, c2 || '#c4c4c4', { w: 500 }); text(g, v, x, 32.5, 21, c1, { w: 700 }) }
   const late = s.split, own = s.note ? [s.note.text, s.note.color] : late === null ? ['TIME'] : [`BEST ${late > 0 ? '+' : '−'}${Math.abs(late).toFixed(1)}`, late > 0 ? C.orange : C.green]
-  cell(104, own[0], t, '#fff', own[1]); cell(196, s.gap > 0 ? 'NOVA AHEAD' : 'NOVA BEHIND', n > 999 ? (n / 1000).toFixed(1) + ' k' : n + ' ' + s.du, s.gap > 0 ? C.orange : C.green)
-  let x = w - 100; for (const id of ['tilt', 'wobble', 'slip']) { const on = s.lamps[id]; g.save(); g.translate(x, 13); g.scale(1.05, 1.05); g.lineWidth = 2; g.lineCap = g.lineJoin = 'round'; g.strokeStyle = on ? on > 1 ? C.red : C.orange : '#fff'; g.globalAlpha = on ? .72 + .28 * Math.cos(s.now * 14) : .16; LAMPS[id](g); g.restore(); x += 31 }
-  rect(g, 14, h - 8, w - 28, 3, 1.5, '#ffffff2b'); rect(g, 14, h - 8, Math.max(3, (w - 28) * clamp(s.me)), 3, 1.5, C.teal); g.fillStyle = C.orange; g.beginPath(); g.arc(14 + (w - 28) * clamp(s.foe), h - 6.5, 3.6, 0, 7); g.fill()
+  cell(mid, own[0], t, '#fff', own[1]); cell(mid + 92, s.gap > 0 ? 'NOVA AHEAD' : 'NOVA BEHIND', n > 999 ? (n / 1000).toFixed(1) + ' k' : n + ' ' + s.du, s.gap > 0 ? C.orange : C.green)
+  let x = w - 100; for (const id of ['tilt', 'wobble', 'slip']) { const on = s.lamps[id]; g.save(); g.translate(x, 12); g.scale(1.05, 1.05); g.lineWidth = 2; g.lineCap = g.lineJoin = 'round'; g.strokeStyle = on ? on > 1 ? C.red : C.orange : '#fff'; g.globalAlpha = on ? .72 + .28 * Math.cos(s.now * 14) : .16; LAMPS[id](g); g.restore(); x += 31 }
+  g.fillStyle = '#ffffff26'; g.fillRect(0, h - 3, w, 3); g.fillStyle = C.teal; g.fillRect(0, h - 3, w * clamp(s.me), 3); g.fillStyle = C.orange; g.fillRect(clamp(w * clamp(s.foe), 2, w - 2) - 2, h - 7, 4, 7)   // the lap along the lower edge; the orange mark is Nova
 }
 /** speed and PWM of the last seconds, like the app's trip chart */
 export function drawTrip(g, w, h, a, top, end) {
