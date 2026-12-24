@@ -246,10 +246,10 @@ function tick(dt) {
       const road = q.surf === 'road', work = clamp(Math.abs(q.roll) * 1.5 + Math.abs(q.acc) * .13), sx = Math.sin(q.heading), sz = -Math.cos(q.heading)
       k.mark.under(q.x, q.z, q.heading, q.y - R.height(q.x, q.z)); if (q.airborne) { k.mark.a = null; return }
       k.mark.put(q.x, q.z, sx, sz, road ? .034 + .022 * work : .06, road ? .36 + .50 * work : .7, road ? 0 : 1)
-      fx.trail(k.tr ||= {}, q.x - sx * .12, q.y, q.z - sz * .12, sx * q.v, sz * q.v, q.v * (road ? 1.8 + 2.4 * work : 8), dt, road ? .5 + .5 * work : 1.05, road ? .22 + .24 * work : o, .8, road ? .62 : .5)
+      fx.trail(k.tr ||= {}, q.x - sx * .12, q.y, q.z - sz * .12, sx * q.v, sz * q.v, q.v * (road ? 1.5 + 2 * work : 6.5), dt, road ? .5 + .5 * work : 1.05, road ? .13 + .17 * work : o, .8, road ? .62 : .5)
       k.gr = (k.gr || 0) + dt * q.v * (road ? .22 + 1.5 * work : 1.4); for (; k.gr >= 1; k.gr--) bits.burst('stone', 1, q.x - sx * .12, q.y + .03, q.z - sz * .12, tmp2.set(sx * q.v * .30 - sz * q.roll * 3, .7 + q.v * .06, sz * q.v * .30 + sx * q.roll * 3), .9, road ? [.002, .008] : [.002, .012], [.06, .01, .06])
     }
-    if (riding && r.v > 3) trail(r, me, .6); if (!S.solo && !f.crash && f.v > 3 && Math.hypot(f.x - r.x, f.z - r.z) < 120) trail(f, foe, .6)
+    if (riding && r.v > 3) trail(r, me, .46); if (!S.solo && !f.crash && f.v > 3 && Math.hypot(f.x - r.x, f.z - r.z) < 120) trail(f, foe, .46)
     if (!S.solo) for (const c of traffic.cars) if (c.v > 6 && c.o.visible && Math.hypot(c.x - r.x, c.z - r.z) < 140) { const l = Math.hypot(c.vx, c.vz) || 1; fx.trail(c.fx ||= {}, c.x - c.vx / l * c.hl * .9, c.y, c.z - c.vz / l * c.hl * .9, c.vx, c.vz, c.v * (phone ? .3 : .6) * (c.sand = R.sandy(c.s) ? 3 : 1), dt, 1.6, c.sand > 1 ? .24 : .045, 1.5) }
     if (r.event === 'bank') { r.event = null; jolt(.4); fx.dust(r.x, r.y + .2, r.z, 3, .8, .7); S.cam.shake = Math.max(S.cam.shake, .35) }
     if (r.event === 'rub') { r.event = null; jolt(.4 + .25 * r.knock); const q = R.frame(r.s), sd = Math.sign(r.lat), l = sd * (R.RAIL_LAT - .09); fx.sparks(me.rub ||= {}, q.x - q.tz * l, q.y + .5, q.z + q.tx * l, Math.sin(r.heading) * r.v, -Math.cos(r.heading) * r.v, 120, dt, -sd, r.y); S.cam.shake = Math.max(S.cam.shake, .5) }

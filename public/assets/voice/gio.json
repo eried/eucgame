@@ -1,13 +1,57 @@
 {
-  "start": [{ "text": "Try to keep up!" }, { "text": "Let's ride!" }, { "text": "You ready? I was born ready!" }, { "text": "Ay! Let's go, let's go!" }],
-  "near": [{ "text": "Hey! There you are." }, { "text": "Come on, come on!" }, { "text": "Look who showed up!" }, { "text": "What took you so long?" }],
-  "passed": [{ "text": "Okay, okay, I see you!" }, { "text": "Oh, that was clean." }, { "text": "Get outta here!" }, { "text": "Hey! I'm riding here!" }],
-  "pass": [{ "text": "On your left!" }, { "text": "See ya!" }, { "text": "Superman, coming through!" }, { "text": "Nothing personal!" }],
-  "home": [{ "text": "Last stretch. Let's go!" }],
-  "fall": [{ "text": "Ooh. You okay back there?" }, { "text": "That's why we wear gear!" }],
-  "sand": [{ "text": "I hate sand!" }, { "text": "Sand! Every time, sand!" }, { "text": "Sand is dangerous!" }],
-  "told": [{ "text": "I told you! Sand is dangerous!" }],
-  "ouch": [{ "text": "I'm okay! I'm okay!" }, { "text": "Nobody saw that, right?" }, { "text": "Forget about it!" }],
-  "won": [{ "text": "You got me. Good ride!" }, { "text": "Okay, that was fast. Again?" }, { "text": "My battery was low, I swear." }, { "text": "Best of three. Come on!" }],
-  "lost": [{ "text": "Better luck next lap!" }, { "text": "Enthusiasm intact!" }, { "text": "Good ride! For a beginner." }]
+  "start": [
+    { "text": "Try to keep up!", "file": "start1.mp3" },
+    { "text": "Let's ride!", "file": "start2.mp3" },
+    { "text": "You ready? I was born ready!", "file": "start3.mp3" },
+    { "text": "Ay! Let's go, let's go!", "file": "start4.mp3" }
+  ],
+  "near": [
+    { "text": "Hey! There you are.", "file": "near1.mp3" },
+    { "text": "Come on, come on!", "file": "near2.mp3" },
+    { "text": "Look who showed up!", "file": "near3.mp3" },
+    { "text": "What took you so long?", "file": "near4.mp3" }
+  ],
+  "passed": [
+    { "text": "Okay, okay, I see you!", "file": "passed1.mp3" },
+    { "text": "Oh, that was clean.", "file": "passed2.mp3" },
+    { "text": "Get outta here!", "file": "passed3.mp3" },
+    { "text": "Hey! I'm riding here!", "file": "passed4.mp3" }
+  ],
+  "pass": [
+    { "text": "On your left!", "file": "pass1.mp3" },
+    { "text": "See ya!", "file": "pass2.mp3" },
+    { "text": "Superman, coming through!", "file": "pass3.mp3" },
+    { "text": "Nothing personal!", "file": "pass4.mp3" }
+  ],
+  "home": [
+    { "text": "Last stretch. Let's go!", "file": "home1.mp3" }
+  ],
+  "fall": [
+    { "text": "Ooh. You okay back there?", "file": "fall1.mp3" },
+    { "text": "That's why we wear gear!", "file": "fall2.mp3" }
+  ],
+  "sand": [
+    { "text": "I hate sand!", "file": "sand1.mp3" },
+    { "text": "Sand! Every time, sand!", "file": "sand2.mp3" },
+    { "text": "Sand is dangerous!", "file": "sand3.mp3" }
+  ],
+  "told": [
+    { "text": "I told you! Sand is dangerous!", "file": "told1.mp3" }
+  ],
+  "ouch": [
+    { "text": "I'm okay! I'm okay!", "file": "ouch1.mp3" },
+    { "text": "Nobody saw that, right?", "file": "ouch2.mp3" },
+    { "text": "Forget about it!", "file": "ouch3.mp3" }
+  ],
+  "won": [
+    { "text": "You got me. Good ride!", "file": "won1.mp3" },
+    { "text": "Okay, that was fast. Again?", "file": "won2.mp3" },
+    { "text": "My battery was low, I swear.", "file": "won3.mp3" },
+    { "text": "Best of three. Come on!", "file": "won4.mp3" }
+  ],
+  "lost": [
+    { "text": "Better luck next lap!", "file": "lost1.mp3" },
+    { "text": "Enthusiasm intact!", "file": "lost2.mp3" },
+    { "text": "Good ride! For a beginner.", "file": "lost3.mp3" }
+  ]
 }
