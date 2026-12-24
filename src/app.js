@@ -112,9 +112,9 @@ const LAMPS = {
 /** the strip at the top: next bend with its safe speed, time, rival, three lamps. The lap runs along its lower edge */
 export function drawTop(g, w, h, s) {
   g.clearRect(0, 0, w, h); const mid = w > 560 ? w / 2 - 82 : 104, b = s.bend, col = !b ? C.dim : b.over > 1.18 ? C.red : b.over > 1.02 ? C.orange : '#fff'
-  g.save(); g.translate(28, 25); g.scale((b ? b.dir : 1) * .74, .74); g.globalAlpha = b ? 1 : .4; g.strokeStyle = col; g.lineWidth = 6.5; g.lineCap = g.lineJoin = 'round'; const k = b ? clamp((60 - b.kmh) / 45) : 0, a = b ? .5 + k : 0, r = 22, x0 = b ? -9 : 0; g.beginPath(); g.moveTo(x0, 22); g.lineTo(x0, b ? 6 : -14); let ex = x0, ey = -14
+  g.save(); g.translate(24, 25); g.scale((b ? b.dir : 1) * .46, .46); g.globalAlpha = b ? 1 : .4; g.strokeStyle = col; g.lineWidth = 6.5; g.lineCap = g.lineJoin = 'round'; const k = b ? clamp((60 - b.kmh) / 45) : 0, a = b ? .5 + k : 0, r = 22, x0 = b ? -9 : 0; g.beginPath(); g.moveTo(x0, 22); g.lineTo(x0, b ? 6 : -14); let ex = x0, ey = -14
   if (b) { const cx = x0 + r; ex = cx - Math.cos(a) * r; ey = 6 - Math.sin(a) * r; g.arc(cx, 6, r, Math.PI, Math.PI + a) } g.stroke(); g.translate(ex, ey); g.rotate(a); g.beginPath(); g.moveTo(-9, 1); g.lineTo(0, -8); g.lineTo(9, 1); g.stroke(); g.restore()
-  if (b) text(g, String(b.v), 52, 26, 25, col, { w: 700 })
+  if (b) text(g, String(b.v), 41, 26, 21, col, { w: 700 })
   const m = Math.floor(s.t / 60), t = `${m}:${String(Math.floor(s.t % 60)).padStart(2, '0')}`, n = Math.abs(s.gap | 0), cell = (x, l, v, c1, c2) => { text(g, l, x, 13.5, 10.5, c2 || '#c4c4c4', { w: 500 }); text(g, v, x, 32.5, 21, c1, { w: 700 }) }
   const late = s.split, own = s.note ? [s.note.text, s.note.color] : late === null ? ['TIME'] : [`BEST ${late > 0 ? '+' : '−'}${Math.abs(late).toFixed(1)}`, late > 0 ? C.orange : C.green]
   cell(mid, own[0], t, '#fff', own[1]); cell(mid + 92, s.gap > 0 ? 'NOVA AHEAD' : 'NOVA BEHIND', n > 999 ? (n / 1000).toFixed(1) + ' k' : n + ' ' + s.du, s.gap > 0 ? C.orange : C.green)
