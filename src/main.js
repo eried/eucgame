@@ -94,7 +94,7 @@ const dist = m => units === 'mph' ? (m / 1609.344).toFixed(1) + ' mi' : (m / 100
 const heard = () => S.mute ? ['volume_off', 'Sound off'] : S.music ? ['music_note', 'Sound + music'] : ['volume_up', 'Sound on']
 const hear = () => { if (S.mute) S.mute = false; else if (S.music) { S.music = false; S.mute = true } else S.music = true; sound.mute(S.mute); sound.score(S.music); keep({ mute: S.mute, music: S.music }) }
 /** numbers for the phone's start screen */
-function stats() { const o = saved('st') || {}, n = v => v ? clock(v) : '--'; return { units, phone, easy: (o.rides || 0) < 3, steer: input.mode, sound: heard(), quality: tier[0].toUpperCase() + tier.slice(1), best: n(Object.values(o.best || {}).sort((a, b) => a - b)[0]), last: n(o.last), top: o.top ? Math.round(show(o.top)) + ' ' + units : '--', rides: String(o.rides || 0), falls: String(o.falls || 0), trip: dist(o.trip || 0), odo: dist(o.odo || 0) } }
+function stats() { const o = saved('st') || {}, n = v => v ? clock(v) : '--'; return { units, phone, easy: false, steer: input.mode, sound: heard(), quality: tier[0].toUpperCase() + tier.slice(1), best: n(Object.values(o.best || {}).sort((a, b) => a - b)[0]), last: n(o.last), top: o.top ? Math.round(show(o.top)) + ' ' + units : '--', rides: String(o.rides || 0), falls: String(o.falls || 0), trip: dist(o.trip || 0), odo: dist(o.odo || 0) } }
 /** add what was ridden since the last call; tests do not count */
 function bank() { const d = me.ride.dist - S.bank; if (d < 1 || S.auto || S.script || S.solo) return; S.bank = me.ride.dist; log(p => ({ odo: (p.odo || 0) + d, trip: me.ride.dist, top: Math.max(p.top || 0, S.topV) })) }
 /** the card has been up for a moment: a tap meant for the ride does not press its button */
@@ -128,11 +128,11 @@ const mode = c => { document.body.className = (document.body.classList.contains(
 function toMenu() { voice.hush(); sound.still(); board.hide(); awake(false); if (history.state?.ride) history.go(-history.state.ride); bank(); S.mode = 'menu'; pause(false); S.note = null; S.link = null; S.slow = S.intro = 1; mode('menu'); app.go('home'); say(''); $('end').hidden = true; place(START); S.bank = 0; post?.cut() }
 /** from the phone to the road */
 function launch() { ridden(); awake(true); start(); S.intro = 0; mode('intro'); S.cam.hard = true }
-function start(s = START, lat, v, heading) { board.hide(); me.mark.clear(); foe.mark.clear(); sound.start(); voice.wake(); S.was = undefined; S.apart = true; sound.mute(S.mute); sound.score(S.music); if (!S.auto) sound.cue('start'); sound.next = 0; bank(); { const st = saved('st') || {}; S.easy = (st.rides || 0) < 3; S.level = Math.min(6, st.wins?.[S.wheel] || 0); S.bestSplit = saved('split_' + S.wheel) || []; S.best = st.best?.[S.wheel] || 0; S.split = []; S.closest = 9; S.home = false; S.suck = null } S.go = Q.has('manual'); place(s, lat, v, heading); S.bank = 0; log(p => S.auto || S.solo ? p : { rides: (p.rides || 0) + 1 }); S.mode = 'ride'; S.clock = S.t = 0; S.meT = S.foeT = 0; S.crashes = 0; S.slow = S.intro = 1; S.topV = 0; S.trip = []; S.hudN = S.hudT = 0; mode(''); $('end').hidden = true; S.note = null; canvas.focus(); say(''); me.mesh?.wash() }
+function start(s = START, lat, v, heading) { board.hide(); me.mark.clear(); foe.mark.clear(); sound.start(); voice.wake(); S.was = undefined; S.apart = true; sound.mute(S.mute); sound.score(S.music); if (!S.auto) sound.cue('start'); sound.next = 0; bank(); { const st = saved('st') || {}; S.easy = false; S.level = Math.min(6, st.wins?.[S.wheel] || 0); S.bestSplit = saved('split_' + S.wheel) || []; S.best = st.best?.[S.wheel] || 0; S.split = []; S.closest = 9; S.home = false; S.suck = null } S.go = Q.has('manual'); place(s, lat, v, heading); S.bank = 0; log(p => S.auto || S.solo ? p : { rides: (p.rides || 0) + 1 }); S.mode = 'ride'; S.clock = S.t = 0; S.meT = S.foeT = 0; S.crashes = 0; S.slow = S.intro = 1; S.topV = 0; S.trip = []; S.hudN = S.hudT = 0; mode(''); $('end').hidden = true; S.note = null; canvas.focus(); say(''); me.mesh?.wash() }
 /** get up where you fell, on the lane */
 function again() { if (S.mode === 'done') { if (S.t < .6) return; return start() } const d = me.ride.dist, soc = me.ride.soc, s = me.ride.s; me.ride.reset(s, R.LANE, 5); me.ride.dist = d; me.ride.soc = soc; const f = foe.ride; if (f.dist - d > 40 && !f.crash) { const fd = d + 40, fs = f.soc; f.reset((s + 40) % R.N, R.LANE * .5, 9); f.dist = fd; f.soc = fs } me.doll = null; me.mesh.wash(.6); me.poser = new Poser(); for (let i = 0; i < 30; i++) me.poser.update(me.ride, 1 / 60); traffic.reset(s, true); S.suck = null; S.mode = 'ride'; S.slow = 1; S.clock += 3; S.cam.hard = true; mode(''); $('end').hidden = true; canvas.focus(); say(''); note('+3 S', '#FFA726', 1.8) }
 input.on.key = c => {
-  if (c === 'KeyF') meter?.toggle(); if (c === 'KeyU') { units = units === 'mph' ? 'km/h' : 'mph'; keep({ units }); if (app) app.dirty = true } if (!ready) return; if (board.sign) return c === 'Escape' && board.back()
+  if (c === 'KeyC' && S.mode !== 'menu') { S.eye = !S.eye; S.cam.hard = true; return } if (c === 'KeyF') meter?.toggle(); if (c === 'KeyU') { units = units === 'mph' ? 'km/h' : 'mph'; keep({ units }); if (app) app.dirty = true } if (!ready) return; if (board.sign) return c === 'Escape' && board.back()
   if (S.mode === 'menu') return $('end').hidden ? app.key(c) : c === 'Escape' && shut()
   else if ((S.mode === 'crash' && !$('end').hidden && settled()) || (S.mode === 'done' && S.t > 1.4)) { if (c === 'Enter' || c === 'Space') again() } if (c === 'KeyR' && S.mode !== 'menu') { pause(false); start() } if ((c === 'Escape' || c === 'KeyP') && S.mode === 'ride' && S.intro >= 1) return pause(!S.paused); if (c === 'KeyN' || c === 'Escape') toMenu()
 }
@@ -315,6 +315,16 @@ function room(c, x, z, me, dt) {
 }
 function look(dt) {
   const c = S.cam, r = me.ride; c.shake = Math.max(0, c.shake - dt * 1.8)
+  const eyes = S.eye && !me.doll && S.intro >= 1 && S.mode !== 'menu'
+  for (const m of me.mesh?.meshes || []) if (m.name === 'helmet' || m.name === 'visor') m.visible = !eyes
+  if (eyes) {
+    const head = me.mesh.bones[2]; head.updateWorldMatrix(true, false); head.getWorldPosition(tmp)
+    const sx = Math.sin(r.heading), sz = -Math.cos(r.heading); tmp.x += sx * .08; tmp.z += sz * .08; tmp.y += .05
+    camera.position.copy(tmp); tmp2.set(tmp.x + sx * 14, tmp.y - .42 - .2 * Math.max(0, -r.lean), tmp.z + sz * 14)
+    camera.up.set(0, 1, 0); camera.lookAt(tmp2); camera.rotateZ(clamp(-r.roll * .4, -.4, .4))
+    if (camera.fov !== 78 || camera.near !== .06) { camera.fov = 78; camera.near = .06; camera.updateProjectionMatrix() }
+    c.mode = 'eye'; return
+  }
   let near = .12
   if (S.mode === 'menu' || S.intro < 1) { // a little in front of the rider's eyes, the phone fits the window
     const t = performance.now() * .001, flat = low(), d = flat ? .150 : Math.max(.268, .0830 / (.689 * innerWidth / innerHeight)), q = Yq.setFromAxisAngle(UPV, -r.heading), lx = c.lx = damp(c.lx || 0, look2.x, 3, dt), ly = c.ly = damp(c.ly || 0, look2.y, 3, dt)
