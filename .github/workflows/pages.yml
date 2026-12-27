@@ -2,7 +2,7 @@ name: Pages
 
 on:
   push:
-    branches: [main, agentic/compassionate-wright-cwv1c6]
+    branches: [main, sv168, agentic/compassionate-wright-cwv1c6]
   workflow_dispatch:
 
 permissions:
