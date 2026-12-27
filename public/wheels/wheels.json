@@ -7,6 +7,16 @@
     "mass": 39, "battery": 2400, "torque": 276, "peak": 9000,
     "topMph": 50, "freeSpinMph": 74, "wobbleMph": 33
   },
+  "sv168": {
+    "name": "SV168", "model": "sv168.glb", "volts": 168,
+    "size": { "length": 0.552, "width": 0.208, "height": 0.735 },
+    "tire": { "radius": 0.265, "width": 0.070, "knobby": true },
+    "pedal": { "height": 0.264, "x": 0.182 }, "travel": 0.090, "sag": 0.030,
+    "mass": 38, "battery": 2400, "torque": 320, "peak": 25000,
+    "topMph": 84.5, "freeSpinMph": 90, "wobbleMph": 44,
+    "feel": { "push": 6.8, "brake": 6.4 },
+    "est": ["torque", "sag", "wobbleMph"]
+  },
   "oryx": {
     "name": "LeaperKim Oryx", "model": null, "volts": 176.4,
     "size": { "length": 0.585, "width": 0.236, "height": 0.764 },

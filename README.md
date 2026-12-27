@@ -11,7 +11,7 @@ Race Gio down a mountain road at sunset on an electric unicycle, in your browser
 
 [![Gio, the rider to beat](docs/shots/gio.jpg)](https://eucgame.ried.no)
 
-* **Twelve real wheels.** Each with its own power, weight, suspension and top speed
+* **Thirteen real wheels.** Each with its own power, weight, suspension and top speed
 * **It rides like one.** PWM, tiltback, wobble, pedal scrape. Ask for too much and it cuts out
 * **Many ways to fall.** Sand, bends, guard rails, windscreens
 
