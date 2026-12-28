@@ -50,6 +50,7 @@ export async function loadRider(url = 'assets/rider/rider.bin') {
 export const SKIN = 0xb9917f, LOOKS = {
   black: { main: 0x202329, trim: 0x2b2e35, light: 0x62666d, shell: 0x0d0e10, sole: 0x1b1c1e, pants: 0x1f2228, armor: 0x141518, gloss: 1 },
   gio: { main: 0x1560a8, trim: 0x15171b, light: 0xe9ebe6, stripe: 0xe8c51c, shell: 0x1560a8, crest: 0xe8c51c, sole: 0xe0640f, pants: 0x25272b, armor: 0x1b1d21, guard: 0xd4d7da, mx: true, gloss: .35, print: ['GIO', 'WHEEL IN MOTION'] },   // the one to beat, in the colours he rides in: blue and yellow
+  xan: { main: 0x16171a, trim: 0x212327, light: 0x8d9196, shell: 0x101114, crest: 0x18b9c9, sole: 0x1b1c1e, pants: 0x191a1d, armor: 0x121316, guard: 0x101113, gloss: .6 },      // black kit, cyan
 }
 
 /** name and team across the back */
@@ -188,7 +189,7 @@ function reach(a, c, l1, l2, pole, mid) {
   return mid.copy(a).addScaledVector(t1, x).addScaledVector(t2, h)
 }
 // arm shapes in degrees: out from the body, forward, elbow bend, forearm turned in, wrist bend toward the palm
-const REL = [20, -8, 42, 8, 5], FAST = [25, -20, 40, 14, 6], STOP = [40, 60, 10, 10, -14], IN = [46, 16, 20, 0, -10], OUT = [62, -20, 52, 22, -10], SUPER = [22, 98, 16, 38, -6], BACK = [27, -46, 16, -6, 10]
+const REL = [20, -8, 42, 8, 5], FAST = [25, -20, 40, 14, 6], STOP = [40, 60, 10, 10, -14], IN = [46, 16, 20, 0, -10], OUT = [62, -20, 52, 22, -10], SUPER = [22, 98, 16, 38, -6], BACK = [27, -46, 16, -6, 10], REACH = [92, 12, 8, 0, -6], CROSS = [16, 84, 52, 44, -8]
 const STIFF = [9.5, 9.5, 7, 7.5, 13], LOOSE = [.52, .55, .50, .7, .35], KR = .98, KH = .85, KT = 1.35, KL = 1.12   // the elbow follows the shoulder, the hand follows the elbow
 const E = new THREE.Euler(), Q = (q, x, y, z, o = 'YXZ') => q.setFromEuler(E.set(x, y, z, o))
 
@@ -238,7 +239,7 @@ export class Poser {
     // arms: joint angles mixed from a few shapes; every joint hangs on its own spring, the far ones slower, so the swing runs out to the hand
     const c = smooth(.10, .50, Math.abs(s.roll)), hard = smooth(.5, .9, acc) * (1 - c * .7), body = Q(new THREE.Quaternion(), -tor * .35, -twist, -broll * .5)
     for (const [i, sd] of [[3, 1], [5, -1]]) {
-      const n = sd > 0 ? 0 : 1, a = P.p[i].copy(on(qc, i, ca0).add(waist)), into = s.roll * sd > 0 ? IN : OUT, g = (y, f) => noise(this.t * f + n * 31, y) - .5, x = this.a[n], v = this.av[n], hot = clamp(s.throw * 3)
+      const n = sd > 0 ? 0 : 1, a = P.p[i].copy(on(qc, i, ca0).add(waist)), into = s.roll * sd > 0 ? r.carver ? REACH : IN : r.carver ? CROSS : OUT, g = (y, f) => noise(this.t * f + n * 31, y) - .5, x = this.a[n], v = this.av[n], hot = clamp(s.throw * 3)
       for (let j = 0; j < 5; j++) { let to = REL[j]; to = lerp(to, FAST[j], k); to = lerp(to, (sd > 0 ? SUPER : BACK)[j], s.hero); to = lerp(to, STOP[j], clamp(s.sit)); to = lerp(to, SUPER[j] * hot + BACK[j] * (1 - hot), hard * (1 - s.hero)); to = lerp(to, into[j], c * (1 - s.hero * .65))
         if (j === 0) { to += wob * 34 + s.fl * 14 + fly * (11 + 5 * sd * Math.sin(this.t * 7)) + w1 * shake * 200 * sd + g(1, .45) * 9 + s.dipV * 22; v[0] += (s.rv - rv0) * sd * 28 } else if (j === 1) to += g(5, .38) * 14 + g(9, 5) * 6 * k; else if (j === 2) to += g(7, .5) * 12 + fly * 8; else if (j === 4) to += v[0] * .04
         const w = STIFF[j] * (1 + hard * .35), e = Math.exp(-2 * LOOSE[j] * w * dt); if (this.new) { x[j] = to; v[j] = 0 } v[j] = (v[j] + (to - x[j]) * w * w * dt) * e; x[j] += v[j] * dt }

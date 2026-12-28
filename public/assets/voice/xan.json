@@ -1,0 +1,10 @@
+{
+  "start": [{ "text": "Try to keep up!" }],
+  "passed": [{ "text": "Okay, I see you!" }],
+  "pass": [{ "text": "On your left!" }],
+  "fall": [{ "text": "You okay back there?" }],
+  "fallahead": [{ "text": "Nice landing!" }],
+  "ouch": [{ "text": "Nobody saw that, right?" }],
+  "won": [{ "text": "My battery was low!" }],
+  "lost": [{ "text": "Better luck next lap!" }]
+}
