@@ -26,9 +26,11 @@ export function tile(g, x, y, w, h, label, value, color, spark, ink) {
 
 export const W = 405, H = 900
 const LIST = { y: 244, h: 634, row: 78 }   // where the wheels are listed: from y, h high, one every row units
-/** on: play(), connect(id), best(), sound(), units(), quality(), steer(); get: what the tiles show */
+/** on: play(), mode(id), track(id, scores), connect(id), best(), sound(), units(), quality(), steer(); get: what the tiles show */
 export class App {
   constructor(specs, on, get) { this.specs = specs; this.on = on; this.get = get; this.c = document.createElement('canvas'); this.s = 2; this.c.width = W * this.s; this.c.height = H * this.s; this.g = this.c.getContext('2d'); this.go('home') }
+  /** the list of tracks. scores: to look at the laps, not to ride */
+  list(scores) { this.scores = !!scores; this.go('tracks') }
   go(screen) { this.screen = screen; this.t = 0; this.hits = []; this.sel = null; this.over = null; this.focus = 0; this.scroll = this.glide = 0; this.dirty = true; this.last = -1 }
   /** change screen, keep the wheel */
   go2(screen) { const s = this.sel; this.go(screen); this.sel = s }
@@ -44,7 +46,8 @@ export class App {
     if (this.screen === 'help' && /Enter|Space|Escape/.test(c)) return this.go('home')
     if (this.screen === 'home') { if (c === 'Enter' || c === 'Space') this.on.play(); return }
     if (this.screen === 'modes') { if (/^Arrow/.test(c)) { this.focus++; this.over = null; this.dirty = true } if (c === 'Enter' || c === 'Space') this.on.mode(this.modeIds[this.focus % 2]); if (c === 'Escape') this.go('home'); return }
-    if (this.screen !== 'scan' || this.sel) return; const ids = Object.keys(this.specs); if (/^Arrow/.test(c)) { this.focus = (this.focus + (/Left|Up/.test(c) ? ids.length - 1 : 1)) % ids.length; this.show(ids[this.focus]) } if (c === 'Enter' || c === 'Space') this.pick(ids[this.focus]); if (c === 'Escape') this.go('modes')
+    if (this.screen === 'tracks') { const l = this.trackIds; if (/^Arrow/.test(c)) { this.focus = (this.focus + (/Left|Up/.test(c) ? l.length - 1 : 1)) % l.length; this.over = null; this.dirty = true } if (c === 'Enter' || c === 'Space') this.run(this.hits.find(h => h.id === l[this.focus % l.length])); if (c === 'Escape') this.back(); return }
+    if (this.screen !== 'scan' || this.sel) return; const ids = Object.keys(this.specs); if (/^Arrow/.test(c)) { this.focus = (this.focus + (/Left|Up/.test(c) ? ids.length - 1 : 1)) % ids.length; this.show(ids[this.focus]) } if (c === 'Enter' || c === 'Space') this.pick(ids[this.focus]); if (c === 'Escape') this.back()
   }
   pick(id) { if (this.sel) return; this.sel = id; this.selT = this.t; this.dirty = true; this.on.connect(id) }
   /** true when the picture changed */
@@ -72,12 +75,25 @@ export class App {
     dial(g, 202, 257, 290, { v: 0, max: link ? Math.round(q.units === 'mph' ? link.topMph : link.topMph * 1.609) : q.units === 'mph' ? 50 : 80 }); text(g, q.units, 202, 366, 38, C.dim, { a: 'center' })
     const T = link ? [['BATTERY', '100%', C.green], ['TEMP', q.units === 'mph' ? '75°F' : '24°C', C.orange], ['VOLTAGE', (link.volts || 134.4).toFixed(1) + 'V', C.blue], ['AMPS', '0.0A', C.green], ['PWM', '0%', C.orange], ['TRIP', q.units === 'mph' ? '0.0 mi' : '0.0 km', C.green]]
       : [['BEST LAP', q.best, C.green], ['TOP SPEED', q.top, C.orange], ['LAST LAP', q.last, C.blue], ['RIDES', q.rides, C.green], ['FALLS', q.falls, C.orange], ['TRIP', q.trip, C.green]]
-    T.forEach(([a, b, c], i) => tile(g, i % 2 ? 206 : 16, 408 + (i >> 1) * 70, 183, 60, a, b, c)); if (!link) { if (this.over === 'best' || this.press === 'best') rect(g, 16, 408, 183, 60, 12, '#fff', .08); icon(g, 'emoji_events', 181, 426, 17, '#ffd24a'); this.hits.push({ id: 'best', label: 'Best laps', x: 16, y: 408, w: 183, h: 60, f: () => this.on.best() }) }
+    T.forEach(([a, b, c], i) => tile(g, i % 2 ? 206 : 16, 408 + (i >> 1) * 70, 183, 60, a, b, c)); if (!link) { if (this.over === 'best' || this.press === 'best') rect(g, 16, 408, 183, 60, 12, '#fff', .08); icon(g, 'emoji_events', 181, 426, 17, '#ffd24a'); this.hits.push({ id: 'best', label: 'Scores', x: 16, y: 408, w: 183, h: 60, f: () => this.on.best() }) }
     if (link) { for (const [i, a, b] of [[0, 'campaign', 'Horn'], [1, 'flashlight_on', 'Light'], [2, 'record_voice_over', 'Voice'], [3, 'shield', 'Legal Mode'], [4, 'lock_open', 'Lock Wheel'], [5, 'fiber_manual_record', 'Recorder']]) this.btn('x' + i, 16 + (i % 3) * 127, 621 + (i > 2 ? 110 : 0), 119, 102, a, i === 3 ? q.legal ? 'Legal: on' : 'Legal: off' : b, i === 3 ? () => this.on.legal() : null, i === 3 ? q.legal ? { on: true, color: C.orange } : {} : i > 2 ? { off: i < 5, ink: i === 5 && C.red } : {}) }
     else { this.btn('play', 16, 621, 246, 102, 'play_arrow', 'Play', () => this.on.play(), { on: true }); this.btn('sound', 270, 621, 119, 102, ...q.sound, () => this.on.sound()); const row = [['units', 'straighten', q.units, () => this.on.units()], ['quality', 'tune', q.quality + ' quality', () => this.on.quality()], ...q.phone ? [['steer', q.steer === 'tilt' ? 'screen_rotation' : 'touch_app', q.steer === 'tilt' ? 'Tilt steering' : 'Touch steering', () => this.on.steer()]] : [], ['help', 'help', 'How to ride', () => this.go('help')]], w = (381 - row.length * 8) / row.length
       row.forEach(([id, ic, label, f], i) => this.btn(id, 16 + i * (w + 8), 731, w, 102, ic, label, f)) }
     text(g, 'ODO', 29, 861, 10, C.dim, { w: 500 }); text(g, q.odo, 52, 861, 12.5, C.text, { w: 700 }); text(g, link ? q.legal ? 'Legal Mode holds 28 mph. Tap it to turn it off' : q.practice ? 'Practice: you alone on the road' : 'One lap against ' + q.rival : 'EUC Planet', 202, 861, link ? 13 : 11.5, link ? C.teal : C.dim, { a: 'center', w: link ? 500 : 400 }); text(g, 'game 0.1', 375, 861, 11, C.faint, { a: 'right' })
   }
+  /** the tracks: to choose one, or (scores) to see your best on each */
+  tracks() {
+    const g = this.g, q = this.get(), all = this.scores; this.bar(all ? 'Scores' : 'Choose a track'); this.trackIds = q.tracks.filter(t => t.id).map(t => 't' + t.id)
+    q.tracks.forEach((t, i) => {
+      const id = 't' + t.id, y = 122 + i * 104, hot = t.id && (this.over === id || this.press === id || this.focused === id || (!this.over && this.trackIds[this.focus % this.trackIds.length] === id)); rect(g, 16, y, 373, 94, 12, t.id ? C.tile : C.off)
+      g.save(); g.beginPath(); g.roundRect(23, y + 7, 96, 80, 8); g.clip(); g.fillStyle = C.bg; g.fillRect(23, y + 7, 96, 80); const p = t.pic && this.pic(t.pic); if (p) { g.globalAlpha = t.id ? 1 : .45; g.drawImage(p, 23, y + 7, 96, 80) } g.restore(); if (!t.id) icon(g, 'lock', 71, y + 47, 28, p ? C.text : C.faint)
+      const best = t.id && t.best; text(g, t.name, 133, y + 34, 19, t.id ? C.text : C.dim, { w: 700 }); text(g, t.rival ? 'Against ' + t.rival : 'Rival to be decided', 133, y + 62, 14, t.id ? C.dim : C.faint)
+      if (!t.id) text(g, 'Coming soon', 375, y + 62, 13, C.orange, { w: 700, a: 'right' }); else { text(g, best || 'Not yet', 375, y + 34, best ? 19 : 14, best ? C.green : C.dim, { w: best ? 700 : 400, a: 'right' }); if (t.place) text(g, t.place, 375, y + 62, 14, C.dim, { a: 'right' }) }
+      if (hot) { g.strokeStyle = C.teal; g.lineWidth = 2; g.beginPath(); g.roundRect(17, y + 1, 371, 92, 11); g.stroke() } if (t.id) this.hits.push({ id, label: `${t.name}, ${best || 'no lap yet'}`, x: 16, y, w: 373, h: 94, f: () => this.on.track(t.id, all) })
+    })
+  }
+  /** a small picture, drawn as soon as it is here */
+  pic(url) { const p = (this.pics ||= {})[url] ||= Object.assign(new Image(), { src: url, onload: () => { this.dirty = true } }); return p.complete && p.naturalWidth ? p : null }
   /** what to play: a race, a quiet ride, and what comes later */
   modes() {
     const g = this.g; this.bar('Play'); this.modeIds = ['trial', 'practice']
@@ -87,7 +103,8 @@ export class App {
       icon(g, ic, 62, y + 72, 44, off ? C.faint : id === 'trial' ? '#ffd24a' : C.teal); text(g, a, 112, y + 42, 25, off ? C.dim : C.text, { w: 700 }); text(g, b, 112, y + 76, 15.5, off ? C.faint : C.text); text(g, c, 112, y + 102, off ? 14 : 14.5, off ? C.orange : C.dim, { w: off ? 700 : 400 }); if (!off) this.hits.push({ id, label: a, x: 16, y, w: 373, h: 144, f: () => this.on.mode(id) })
     })
   }
-  bar(title) { const g = this.g; icon(g, 'arrow_back', 28, 80, 24, C.text); text(g, title, 56, 81, 21, C.text); if (!this.sel) this.hits.push({ id: 'back', label: 'Back', x: 4, y: 56, w: 50, h: 48, f: () => this.go(this.screen === 'scan' ? 'modes' : 'home') }) }
+  bar(title) { const g = this.g; icon(g, 'arrow_back', 28, 80, 24, C.text); text(g, title, 56, 81, 21, C.text); if (!this.sel) this.hits.push({ id: 'back', label: 'Back', x: 4, y: 56, w: 50, h: 48, f: () => this.back() }) }
+  back() { this.go(this.screen === 'scan' ? 'tracks' : this.screen === 'tracks' && !this.scores ? 'modes' : 'home') }
   scan() {
     const g = this.g, t = this.t, sel = this.sel, { y: top, h: high, row } = LIST, all = Object.entries(this.specs); this.bar('Connect to wheel')
     const a = t * 5; g.lineWidth = 4; g.lineCap = 'round'; g.strokeStyle = C.teal; g.beginPath(); g.arc(40, 146, 17, a, a + 1.2 + Math.sin(t * 3) * .9 + 1.2); g.stroke(); text(g, sel ? `Connecting to ${short(this.specs[sel].name)}…` : 'Searching…', 74, 147, 17, C.text)

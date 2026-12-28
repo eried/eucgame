@@ -11,13 +11,16 @@ const HELMET = [`<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#4b525d
 
 export class Board {
   /** box: where it is drawn. mem: get(key) and put(object), what the browser remembers. name: a wheel's id -> its name. track: its number on EUC Stats, rival: { name, wheel } who rides here. mem holds only this track's laps, see scores.js */
-  constructor(box, mem, { name, track, rival, phone, chime }) { Object.assign(this, { box, mem, name, track, rival, phone, chime, one: true, wheel: '', now: null, far: {}, sent: {} }); document.addEventListener('visibilitychange', () => document.hidden || this.poll()) }   // back from the app: ask at once
+  constructor(box, mem, { name, track, rival, phone, chime }) { Object.assign(this, { box, mem, name, track, rival, phone, chime, one: true, wheel: '', place: {}, now: null, far: {}, sent: {} }); document.addEventListener('visibilitychange', () => document.hidden || this.poll()) }   // back from the app: ask at once
   /** a finished lap: { wheel, t, falls, splits, gio: his time } */
   lap(l) {
     const laps = this.mem.get('laps') || {}, gio = this.mem.get('gio') || {}, mine = [...laps[l.wheel] || [], [+l.t.toFixed(2), l.falls, Math.floor(Date.now() / 864e5)]].sort((a, b) => a[0] - b[0]).slice(0, KEEP)
     const o = { laps: { ...laps, [l.wheel]: mine }, gio: { ...gio, [l.wheel]: Math.min(+l.gio.toFixed(2), gio[l.wheel] || 1e9) } }; if (mine[0][0] === +l.t.toFixed(2)) o['split_' + l.wheel] = l.splits; this.mem.put(o); this.now = { ...l, t: +l.t.toFixed(2) }
   }
-  show(wheel, all) { this.wheel = wheel; this.one = !all; this.sign = null; this.open = true; this.box.hidden = false; this.draw(true); this.sync() }
+  /** your place among all riders on this track, once you have the crew pass: '3rd' */
+  async places() { const id = this.mem.get('pass')?.id; if (!id) { this.place = {}; return } try { const i = (await this.ask('/board?track=' + this.track)).entries.findIndex(e => e.id === id) + 1; this.place = i ? { [this.track]: i + (i % 100 > 10 && i % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][i % 10] || 'th') } : {} } catch { /* the list shows the times without it */ } }
+  /** many: the wheels to choose from, else only this one and all */
+  show(wheel, all, many) { this.many = many; this.wheel = wheel; this.one = !all; this.sign = null; this.open = true; this.box.hidden = false; this.draw(true); this.sync() }
   hide() { this.open = false; this.sign = null; this.box.hidden = true; this.box.parentElement.classList.remove('signing'); clearTimeout(this.timer) }
 
   // ---------------------------------------------------------------- EUC Stats
@@ -70,10 +73,11 @@ export class Board {
   draw(first) {
     this.box.parentElement.classList.toggle('signing', !!this.sign); if (this.sign) { this.box.replaceChildren(...this.step()); return this.box.firstChild.focus({ preventScroll: true }) }
     const rows = this.rows(), sub = e => !this.one && e.wheel ? this.name(e.wheel) : e.note || (e.falls ? e.falls + (e.falls > 1 ? ' falls' : ' fall') : e.falls === 0 ? 'No falls' : ''), tag = e => (e?.now ? ' now' : '') + (e?.draft ? ' draft' : ''), far = !!this.far[this.one ? this.wheel : '']
-    const tabs = el('div', 'tabs', ...[[true, this.name(this.wheel)], [false, 'All wheels']].map(([one, text]) => { const b = button(this.one === one ? 'on' : '', text, () => { this.one = one; this.draw(true) }); b.setAttribute('aria-pressed', this.one === one); return b }), el('small', '', far ? 'All riders' : 'This device'))
+    const chip = (on, text, f) => { const b = button(on ? 'on' : '', text, f); b.setAttribute('aria-pressed', on); return b }, at = this.box.querySelector('.chips')?.scrollLeft || 0, chips = this.many && el('div', 'chips', chip(!this.one, 'All wheels', () => { this.one = false; this.draw(true) }), ...this.many.map(w => chip(this.one && this.wheel === w, this.name(w), () => { this.one = true; this.wheel = w; this.draw(true); if (!this.far[w]) this.load().then(() => this.open && !this.sign && this.wheel === w && this.draw()) })))
+    const tabs = el('div', 'tabs', ...chips ? [chips] : [[true, this.name(this.wheel)], [false, 'All wheels']].map(([one, text]) => chip(this.one === one, text, () => { this.one = one; this.draw(true) })), el('small', '', far ? 'All riders' : 'This device'))
     const pod = el('ol', 'podium' + (first ? ' rise' : ''), ...PLACE.map((p, i) => { const e = rows[i]; return e ? el('li', `p${i + 1}${tag(e)}`, el('small', '', p), this.face(e), this.who(e), el('strong', '', clock(e.t)), el('span', '', sub(e))) : el('li', `p${i + 1} free`, el('small', '', p), el('i', 'av', '?'), el('b', '', 'Free')) }))
     const list = rows.length > 3 && el('ol', 'blist' + (first ? ' rise' : ''), ...rows.slice(3).map((e, i) => { const r = el('li', tag(e).trim(), el('small', '', i + 4), this.face(e), this.who(e), el('span', '', sub(e)), el('strong', '', clock(e.t))); r.style.setProperty('--i', Math.min(i, 8)); return r }))
-    this.box.replaceChildren(tabs, pod, ...[list, this.foot(far)].filter(Boolean)); if (list) { const end = () => list.classList.toggle('more', list.scrollHeight - list.scrollTop > list.clientHeight + 6); list.onscroll = end; end() } const me = list && list.querySelector('.now'); if (me) list.scrollTop = me.offsetTop - list.clientHeight / 2 + me.offsetHeight / 2
+    this.box.replaceChildren(tabs, pod, ...[list, this.foot(far)].filter(Boolean)); if (chips) chips.scrollLeft = at; if (list) { const end = () => list.classList.toggle('more', list.scrollHeight - list.scrollTop > list.clientHeight + 6); list.onscroll = end; end() } const me = list && list.querySelector('.now'); if (me) list.scrollTop = me.offsetTop - list.clientHeight / 2 + me.offsetHeight / 2
   }
   /** below the list: the crew pass */
   foot(far) {

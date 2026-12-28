@@ -6,7 +6,8 @@ import { loadGround, makeLand, makeRoad, makeLake, shades } from './terrain.js'
 import { makeFlora } from './flora.js'
 import { loadSpecs, makeWheel } from './wheel.js'
 import { RIVALS } from './rivals.js'
-import { tidy, onTrack } from './scores.js'
+import { tidy, onTrack, bests } from './scores.js'
+import { TRACKS } from './tracks.js'
 import { RiderMesh, loadRider, loadHelmet, LOOKS, riderMaterials, Poser } from './rider.js'
 import { Ride, Pilot, BEEP, bendAhead, duel } from './euc.js'
 import { ICON } from './icons.js'
@@ -78,7 +79,7 @@ async function boot() {
   wheel(S.wheel); $('gio').firstElementChild.textContent = HE.name.toUpperCase(); foe.w = makeWheel(HE.wheel, { ...specs[HE.wheel], livery: HE.livery, paint: HE.paint }); scene.add(foe.w.root)   // Gio always rides his own P6
   await step('Charging the phone', .87, 1.2); await Promise.all([400, 500, 700].map(w => document.fonts.load(w + ' 20px Roboto'))).catch(() => {})
   if (phone && saved('steer') === 'tilt') input.mode = 'tilt'
-  app = new App(specs, { play: () => app.go('modes'), mode: k => { S.practice = k === 'practice'; app.go('scan'); if (saved('wheel')) app.show(S.wheel) }, connect, best: records, sound: () => { hear(); if (S.music) { sound.start(); sound.mute(false); sound.score(true); sound.cue('pass') } }, legal: () => { keep({ legal: !saved('legal') }); app.dirty = true }, units: () => { units = units === 'mph' ? 'km/h' : 'mph'; keep({ units }) }, quality: () => { const o = Object.keys(TIERS), u = new URL(location.href); keep({ q: o[(o.indexOf(tier) + 1) % o.length] }); u.searchParams.delete('q'); u.href === location.href ? location.reload() : location.assign(u) }, steer: async () => { const t = input.mode === 'touch' && await input.tiltOn(); if (!t) input.tiltOff(); keep({ steer: input.mode }); app.dirty = true } }, stats)
+  app = new App(specs, { play: () => app.go('modes'), mode: k => { S.practice = k === 'practice'; app.list() }, track: (id, scores) => { if (scores) return records(); app.go('scan'); if (saved('wheel')) app.show(S.wheel) }, connect, best: () => { app.list(true); board.places().then(() => { app.dirty = true }) }, sound: () => { hear(); if (S.music) { sound.start(); sound.mute(false); sound.score(true); sound.cue('pass') } }, legal: () => { keep({ legal: !saved('legal') }); app.dirty = true }, units: () => { units = units === 'mph' ? 'km/h' : 'mph'; keep({ units }) }, quality: () => { const o = Object.keys(TIERS), u = new URL(location.href); keep({ q: o[(o.indexOf(tier) + 1) % o.length] }); u.searchParams.delete('q'); u.href === location.href ? location.reload() : location.assign(u) }, steer: async () => { const t = input.mode === 'touch' && await input.tiltOn(); if (!t) input.tiltOff(); keep({ steer: input.mode }); app.dirty = true } }, stats)
   board = new Board($('board'), road, { name: k => short(specs[k]?.name || k), track: R.TRACK, rival: RIVALS.gio, phone, chime: () => sound.chime() })
   held3 = await makePhone(cloth, app.c, renderer); scene.add(held3.root)
   traffic = new Traffic(scene, phone ? 5 : 7); fx = new Fx(scene, T, camera); for (const w of [me, foe]) w.mark = new Track(scene, T); bits = new Debris(scene, phone ? 90 : 220); shards = new Shards(scene, SUN, phone ? 80 : 160); glare = new Glare(scene, traffic.cars.length); rush = new Rush(scene, phone ? 70 : 130); post = new Post(renderer, scene, camera, TIER.post); meter = new Meter(renderer, $('stats'), post, tier); fit()
@@ -108,7 +109,9 @@ const dist = m => units === 'mph' ? (m / 1609.344).toFixed(1) + ' mi' : (m / 100
 const heard = () => S.mute ? ['volume_off', 'Sound off'] : S.music ? ['music_note', 'Sound + music'] : ['volume_up', 'Sound on']
 const hear = () => { if (S.mute) S.mute = false; else if (S.music) { S.music = false; S.mute = true } else S.music = true; sound.mute(S.mute); sound.score(S.music); keep({ mute: S.mute, music: S.music }) }
 /** numbers for the phone's start screen */
-function stats() { const o = saved('st') || {}, n = v => v ? clock(v) : '--'; return { units, phone, legal: !!saved('legal'), practice: S.practice, rival: HE.name, steer: input.mode, sound: heard(), quality: tier[0].toUpperCase() + tier.slice(1), best: n(Object.values(road.get('best') || {}).sort((a, b) => a - b)[0]), last: n(road.get('last')), top: o.top ? Math.round(show(o.top)) + ' ' + units : '--', rides: String(o.rides || 0), falls: String(o.falls || 0), trip: dist(o.trip || 0), odo: dist(o.odo || 0) } }
+/** the rows of the track list */
+function list() { const b = Object.fromEntries(bests(saved).map(l => [l.track, l])); return TRACKS.map(t => ({ ...t, rival: RIVALS[t.rival]?.name, best: b[t.id] && clock(b[t.id].t), place: board?.place[t.id] })) }
+function stats() { const o = saved('st') || {}, n = v => v ? clock(v) : '--'; return { units, phone, legal: !!saved('legal'), practice: S.practice, rival: HE.name, tracks: list(), steer: input.mode, sound: heard(), quality: tier[0].toUpperCase() + tier.slice(1), best: n(Object.values(road.get('best') || {}).sort((a, b) => a - b)[0]), last: n(road.get('last')), top: o.top ? Math.round(show(o.top)) + ' ' + units : '--', rides: String(o.rides || 0), falls: String(o.falls || 0), trip: dist(o.trip || 0), odo: dist(o.odo || 0) } }
 /** add what was ridden since the last call; tests do not count */
 function bank() { const d = me.ride.dist - S.bank; if (d < 1 || S.auto || S.script || S.solo) return; S.bank = me.ride.dist; log(p => ({ odo: (p.odo || 0) + d, trip: me.ride.dist, top: Math.max(p.top || 0, S.topV) })) }
 /** the card has been up for a moment: a tap meant for the ride does not press its button */
@@ -199,7 +202,7 @@ function smash(o) {
   S.glassBig ||= big; S.glassT = 0; S.glassCar = c; shards.burst(o); sound.glass(o.v); S.cam.shake = 1.4; c.dive = (c.dive || 0) + .03; most = 0; jolt(1)
 }
 /** the podium, from the phone's menu; a tap beside it puts it away */
-function records() { $('ewhy').textContent = 'Best laps'; $('etip').textContent = $('esum').textContent = ''; $('home').textContent = 'Close'; $('end').className = 'lap best'; board.show(S.wheel, true); $('end').hidden = false; $('ewhy').focus({ preventScroll: true }) }
+function records() { $('ewhy').textContent = TRACKS.find(t => t.id === R.TRACK)?.name || 'Best laps'; $('etip').textContent = $('esum').textContent = ''; $('home').textContent = 'Close'; $('end').className = 'lap best'; board.show(S.wheel, true, Object.keys(specs)); $('end').hidden = false; $('ewhy').focus({ preventScroll: true }) }
 function shut() { board.hide(); $('end').hidden = true; canvas.focus() }
 /** what the lap was worth */
 function lapTip(won) { const d = S.best ? S.meT - S.best : 0; return (!S.best ? '' : d <= 0 ? `New best, ${(-d).toFixed(1)} s faster. ` : `${d.toFixed(1)} s off your best. `) + joke(won ? 'won' : 'lost', { him: HE.name }) }
