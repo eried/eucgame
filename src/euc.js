@@ -7,11 +7,14 @@ const G = 9.81, RIDER = 80, MPH = .44704, HELP = .55
 export const TILTBACK = .94, BEEP = .85
 
 const BODY = [[.31, .17, 0], [-.31, .17, 0], [.38, .62, .05], [-.38, .62, .05], [.52, 1.15, 0], [-.52, 1.15, 0], [.17, 1.78, .1], [-.17, 1.78, .1], [0, .30, .38]]   // what can touch a bank: right, up, ahead, m
+/** air drag in newtons: a fast rider makes himself small */
+const air = v => .36 * (1 - .38 * smooth(20, 38, v)) * v * v
 /** how a wheel rides, from its numbers: a light one jumps from side to side, a heavy one takes its time. The V14 is the yardstick; "feel" in wheels.json overrules
  *  push, brake m/s2; turn: how fast it leans over; spring, damp: the suspension; hold: newtons at a standstill that use the whole motor; grip: road, gravel, grass */
 export function feel(sp) {
   const m = RIDER + sp.mass, push = clamp(4.1 + (sp.peak / m - 75.6) * .0195, 3.2, 5.6), spring = clamp(330 * .085 / sp.travel, 170, 420)
-  return { push, brake: 5.6 + (push - 4.1) * .67, turn: clamp((.229 / sp.tire.radius) ** 2.2 * (39 / sp.mass) ** .5, .55, 1.35), spring, damp: 13 * Math.sqrt(spring / 330), hold: Math.max(9.2 * sp.peak / (sp.freeSpinMph * MPH), sp.torque / sp.tire.radius / .55), grip: sp.tire.knobby ? [1.16, .62, .66] : [1.22, .54, .54], ...sp.feel }
+  const hold = sp.feel?.hold || Math.max(9.2 * sp.peak / (sp.freeSpinMph * MPH), sp.torque / sp.tire.radius / .55), top = Math.min(45.5, sp.topMph * MPH * 1.08), need = air(top) + m * G * .014      // every wheel holds 8 % more than its real top speed on the flat before PWM reaches 100; a hill adds to that
+  return { v0: Math.max(sp.freeSpinMph * MPH, top / (1 - need / hold)), top, power: sp.peak * .85, extra: Math.max(0, need * top * 1.35 - sp.peak * .85), wobble: Math.max(sp.wobbleMph, sp.topMph * .62) * MPH, push, brake: 5.6 + (push - 4.1) * .67, turn: clamp((.229 / sp.tire.radius) ** 2.2 * (39 / sp.mass) ** .5, .55, 1.35), spring, damp: 13 * Math.sqrt(spring / 330), hold, grip: sp.tire.knobby ? [1.16, .62, .66] : [1.22, .54, .54], ...sp.feel }
 }
 export class Ride {
   constructor(spec) { this.spec = spec; this.f = feel(spec); this.reset(0, R.LANE) }
@@ -42,12 +45,12 @@ export class Ride {
     if (this.tilt > 0 && a > 0) a *= 1 - this.tilt * .72                                    // tiltback pushes the rider back
 
     // --- motor: duty = speed share + torque share, both worse on a low battery
-    const gn = R.normalAt(this.x, this.z, this.s, this.ground), grade = -(fwd[0] * gn.x + fwd[1] * gn.z) / gn.y, volt = .86 + .14 * Math.pow(this.soc, .8), v0 = sp.freeSpinMph * MPH * volt, hold = fe.hold * volt
-    const drag = .36 * this.v * this.v, roll = m * G * (.014 + .05 * off + .10 * dig), F = m * (a + G * grade) / Math.cos(this.roll) + drag + roll
-    const give = Math.max(0, (sp.peak * .85 * volt / Math.max(3, this.v) - drag - roll - m * G * Math.max(0, grade)) / m); if (a > give) a = give; const Fr = m * (a + G * grade) + drag + roll      // the motor's peak power: the push fades as speed grows
+    const gn = R.normalAt(this.x, this.z, this.s, this.ground), grade = -(fwd[0] * gn.x + fwd[1] * gn.z) / gn.y, volt = .86 + .14 * Math.pow(this.soc, .8), v0 = fe.v0 * volt, hold = fe.hold * volt
+    const drag = air(this.v), roll = m * G * (.014 + .05 * off + .10 * dig), F = m * (a + G * grade) / Math.cos(this.roll) + drag + roll
+    const give = Math.max(0, ((fe.power + fe.extra * smooth(.72, .92, this.v / fe.top)) * volt / Math.max(3, this.v) - drag - roll - m * G * Math.max(0, grade)) / m); if (a > give) a = give; const Fr = m * (a + G * grade) + drag + roll      // the motor's peak power: the push fades as speed grows
     const ease = F > 0 && grade < 0 ? Math.max(0, F + 1.6 * m * G * grade) : F      // downhill the hill does the work: more speed before the motor runs out
     const load = F >= 0 ? this.v / v0 + ease / hold : this.v / v0 * .80 + 1.05 * -F / hold     // hard braking downhill uses the margin too
-    this.load = damp(this.load, this.airborne ? this.v / v0 : load, 14, dt); this.force = F
+    this.load = damp(this.load, (this.airborne ? this.v / v0 : load) + .6 * smooth(43, 45.5, this.v), 14, dt)      // 45 m/s, 100 mph: the score server takes no more; this.force = F
     this.tilt = clamp(this.tilt + (this.load > TILTBACK && this.lean > -.2 ? dt * 1.5 : -dt * 1.2)); if (this.tilt > .3 && punch > .5) this.fight += dt; else this.fight = Math.max(0, this.fight - dt * 2)
     if (this.fight > 1.6) this.load += (this.fight - 1.6) * .05                              // design: leaning into tiltback ends in a cutout
     this.over = this.load >= 1 ? this.over + dt : 0; if (this.over > .03) { this.load = 1; return this.fall('cutout') }   // 100 % PWM: nothing left to hold the rider
@@ -76,7 +79,7 @@ export class Ride {
     if (this.scraping) this.v -= dt * 1.6; if (this.scrape > .85) return this.fall('scrape', { fast: need > 1.02 })
 
     // --- wobble: grows on a fast straight line and under hard brakes; a carve or gentle braking clears it
-    const vw = sp.wobbleMph * MPH, fast = this.v / vw - 1, straight = 1 - smooth(.10, .28, ar), hard = smooth(.5, .9, -this.lean), busy = this.lean < -.12 ? hard : 1
+    const vw = fe.wobble, fast = this.v / vw - 1, straight = 1 - smooth(.10, .28, ar), hard = smooth(.5, .9, -this.lean), busy = this.lean < -.12 ? hard : 1
     let dw = fast > 0 ? (.17 * Math.pow(fast, .8) * busy * (1 + off) * (1 + this.wobble * 1.4) + 1.1 * hard * Math.min(1, fast + .15)) * straight : -.5
     dw -= (1 - straight) * .95 + (1 - busy) * .8; if (surf === 'grass' && this.v > 9) dw += .10 * (this.v / 9 - 1) + .02; if (dig > .12) dw = Math.max(0, dw) + dig * .9 * Math.max(0, this.v / 13 - 1)      // too fast on sand
     this.wobble = clamp(this.wobble + dw * dt, 0, 1.05); this.wobPhase += dt * (27 + this.v * .2)
@@ -152,7 +155,7 @@ export class Pilot {
     const by = this.pass && Math.abs(gapTo(this.pass) - 3) < 11, tgt = this.want + (this.weave > 0 && !by ? Math.sin(r.odo * .16) * 1.0 : 0), look = Math.max(5, r.v * this.ahead), q = R.frame(r.s + look, f)
     const tx = q.x - q.tz * tgt, tz = q.z + q.tx * tgt, e = wrapAngle(Math.atan2(tx - r.x, -(tz - r.z)) - r.heading), yr = 2 * r.v * Math.sin(e) / look
     const roll = Math.atan(r.v * yr / 9.81), lim = Math.min(r.scrapeAt - .06, Math.atan(r.v * r.v / (9.81 * 3.2)) + .10), c0 = R.frame(r.s, f).curv, track = Math.atan(r.v * r.v * c0 / 9.81) * HELP
-    o.steer = clamp(r.v < 2.5 ? e * 2 : (roll - track * .6) / lim, -.88, .88)
+    o.steer = clamp(r.v < 2.5 ? e * 2 : (roll - track * .6) / lim, -.88, .88); if (r.dig > .1) o.steer = clamp(o.steer, -.62, .62)      // soft hands on sand
     const dv = vmax - r.v; o.punch = r.load > .87 ? 0 : clamp(dv * .5); o.brake = clamp(-dv * .35 - .22); if (r.wobble > .5 && this.calm) { o.punch = 0; o.brake = .35 }
     return o
   }
