@@ -72,8 +72,8 @@ async function boot() {
   await step('Shaping the land', .66, .8); const land = makeLand(scene, T); makeRoad(scene, T); makeLake(scene, T, sky.tex)
   await step('Growing trees', .78, .8); flora = await makeFlora(scene, T, load, { ...TIER, ground: land.ground })
   await step('Dressing riders', .83, 1.2); const cloth = { leatherN: ln, denimN: dn, denimD: dd, linenN: wn }
-  me.mesh = new RiderMesh(scene, riderMaterials(cloth, LOOKS.black)); foe.mesh = new RiderMesh(scene, riderMaterials(cloth, LOOKS[RIVAL]))
-  wheel(S.wheel); $('gio').firstElementChild.textContent = HE.name.toUpperCase(); foe.w = makeWheel(HE.wheel, { ...specs[HE.wheel], livery: HE.livery }); scene.add(foe.w.root)   // Gio always rides his own P6
+  me.mesh = new RiderMesh(scene, riderMaterials(cloth, LOOKS.black)); foe.mesh = new RiderMesh(scene, riderMaterials(cloth, LOOKS[RIVAL]), HE.build)
+  wheel(S.wheel); $('gio').firstElementChild.textContent = HE.name.toUpperCase(); foe.w = makeWheel(HE.wheel, { ...specs[HE.wheel], livery: HE.livery, paint: HE.paint }); scene.add(foe.w.root)   // Gio always rides his own P6
   await step('Charging the phone', .87, 1.2); await Promise.all([400, 500, 700].map(w => document.fonts.load(w + ' 20px Roboto'))).catch(() => {})
   if (phone && saved('steer') === 'tilt') input.mode = 'tilt'
   app = new App(specs, { play: () => app.go('modes'), mode: k => { S.practice = k === 'practice'; app.go('scan'); if (saved('wheel')) app.show(S.wheel) }, connect, best: records, sound: () => { hear(); if (S.music) { sound.start(); sound.mute(false); sound.score(true); sound.cue('pass') } }, legal: () => { keep({ legal: !saved('legal') }); app.dirty = true }, units: () => { units = units === 'mph' ? 'km/h' : 'mph'; keep({ units }) }, quality: () => { const o = Object.keys(TIERS), u = new URL(location.href); keep({ q: o[(o.indexOf(tier) + 1) % o.length] }); u.searchParams.delete('q'); u.href === location.href ? location.reload() : location.assign(u) }, steer: async () => { const t = input.mode === 'touch' && await input.tiltOn(); if (!t) input.tiltOff(); keep({ steer: input.mode }); app.dirty = true } }, stats)
@@ -133,7 +133,7 @@ const first = (o, order = true) => { tag(o); o.traverse(m => { const a = m.mater
   if (order) o.traverse(m => { if (m.isMesh && !m.material.transparent) m.renderOrder = -2 }) }
 function setWheel(k) {
   S.wheel = k; me.w = wheel(k)
-  for (const j in wheels) wheels[j].root.visible = j === k; me.ride = new Ride(specs[k]); foe.ride = new Ride(specs[HE.wheel]); foe.ride.hero = +(HE.style === 'hero'); foe.ride.carver = HE.style === 'carve'; place(START)
+  for (const j in wheels) wheels[j].root.visible = j === k; me.ride = new Ride(specs[k]); foe.ride = new Ride(specs[HE.wheel]); foe.ride.hero = +(HE.style === 'hero'); foe.ride.carver = HE.style === 'low' ? 'low' : HE.style === 'carve'; place(START)
 }
 function place(s, lat = R.LANE, v = 0, heading) { me.ride.soc = foe.ride.soc = 1; me.ride.reset(s, lat, v); if (heading !== undefined) me.ride.heading = heading; foe.ride.reset(s + 5, R.LANE * .3); foe.ride.dist = 5; me.doll = null; for (const a of [me, foe]) { a.poser = new Poser(); for (let i = 0; i < 60; i++) a.poser.update(a.ride, 1 / 60) } traffic.reset(s); S.cam.hard = true }
 const mode = c => { document.body.className = (document.body.classList.contains('ready') ? 'ready ' : '') + c }

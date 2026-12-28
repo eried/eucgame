@@ -12,7 +12,7 @@ export const clean = f => { wiped = true; const r = f(); wiped = false; return r
 const mat = (k, o) => wiped ? M[k + '-'] ||= new THREE.MeshStandardNodeMaterial(o) : M[k] ||= (() => {
   const m = new THREE.MeshStandardNodeMaterial(o), c = new THREE.Color(o.color), p = positionGeometry, n = mx_noise_float(p.mul(vec3(34, 13, 34))).mul(.5).add(.5), f = mx_noise_float(p.mul(140)).mul(.5).add(.5)
   const d = smoothstep(.42, .08, p.y.add(n.mul(.22)).sub(.02)).mul(.17).add(smoothstep(.6, 1, normalGeometry.y).mul(.05)).mul(mix(.3, 1.1, f)).clamp(0, .4)
-  m.userData.coat = { c, r: o.roughness, m: o.metalness || 0 }; m.colorNode = mix(vec3(c.r, c.g, c.b), vec3(.30, .235, .165), d); m.roughnessNode = mix(float(o.roughness).add(f.sub(.5).mul(.10)), float(.95), d.mul(1.2).clamp(0, 1)); m.metalnessNode = float(o.metalness || 0).mul(d.oneMinus()); return m
+  m.userData.coat = { k, c, r: o.roughness, m: o.metalness || 0 }; m.colorNode = mix(vec3(c.r, c.g, c.b), vec3(.30, .235, .165), d); m.roughnessNode = mix(float(o.roughness).add(f.sub(.5).mul(.10)), float(.95), d.mul(1.2).clamp(0, 1)); m.metalnessNode = float(o.metalness || 0).mul(d.oneMinus()); return m
 })()
 export const black = () => mat('black', { color: 0x17181a, roughness: .55, metalness: .15 }), dark = () => mat('dark', { color: 0x25272a, roughness: .50, metalness: .25 }), grey = () => mat('grey', { color: 0x4a4d50, roughness: .42, metalness: .55 }), pad = () => mat('pad', { color: 0x0e0e0f, roughness: .80 }), cloth = () => mat('cloth', { color: 0x0b0b0c, roughness: .98 })
 export const sky = () => mat('sky', { color: 0x1a86c4, roughness: .38, metalness: .1 })
@@ -53,8 +53,8 @@ export class Kit { // gathers geometry by material, one mesh each
   add(mt, ...gs) { const l = this.m.get(mt) || this.m.set(mt, []).get(mt); for (const g of gs.flat()) { const n = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(n.attributes)) if (!['position', 'normal'].includes(k)) n.deleteAttribute(k); l.push(n) } return this }
   both(mt, f) { return this.add(mt, f(1), f(-1)) }
   /** skin: one material for everything that is painted or moulded, see worn.js */
-  build(name, skin) { const o = new THREE.Group(), all = new Map(this.m), one = []; o.name = name
-    if (skin) for (const [mt, l] of this.m) { const q = mt.userData.coat; if (!q) continue; all.delete(mt); for (const g of l) { const n = g.attributes.position.count, t = new Float32Array(n * 3), r = new Float32Array(n * 2); for (let i = 0; i < n; i++) { q.c.toArray(t, i * 3); r[i * 2] = q.r; r[i * 2 + 1] = q.m } g.setAttribute('tint', new THREE.BufferAttribute(t, 3)); g.setAttribute('rm', new THREE.BufferAttribute(r, 2)); one.push(g) } }
+  build(name, skin, paint = {}) { const o = new THREE.Group(), all = new Map(this.m), one = []; o.name = name
+    if (skin) for (const [mt, l] of this.m) { const q = mt.userData.coat; if (!q) continue; const col = paint?.[q.k] === undefined ? q.c : new THREE.Color(paint[q.k]); all.delete(mt); for (const g of l) { const n = g.attributes.position.count, t = new Float32Array(n * 3), r = new Float32Array(n * 2); for (let i = 0; i < n; i++) { col.toArray(t, i * 3); r[i * 2] = q.r; r[i * 2 + 1] = q.m } g.setAttribute('tint', new THREE.BufferAttribute(t, 3)); g.setAttribute('rm', new THREE.BufferAttribute(r, 2)); one.push(g) } }
     if (one.length) all.set(skin, one); for (const [mt, l] of all) { const h = new THREE.Mesh(mergeGeometries(l), mt); h.castShadow = h.receiveShadow = true; o.add(h) } return o }
 }
 export const lights = () => {

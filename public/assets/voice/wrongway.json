@@ -1,0 +1,10 @@
+{
+  "start": [{ "text": "Okay, this is the wrong way. Follow me!" }],
+  "passed": [{ "text": "Oh, nice one!" }],
+  "pass": [{ "text": "Sorry, coming through!" }],
+  "fall": [{ "text": "Ouch. Gear check?" }],
+  "fallahead": [{ "text": "And this is why we wear gear." }],
+  "ouch": [{ "text": "That was the wrong way." }],
+  "won": [{ "text": "Good ride! You get an award." }],
+  "lost": [{ "text": "Right way, for once!" }]
+}

@@ -1,0 +1,12 @@
+{
+  "start": [{ "text": "Watch the splits." }, { "text": "First one through the cones!" }],
+  "near": [{ "text": "You made it. Nice." }],
+  "passed": [{ "text": "Clean line!" }, { "text": "I'll get you in the turns." }],
+  "pass": [{ "text": "Inside!" }, { "text": "Tighter. Like this." }],
+  "home": [{ "text": "Last split!" }],
+  "fall": [{ "text": "Too tight! You okay?" }],
+  "fallahead": [{ "text": "Careful, cone!" }],
+  "ouch": [{ "text": "That was the cone's fault." }],
+  "won": [{ "text": "Good run. Show me the splits." }],
+  "lost": [{ "text": "Tenths. It's all tenths." }]
+}
