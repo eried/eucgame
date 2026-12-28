@@ -12,6 +12,7 @@ const LINES = {
   rail: ['The guard rail did its job. Did you?', 'Rails are for trains.'],
   car: ['The car had lights, a horn and right of way.', 'The car is fine. Thanks for asking.', 'You looked. Just not at the car.', 'That will not buff out.'],
   tree: ['Tree hugger.', 'That tree has been standing there for 80 years.'],
+  post: ['You keep that. As a souvenir.', 'Marker posts mark the edge. You found it.', 'New best friend: a stick.', 'They come in pairs. Watch out.'],
   rock: ['Rock beats rider.', 'The rock did not see you either.'],
   landing: ['You flew. Briefly.', 'Frequent flyer. Zero miles.'],
   won: ['Gio wants a recount.', 'Gio blames the battery.', 'Screenshot it. Nobody will believe you.', 'Winner. Still no trophy.'],

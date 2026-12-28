@@ -4,7 +4,7 @@ import * as R from './road.js'
 import { clamp, lerp, damp, smooth, wrapAngle, noise } from './util.js'
 
 const G = 9.81, RIDER = 80, MPH = .44704, HELP = .55
-export const TILTBACK = .90, BEEP = .85
+export const TILTBACK = .94, BEEP = .85
 
 const BODY = [[.31, .17, 0], [-.31, .17, 0], [.38, .62, .05], [-.38, .62, .05], [.52, 1.15, 0], [-.52, 1.15, 0], [.17, 1.78, .1], [-.17, 1.78, .1], [0, .30, .38]]   // what can touch a bank: right, up, ahead, m
 /** how a wheel rides, from its numbers: a light one jumps from side to side, a heavy one takes its time. The V14 is the yardstick; "feel" in wheels.json overrules
@@ -42,13 +42,14 @@ export class Ride {
     if (this.tilt > 0 && a > 0) a *= 1 - this.tilt * .72                                    // tiltback pushes the rider back
 
     // --- motor: duty = speed share + torque share, both worse on a low battery
-    const gn = R.normalAt(this.x, this.z, this.s, this.ground), grade = -(fwd[0] * gn.x + fwd[1] * gn.z) / gn.y, volt = .78 + .22 * Math.pow(this.soc, .8), v0 = sp.freeSpinMph * MPH * volt, hold = fe.hold * volt
+    const gn = R.normalAt(this.x, this.z, this.s, this.ground), grade = -(fwd[0] * gn.x + fwd[1] * gn.z) / gn.y, volt = .86 + .14 * Math.pow(this.soc, .8), v0 = sp.freeSpinMph * MPH * volt, hold = fe.hold * volt
     const drag = .36 * this.v * this.v, roll = m * G * (.014 + .05 * off + .10 * dig), F = m * (a + G * grade) / Math.cos(this.roll) + drag + roll
     const give = Math.max(0, (sp.peak * .85 * volt / Math.max(3, this.v) - drag - roll - m * G * Math.max(0, grade)) / m); if (a > give) a = give; const Fr = m * (a + G * grade) + drag + roll      // the motor's peak power: the push fades as speed grows
-    const load = F >= 0 ? this.v / v0 + F / hold : this.v / v0 * .80 + 1.05 * -F / hold     // hard braking downhill uses the margin too
+    const ease = F > 0 && grade < 0 ? Math.max(0, F + 1.6 * m * G * grade) : F      // downhill the hill does the work: more speed before the motor runs out
+    const load = F >= 0 ? this.v / v0 + ease / hold : this.v / v0 * .80 + 1.05 * -F / hold     // hard braking downhill uses the margin too
     this.load = damp(this.load, this.airborne ? this.v / v0 : load, 14, dt); this.force = F
     this.tilt = clamp(this.tilt + (this.load > TILTBACK && this.lean > -.2 ? dt * 1.5 : -dt * 1.2)); if (this.tilt > .3 && punch > .5) this.fight += dt; else this.fight = Math.max(0, this.fight - dt * 2)
-    if (this.fight > 1.3) this.load += (this.fight - 1.3) * .05                              // design: leaning into tiltback ends in a cutout
+    if (this.fight > 1.6) this.load += (this.fight - 1.6) * .05                              // design: leaning into tiltback ends in a cutout
     this.over = this.load >= 1 ? this.over + dt : 0; if (this.over > .03) { this.load = 1; return this.fall('cutout') }   // 100 % PWM: nothing left to hold the rider
     this.soc = clamp(this.soc - Math.max(Fr * this.v, Fr * this.v * .5) * dt / (sp.battery * 3600) * 5, .05, 1)   // design: battery drains 5x faster
     a -= G * clamp(grade, -.6, 1.2) * (Math.abs(grade) > .25 ? 1 : .3) * smooth(0, 2, this.v)                       // hills pull, the wheel evens out most of it
@@ -76,7 +77,7 @@ export class Ride {
 
     // --- wobble: grows on a fast straight line and under hard brakes; a carve or gentle braking clears it
     const vw = sp.wobbleMph * MPH, fast = this.v / vw - 1, straight = 1 - smooth(.10, .28, ar), hard = smooth(.5, .9, -this.lean), busy = this.lean < -.12 ? hard : 1
-    let dw = fast > 0 ? (.25 * Math.pow(fast, .8) * busy * (1 + off) * (1 + this.wobble * 1.4) + 1.1 * hard * Math.min(1, fast + .15)) * straight : -.5
+    let dw = fast > 0 ? (.17 * Math.pow(fast, .8) * busy * (1 + off) * (1 + this.wobble * 1.4) + 1.1 * hard * Math.min(1, fast + .15)) * straight : -.5
     dw -= (1 - straight) * .95 + (1 - busy) * .8; if (surf === 'grass' && this.v > 9) dw += .10 * (this.v / 9 - 1) + .02; if (dig > .12) dw = Math.max(0, dw) + dig * .9 * Math.max(0, this.v / 13 - 1)      // too fast on sand
     this.wobble = clamp(this.wobble + dw * dt, 0, 1.05); this.wobPhase += dt * (27 + this.v * .2)
     if (this.wobble >= 1) return this.fall(dig > .12 ? 'sand' : 'wobble')

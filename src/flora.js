@@ -23,7 +23,7 @@ function cells(scene, items, size, parts, { cast = true, still = true, reach = 1
   const q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3()
   for (const list of by.values()) for (const p of parts) {
     const im = new THREE.InstancedMesh(p.geo, p.mat, list.length)
-    list.forEach((it, i) => { M.compose(v.set(it.x, it.y, it.z), q.setFromEuler(e.set(it.rx || 0, it.r, it.rz || 0, 'YXZ')), s.set(it.s, it.s * (it.sy || 1), it.s)); im.setMatrixAt(i, M) })
+    list.forEach((it, i) => { M.compose(v.set(it.x, it.y, it.z), q.setFromEuler(e.set(it.rx || 0, it.r, it.rz || 0, 'YXZ')), s.set(it.s, it.s * (it.sy || 1), it.s)); im.setMatrixAt(i, M); if (it.kind) { it.im = im; it.i = i } })
     im.castShadow = cast; im.receiveShadow = im.static = true; im.matrixAutoUpdate = false; im.computeBoundingSphere()
     if (still) im.layers.enable(STATIC)
     im.userData.reach = p.reach || reach; im.userData.from = p.from || 0; scene.add(im); out.push(im)
@@ -210,9 +210,10 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   steel.side = THREE.DoubleSide
   for (const g of rail) { const m = new THREE.Mesh(g, steel); m.castShadow = m.receiveShadow = m.static = true; m.layers.enable(STATIC); m.matrixAutoUpdate = false; m.userData.reach = 900; g.computeBoundingSphere(); scene.add(m); all.push(m) }
   const pg = new THREE.BoxGeometry(.15, 1.3, .13).translate(0, .62, 0); all.push(...cells(scene, posts, 160, [{ geo: pg, mat: wood }], { reach: 260 }))
-  const marks = []; for (let s = 0; s < R.N; s += 40) for (const side of [-1, 1]) if (!R.railAt(s, side)) { R.frame(s, o); const l = side * (R.HALF + 1.35), x = o.x - o.tz * l, z = o.z + o.tx * l; marks.push({ x, z, y: R.height(x, z), r: -Math.atan2(o.tz, o.tx), s: 1 }) }
+  const marks = []; for (let s = 0; s < R.N; s += 40) for (const side of [-1, 1]) if (!R.railAt(s, side)) { R.frame(s, o); const l = side * (R.HALF + 1.35), x = o.x - o.tz * l, z = o.z + o.tx * l; marks.push({ x, z, y: R.height(x, z), r: -Math.atan2(o.tz, o.tx), s: 1, kind: 'post' }) }
   const mg = new THREE.BoxGeometry(.04, 1.0, .11).translate(0, .5, 0), mm = new THREE.MeshStandardNodeMaterial({ roughness: .6 }); mm.colorNode = mix(vec3(.75, .74, .70), vec3(.85, .16, .04), smoothstep(.78, .785, positionGeometry.y).mul(smoothstep(.92, .915, positionGeometry.y)))
-  all.push(...cells(scene, marks, 300, [{ geo: mg, mat: mm }], { reach: 260 }))
+  all.push(...cells(scene, marks, 300, [{ geo: mg, mat: mm }], { reach: 260 })); for (const q of marks) solid.push(q.solid = { x: q.x, z: q.z, r: .05, kind: 'post', mark: q })
+  const broken = [], none = new THREE.Matrix4().makeScale(0, 0, 0)
 
   const fly = makeRoadside(scene, cells, solid, all, reach < .7)
 
@@ -221,7 +222,10 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   const near = (x, z) => { const a = []; const kx = Math.floor(x / 8), kz = Math.floor(z / 8); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const c = H.get((kx + i) + ',' + (kz + j)); if (c) a.push(...c) } return a }
   const cen = new THREE.Vector3(), PM = new THREE.Matrix4(), FR = new THREE.Frustum(), was = { p: new THREE.Vector3(1e9), d: new THREE.Vector3(), t: new THREE.Vector3(), f: 0 }, dir = new THREE.Vector3()
   return {
-    all, near, herds,
+    all, near, herds, post: { geo: mg, mat: mm },
+    /** a post breaks off; mend: all stand again */
+    snap(q) { const { im, i } = q.mark, m = new THREE.Matrix4(); im.getMatrixAt(i, m); broken.push([q, m]); q.gone = true; im.setMatrixAt(i, none); im.instanceMatrix.needsUpdate = true },
+    mend() { for (const [q, m] of broken.splice(0)) { q.gone = false; q.mark.im.setMatrixAt(q.mark.i, m); q.mark.im.instanceMatrix.needsUpdate = true } },
     /** fill the tree lists again when the view has moved: about 13 times a second at speed */
     see(cam, sun, bake) {
       for (const h of herds) for (const b of h.B) b.visible = bake; cam.updateMatrixWorld(); cam.getWorldDirection(dir); const t = sun.N.target.position; if (!bake && cam.position.distanceToSquared(was.p) < 2 && dir.dot(was.d) > .9997 && t.distanceToSquared(was.t) < 1 && Math.abs(cam.fov - was.f) < 1 && cam.aspect === was.a) return
