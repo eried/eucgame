@@ -73,7 +73,7 @@ export const groundLook = (T, w, N) => {
   const woods = saturate(w.y.add(mid.g.sub(.5).mul(.7))), near = smoothstep(3.4, .6, w.x.add(mid.b.sub(.5).mul(3.4))).mul(float(1).sub(smoothstep(.05, .17, slope.add(mid.r.sub(.5).mul(.10))).mul(.85)))
   const straw = mix(texture(T.strawD, p.mul(1 / 2.6)).rgb, texture(T.strawD, p.yx.mul(1 / 9.7)).rgb, .4)
   // dry gold on top, greener in the dips
-  const away = smoothstep(6, 45, length(positionWorld.sub(cameraPosition))).mul(.65).add(.35), grass = straw.mul(mix(mix(vec3(1.02, .80, .47), vec3(.96, .86, .58), away), mix(vec3(.62, .66, .36), vec3(.55, .65, .36), away), smoothstep(.45, .75, big.g))).mul(mix(.72, 1.12, big.r))
+  const away = smoothstep(6, 45, length(positionWorld.sub(cameraPosition))).mul(.65).add(.35), grass = straw.mul(mix(mix(vec3(1.02, .80, .47), vec3(.96, .86, .58), away), mix(vec3(.62, .66, .36), vec3(.55, .65, .36), away), smoothstep(.45, .75, big.g))).mul(mix(.72, 1.12, big.r)).mul(mix(vec3(1), vec3(.34, .62, .26), R.PLACE.green))
   const floor = texture(T.floorD, p.mul(1 / 3.1)).rgb.mul(vec3(.62, .55, .42))
   const gl = gravelLook(T, p, near), gravel = gl.col
   const spot = texture(T.noise, p.mul(1 / 31)), scrub = smoothstep(.58, .72, spot.b.mul(.6).add(mid.a.mul(.4))).mul(float(1).sub(near)), far = smoothstep(14, 60, length(positionWorld.sub(cameraPosition)))
@@ -162,7 +162,7 @@ export function makeLand(scene, T) {
   const far = new THREE.BufferGeometry(); far.setAttribute('position', new THREE.BufferAttribute(P, 3)); far.setAttribute('normal', new THREE.BufferAttribute(N, 3)); far.setAttribute('c', new THREE.BufferAttribute(C, 1)); far.setIndex(I)
   const nn = normalize(varying(normalLocal)), hollow = varying(attribute('c', 'float')), crag = smoothstep(.25, .45, float(1).sub(nn.y)), bn = texture(T.noise, positionWorld.xz.mul(1 / 900)), n2 = texture(T.noise, positionWorld.xz.mul(1 / 160))
   const mf = new THREE.MeshLambertNodeMaterial()
-  mf.colorNode = mix(mix(vec3(.30, .23, .12), vec3(.10, .13, .06), smoothstep(.42, .6, bn.r.add(n2.g.sub(.5).mul(.5)).add(hollow.sub(.5).mul(-.35)))), vec3(.27, .23, .19), crag).mul(hollow.mul(.7).add(.6))
+  mf.colorNode = mix(mix(mix(vec3(.30, .23, .12), vec3(.12, .17, .06), R.PLACE.green), vec3(.10, .13, .06), smoothstep(.42, .6, bn.r.add(n2.g.sub(.5).mul(.5)).add(hollow.sub(.5).mul(-.35)))), vec3(.27, .23, .19), crag).mul(hollow.mul(.7).add(.6))
   mf.emissiveNode = mf.colorNode.mul(vec3(.34, .42, .55)).mul(nn.y.mul(.5).add(.5))
   const ringMesh = new THREE.Mesh(far, mf); ringMesh.frustumCulled = false; ringMesh.receiveShadow = false; group.add(ringMesh)
   scene.add(group)
@@ -180,6 +180,7 @@ const brakes = s => { let a = 0, b = 0; for (const q of BENDS) { const d = q.a +
 
 export function makeRoad(scene, T) {
   // strips of 60 m; across: gravel edge, tarmac, gravel edge
+  const RACE = R.PLACE.paint === 'race', US = R.PLACE.paint === 'us'
   const across = [-R.HALF - R.SHOULDER - .7, -R.HALF - R.SHOULDER, -R.HALF - 1.2, -R.HALF, -2.7, -1.3, 0, 1.3, 2.7, R.HALF, R.HALF + 1.2, R.HALF + R.SHOULDER, R.HALF + R.SHOULDER + .7]
   const m = new THREE.MeshStandardNodeMaterial({ metalness: 0 })
   const q = varying(attribute('q', 'vec3')), lat = q.x, s = q.y, N = normalize(varying(normalLocal)), tan = normalize(varying(attribute('t', 'vec3')))
@@ -193,7 +194,7 @@ export function makeRoad(scene, T) {
   const fall = T.fine ? Fn(() => { const o = vec2(sign(lat).mul(lip).mul(.7), 0).toVar(); If(lip.mul(near).greaterThan(.01), () => { const f0 = flat(lat, s); o.assign(vec2(flat(lat.add(.025), s).sub(f0).div(.025).add(sign(lat)), flat(lat, s.add(.025)).sub(f0).div(.025)).clamp(-2, 2).mul(lip).mul(.9)) }); return o })() : vec2(sign(lat).mul(lip).mul(.7), 0)
   const gr = gravelLook(T, p, smoothstep(-1.05, -.95, edge))
   const loose = smoothstep(-1, 0, edge).mul(smoothstep(.44, .70, n4.g.mul(.6).add(n2.r.mul(.4)))), spill = smoothstep(0, .12, gr.h.add(loose.mul(.95)).sub(1)), gw = max(smoothstep(-.006, .010, edge), spill)   // single stones lie on the tarmac
-  const pr = vec2(lat, s).mul(1 / 3.2), pc = vec2(lat.mul(1 / 4.1).add(.37), s.mul(1 / 4.1)), crackW = smoothstep(.5, .62, n3.r)
+  const pr = vec2(lat, s).mul(1 / 3.2), pc = vec2(lat.mul(1 / 4.1).add(.37), s.mul(1 / 4.1)), crackW = smoothstep(.5, .62, n3.r).mul(RACE ? .15 : 1)
   const cg = [dFdx(pc).toVar(), dFdy(pc).toVar()], crk = Fn(() => { const C = vec3(.095).toVar(), D = vec3(0).toVar(); If(crackW.greaterThan(.002), () => { const at = inside(T, ...cg); C.assign(at(T.crackD, pc, 1).rgb); D.assign(vec3(at(T.crackN, pc, 1).xy.mul(2).sub(1), 0)) }); return mat3(C, D, vec3(0)) })().toVar()
   const rd = texture(T.roadD, pr).rgb, ck = crk.element(0), z = mix(rd.g.sub(.216).mul(14), ck.g.sub(.095).mul(16), crackW).clamp(-1.6, 1.6)   // z: how far a stone in the tarmac stands out
   const grit = T.fine ? mix(float(1), texture(T.roadD, pr.yx.mul(3.7).add(.21)).g.div(.216), near.mul(.6)) : float(1), tar = mix(rd.mul(vec3(.40, .385, .37)), ck.mul(vec3(.92, .88, .84)), crackW.mul(.85)).mul(grit)
@@ -204,17 +205,19 @@ export function makeRoad(scene, T) {
   const foot = v => length(vec2(dFdx(v), dFdy(v))).max(.014).toVar(), wide = foot(lat), tall = foot(s), cover = (d, h, w) => min(d.add(w.mul(.5)), h).sub(max(d.sub(w.mul(.5)), float(h).negate())).div(w).clamp(0, 1), line = (c, h) => cover(abs(al.sub(c)), h, wide)
   // paint wears off the stones that stand out first, and breaks where the tarmac is cracked
   const keep = smoothstep(-.4, .4, wear.mul(1.7).sub(.38).sub(z.mul(.30))).mul(.80).add(.16).mul(mix(1, smoothstep(.02, .055, ck.g), crackW)), grain = z.mul(.10).add(1)
-  const yellow = line(float(.115), float(.056)).mul(keep), white = line(float(3.62), float(.059)).mul(keep)
+  const dash = cover(fract(s.div(6)).sub(.5).mul(6), 1, tall), yellow = US ? line(float(.115), float(.056)).mul(keep) : float(0), rim = line(float(US ? 3.62 : R.HALF - (RACE ? .82 : .30)), float(.059)).mul(keep), white = US || RACE ? rim : max(rim, line(float(0), float(.06)).mul(dash).mul(keep))
+  // a race track: red and white kerbs inside and outside the bends
+  const kerb = RACE ? cover(al.sub(R.HALF - .40), .33, wide).mul(smoothstep(.004, .008, varying(attribute('b', 'float')))) : float(0), pair = mix(step(.5, fract(s.div(2))), float(.5), smoothstep(.4, 1.6, tall)), kerbs = mix(vec3(.50, .022, .018), vec3(.70, .69, .66), pair).mul(wear.mul(.22).add(.80))
   // black tyre marks where cars brake for the bends: attribute k holds how much, per lane
   const k = varying(attribute('k', 'vec2')), kk = mix(k.y, k.x, step(0, lat)), wob = wv.x.sub(.5).mul(1.5), skid = smoothstep(.115, .05, abs(abs(al.sub(R.LANE).add(wob)).sub(.74)))
     .add(smoothstep(.10, .05, abs(abs(al.sub(R.LANE).add(wv.y.sub(.5).mul(1.8)).add(.22)).sub(.70))).mul(.6)).mul(smoothstep(.34, .52, mix(wv.z, wv.w, step(0, lat)))).mul(mix(.6, 1, n2.r)).mul(kk).clamp(0, 1)
   const base = tar.mul(mix(.86, 1.16, n1.r)).mul(polish.mul(-.13).add(1)).mul(patch.mul(-.28).add(1)).mul(skid.mul(-.74).add(1)).mul(smoothstep(-.10, -.01, edge).mul(-.35).add(1))
   const finish = step(abs(s.sub(60)), .5).mul(step(al, R.HALF - .22)).mul(lat.mul(2).floor().add(s.sub(59.5).mul(2).floor()).mod(2)).mul(wear.mul(.45).add(.5))   // start and finish: two rows of checks
-  const painted = mix(mix(mix(base, vec3(.70, .42, .06).mul(grain), yellow), vec3(.72, .70, .66).mul(grain), white), vec3(.74, .72, .68), finish)
+  const painted0 = mix(mix(mix(base, vec3(.70, .42, .06).mul(grain), yellow), vec3(.72, .70, .66).mul(grain), white), vec3(.74, .72, .68), finish), painted = RACE ? mix(painted0, kerbs, kerb) : painted0
   // cracks sealed with black tar, as road crews do it: some run along the road, others straight across a lane, over the paint too
   const wig = (x, k) => texture(T.noise, vec2(x, k)), l2 = wig(s.mul(.055), .37), run = (c, k, o) => cover(abs(lat.sub(c).add(k.sub(.5).mul(1.5)).add(l2.g.sub(.5).mul(.24))), .023, wide).mul(smoothstep(.50, .53, o))
   const cell = s.div(9).floor(), pick = wig(cell.mul(.317), cell.mul(.173).add(.05)), at = s.sub(cell.add(.5).mul(9)).add(pick.r.sub(.5).mul(5)).add(wig(lat.mul(.16), cell.mul(.391)).g.sub(.5).mul(.9))
-  const seal = max(max(run(float(.55), rv.x, rv.z), run(float(-2.75), rv.y, rv.w)), cover(abs(at), .021, tall).mul(step(.52, pick.b)).mul(step(lat.mul(pick.a.sub(.5).sign()), .35))).mul(smoothstep(-.02, -.12, edge)).mul(patch.oneMinus()).mul(l2.b.mul(.5).add(.6)).clamp(0, 1)
+  const seal = max(max(run(float(.55), rv.x, rv.z), run(float(-2.75), rv.y, rv.w)), cover(abs(at), .021, tall).mul(step(.52, pick.b)).mul(step(lat.mul(pick.a.sub(.5).sign()), .35))).mul(smoothstep(-.02, -.12, edge)).mul(patch.oneMinus()).mul(l2.b.mul(.5).add(.6)).clamp(0, 1).mul(RACE ? .12 : 1)
   // sand: q.z is how deep it lies. It fills the gaps between the stones first; the wind draws it out across the road and lays it in small waves
   const sp = vec2(lat.mul(.06), s.mul(.42)), sx = dFdx(sp).toVar(), sy = dFdy(sp).toVar(), pgx = dFdx(p).toVar(), pgy = dFdy(p).toVar(), sandy = Fn(() => {
     const C = vec3(0).toVar(), D = vec3(0).toVar(), tilt = float(0).toVar(); If(q.z.greaterThan(.004), () => {
@@ -231,20 +234,20 @@ export function makeRoad(scene, T) {
 
   const L = 60, count = Math.ceil(R.N / L), o = {}, group = new THREE.Group(); group.name = 'road'
   for (let c = 0; c < count; c++) {
-    const P = [], N = [], Q = [], Tn = [], K = [], I = [], a = c * L, b = Math.min(R.N, a + L), heap = R.SAND.some(q => q.s + q.l * 1.6 > a && q.s - q.l * 1.6 < b), cols = heap ? [...across, ...Array.from({ length: 40 }, (_, i) => -5.5 + i * .282)].sort((x, y) => x - y) : across, W = cols.length
+    const P = [], N = [], Q = [], Tn = [], K = [], Bd = [], I = [], a = c * L, b = Math.min(R.N, a + L), heap = R.SAND.some(q => q.s + q.l * 1.6 > a && q.s - q.l * 1.6 < b), cols = heap ? [...across, ...Array.from({ length: 40 }, (_, i) => -5.5 + i * .282)].sort((x, y) => x - y) : across, W = cols.length
     for (let st = a; ; st = Math.min(b, st + (heap ? .4 : 1.5))) {
       R.frame(st, o); const rx = -o.tz, rz = o.tx
       const row = cols.map(l => { const x = o.x + rx * l, z = o.z + rz * l; return [x, R.height(x, z, { s: o.s, lat: l, f: o }) - (Math.abs(l) > R.HALF + R.SHOULDER ? .28 : 0), z] })
       row.forEach((v, k) => {
         const u = row[Math.max(0, k - 1)], w = row[Math.min(W - 1, k + 1)], ax = [w[0] - u[0], w[1] - u[1], w[2] - u[2]], t = [o.tx, o.grade, o.tz], up = heap ? o.grade + (R.sand(st + .2, cols[k]) - R.sand(st - .2, cols[k])) * .15 : o.grade
         const n = [ax[1] * t[2] - ax[2] * up, ax[2] * t[0] - ax[0] * t[2], ax[0] * up - ax[1] * t[0]], l = Math.hypot(...n)
-        P.push(...v); N.push(n[0] / l, n[1] / l, n[2] / l); Q.push(cols[k], st, heap ? R.sand(st, cols[k]) : 0); Tn.push(...t); K.push(...brakes(st))
+        P.push(...v); N.push(n[0] / l, n[1] / l, n[2] / l); Q.push(cols[k], st, heap ? R.sand(st, cols[k]) : 0); Tn.push(...t); K.push(...brakes(st)); Bd.push(Math.max(...[-14, -7, 0, 7, 14].map(d => Math.abs(R.CURV[Math.floor(st + d + R.N) % R.N]))))
       })
       if (st === b) break
     }
     const rows = P.length / 3 / W
     for (let j = 0; j < rows - 1; j++) for (let k = 0; k < W - 1; k++) { const v = j * W + k; I.push(v, v + 1, v + W, v + 1, v + W + 1, v + W) }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('q', new THREE.Float32BufferAttribute(Q, 3)); g.setAttribute('t', new THREE.Float32BufferAttribute(Tn, 3)); g.setAttribute('k', new THREE.Float32BufferAttribute(K, 2)); g.setIndex(I)
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('q', new THREE.Float32BufferAttribute(Q, 3)); g.setAttribute('t', new THREE.Float32BufferAttribute(Tn, 3)); g.setAttribute('k', new THREE.Float32BufferAttribute(K, 2)); if (RACE) g.setAttribute('b', new THREE.Float32BufferAttribute(Bd, 1)); g.setIndex(I)
     const mesh = new THREE.Mesh(g, m); mesh.renderOrder = -1; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; group.add(mesh)
   }
   scene.add(group); return group

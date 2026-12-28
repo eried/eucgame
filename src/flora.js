@@ -9,6 +9,7 @@ import { STATIC, NEAR, sunDir } from './sky.js'
 import { LeafMaterial } from './leaf.js'
 export { LeafMaterial }
 import { makeRoadside } from './roadside.js'
+import { makeSetting, taken, AVENUE } from './setting.js'
 
 /** sky light for leaves and grass: blue from above, warm bounce from below */
 export const hemi = n => mix(vec3(.30, .24, .16), vec3(.50, .62, .80), n.y.mul(.5).add(.5)).mul(.47)
@@ -97,22 +98,24 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     const px = x + (r() - .5) * step * .95, pz = z + (r() - .5) * step * .95, roll = r()
     const f = R.forest(px, pz), grove = smooth(.60, .74, noise(px * .013 + 8, pz * .013 + 44)), want = f * .8 + (1 - f) * grove * .075 + .0008; if (roll > want) continue
     const p = R.project(px, pz), d = Math.abs(p.lat) - R.HALF, t = d > 420 ? .74 : d > 150 ? .63 : 0; if (d < 4.6 || (f > .3 && t && roll > want * smooth(t - .06, t + .06, noise(px * .021 + 70, pz * .021 + 12)))) continue
-    const y = drawn(px, pz, p); if (y < R.WATER + .8) continue
+    if (taken(px, pz, 5)) continue; const y = drawn(px, pz, p); if (y < R.WATER + .8) continue
     const st = slope(px, pz); if (st > .85) continue
     const pine = r() < (f > .3 ? .86 : .05)
     if (pine) { const s = .62 + r() * .5; put(r() < .55 ? 'firA' : 'firB', px, pz, s, { y, sink: .25 }); if (d < 40) solid.push({ x: px, z: pz, r: .3 * s, kind: 'tree' }) }
     else { const a = r() < .5, s = a ? 1.7 + r() * 1.3 : 1.4 + r() * .9; put(a ? 'oakA' : 'oakB', px, pz, s, { y, sink: .2 }); if (d < 40) solid.push({ x: px, z: pz, r: a ? .32 : .25, kind: 'tree' }) }
   }
+  // an old avenue: a tree every few metres on both sides
+  for (const [a, b] of AVENUE) for (let s = a; s < b; s += 13) for (const side of [-1, 1]) { const q = R.frame(s + r() * 1.5, {}), l = side * (R.HALF + 3.6 + r() * .5), x = q.x - q.tz * l, z = q.z + q.tx * l; if (r() < .1 || taken(x, z, 3) || Math.abs(q.curv) > .006) continue; const s2 = 1.5 + r() * .8; put(r() < .5 ? 'oakA' : 'oakB', x, z, s2, { sink: .2 }); solid.push({ x, z, r: .3, kind: 'tree' }) }
   // roadside: bushes, stones, broken rock on the cut faces
   const o = {}
   for (let s = 0; s < R.N; s += 1.1) for (const side of [-1, 1]) {
     R.frame(s, o); const e = 2.6 + r() * r() * 34, l = side * (R.HALF + e), x = o.x - o.tz * l, z = o.z + o.tx * l, roll = r()
     if (roll > .5) continue
-    const p = R.project(x, z, s); if (Math.abs(p.lat) - R.HALF < 2.3) continue
+    const p = R.project(x, z, s); if (Math.abs(p.lat) - R.HALF < 2.3 || taken(x, z, 1)) continue
     const y = drawn(x, z, p); if (y < R.WATER + .3) continue
     const st = slope(x, z), n = noise(x * .05 + 9, z * .05)
     if (st > .5 && e < 22) { if (roll < .07) { const s2 = .8 + r() * 1.3; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .55 }) } else if (roll < .3) put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, .3 + r() * r() * .9, { y, sink: .2 }) }
-    else if (roll < .19 * (n + .4)) { const k = r(), s2 = k < .4 ? .55 + r() * .55 : k < .7 ? .5 + r() * .5 : 1.2 + r() * 1.3; put(k < .4 ? 'bushA' : k < .7 ? 'bushB' : 'bushC', x, z, s2, { y, sink: .05 }) }
+    else if (roll < .19 * (n + .4) * (R.PLACE.mow ? .12 : 1)) { const k = r(), s2 = k < .4 ? .55 + r() * .55 : k < .7 ? .5 + r() * .5 : 1.2 + r() * 1.3; put(k < .4 ? 'bushA' : k < .7 ? 'bushB' : 'bushC', x, z, s2, { y, sink: .05 }) }
     else if (roll < .25 && n > .45) { const s2 = .15 + r() * r() * 1.0; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .15 }); if (s2 > .5) solid.push({ x, z, r: s2 * .7, kind: 'rock' }) }
   }
   // the foot of every cut: scrub and fallen stone, in clumps, so the hill grows out of the ground instead of being stuck into it
@@ -125,8 +128,8 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   // shrubs and a few stones in patches on the open hills
   const hill = 5.2 / Math.sqrt(trees)
   for (let x = -900; x < 900; x += hill) for (let z = -800; z < 800; z += hill) {
-    const px = x + (r() - .5) * hill, pz = z + (r() - .5) * hill, roll = r(), patch = smooth(.52, .74, noise(px * .031 + 5, pz * .031 + 61)); if (roll > (1 - R.forest(px, pz) * .7) * (patch * .30 + .012)) continue
-    const p = R.project(px, pz), d = Math.abs(p.lat) - R.HALF, q = ground(px, pz); if (d < 30 || d > 240 || !q || q.y < R.WATER + .5) continue
+    const px = x + (r() - .5) * hill, pz = z + (r() - .5) * hill, roll = r(), patch = smooth(.52, .74, noise(px * .031 + 5, pz * .031 + 61)); if (roll > (1 - R.forest(px, pz) * .7) * (patch * .30 + .012) * (R.PLACE.mow ? .25 : 1)) continue
+    const p = R.project(px, pz), d = Math.abs(p.lat) - R.HALF, q = ground(px, pz); if (d < 30 || d > 240 || taken(px, pz, 2) || !q || q.y < R.WATER + .5) continue
     if (r() < .10) put(['r0', 'r1', 'r2'][r() * 3 | 0], px, pz, .4 + r() * r() * 1.6, { y: q.y, sink: .25 }); else put(noise(px * .011 + 3, pz * .011) > .5 ? 'bushA' : 'bushB', px, pz, .5 + r() * r() * .9, { y: q.y, sink: .1 })
   }
   const all = []
@@ -157,7 +160,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   const gm = new LeafMaterial({ side: THREE.DoubleSide }, vec3(1.25, 1.0, .55)), c0 = attribute('color', 'vec3'), c = vec3(c0.x, fract(c0.y), c0.z), rnd = varying(hash(instanceIndex))
   const wp = positionWorld.xz, big = varying(texture(T.noise, wp.mul(1 / 90)).level(0).g), k = varying(c.x)
   const dry = mix(vec3(.14, .10, .045), vec3(.98, .74, .38), k.pow(.8)), green = mix(vec3(.07, .08, .03), vec3(.52, .52, .20), k.pow(.8))
-  gm.colorNode = mix(dry, green, smoothstep(.45, .75, big).mul(.75).add(rnd.sub(.5).mul(.35)).clamp()).mul(mix(.75, 1.15, varying(c.y)))
+  gm.colorNode = mix(dry, green, smoothstep(.45, .75, big).mul(.75).add(R.PLACE.green * .8).add(rnd.sub(.5).mul(.35)).clamp()).mul(mix(.75, 1.15, varying(c.y))).mul(mix(vec3(1), vec3(.36, .74, .30), R.PLACE.green))
   const gn = normalize(varying(normalLocal)); gm.normalNode = rot(gn); gm.emissiveNode = gm.colorNode.mul(hemi(gn)).mul(k.mul(.65).add(.45))
   const gust = sin(time.mul(2.1).add(wp.x.mul(.35)).add(wp.y.mul(.22))).add(sin(time.mul(5.3).add(rnd.mul(20))).mul(.35)).mul(.05).mul(c.x.mul(c.x))
   const fade = smoothstep(float(98 * reach), float(62 * reach), length(positionWorld.xz.sub(cameraPosition.xz)))
@@ -177,7 +180,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     const q = ground(x, z); if (!q || q.e < -.35 || (q.e > 9 && q.g > .95)) continue
     const f = q.f, y = q.e < 9 ? R.height(x, z, R.project(x, z, ss)) : q.y; if (y < R.WATER + .2 || (q.e < 9 && Math.abs(R.height(x - o.tz * side * .6, z + o.tx * side * .6) - y) / .6 > .95)) continue
     const tall = lerp(.55, 1.25, noise(x * .06, z * .06 + 30)) * (1 - f * .45) * (e < 2.2 ? .55 : 1)
-    G[G2() < .5 ? 0 : 1].push({ x, y: y - .03, z, r: G2() * 6.283, s: .75 + G2() * .6, sy: tall })
+    if (!taken(x, z)) G[G2() < .5 ? 0 : 1].push({ x, y: y - .03, z, r: G2() * 6.283, s: .75 + G2() * .6, sy: tall * (R.PLACE.mow || 1) })
   }
   const gg = [[blades(26, .20, .52, 3, 11), blades(11, .20, .52, 3, 11)], [blades(22, .26, .68, 4, 9), blades(9, .26, .68, 4, 9)]]                       // full clumps near the eye, a third of the blades further out
   G.forEach((l, i) => all.push(...cells(scene, l, 32, [{ geo: gg[i][0], mat: gm, reach: 26 }, { geo: gg[i][1], mat: gm, from: 26 }], { cast: false, still: false, reach: 100 })))
@@ -210,12 +213,12 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   steel.side = THREE.DoubleSide
   for (const g of rail) { const m = new THREE.Mesh(g, steel); m.castShadow = m.receiveShadow = m.static = true; m.layers.enable(STATIC); m.matrixAutoUpdate = false; m.userData.reach = 900; g.computeBoundingSphere(); scene.add(m); all.push(m) }
   const pg = new THREE.BoxGeometry(.15, 1.3, .13).translate(0, .62, 0); all.push(...cells(scene, posts, 160, [{ geo: pg, mat: wood }], { reach: 260 }))
-  const marks = []; for (let s = 0; s < R.N; s += 40) for (const side of [-1, 1]) if (!R.railAt(s, side)) { R.frame(s, o); const l = side * (R.HALF + 1.35), x = o.x - o.tz * l, z = o.z + o.tx * l; marks.push({ x, z, y: R.height(x, z), r: -Math.atan2(o.tz, o.tx), s: 1, kind: 'post' }) }
+  const marks = []; if (R.PLACE.kind !== 'circuit') for (let s = 0; s < R.N; s += 40) for (const side of [-1, 1]) if (!R.railAt(s, side)) { R.frame(s, o); const l = side * (R.HALF + 1.35), x = o.x - o.tz * l, z = o.z + o.tx * l; marks.push({ x, z, y: R.height(x, z), r: -Math.atan2(o.tz, o.tx), s: 1, kind: 'post' }) }
   const mg = new THREE.BoxGeometry(.04, 1.0, .11).translate(0, .5, 0), mm = new THREE.MeshStandardNodeMaterial({ roughness: .6 }); mm.colorNode = mix(vec3(.75, .74, .70), vec3(.85, .16, .04), smoothstep(.78, .785, positionGeometry.y).mul(smoothstep(.92, .915, positionGeometry.y)))
-  all.push(...cells(scene, marks, 300, [{ geo: mg, mat: mm }], { reach: 260 })); for (const q of marks) solid.push(q.solid = { x: q.x, z: q.z, r: .05, kind: 'post', mark: q })
+  if (marks.length) all.push(...cells(scene, marks, 300, [{ geo: mg, mat: mm }], { reach: 260 })); for (const q of marks) solid.push(q.solid = { x: q.x, z: q.z, r: .05, kind: 'post', mark: q })
   const broken = [], none = new THREE.Matrix4().makeScale(0, 0, 0)
 
-  const fly = makeRoadside(scene, cells, solid, all, reach < .7)
+  makeSetting(scene, cells, solid, all); const fly = makeRoadside(scene, cells, solid, all, reach < .7)
 
   // hits: small hash of solid things
   const H = new Map(); for (const q of solid) { const kx = Math.floor(q.x / 8), kz = Math.floor(q.z / 8); (H.get(kx + ',' + kz) || H.set(kx + ',' + kz, []).get(kx + ',' + kz)).push(q) }

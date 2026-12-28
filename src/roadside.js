@@ -22,7 +22,7 @@ function signs() {
   }
   g.textAlign = 'center'
   ;[15, 20, 25, 30, 35].forEach((n, i) => { const x = i * 200; g.lineWidth = 6; g.strokeRect(x + 12, 268, 176, 176); g.font = 'bold 112px "Arial Narrow", Arial, sans-serif'; g.fillText(n, x + 100, 372); g.font = 'bold 44px Arial, sans-serif'; g.fillText('MPH', x + 100, 424) })
-  g.save(); g.translate(512, 0); g.beginPath(); g.moveTo(40, 20); g.lineTo(110, 20); g.lineTo(200, 128); g.lineTo(110, 236); g.lineTo(40, 236); g.lineTo(130, 128); g.fill(); g.restore()
+  g.save(); g.translate(512, 0); if (R.PLACE.signs === 'eu') { g.fillStyle = '#e9e7e0'; g.fillRect(0, 0, 256, 256); g.fillStyle = '#b3121a' } g.beginPath(); g.moveTo(40, 20); g.lineTo(110, 20); g.lineTo(200, 128); g.lineTo(110, 236); g.lineTo(40, 236); g.lineTo(130, 128); g.fill(); g.restore()
   g.save(); g.translate(896, 128); g.save(); g.rotate(Math.PI / 4); g.lineWidth = 5; g.strokeRect(-84, -84, 168, 168); g.restore(); g.font = 'bold 47px "Arial Narrow", Arial, sans-serif'; g.fillText('LOOSE', 0, -6); g.fillText('SAND', 0, 42); g.restore()
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t
 }
@@ -36,8 +36,8 @@ const board = (w, h, y, [u, v, uw, vh], turn = 0) => {
 export function makeRoadside(scene, cells, solid, all, plain = false) {
   const r = rng(77), o = {}, M4 = new THREE.Matrix4()
   // ---- power line on the right, some way off the road
-  const poles = []
-  for (let s = 20; s < R.N - 20; s += POLE) {
+  const poles = [], wired = R.DESERT || R.PLACE.kind === 'poland'
+  if (wired) for (let s = 20; s < R.N - 20; s += POLE) {
     for (const l of [10.6, 12.5, 14.5, 9.4]) { R.frame(s, o); const x = o.x - o.tz * l, z = o.z + o.tx * l, y = R.height(x, z); if (y < R.WATER + .4 || Math.abs(R.project(x, z).lat) < 8.6) continue; poles.push({ x, y, z, s, r: -Math.atan2(o.tz, o.tx), rx: (r() - .5) * .05, rz: (r() - .5) * .05 }); break }
   }
   const wood = new THREE.MeshLambertNodeMaterial(), grain = mx_noise_float(positionGeometry.mul(vec3(26, 1.4, 26))).mul(.5).add(.5)
@@ -72,9 +72,9 @@ export function makeRoadside(scene, cells, solid, all, plain = false) {
   const sheet = signs(), face = new THREE.MeshStandardNodeMaterial({ roughness: .42 }), dirt = mx_noise_float(positionGeometry.mul(vec3(5, 2, 5))).mul(.5).add(.5)
   face.colorNode = texture(sheet, uv()).rgb.mul(mix(.62, 1, dirt)); const metal = new THREE.MeshStandardNodeMaterial({ color: 0x83847f, metalness: .7, roughness: .5 })
   const S = {}, put = (k, s, lat, toward, j = (r() - .5) * .12, tilt = (r() - .5) * .05) => { R.frame(s, o); const x = o.x - o.tz * lat, z = o.z + o.tx * lat; (S[k] ||= []).push({ x, z, y: R.height(x, z), r: Math.atan2(o.tx * toward, o.tz * toward) + j, rz: tilt, s: 1 }) }
-  for (const b of BENDS) {
+  const EU = R.PLACE.signs === 'eu'; if (R.PLACE.signs) for (const b of BENDS) {
     const plate = Math.min(4, Math.max(0, Math.round(Math.sqrt(1.7 / Math.abs(b.c)) * 2.237 / 5) - 3)), right = b.c > 0, off = R.HALF + 2.3
-    put(`${right ? 1 : 0}${plate}`, b.a - 62, off, -1); put(`${right ? 0 : 1}${plate}`, b.e + 62, -off, 1)
+    if (!EU) put(`${right ? 1 : 0}${plate}`, b.a - 62, off, -1); if (!EU) put(`${right ? 0 : 1}${plate}`, b.e + 62, -off, 1)
     const out = right ? -1 : 1, n = Math.max(3, Math.round((b.e - b.a + 16) / 11))
     for (let i = 0; i <= n; i++) { const s = b.a - 6 + (b.e - b.a + 16) * i / n, j = (r() - .5) * .12, t = (r() - .5) * .05; put(right ? 'c1' : 'c0', s, out * (R.HALF + 2.0), -1, j, t); put(right ? 'c0' : 'c1', s, out * (R.HALF + 2.0), 1, j, -t) }                 // two boards back to back on one post
   }
@@ -99,8 +99,8 @@ export function makeRoadside(scene, cells, solid, all, plain = false) {
   tri([-.028, .03, -.24, 2], [.028, .03, -.24, 2], [0, .01, -.34, 2])
   const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(B, 3)); bg.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); bg.computeVertexNormals()
   const bm = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide }), k = attribute('color', 'vec3').x; bm.colorNode = mix(mix(vec3(.022, .017, .014), vec3(.11, .098, .088), clamp(k, 0, 1)), vec3(.30, .05, .04), smoothstep(1.2, 1.9, k))
-  const flock = []; for (let s = 150; s < R.N; s += 420) { R.frame(s, o); const n = 2 + (r() * 3 | 0), l = (r() - .5) * 90; for (let i = 0; i < n; i++) flock.push({ x: o.x - o.tz * l, z: o.z + o.tx * l, y: o.y + 30 + r() * 30, R: 16 + r() * 22, a: r() * 6.283, w: (8 + r() * 3) * (r() < .5 ? 1 : -1), p: r() * 9 }) }
-  const birds = new THREE.InstancedMesh(bg, bm, flock.length); birds.frustumCulled = false; birds.matrixAutoUpdate = false; scene.add(birds)
+  const flock = []; if (R.DESERT) for (let s = 150; s < R.N; s += 420) { R.frame(s, o); const n = 2 + (r() * 3 | 0), l = (r() - .5) * 90; for (let i = 0; i < n; i++) flock.push({ x: o.x - o.tz * l, z: o.z + o.tx * l, y: o.y + 30 + r() * 30, R: 16 + r() * 22, a: r() * 6.283, w: (8 + r() * 3) * (r() < .5 ? 1 : -1), p: r() * 9 }) }
+  const birds = new THREE.InstancedMesh(bg, bm, flock.length || 1); birds.visible = flock.length > 0; birds.frustumCulled = false; birds.matrixAutoUpdate = false; scene.add(birds)
   const E = new THREE.Euler(0, 0, 0, 'YXZ'), Q = new THREE.Quaternion(), V = new THREE.Vector3(), V2 = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1)
   // ---- loose stones on the shoulder and the edge of the tarmac, only around the camera: every metre of road owns a fixed row of slots
   const ROWS = 34, PER = 46, stone = new THREE.IcosahedronGeometry(1, plain ? 0 : 1), sp = stone.attributes.position, dent = rng(4), seen = new Map()

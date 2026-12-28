@@ -7,7 +7,7 @@ let bad = 0; const check = (ok, name, info) => { if (!ok) bad++; console.log((ok
 
 // laps
 if (!only || only === 'laps') for (const w in specs) if (!one || one === w) for (let k = 0; k < 4; k++) {
-  const r = new Ride(specs[w]), p = new Pilot({ skill: .68 }), t = new Traffic(new THREE.Scene(), 7); for (let i = 0; i < k * 11; i++) t.r(); r.reset(60); t.reset(60, true)                                                                  // true: other traffic every lap
+  const r = new Ride(specs[w]), p = new Pilot({ skill: .68 }), t = new Traffic(new THREE.Scene(), R.PLACE.cars); for (let i = 0; i < k * 11; i++) t.r(); r.reset(60); t.reset(60, true)                                                                  // true: other traffic every lap
   let time = 0, top = 0, load = 0, wob = 0, off = 0, inp; for (let i = 0; r.dist < R.LENGTH && time < 400 && !r.crash; i++) {
     if (i % 2 === 0) { inp = p.drive(r, dt * 2, t.cars); t.step(dt * 2, r, [], false) } r.step(dt, inp); const c = t.hit(r); if (c && !r.crash) r.fall('car', { cv: new THREE.Vector3(c.vx, 0, c.vz), c })
     time += dt; top = Math.max(top, r.mph); load = Math.max(load, r.load); wob = Math.max(wob, r.wobble); if (Math.abs(r.lat) > R.HALF) off += dt

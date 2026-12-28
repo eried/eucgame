@@ -46,3 +46,7 @@ A gamepad works too. Esc or the phone's back key opens the small menu: ride on, 
 `main` is the game at https://eucgame.ried.no. The working branch is the test page at https://eucgame.ried.no/nightly/, new after every push (`npm run build -- --mode nightly`). Nightly has its own memory in the browser, and sends no laps to EUC Stats. Every track has one fixed rival (`src/tracks.js`); `?rival=landy` shows another one, and nothing is recorded then.
 
 A release: run all checks (`npm test`, `npm run check`), then bring `main` up to the working branch. The site is built from both branches on every push, see `.github/workflows/pages.yml`.
+
+## Tracks
+
+`src/tracks.js` is the list, `src/places.js` the shape and look of every place, `src/setting.js` what people built there. `?track=3` opens one directly; the tests take `TRACK=3 node tools/ride-test.mjs laps`. A road that changes shape needs a new number, because the scoreboard goes by it.
