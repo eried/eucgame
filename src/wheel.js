@@ -47,7 +47,7 @@ function tyre({ radius: R, width: W, knobby }, { rim: kr, hub: kh, spokes = 0, m
 }
 
 export function makeWheel(id, sp) {
-  const root = new THREE.Group(), r = sp.tire.radius, fast = uniform(0), turned = uniform(0), body = new THREE.Group(); let tire, glow = { value: 0 }, shocks = [], links = []; root.name = id
+  const root = new THREE.Group(), r = sp.tire.radius, fast = uniform(0), turned = uniform(0), dusty = uniform(.15), body = new THREE.Group(); let tire, glow = { value: 0 }, shocks = [], links = []; root.name = id; root.userData.dusty = dusty
   if (sp.model) {
     const g = sp.scene.clone()
     g.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true })
@@ -55,7 +55,7 @@ export function makeWheel(id, sp) {
     if (t) { tire.position.y = r; root.add(tire); tire.updateMatrixWorld(true); tire.attach(t) }
     body.add(g)
   } else {
-    const b = (BODIES[id] || BODIES.v14)(sp); const y = r + sp.sag, at = around([b.body, b.axle].flatMap(k => [...k.m.values()].flat()), { R: r, W: sp.tire.width, y }), skin = coat(at); body.add(b.body.build('body', skin)); root.add(b.axle.build('axle', skin)); glow = b.glow; shocks = b.shocks || []; for (const s of shocks) root.add(s); tire = tyre(sp.tire, b.tire, fast, shade(at, turned, y))
+    const b = (BODIES[id] || BODIES.v14)(sp); const y = r + sp.sag, at = around([b.body, b.axle].flatMap(k => [...k.m.values()].flat()), { R: r, W: sp.tire.width, y }), skin = coat(at, dusty); body.add(b.body.build('body', skin)); root.add(b.axle.build('axle', skin)); glow = b.glow; shocks = b.shocks || []; for (const s of shocks) root.add(s); tire = tyre(sp.tire, b.tire, fast, shade(at, turned, y))
     links = (b.links || []).map(l => { const g = l.kit.build('link'); g.position.set(...l.at); body.add(g); return { g, ...l } })
   }
   tire.position.y = r; root.add(tire, body)

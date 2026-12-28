@@ -31,12 +31,12 @@ export function around(geos, { R, W, y }) {
 }
 
 /** one material for the whole body: colour ('tint'), roughness and metalness ('rm') come with the corners */
-export function coat(at) {
+export function coat(at, dusty = float(0)) {
   const m = new THREE.MeshStandardNodeMaterial(), p = positionGeometry, g = normalGeometry, c = attribute('tint', 'vec3'), rm = attribute('rm', 'vec2'), n = mx_noise_float(p.mul(vec3(34, 13, 34))).mul(.5).add(.5).toVar(), f = mx_noise_float(p.mul(140)).mul(.5).add(.5).toVar()
   const here = at(p).r.toVar(), lit = float(1).sub(saturate(at(p.add(g.mul(.012))).r.sub(.26).mul(1.5))).mul(float(1).sub(saturate(at(p.add(g.mul(.045))).g.sub(.18).mul(1.7)))).max(.06).toVar()
   const worn = smoothstep(.48, .37, here).mul(smoothstep(.27, .35, here)).mul(smoothstep(.48, .66, f.mul(.7).add(n.mul(.35)))), deep = smoothstep(.72, .90, here)
-  const d = smoothstep(.42, .08, p.y.add(n.mul(.22)).sub(.02)).mul(.17).add(smoothstep(.6, 1, g.y).mul(.05)).add(deep.mul(.07)).mul(mix(.55, 1.05, f)).clamp(0, .4)
-  m.colorNode = mix(mix(c, c.mul(.7).add(.05), worn.mul(.7)), vec3(.30, .235, .165), d); m.aoNode = lit
+  const d = smoothstep(.42, .08, p.y.add(n.mul(.22)).sub(.02)).mul(.17).add(smoothstep(.6, 1, g.y).mul(.05)).add(deep.mul(.07)).mul(mix(.55, 1.05, f)).add(dusty.mul(smoothstep(.62, .06, p.y).mul(.55).add(smoothstep(.55, 1, g.y).mul(.35)).add(deep.mul(.2))).mul(mix(.25, 1, n))).clamp(0, .62)
+  m.colorNode = mix(mix(c, c.mul(.7).add(.05), worn.mul(.7)), mix(vec3(.30, .235, .165), vec3(.40, .335, .25), dusty), d); m.aoNode = lit
   m.roughnessNode = mix(rm.x.add(f.sub(.5).mul(.10)).add(n.sub(.5).mul(.16)).add(worn.mul(.12)).clamp(.1, 1), float(.95), d.mul(1.2).clamp(0, 1)); m.metalnessNode = rm.y.mul(d.oneMinus()); return m
 }
 /** the tyre turns, what shades it does not. turn: its angle, y: the height of its axle in the picture */

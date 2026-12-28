@@ -1,5 +1,5 @@
 // The line on the card after a fall or a lap. No advice in here, only sarcasm. {n}: falls so far, {v}: speed at the fall
-const ANY = ['The ground says hi.', 'Great dismount. Terrible landing.', 'Good news: the wheel is fine.', 'Walk it off. You have no choice.', 'Tell people it was a stunt.', 'Nobody saw that. Except Gio.', 'Have you tried golf?', 'Two wheels would have been too easy.', 'Your insurance called. They hung up.', 'Gravity: undefeated.', 'That helmet just paid for itself.', '10 for style. 0 for staying up.', 'The wheel needed some time alone.', 'Asphalt: the cheapest tattoo in town.', 'You and the wheel should see a counselor.', 'Fall number {n}. We are counting.', '{v}, no seat belt. Bold.']
+const ANY = ['The ground says hi.', 'Great dismount. Terrible landing.', 'Good news: the wheel is fine.', 'Walk it off. You have no choice.', 'Tell people it was a stunt.', 'Nobody saw that. Except {him}.', 'Have you tried golf?', 'Two wheels would have been too easy.', 'Your insurance called. They hung up.', 'Gravity: undefeated.', 'That helmet just paid for itself.', '10 for style. 0 for staying up.', 'The wheel needed some time alone.', 'Asphalt: the cheapest tattoo in town.', 'You and the wheel should see a counselor.', 'Fall number {n}. We are counting.', '{v}, no seat belt. Bold.']
 const LINES = {
   cutout: ['The beeping was not music.', 'You asked for 101%. It had 100.', 'It beeped. It begged. You leaned.'],
   wobble: ['Free leg massage. Rough ending.', 'Nice dance. Who was leading?', 'The wheel said no. Many times.'],
@@ -12,14 +12,15 @@ const LINES = {
   rail: ['The guard rail did its job. Did you?', 'Rails are for trains.'],
   car: ['The car had lights, a horn and right of way.', 'The car is fine. Thanks for asking.', 'You looked. Just not at the car.', 'That will not buff out.'],
   tree: ['Tree hugger.', 'That tree has been standing there for 80 years.'],
+  post: ['You keep that. As a souvenir.', 'Marker posts mark the edge. You found it.', 'New best friend: a stick.', 'They come in pairs. Watch out.'],
   rock: ['Rock beats rider.', 'The rock did not see you either.'],
   landing: ['You flew. Briefly.', 'Frequent flyer. Zero miles.'],
-  won: ['Gio wants a recount.', 'Gio blames the battery.', 'Screenshot it. Nobody will believe you.', 'Winner. Still no trophy.'],
-  lost: ['Second place. Out of two.', 'Gio had time for a coffee.', 'You were robbed. By physics.', 'He waited. Then he got bored.']
+  won: ['{him} wants a recount.', '{him} blames the battery.', 'Screenshot it. Nobody will believe you.', 'Winner. Still no trophy.'],
+  lost: ['Second place. Out of two.', '{him} had time for a coffee.', 'You were robbed. By physics.', '{him} waited. Then got bored.']
 }
 const told = []
 /** a line that fits what happened, or one that always fits; never one of the last twelve */
-export function joke(why, { n = 1, v = '' } = {}) {
+export function joke(why, { n = 1, v = '', him = 'Gio' } = {}) {
   const own = LINES[why] || [], all = why === 'won' || why === 'lost' ? own : [...own, ...own, ...own, ...ANY.filter(l => (n > 2 || !l.includes('{n}')) && (v || !l.includes('{v}')))], fresh = all.filter(l => !told.includes(l)), list = fresh.length ? fresh : all
-  const l = list[Math.random() * list.length | 0]; told.push(l); if (told.length > 12) told.shift(); return l.replace('{n}', n).replace('{v}', v)
+  const l = list[Math.random() * list.length | 0]; told.push(l); if (told.length > 12) told.shift(); return l.replace('{n}', n).replace('{v}', v).replace('{him}', him)
 }

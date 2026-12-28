@@ -1,0 +1,1 @@
+export default { base: './', root: import.meta.dirname, resolve: { alias: [{ find: /^three\/(webgpu|tsl)$/, replacement: 'D:/GitHub/eucgame/node_modules/three/build/three.$1.js' }] }, build: { target: 'esnext', outDir: '../../bench/both/city', emptyOutDir: true } }

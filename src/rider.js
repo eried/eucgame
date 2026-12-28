@@ -50,6 +50,7 @@ export async function loadRider(url = 'assets/rider/rider.bin') {
 export const SKIN = 0xb9917f, LOOKS = {
   black: { main: 0x202329, trim: 0x2b2e35, light: 0x62666d, shell: 0x0d0e10, sole: 0x1b1c1e, pants: 0x1f2228, armor: 0x141518, gloss: 1 },
   gio: { main: 0x1560a8, trim: 0x15171b, light: 0xe9ebe6, stripe: 0xe8c51c, shell: 0x1560a8, crest: 0xe8c51c, sole: 0xe0640f, pants: 0x25272b, armor: 0x1b1d21, guard: 0xd4d7da, mx: true, gloss: .35, print: ['GIO', 'WHEEL IN MOTION'] },   // the one to beat, in the colours he rides in: blue and yellow
+  xan: { main: 0x16171a, trim: 0x212327, light: 0x8d9196, shell: 0x101114, crest: 0x18b9c9, sole: 0x1b1c1e, pants: 0x191a1d, armor: 0x121316, guard: 0x101113, gloss: .6 },      // black kit, cyan
 }
 
 /** name and team across the back */
@@ -90,7 +91,8 @@ export function riderMaterials(T, look) {
   // road dirt: one vec4 per body part, xyz = the side of that part that touched the road, w = how much. Every rest rotation is identity, so the resting normal is already in the part's own axes
   const soil = PARTS.map(() => new THREE.Vector4(0, 0, 0, 0)); soil.push(soil[3], soil[3], soil[5], soil[5], soil[4], soil[6]); const soilU = uniformArray(soil, 'vec4')
   const hitBy = varying(Fn(() => { const I = attribute('skinIndex', 'uvec4'), W = attribute('skinWeight', 'vec4'), n = normalGeometry, one = (i, w) => { const s = soilU.element(i); return smoothstep(-.15, .65, dot(n, s.xyz)).mul(s.w).mul(w) }; return one(I.x, W.x).add(one(I.y, W.y)).add(one(I.z, W.z)).add(one(I.w, W.w)) })())
-  const grime = (c, road, at = pg) => { const a = mx_noise_float(at.mul(21)).mul(.5).add(.5), f = mx_noise_float(at.mul(140)).mul(.5).add(.5), d = max(road.mul(mix(.35, 1.25, a)), hitBy.mul(mix(.2, 1.6, a))).mul(mix(.55, 1.12, f)).clamp(0, .55); return mix(c, vec3(.25, .21, .165), d) }
+  const dusty = uniform(.15)                                                               // 0 clean .. 1 a day on gravel
+  const grime = (c, road, at = pg) => { const a = mx_noise_float(at.mul(21)).mul(.5).add(.5), f = mx_noise_float(at.mul(140)).mul(.5).add(.5), d = max(road.mul(mix(.35, 1.25, a)), hitBy.mul(mix(.2, 1.6, a))).mul(mix(.55, 1.12, f)).clamp(0, .55); return mix(mix(c, vec3(.25, .21, .165), d), vec3(.40, .335, .25), dusty.mul(smoothstep(.62, .02, at.y)).mul(mix(.12, .80, a)).mul(mix(.6, 1.1, f)).clamp(0, .6)) }
   // the weave bends the bones' normal, so the light turns with the rider
   const side = smoothstep(.35, .65, abs(normalGeometry.x)), cloth = (tex, f, k) => { const a = texture(tex, pg.xy.mul(f)).xy, b = texture(tex, pg.zy.mul(f)).xy, d = mix(a, b, side).mul(2).sub(1).mul(k), t = normalize(cross(normalView, cameraViewMatrix.mul(vec4(0, 1, .01, 0)).xyz)); return normalize(normalView.add(t.mul(d.x)).add(cross(normalView, t).mul(d.y))) }
   // scuffs: patches of the hide that light catches differently
@@ -149,7 +151,7 @@ export function riderMaterials(T, look) {
   const ax = abs(pg.x), along = dot(vec2(ax.sub(SH), pg.y.sub(1.435)), vec2(sa, -ca))
   const S = new THREE.MeshPhysicalNodeMaterial({ roughness: .55, sheen: .3 }); { const fl = C(look.skin ?? SKIN), stub = smoothstep(1.52, 1.60, pg.y.sub(pg.z.mul(.5))).mul(step(pg.z, .05)); S.colorNode = mix(mix(fl, fl.mul(vec3(1.0, .76, .70)), mx_noise_float(pg.mul(38)).mul(.5).add(.15).clamp(0, 1)).mul(mix(vec3(1), vec3(.72, .74, .78), stub.mul(mx_noise_float(pg.mul(1500)).mul(.35).add(.65)))).mul(mx_noise_float(pg.mul(300)).mul(.06).add(1)), vec3(.022), smoothstep(1.495, 1.505, pg.y)); S.roughnessNode = mix(float(.55), float(.9), smoothstep(1.495, 1.505, pg.y)) }   // above the collar a black neck tube
   const plates = metal(band(pg.y, 1.262, 1.300).mul(step(pg.z, 0)).add(band(ax, 0, .008).mul(step(0, pg.z)))), bracers = metal(band(along, .455, .485)), K = metal(band(pg.y, .572, .60), look.guard)
-  return { mx: look.mx && motocross(), air: { wind, blow, gust, mid }, soil, noLeft, jacket: J, pants: P, base: U, boots: B, gloves: G, helmet: look.mx ? null : H, visor: look.mx ? null : VI, guards: K, neck: S, plates, bracers }
+  return { mx: look.mx && motocross(), air: { wind, blow, gust, mid }, dusty, soil, noLeft, jacket: J, pants: P, base: U, boots: B, gloves: G, helmet: look.mx ? null : H, visor: look.mx ? null : VI, guards: K, neck: S, plates, bracers }
 }
 
 export class RiderMesh {
@@ -158,7 +160,7 @@ export class RiderMesh {
     this.bones = PARTS.map(p => { const b = new THREE.Bone(); b.position.set(...p.a); this.group.add(b); return b })
     for (const i of [...TWIST, ...WRIST]) { const b = new THREE.Bone(); this.group.add(b); this.bones.push(b) }
     const inv = [...PARTS, ...TWIST.map(e => PARTS[e[0]]), ...WRIST.map(a => ({ a }))].map(p => new THREE.Matrix4().makeTranslation(-p.a[0], -p.a[1], -p.a[2])), sk = new THREE.Skeleton(this.bones, inv), G = GEO
-    this.noLeft = mats.noLeft; this.air = mats.air; this.soil = mats.soil; this.at = new THREE.Vector3(NaN, 0, 0); this.meshes = Object.keys(G).filter(k => mats[k]).map(k => { const m = new THREE.SkinnedMesh(G[k], mats[k]); m.name = k; m.bind(sk, new THREE.Matrix4()); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; this.group.add(m); return m }); if (mats.mx) this.bones[2].add(...mats.mx)
+    this.noLeft = mats.noLeft; this.air = mats.air; this.soil = mats.soil; this.dusty = mats.dusty; this.at = new THREE.Vector3(NaN, 0, 0); this.meshes = Object.keys(G).filter(k => mats[k]).map(k => { const m = new THREE.SkinnedMesh(G[k], mats[k]); m.name = k; m.bind(sk, new THREE.Matrix4()); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; this.group.add(m); return m }); if (mats.mx) this.bones[2].add(...mats.mx)
   }
   /** part i rubbed along something for d metres; n points from that thing to the body */
   dirty(i, n, d) { const s = this.soil[i], k = Math.min(1, d * .9); t1.copy(n).negate().applyQuaternion(qr.copy(this.bones[i].quaternion).invert()); s.x += (t1.x - s.x) * k; s.y += (t1.y - s.y) * k; s.z += (t1.z - s.z) * k; s.w = Math.min(.45, s.w + d * .07) }
@@ -187,7 +189,7 @@ function reach(a, c, l1, l2, pole, mid) {
   return mid.copy(a).addScaledVector(t1, x).addScaledVector(t2, h)
 }
 // arm shapes in degrees: out from the body, forward, elbow bend, forearm turned in, wrist bend toward the palm
-const REL = [20, -8, 42, 8, 5], FAST = [25, -20, 40, 14, 6], STOP = [40, 60, 10, 10, -14], IN = [46, 16, 20, 0, -10], OUT = [62, -20, 52, 22, -10], SUPER = [22, 98, 16, 38, -6], BACK = [27, -46, 16, -6, 10]
+const REL = [20, -8, 42, 8, 5], FAST = [25, -20, 40, 14, 6], STOP = [40, 60, 10, 10, -14], IN = [46, 16, 20, 0, -10], OUT = [62, -20, 52, 22, -10], SUPER = [22, 98, 16, 38, -6], BACK = [27, -46, 16, -6, 10], REACH = [92, 12, 8, 0, -6], CROSS = [16, 84, 52, 44, -8]
 const STIFF = [9.5, 9.5, 7, 7.5, 13], LOOSE = [.52, .55, .50, .7, .35], KR = .98, KH = .85, KT = 1.35, KL = 1.12   // the elbow follows the shoulder, the hand follows the elbow
 const E = new THREE.Euler(), Q = (q, x, y, z, o = 'YXZ') => q.setFromEuler(E.set(x, y, z, o))
 
@@ -204,7 +206,7 @@ export class Poser {
     s.dipV += (-(s.dip) * 190 - s.dipV * 17 - r.bump * 26) * dt; s.dip = clamp(s.dip + s.dipV * dt, -.09, .16)
     s.sq = damp(s.sq, r.squash, 2.5, dt)                                                  // the knees swallow what the suspension does
     s.swayV += ((r.roll - s.sway) * 70 - s.swayV * 9) * dt; s.sway += s.swayV * dt
-    s.fl = damp(s.fl, r.airborne ? 1 : 0, 8, dt)
+    s.aloft = r.airborne ? Math.min(.45, (s.aloft || 0) + dt * 2.2) : Math.max(0, (s.aloft || 0) - dt); s.fl = damp(s.fl, r.airborne ? 1 : 0, 8, dt); const fly = s.poise = damp(s.poise || 0, s.aloft > .12 ? 1 : 0, r.airborne ? 11 : 5, dt)
     s.hero = damp(s.hero, r.hero ? smooth(2.5, 6, r.v) * (1 - smooth(.2, .6, wob)) : 0, 3, dt)                          // Gio flies: one fist ahead, the other arm back, chest low
     const shake = wob * wob * .10, w1 = Math.sin(r.wobPhase), w2 = Math.sin(r.wobPhase - 1.1)
 
@@ -237,9 +239,9 @@ export class Poser {
     // arms: joint angles mixed from a few shapes; every joint hangs on its own spring, the far ones slower, so the swing runs out to the hand
     const c = smooth(.10, .50, Math.abs(s.roll)), hard = smooth(.5, .9, acc) * (1 - c * .7), body = Q(new THREE.Quaternion(), -tor * .35, -twist, -broll * .5)
     for (const [i, sd] of [[3, 1], [5, -1]]) {
-      const n = sd > 0 ? 0 : 1, a = P.p[i].copy(on(qc, i, ca0).add(waist)), into = s.roll * sd > 0 ? IN : OUT, g = (y, f) => noise(this.t * f + n * 31, y) - .5, x = this.a[n], v = this.av[n], hot = clamp(s.throw * 3)
+      const n = sd > 0 ? 0 : 1, a = P.p[i].copy(on(qc, i, ca0).add(waist)), into = s.roll * sd > 0 ? r.carver ? REACH : IN : r.carver ? CROSS : OUT, g = (y, f) => noise(this.t * f + n * 31, y) - .5, x = this.a[n], v = this.av[n], hot = clamp(s.throw * 3)
       for (let j = 0; j < 5; j++) { let to = REL[j]; to = lerp(to, FAST[j], k); to = lerp(to, (sd > 0 ? SUPER : BACK)[j], s.hero); to = lerp(to, STOP[j], clamp(s.sit)); to = lerp(to, SUPER[j] * hot + BACK[j] * (1 - hot), hard * (1 - s.hero)); to = lerp(to, into[j], c * (1 - s.hero * .65))
-        if (j === 0) { to += wob * 34 + s.fl * 30 + w1 * shake * 200 * sd + g(1, .45) * 9 + s.dipV * 22; v[0] += (s.rv - rv0) * sd * 28 } else if (j === 1) to += g(5, .38) * 14 + g(9, 5) * 6 * k; else if (j === 2) to += g(7, .5) * 12; else if (j === 4) to += v[0] * .04
+        if (j === 0) { to += wob * 34 + s.fl * 14 + fly * (11 + 5 * sd * Math.sin(this.t * 7)) + w1 * shake * 200 * sd + g(1, .45) * 9 + s.dipV * 22; v[0] += (s.rv - rv0) * sd * 28 } else if (j === 1) to += g(5, .38) * 14 + g(9, 5) * 6 * k; else if (j === 2) to += g(7, .5) * 12 + fly * 8; else if (j === 4) to += v[0] * .04
         const w = STIFF[j] * (1 + hard * .35), e = Math.exp(-2 * LOOSE[j] * w * dt); if (this.new) { x[j] = to; v[j] = 0 } v[j] = (v[j] + (to - x[j]) * w * w * dt) * e; x[j] += v[j] * dt }
       const D = Math.PI / 180, ab = Math.max(6, x[0]) * D, fl = x[1] * D, el = clamp(x[2], 6, 130) * D, tw = x[3] * D, so = Math.sin(ab), co = Math.cos(ab), sf = Math.sin(fl), cf = Math.cos(fl)
       const d = L(sd * so, -co * cf, -co * sf), po = L(-sd * co * Math.sin(tw), sf * Math.cos(tw) - so * cf * Math.sin(tw), -cf * Math.cos(tw) - so * sf * Math.sin(tw))

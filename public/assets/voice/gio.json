@@ -30,6 +30,11 @@
     { "text": "Ooh. You okay back there?", "file": "fall1.mp3" },
     { "text": "That's why we wear gear!", "file": "fall2.mp3" }
   ],
+  "fallahead": [
+    { "text": "That's why we wear gear!", "file": "fall2.mp3" },
+    { "text": "See ya!", "file": "pass2.mp3" },
+    { "text": "Nothing personal!", "file": "pass4.mp3" }
+  ],
   "sand": [
     { "text": "I hate sand!", "file": "sand1.mp3" },
     { "text": "Sand! Every time, sand!", "file": "sand2.mp3" },

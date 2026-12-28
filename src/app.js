@@ -43,7 +43,8 @@ export class App {
   key(c) {
     if (this.screen === 'help' && /Enter|Space|Escape/.test(c)) return this.go('home')
     if (this.screen === 'home') { if (c === 'Enter' || c === 'Space') this.on.play(); return }
-    if (this.screen !== 'scan' || this.sel) return; const ids = Object.keys(this.specs); if (/^Arrow/.test(c)) { this.focus = (this.focus + (/Left|Up/.test(c) ? ids.length - 1 : 1)) % ids.length; this.show(ids[this.focus]) } if (c === 'Enter' || c === 'Space') this.pick(ids[this.focus]); if (c === 'Escape') this.go('home')
+    if (this.screen === 'modes') { if (/^Arrow/.test(c)) { this.focus++; this.over = null; this.dirty = true } if (c === 'Enter' || c === 'Space') this.on.mode(this.modeIds[this.focus % 2]); if (c === 'Escape') this.go('home'); return }
+    if (this.screen !== 'scan' || this.sel) return; const ids = Object.keys(this.specs); if (/^Arrow/.test(c)) { this.focus = (this.focus + (/Left|Up/.test(c) ? ids.length - 1 : 1)) % ids.length; this.show(ids[this.focus]) } if (c === 'Enter' || c === 'Space') this.pick(ids[this.focus]); if (c === 'Escape') this.go('modes')
   }
   pick(id) { if (this.sel) return; this.sel = id; this.selT = this.t; this.dirty = true; this.on.connect(id) }
   /** true when the picture changed */
@@ -72,12 +73,21 @@ export class App {
     const T = link ? [['BATTERY', '100%', C.green], ['TEMP', q.units === 'mph' ? '75°F' : '24°C', C.orange], ['VOLTAGE', (link.volts || 134.4).toFixed(1) + 'V', C.blue], ['AMPS', '0.0A', C.green], ['PWM', '0%', C.orange], ['TRIP', q.units === 'mph' ? '0.0 mi' : '0.0 km', C.green]]
       : [['BEST LAP', q.best, C.green], ['TOP SPEED', q.top, C.orange], ['LAST LAP', q.last, C.blue], ['RIDES', q.rides, C.green], ['FALLS', q.falls, C.orange], ['TRIP', q.trip, C.green]]
     T.forEach(([a, b, c], i) => tile(g, i % 2 ? 206 : 16, 408 + (i >> 1) * 70, 183, 60, a, b, c)); if (!link) { if (this.over === 'best' || this.press === 'best') rect(g, 16, 408, 183, 60, 12, '#fff', .08); icon(g, 'emoji_events', 181, 426, 17, '#ffd24a'); this.hits.push({ id: 'best', label: 'Best laps', x: 16, y: 408, w: 183, h: 60, f: () => this.on.best() }) }
-    if (link) { for (const [i, a, b] of [[0, 'campaign', 'Horn'], [1, 'flashlight_on', 'Light'], [2, 'record_voice_over', 'Voice'], [3, 'shield', 'Legal Mode'], [4, 'lock_open', 'Lock Wheel'], [5, 'fiber_manual_record', 'Recorder']]) this.btn('x' + i, 16 + (i % 3) * 127, 621 + (i > 2 ? 110 : 0), 119, 102, a, b, null, i === 3 && q.easy ? { on: true, color: C.orange } : i > 2 ? { off: i < 5, ink: i === 5 && C.red } : {}) }
+    if (link) { for (const [i, a, b] of [[0, 'campaign', 'Horn'], [1, 'flashlight_on', 'Light'], [2, 'record_voice_over', 'Voice'], [3, 'shield', 'Legal Mode'], [4, 'lock_open', 'Lock Wheel'], [5, 'fiber_manual_record', 'Recorder']]) this.btn('x' + i, 16 + (i % 3) * 127, 621 + (i > 2 ? 110 : 0), 119, 102, a, i === 3 ? q.legal ? 'Legal: on' : 'Legal: off' : b, i === 3 ? () => this.on.legal() : null, i === 3 ? q.legal ? { on: true, color: C.orange } : {} : i > 2 ? { off: i < 5, ink: i === 5 && C.red } : {}) }
     else { this.btn('play', 16, 621, 246, 102, 'play_arrow', 'Play', () => this.on.play(), { on: true }); this.btn('sound', 270, 621, 119, 102, ...q.sound, () => this.on.sound()); const row = [['units', 'straighten', q.units, () => this.on.units()], ['quality', 'tune', q.quality + ' quality', () => this.on.quality()], ...q.phone ? [['steer', q.steer === 'tilt' ? 'screen_rotation' : 'touch_app', q.steer === 'tilt' ? 'Tilt steering' : 'Touch steering', () => this.on.steer()]] : [], ['help', 'help', 'How to ride', () => this.go('help')]], w = (381 - row.length * 8) / row.length
       row.forEach(([id, ic, label, f], i) => this.btn(id, 16 + i * (w + 8), 731, w, 102, ic, label, f)) }
-    text(g, 'ODO', 29, 861, 10, C.dim, { w: 500 }); text(g, q.odo, 52, 861, 12.5, C.text, { w: 700 }); text(g, link ? q.easy ? 'One lap against Gio. Legal Mode: 28 mph for your first rides' : 'One lap against Gio' : 'EUC Planet', 202, 861, link ? 13 : 11.5, link ? C.teal : C.dim, { a: 'center', w: link ? 500 : 400 }); text(g, 'game 0.1', 375, 861, 11, C.faint, { a: 'right' })
+    text(g, 'ODO', 29, 861, 10, C.dim, { w: 500 }); text(g, q.odo, 52, 861, 12.5, C.text, { w: 700 }); text(g, link ? q.legal ? 'Legal Mode holds 28 mph. Tap it to turn it off' : q.practice ? 'Practice: you alone on the road' : 'One lap against ' + q.rival : 'EUC Planet', 202, 861, link ? 13 : 11.5, link ? C.teal : C.dim, { a: 'center', w: link ? 500 : 400 }); text(g, 'game 0.1', 375, 861, 11, C.faint, { a: 'right' })
   }
-  bar(title) { const g = this.g; icon(g, 'arrow_back', 28, 80, 24, C.text); text(g, title, 56, 81, 21, C.text); if (!this.sel) this.hits.push({ id: 'back', label: 'Back', x: 4, y: 56, w: 50, h: 48, f: () => this.go('home') }) }
+  /** what to play: a race, a quiet ride, and what comes later */
+  modes() {
+    const g = this.g; this.bar('Play'); this.modeIds = ['trial', 'practice']
+    const L = [['trial', 'emoji_events', 'Time Trial', `One lap against ${this.get().rival}, in traffic.`, 'Your times go on the board.'], ['practice', 'map', 'Practice', 'You alone on the road.', 'No cars, no rival, nothing counts.'], ['career', 'lock', 'Career', 'Buy wheels, win races, earn money.', 'Coming soon']]
+    L.forEach(([id, ic, a, b, c], i) => {
+      const y = 126 + i * 158, off = id === 'career', hot = !off && (this.over === id || this.press === id || this.focused === id || (!this.over && this.modeIds[this.focus % 2] === id)); g.globalAlpha = 1; rect(g, 16, y, 373, 144, 14, off ? C.off : C.tile); if (hot) { g.strokeStyle = C.teal; g.lineWidth = 2; g.beginPath(); g.roundRect(17, y + 1, 371, 142, 13); g.stroke() }
+      icon(g, ic, 62, y + 72, 44, off ? C.faint : id === 'trial' ? '#ffd24a' : C.teal); text(g, a, 112, y + 42, 25, off ? C.dim : C.text, { w: 700 }); text(g, b, 112, y + 76, 15.5, off ? C.faint : C.text); text(g, c, 112, y + 102, off ? 14 : 14.5, off ? C.orange : C.dim, { w: off ? 700 : 400 }); if (!off) this.hits.push({ id, label: a, x: 16, y, w: 373, h: 144, f: () => this.on.mode(id) })
+    })
+  }
+  bar(title) { const g = this.g; icon(g, 'arrow_back', 28, 80, 24, C.text); text(g, title, 56, 81, 21, C.text); if (!this.sel) this.hits.push({ id: 'back', label: 'Back', x: 4, y: 56, w: 50, h: 48, f: () => this.go(this.screen === 'scan' ? 'modes' : 'home') }) }
   scan() {
     const g = this.g, t = this.t, sel = this.sel, { y: top, h: high, row } = LIST, all = Object.entries(this.specs); this.bar('Connect to wheel')
     const a = t * 5; g.lineWidth = 4; g.lineCap = 'round'; g.strokeStyle = C.teal; g.beginPath(); g.arc(40, 146, 17, a, a + 1.2 + Math.sin(t * 3) * .9 + 1.2); g.stroke(); text(g, sel ? `Connecting to ${short(this.specs[sel].name)}…` : 'Searching…', 74, 147, 17, C.text)
@@ -96,7 +106,7 @@ export class App {
   help() {
     const g = this.g; this.bar('How to ride'); const { phone: ph, steer } = this.get()
     const L = ph ? [['Roll', 'Touch and hold anywhere'], ['Punch', 'Slide up'], ['Brake', 'Slide down'], ['Carve', steer === 'tilt' ? 'Tilt the phone' : 'Slide sideways']] : [['Punch', 'Up or W'], ['Brake', 'Down, S or Space'], ['Carve', 'Left and Right'], ['Eyes', 'C'], ['Restart', 'R'], ['Frame rate', 'F']]
-    const M = [['Beeps', 'PWM over 85%. Ease off.'], ['Tiltback', 'Over 90%. The wheel pushes back.'], ['Cutout', '100%. No torque left. You fall.'], ['Wobble', 'Fast and straight builds it. Carve or brake.'], ['Bends', 'The white mark is the safe speed. Brake first.'], ['Cars', 'A close pass shakes the wheel.']]
+    const M = [['Beeps', 'PWM over 85%. Ease off.'], ['Tiltback', 'Over 94%. The wheel pushes back.'], ['Cutout', '100%. No torque left. You fall.'], ['Wobble', 'Fast and straight builds it. Carve or brake.'], ['Bends', 'The white mark is the safe speed. Brake first.'], ['Cars', 'A close pass shakes the wheel.']]
     let y = 130; for (const [h, l] of [['Controls', L], ['Limits', M]]) { text(g, h, 16, y, 21, C.dim, { w: 700 }); y += 24; for (const [a, b] of l) { rect(g, 16, y, 373, 50, 12, C.tile); text(g, a, 32, y + 26, 16, C.text, { w: 500 }); text(g, b, 374, y + 26, 13, C.dim, { a: 'right' }); y += 57 } y += 22 }
   }
 }
@@ -127,9 +137,9 @@ export function drawTop(g, w, h, s) {
   if (b) text(g, String(b.v), 41, 26, 21, col, { w: 700 })
   const m = Math.floor(s.t / 60), t = `${m}:${String(Math.floor(s.t % 60)).padStart(2, '0')}`, n = Math.abs(s.gap | 0), cell = (x, l, v, c1, c2) => { text(g, l, x, 13.5, 10.5, c2 || '#c4c4c4', { w: 500 }); text(g, v, x, 32.5, 21, c1, { w: 700 }) }
   const late = s.split, own = s.note ? [s.note.text, s.note.color] : late === null ? ['TIME'] : [`BEST ${late > 0 ? '+' : '−'}${Math.abs(late).toFixed(1)}`, late > 0 ? C.orange : C.green]
-  cell(mid, own[0], t, '#fff', own[1]); cell(mid + 92, s.gap > 0 ? 'GIO AHEAD' : 'GIO BEHIND', n > 999 ? (n / 1000).toFixed(1) + ' k' : n + ' ' + s.du, s.gap > 0 ? C.orange : C.green)
+  cell(mid, own[0], t, '#fff', own[1]); if (s.alone) cell(mid + 92, 'PRACTICE', s.left, C.teal); else cell(mid + 92, s.rival + (s.gap > 0 ? ' AHEAD' : ' BEHIND'), n > 999 ? (n / 1000).toFixed(1) + ' k' : n + ' ' + s.du, s.gap > 0 ? C.orange : C.green)
   let x = w - 100; for (const id of ['tilt', 'wobble', 'slip']) { const on = s.lamps[id]; g.save(); g.translate(x, 12); g.scale(1.05, 1.05); g.lineWidth = 2; g.lineCap = g.lineJoin = 'round'; g.strokeStyle = on ? on > 1 ? C.red : C.orange : '#fff'; g.globalAlpha = on ? .72 + .28 * Math.cos(s.now * 14) : .22; LAMPS[id](g); g.restore(); x += 31 }
-  g.fillStyle = '#ffffff26'; g.fillRect(0, h - 3, w, 3); g.fillStyle = C.teal; g.fillRect(0, h - 3, w * clamp(s.me), 3); g.fillStyle = C.orange; g.fillRect(clamp(w * clamp(s.foe), 2, w - 2) - 2, h - 7, 4, 7)   // the lap along the lower edge; the orange mark is Gio
+  g.fillStyle = '#ffffff26'; g.fillRect(0, h - 3, w, 3); g.fillStyle = C.teal; g.fillRect(0, h - 3, w * clamp(s.me), 3); if (s.alone) return; g.fillStyle = C.orange; g.fillRect(clamp(w * clamp(s.foe), 2, w - 2) - 2, h - 7, 4, 7)   // the lap along the lower edge; the orange mark is Gio
 }
 /** speed and PWM of the last seconds, like the app's trip chart */
 export function drawTrip(g, w, h, a, top, end) {

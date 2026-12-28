@@ -55,6 +55,7 @@ const sa = Math.sin(40 * Math.PI / 180), ca = Math.cos(40 * Math.PI / 180), rel 
 const TW = { chest: .6, head: 1.15, uarmR: 1.2, uarmL: 1.2, thighR: .6, thighL: .6, footR: .35, footL: .35 }
 // parts that must not pass through each other: chest 1, head 2, right arm 3 4, left arm 5 6, right leg 7 8 9, left leg 10 11 12
 const TOUCH = [[4, 1], [6, 1], [4, 0], [6, 0], [4, 2], [6, 2], [4, 6], [3, 6], [5, 4], [4, 7], [4, 10], [6, 7], [6, 10], [7, 10], [8, 11], [8, 10], [11, 7], [9, 11], [12, 8], [9, 12], [8, 1], [11, 1], [8, 4], [11, 6]]
+const SPLIT = .52                                                                 // how far a leg opens to the side, rad
 const e1 = V(), e2 = V(), er = V(), g1 = V(), g2 = V()
 /** nearest points of two segments (a, a+d), written to o0 and o1 */
 function nearest(a, da, b, db, o0, o1) {
@@ -69,6 +70,8 @@ const POSES = {
   supine: both([-.26, -.08, 0], [-.55, 0, 0], [.55, 0, .30], [.85, 0, -.20], 1.45, 1.75, [.28, 0, .20], [.55, 0, -.16], -.40, -.85, -.1),   // on back and hip, chin on the chest, feet first
   side: both([-.16, .12, 0], [-.10, .2, .1], [.95, 0, .15], [.70, 0, -.25], 1.25, .95, [.60, 0, .12], [.25, 0, -.12], -.95, -.50, 0),
   ball: both([-.40, 0, 0], [-.55, 0, 0], [.85, .2, -.35], [.75, -.2, .40], 1.95, 2.10, [.75, 0, .08], [.55, 0, -.08], -1.15, -.85, 0),     // tumbling: limbs in
+  hug: both([.10, 0, 0], [.45, 0, 0], [-.11, .67, -.76], [-.11, -.67, .76], .85, .85, [.50, 0, -.10], [.42, 0, .10], -.80, -.70, -.3),       // a road post between the legs: both hands there, knees together
+  cradle: both([-.30, 0, 0], [-.60, 0, 0], [2.44, -.87, -.53], [2.44, .87, .53], 2.04, 2.04, [.70, 0, .04], [.55, 0, -.04], -.95, -.75, -.2),   // falling on his back: hands behind the head, chin down, legs in
   limp: both([-.05, 0, 0], [-.05, .1, .1], [.30, 0, .25], [.20, 0, -.35], .55, .35, [.20, 0, .12], [.08, 0, -.10], -.35, -.20, -.3)
 }
 const RATE = { chest: 7, head: 9, uarmR: 13, uarmL: 13, farmR: 15, farmL: 15, thighR: 9, thighL: 9, shinR: 10, shinL: 10, footR: 8, footL: 8 }  // 1/s, how fast each muscle follows
@@ -93,7 +96,7 @@ export class Ragdoll {
       return b
     })
     this.joints = PARTS.map((p, i) => p.p < 0 ? null : { i, p: p.p, n: p.n, a0: V(...p.a).sub(this.b[p.p].com), a1: V(...p.a).sub(this.b[i].com), lim: J[p.n][0], k: J[p.n][1], axis: /farm/.test(p.n) ? V(ca, p.n.endsWith('R') ? sa : -sa, 0) : V(1, 0, 0), dir: V(p.b[0] - p.a[0], p.b[1] - p.a[1], p.b[2] - p.a[2]).normalize() }).filter(Boolean)
-    for (const j of this.joints) { j.hinge = typeof j.lim === 'string'; j.elbow = j.lim === 'e'; j.rest = /thigh/.test(j.n) ? V(0, -.80, -.60) : /uarm/.test(j.n) ? V(j.dir.x * .8, -.35, -.75).normalize() : j.dir; j.tq = new THREE.Quaternion(); if (!j.hinge) j.cos = Math.cos(j.lim); j.tw = TW[j.n]; j.wake = j.n === 'chest' ? 1 : .8 }
+    for (const j of this.joints) { j.hinge = typeof j.lim === 'string'; j.elbow = j.lim === 'e'; j.rest = /thigh/.test(j.n) ? V(0, -.80, -.60) : /uarm/.test(j.n) ? V(j.dir.x * .8, -.35, -.75).normalize() : j.dir; j.tq = new THREE.Quaternion(); if (!j.hinge) j.cos = Math.cos(j.lim); j.tw = TW[j.n]; j.leg = /thigh/.test(j.n) ? (j.n.endsWith('R') ? 1 : -1) : 0; j.wake = j.n === 'chest' ? 1 : .8 }
     // the wheel: a heavy disc with a boxy body
     const r = spec.tire.radius, H = spec.size.height, w = new Body(spec.mass, [spec.mass * .055, spec.mass * .045, spec.mass * .035], V(0, r + .10, 0)); w.wheel = true
     for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; w.c.push({ o: V(0, r + Math.sin(a) * (r - .035), Math.cos(a) * (r - .035)).sub(w.com), r: .035, tyre: true }) }
@@ -117,6 +120,7 @@ export class Ragdoll {
       case 'scrape': case 'washout': case 'sand': spinBody(fw, side * 1.9, foot); w.v.addScaledVector(rt, -side * 2.0); w.w.addScaledVector(fw, -side * 3.5).y += side * 4; break                                                         // low side
       case 'rail': all(b => { if (b.p.y - y0 < .9) b.v.multiplyScalar(.45) }); spinBody(rt, -1.5, foot); spinBody(fw, crash.side * Math.min(2.6, .6 + crash.into * .35), foot); w.v.multiplyScalar(.35).addScaledVector(rt, -crash.side * 2.2).y += .8; w.w.addScaledVector(rt, -4).addScaledVector(fw, crash.side * 3); break  // over the rail
       case 'tree': case 'rock': case 'bank': all(b => b.v.multiplyScalar(crash.why === 'tree' ? .85 : 1)); spinBody(rt, -1.8, foot); w.v.multiplyScalar(-.15); w.w.addScaledVector(rt, 4).addScaledVector(fw, 3); break
+      case 'post': this.hug = true; all(b => b.v.multiplyScalar(.86)); spinBody(rt, -1.3 - ride.v * .05, foot); w.v.multiplyScalar(.55).addScaledVector(rt, side * 1.6).y += 1 + ride.v * .06; w.w.addScaledVector(rt, -5 - ride.v * .3).addScaledVector(fw, side * 4); break
       case 'car': w.v.copy(crash.cv).multiplyScalar(.9).addScaledVector(fw, 1).y += 2.2; w.w.set(Math.random() * 8 - 4, Math.random() * 8 - 4, 5); if (crash.c) this.aim(crash.c, base); break
     }
     all(b => { b.w.x += Math.random() - .5; b.w.z += Math.random() - .5 }); w.w.x += (Math.random() - .5) * 2; w.w.y += (Math.random() - .5) * 2; w.w.z += (Math.random() - .5) * 2
@@ -155,7 +159,8 @@ export class Ragdoll {
     this.gr += ((c.contact > .4 || this.b[0].contact > .4 ? 1 : 0) - this.gr) * (1 - Math.exp(-9 * dt)); this.stun = Math.max(0, this.stun - dt / 1.6)
     const land = (c.v.y + Math.sqrt(Math.max(0, c.v.y * c.v.y + 19.6 * Math.max(0, hi - .2)))) / 9.81                                    // seconds until the chest is down
     const air = 1 - this.gr, ball = smooth(5.5, 11, turn), flat = this.gr * (1 - ball), pr = smooth(-.15, -.65, front.y), su = smooth(.15, .65, front.y), near = smooth(.75, .40, land)
-    W.reach = air * near * (1 - ball * .5); W.side = flat * Math.max(0, 1 - pr - su) + air * (1 - near) * .35; W.prone = flat * pr; W.supine = flat * su; W.ball = this.gr * ball + air * ball * .4; W.limp = this.stun * 1.5 + .001
+    const face = front.y + clamp(tv().crossVectors(c.w, front).y * Math.min(land, .45), -1, 1), rear = smooth(.02, .35, face)          // how his chest will face when he lands: < 0 down, > 0 up
+    W.reach = air * near * (1 - ball * .5) * (1 - rear); W.cradle = rear * smooth(2.2, 4.5, sp) * (air * smooth(1.2, .6, land) * 3 + this.gr * 2); W.side = flat * Math.max(0, 1 - pr - su) + air * (1 - near) * .35; W.prone = flat * pr; W.supine = flat * su; W.ball = this.gr * ball + air * ball * .4; W.limp = this.stun * 1.5 + .001; W.hug = this.hug ? 4 * (1 - smooth(3.2, 4.5, this.t)) : 0
     const wake = smooth(.5, 1.8, this.still), hurt = clamp(this.v0 / 24)
     this.effort = lerp(.10, 1, smooth(.4, 4, sp)) * (1 - .92 * this.stun); if (wake) this.effort = Math.max(this.effort, wake * lerp(.55, .28, hurt))
     if (this.t < .11) return
@@ -163,15 +168,15 @@ export class Ragdoll {
     for (const j of this.joints) {
       const n = j.n, R = n.endsWith('R') ? 1 : -1, k = 1 - Math.exp(-RATE[n] * dt), wob = Math.sin(ph * (n.length % 3 + 2.1) + j.i * 1.7) * .10
       if (j.hinge) { let a = 0, m = 0; for (const p in W) { a += POSES[p][n] * W[p]; m += W[p] } a = a / m + wob * (j.elbow ? 1 : -1)
-        if (air > .5 && near < 1) a = lerp(a, j.elbow ? .7 + .5 * Math.sin(ph * 9 + R) : -.8 - .55 * Math.sin(ph * 8 + R * 1.5), (1 - near) * .7 * (1 - this.stun))
+        if (air > .5 && near < 1 && !W.hug && W.cradle < .5) a = lerp(a, j.elbow ? .7 + .5 * Math.sin(ph * 9 + R) : -.8 - .55 * Math.sin(ph * 8 + R * 1.5), (1 - near) * .7 * (1 - this.stun))
         if (wake) a = lerp(a, j.elbow ? (front.y < 0 ? 1.55 : R > 0 ? .5 : 2.15) : R > 0 ? -1.65 : -.35, wake * (n === 'shinR' || j.elbow ? 1 : .5))
         this.T[n] += (a - this.T[n]) * k; continue }
       sum.set(0, 0, 0, 0); for (const p in W) { q.copy(POSES[p][n]); const w = W[p] * (q.w < 0 ? -1 : 1); sum.x += q.x * w; sum.y += q.y * w; sum.z += q.z * w; sum.w += q.w * w } sum.normalize()
       if (n.startsWith('uarm')) {
-        if (W.reach > .05) { D.set(go.x * .75, -.8, go.z * .75).addScaledVector(tv(1, 0, 0).applyQuaternion(c.q), R * .35).normalize().applyQuaternion(lo(q)); if (D.z > .1) D.z = .1; D.normalize(); q.setFromUnitVectors(j.dir, D); sum.slerp(q, Math.min(1, W.reach * 1.2) * (1 - this.stun)) }            // hands go where the ground is coming from
-        if (air > .5 && near < 1) { q.copy(turned(1.0 + .75 * Math.sin(ph * 9 + R * .9), 0, R * (.8 + .35 * Math.cos(ph * 9 + R * .9)))); sum.slerp(q, (1 - near) * .8 * (1 - this.stun)) }                   // long in the air: he paddles
+        if (W.reach > .05 && !W.hug) { D.set(go.x * .75, -.8, go.z * .75).addScaledVector(tv(1, 0, 0).applyQuaternion(c.q), R * .35).normalize().applyQuaternion(lo(q)); if (D.z > .1) D.z = .1; D.normalize(); q.setFromUnitVectors(j.dir, D); sum.slerp(q, Math.min(1, W.reach * 1.2) * (1 - this.stun)) }            // hands go where the ground is coming from
+        if (air > .5 && near < 1 && !W.hug && W.cradle < .5) { q.copy(turned(1.0 + .75 * Math.sin(ph * 9 + R * .9), 0, R * (.8 + .35 * Math.cos(ph * 9 + R * .9)))); sum.slerp(q, (1 - near) * .8 * (1 - this.stun)) }                   // long in the air: he paddles
         if (wake) { q.copy(front.y < 0 ? turned(1.05, 0, R * .5) : R > 0 ? turned(.35, 0, .55) : turned(1.15, .2, .30)); sum.slerp(q, wake) }
-      } else if (n.startsWith('thigh')) { if (air > .5 && near < 1) { q.copy(turned(.55 + .45 * Math.sin(ph * 8 + R * 1.5), 0, R * .15)); sum.slerp(q, (1 - near) * .7 * (1 - this.stun)) } if (wake && R > 0) { q.copy(front.y < 0 ? turned(.95, 0, .55) : turned(1.0, 0, .12)); sum.slerp(q, wake) } }
+      } else if (n.startsWith('thigh')) { if (air > .5 && near < 1 && !W.hug && W.cradle < .5) { q.copy(turned(.55 + .45 * Math.sin(ph * 8 + R * 1.5), 0, R * .15)); sum.slerp(q, (1 - near) * .7 * (1 - this.stun)) } if (wake && R > 0) { q.copy(front.y < 0 ? turned(.95, 0, .55) : turned(1.0, 0, .12)); sum.slerp(q, wake) } }
       else if (wake) { const br = Math.sin(ph * 2.9) * .05, look = Math.sin(ph * .8) * .3; q.copy(n === 'head' ? turned(front.y < 0 ? .45 : -.45 + look * .4, look, 0) : n === 'chest' ? turned((front.y < 0 ? .16 : -.12) + br, 0, 0) : turned(0, 0, 0)); sum.slerp(q, wake * (n === 'chest' ? 1 : .8)) }
       sum.multiply(turned(wob, wob * .5, 0)); this.T[n].slerp(sum, k)
     }
@@ -199,6 +204,7 @@ export class Ragdoll {
       if (j.hinge) { const x0 = tv().copy(j.axis).applyQuaternion(b0.q); pair(b0, b1, a4.crossVectors(x0, tv().copy(j.axis).applyQuaternion(b1.q)), 0, h)
         limit(b0, b1, x0.copy(j.axis).applyQuaternion(b0.q), tv().copy(j.dir).applyQuaternion(b0.q), tv().copy(j.dir).applyQuaternion(b1.q), j.elbow ? .02 : -2.45, j.elbow ? 2.5 : -.02, 0, h) }
       else { const d0 = tv().copy(j.rest).applyQuaternion(b0.q), d1 = tv().copy(j.dir).applyQuaternion(b1.q); if (d0.dot(d1) < j.cos) { const x = tv().crossVectors(d0, d1); if (x.lengthSq() > 1e-8) limit(b0, b1, x.normalize(), d0, d1, -j.lim, j.lim, 0, h) }
+        if (j.leg) { const x = tv(j.leg, 0, 0).applyQuaternion(b0.q), out = Math.asin(clamp(d1.dot(x), -1, 1)), over = out - clamp(out, -.30, SPLIT); if (over) { const n = tv().crossVectors(x, d1); if (n.lengthSq() > 1e-6) pair(b0, b1, a4.copy(n.normalize()).multiplyScalar(-clamp(over, -.12, .12)), 0, h) } }   // hips are no hinges: legs open sideways only so far
         q1.copy(b0.q).conjugate().multiply(b1.q); let tw = 2 * Math.atan2(q1.x * j.dir.x + q1.y * j.dir.y + q1.z * j.dir.z, q1.w); if (tw > Math.PI) tw -= 2 * Math.PI; else if (tw < -Math.PI) tw += 2 * Math.PI; const over = tw - clamp(tw, -j.tw, j.tw); if (over) pair(b0, b1, a4.copy(j.dir).applyQuaternion(b1.q).multiplyScalar(clamp(over, -.2, .2)), 0, h) }   // sleeves do not wring
       const p0 = b0.at(j.a0, tv()), p1 = b1.at(j.a1, tv()); pair(b0, b1, a4.subVectors(p1, p0), 0, h, p0, p1)
     }
@@ -213,7 +219,7 @@ export class Ragdoll {
       const w = b.at(c.o, wb), t = corners(w.x, w.z, b.s), s = b.s = GD[t + 2] | 0, gy = mixed(0), lat = mixed(1), hard = Math.abs(lat) < R.HALF + .1
       if (w.y - c.r < gy + .3) { const n = slope(s, tv()), d = (gy - w.y) * n.y + c.r; if (d > 0) this.touch(list, b, w, n, d, c.r, hard ? (c.tyre ? .75 : b.mu || .52) : .8, h, null, c.tyre) }
       if (Math.abs(Math.abs(lat) - R.RAIL_LAT) < .22 + c.r && R.railAt(s, lat)) { const tx = GD[t + 3], tz = GD[t + 4], sd = Math.sign(lat), top = GD[t + 5] + GD[t + 6] * sd * R.HALF + .70, e = Math.abs(lat) - R.RAIL_LAT; if (w.y < top) { const from = b.railSide || -1, d = c.r + (from < 0 ? .085 : .06) - e * from; if (d > 0 && d < .4) this.touch(list, b, w, tv(-tz * sd * from, 0, tx * sd * from), d, c.r, .35, h, null) } else if (b.railSide = e < 0 ? -1 : 1, w.y - c.r < top + .02 && Math.abs(e) < .1) this.touch(list, b, w, tv(0, 1, 0), top + .02 - w.y + c.r, c.r, .35, h, null) }
-      for (const q of solids) { const dx = w.x - q.x, dz = w.z - q.z, d = Math.sqrt(dx * dx + dz * dz); if (d < q.r + c.r && (q.kind === 'tree' || w.y < gy + q.r * 1.1)) this.touch(list, b, w, tv(dx / d, 0, dz / d), q.r + c.r - d, c.r, .5, h, null) }
+      for (const q of solids) { if (q.gone) continue; const dx = w.x - q.x, dz = w.z - q.z, d = Math.sqrt(dx * dx + dz * dz); if (d < q.r + c.r && (q.kind === 'tree' || w.y < gy + (q.kind === 'post' ? 1 : q.r * 1.1))) this.touch(list, b, w, tv(dx / d, 0, dz / d), q.r + c.r - d, c.r, .5, h, null) }
       for (const q of cars) this.carTouch(list, b, w, c.r, q, h)
     }
     for (const b of this.all) {
