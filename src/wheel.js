@@ -47,7 +47,7 @@ function tyre({ radius: R, width: W, knobby }, { rim: kr, hub: kh, spokes = 0, m
 }
 
 export function makeWheel(id, sp) {
-  const root = new THREE.Group(), r = sp.tire.radius, fast = uniform(0), turned = uniform(0), dusty = uniform(.15), body = new THREE.Group(); let tire, glow = { value: 0 }, shocks = [], links = []; root.name = id; root.userData.dusty = dusty
+  const root = new THREE.Group(), r = sp.tire.radius, fast = uniform(0), turned = uniform(0), dusty = uniform(.15), body = new THREE.Group(); let tire, glow = { value: 0 }, shocks = [], links = [], feet = []; root.name = id; root.userData.dusty = dusty
   if (sp.model) {
     const g = sp.scene.clone()
     g.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true })
@@ -55,13 +55,15 @@ export function makeWheel(id, sp) {
     if (t) { tire.position.y = r; root.add(tire); tire.updateMatrixWorld(true); tire.attach(t) }
     body.add(g)
   } else {
-    const b = (BODIES[id] || BODIES.v14)(sp); const y = r + sp.sag, at = around([b.body, b.axle].flatMap(k => [...k.m.values()].flat()), { R: r, W: sp.tire.width, y }), skin = coat(at, dusty); body.add(b.body.build('body', skin, sp.paint)); root.add(b.axle.build('axle', skin, sp.paint)); glow = b.glow; shocks = b.shocks || []; for (const s of shocks) root.add(s); tire = tyre(sp.tire, b.tire, fast, shade(at, turned, y))
+    const b = (BODIES[id] || BODIES.v14)(sp); const y = r + sp.sag, F = b.body.fold, at = around([b.body, b.axle, ...F?.sides || []].flatMap(k => [...k.m.values()].flat()), { R: r, W: sp.tire.width, y }), skin = coat(at, dusty); body.add(b.body.build('body', skin, sp.paint)); if (F) feet = F.sides.map((k, i) => { const s = i ? -1 : 1, hinge = new THREE.Group(), o = k.build('pedal', skin, sp.paint); hinge.position.set(s * F.x, F.y, 0); o.position.set(-s * F.x, -F.y, 0); hinge.add(o); body.add(hinge); return { hinge, s, most: F.most } }); root.add(b.axle.build('axle', skin, sp.paint)); glow = b.glow; shocks = b.shocks || []; for (const s of shocks) root.add(s); tire = tyre(sp.tire, b.tire, fast, shade(at, turned, y))
     links = (b.links || []).map(l => { const g = l.kit.build('link'); g.position.set(...l.at); body.add(g); return { g, ...l } })
   }
   tire.position.y = r; root.add(tire, body)
   let spin = 0; const sag = sp.model ? 0 : sp.sag
   return {
     id, root, tire, body, spec: sp,
+    /** the pedals, right and left: 0 down, 1 folded up against the body */
+    fold(a, b) { feet.forEach((f, i) => { f.hinge.rotation.z = f.s * f.most * (i ? b : a) }) },
     /** squash: suspension travel in metres from where it rests with a rider, + = compressed */
     set(roll, squash, brake) { const turn = Math.abs(roll - spin) / r, to = Math.min(1, Math.max(0, (turn - .05) / .22)), drop = Math.max(0, sag + squash); fast.value += (to - fast.value) * .2; spin = roll;   // turn: radians since the last picture
       turned.value = tire.rotation.x = -(roll / r) % (Math.PI * 2); body.position.y = -drop; for (const s of shocks) s.step(drop); for (const l of links) l.g.rotation.x = -Math.asin(Math.min(.8, drop * l.ratio / l.arm)); glow.value = brake }

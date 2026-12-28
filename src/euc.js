@@ -152,7 +152,11 @@ export class Pilot {
     } else this.side = 0
     vmax = Math.min(vmax, slow); { const go = want - this.want, max = 2.6 - 1.9 * (go * R.frame(r.s + r.v, f).curv < 0 ? smooth(1.5, 4, bend) : 0); this.want += clamp(go, -max * dt, max * dt) }   // slowly outward in a bend: there is little lean left to stop the drift
     if (r.wobble > .22 && this.calm) this.weave = 1.6; this.weave = Math.max(0, this.weave - dt)
-    const by = this.pass && Math.abs(gapTo(this.pass) - 3) < 11, tgt = this.want + (this.weave > 0 && !by ? Math.sin(r.odo * .16) * 1.0 : 0), look = Math.max(5, r.v * this.ahead), q = R.frame(r.s + look, f)
+    const own = this.line; let extra = 0; if (own) { // a rider's own way of using the road, only with room around
+      const room = this.calm && !this.pass && !(ahead > -9 && ahead < 16) && want === this.lane && !cars.some(c => { const d = gapTo(c); return d > -12 && d < 60 }), free = room && r.dig < .1 ? 1 : 0, c = R.frame(r.s + r.v * .8, f).curv
+      this.sw = damp(this.sw || 0, free * (1 - smooth(1.2, 2.6, bend)) * smooth(6, 10, r.v), 1.2, dt); this.cut = damp(this.cut || 0, free * Math.sign(c) * smooth(1, 3.5, Math.abs(c) * r.v * r.v), 1.2, dt); this.beat = (this.beat || 0) + dt * 6.283 / (own.every || 4)
+      extra = this.sw * (own.sweep || 0) * Math.sin(this.beat) + this.cut * (own.cut || 0) }
+    const by = this.pass && Math.abs(gapTo(this.pass) - 3) < 11, tgt = this.want + extra + (this.weave > 0 && !by ? Math.sin(r.odo * .16) * 1.0 : 0), look = Math.max(5, r.v * this.ahead), q = R.frame(r.s + look, f)
     const tx = q.x - q.tz * tgt, tz = q.z + q.tx * tgt, e = wrapAngle(Math.atan2(tx - r.x, -(tz - r.z)) - r.heading), yr = 2 * r.v * Math.sin(e) / look
     const roll = Math.atan(r.v * yr / 9.81), lim = Math.min(r.scrapeAt - .06, Math.atan(r.v * r.v / (9.81 * 3.2)) + .10), c0 = R.frame(r.s, f).curv, track = Math.atan(r.v * r.v * c0 / 9.81) * HELP
     o.steer = clamp(r.v < 2.5 ? e * 2 : (roll - track * .6) / lim, -.88, .88); if (r.dig > .1) o.steer = clamp(o.steer, -.62, .62)      // soft hands on sand

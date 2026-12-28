@@ -103,7 +103,7 @@ export class Ragdoll {
     // the wheel: a heavy disc with a boxy body
     const r = spec.tire.radius, H = spec.size.height, w = new Body(spec.mass, [spec.mass * .055, spec.mass * .045, spec.mass * .035], V(0, r + .10, 0)); w.wheel = true
     for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; w.c.push({ o: V(0, r + Math.sin(a) * (r - .035), Math.cos(a) * (r - .035)).sub(w.com), r: .035, tyre: true }) }
-    for (const x of [-1, 1]) { w.c.push({ o: V(x * .19, spec.pedal.height, 0).sub(w.com), r: .03 }); for (const z of [-1, 1]) w.c.push({ o: V(x * .07, H - .10, z * .16).sub(w.com), r: .03 }) } w.c.push({ o: V(0, H - .02, -.22).sub(w.com), r: .02 })
+    this.feet = []; for (const x of [1, -1]) { const c = { o: V(x * .19, spec.pedal.height, 0).sub(w.com), r: .03, foot: this.feet.length }; w.c.push(c); this.feet.push({ x, c, a: 0, v: 0, low: c.o.y }) } for (const x of [-1, 1]) { for (const z of [-1, 1]) w.c.push({ o: V(x * .07, H - .10, z * .16).sub(w.com), r: .03 }) } w.c.push({ o: V(0, H - .02, -.22).sub(w.com), r: .02 })
     this.wheel = w; this.all = [...this.b, w]; this.list = []
     // tyre, rim and rotor turn on their own inside the body: spin in rad/s (+ rolls forward), roll in metres for the drawing
     this.hub = V(0, r, 0).sub(w.com); this.It = spec.mass * .30 * r * r; this.free = spec.freeSpinMph * .447 / r; this.spin = this.roll = this.scrub = 0; this.motor = false; this.down = 0
@@ -114,6 +114,7 @@ export class Ragdoll {
     this.b.forEach((b, i) => { const off = V().copy(b.com).sub(V(...PARTS[i].a)); b.q.copy(q[i]); b.p.copy(off).applyQuaternion(b.q).add(p[i]); const old = off.applyQuaternion(pr.q[i]).add(pr.p[i]); b.v.copy(b.p).sub(old).multiplyScalar(1 / dt).clampLength(0, ride.v + 6); if (b.v.distanceTo(base) > 5) b.v.copy(base); b.w.set(0, 0, 0) })
     const w = this.wheel; w.q.copy(ride.wheelQ); w.p.copy(w.com).applyQuaternion(w.q).add(V(ride.x, ride.y, ride.z)); w.v.copy(base); w.w.set(0, 0, 0); this.spin = ride.v / ride.spec.tire.radius; this.roll = ride.spin; this.motor = crash.why !== 'cutout'; this.down = 0   // a cutout means no more power, else the board keeps trying to stand the wheel up
     const all = f => this.b.forEach(f), y0 = ride.y, side = Math.sign(ride.roll) || (Math.random() < .5 ? -1 : 1)
+    this.clack = 0; for (const f of this.feet) { f.a = f.v = f.stop = 0; this.hinge(f) } (this.wv ||= V()).copy(w.v)
     this.kind = crash.why; this.t = 0; this.lay = this.roll0 = undefined; this.struck = HIT.has(crash.why) ? 0 : undefined; this.guard = this.cup = 0; this.sling = null; this.effort = 1; this.still = this.calm = 0; this.hits = []; this.glass = []; this.dents = []; this.prey = null; this.slide = 0; this.stun = 0; this.gr = 0; this.hi = 1; this.v0 = ride.v; this.ph = Math.random() * 9; this.T = {}; for (const j of this.joints) { q1.copy(this.b[j.p].q).conjugate().multiply(this.b[j.i].q); this.T[j.n] = j.hinge ? 2 * Math.atan2(q1.x * j.axis.x + q1.y * j.axis.y, q1.w) : q1.clone() }   // the first tenth of a second he is still riding
     for (const b of this.all) b.railSide = -1
     const spinBody = (axis, rate, about) => all(b => { b.w.addScaledVector(axis, rate); b.v.add(V().crossVectors(axis, V().subVectors(b.p, about)).multiplyScalar(rate)) }), foot = V(ride.x, ride.y + .2, ride.z)
@@ -150,7 +151,18 @@ export class Ragdoll {
     // only what can be reached in this step
     const at = this.b[0].p, wp = this.wheel.p, by = (q, far) => Math.min((q.x - at.x) ** 2 + (q.z - at.z) ** 2, (q.x - wp.x) ** 2 + (q.z - wp.z) ** 2) < far * far; cars = cars.filter(c => by(c, c.hl + 3)); for (const c of cars) { c.sin = Math.sin(c.h); c.cos = Math.cos(c.h); c.shape = shape(c); c.cv ||= V(); c.cv.set(c.vx, 0, c.vz) } solids = solids.filter(q => by(q, q.r + 2.5))
     this.scrub = Math.max(0, this.scrub - dt * 40); for (let s = 0; s < n; s++) this.sub(h, cars, solids)
-    this.slide = this.b.reduce((m, b) => Math.max(m, b.contact > .5 ? b.v.length() : 0), 0)
+    this.slide = this.b.reduce((m, b) => Math.max(m, b.contact > .5 ? b.v.length() : 0), 0); this.flap(dt)
+  }
+  /** where the outer edge of a pedal is now, for what it touches */
+  hinge(f) { const a = f.a * 1.35; f.c.o.x = f.x * (.105 + .085 * Math.cos(a)); f.c.o.y = f.low + .085 * Math.sin(a) }
+  /** the pedals swing on their hinges: a knock throws them up, the road pushes them shut, magnets hold them there. a: 0 down, 1 folded; clack: how hard one just hit its stop */
+  flap(dt) {
+    const w = this.wheel, q = q1.copy(w.q).conjugate(), pull = tv().subVectors(w.v, this.wv).multiplyScalar(-1 / Math.max(dt, 1e-3)).clampLength(0, 120); this.wv.copy(w.v); pull.y -= 9.81; pull.applyQuaternion(q); this.clack = 0; const knock = this.hits.find(k => k.b === w)
+    for (const f of this.feet) {
+      const a = f.a * 1.35; if (knock) f.v += Math.min(26, knock.v * (2.2 + Math.random() * 2.4)); if (f.push) { if (f.a < .97) f.v = Math.max(f.v, 7); f.push = false } const from = f.stop
+      const shut = f.a > .93 && Math.abs(f.v) < 5; f.v += (f.x * -Math.sin(a) * pull.x + Math.cos(a) * pull.y) * (shut ? .1 : 1) / .11 * dt * .5; f.v *= Math.exp(-dt * (shut ? 30 : 2.5)); f.a += f.v / 1.35 * dt
+      if (f.a > 1 || f.a < 0) { f.stop = +(f.a > 1); if (f.stop !== from) this.clack = Math.max(this.clack, Math.abs(f.v)); f.a = f.stop; f.v *= -.28 } this.hinge(f)
+    }
   }
   /** nothing moves any more: no work until a car comes by */
   rest(dt, cars) {
@@ -228,7 +240,7 @@ export class Ragdoll {
     const list = this.list; list.length = 0
     for (const b of this.all) for (const c of b.c) {
       const w = b.at(c.o, wb), t = corners(w.x, w.z, b.s), s = b.s = GD[t + 2] | 0, gy = mixed(0), lat = mixed(1), hard = Math.abs(lat) < R.HALF + .1
-      if (w.y - c.r < gy + .3) { const n = slope(s, tv()), d = (gy - w.y) * n.y + c.r; if (d > 0) this.touch(list, b, w, n, d, c.r, hard ? (c.tyre ? .75 : b.mu || .52) : .8, h, null, c.tyre) }
+      if (w.y - c.r < gy + .3) { const n = slope(s, tv()), d = (gy - w.y) * n.y + c.r; if (d > 0 && c.foot !== undefined) { const f = this.feet[c.foot], a = f.a * 1.35; if (tv(-f.x * Math.sin(a), Math.cos(a), 0).applyQuaternion(b.q).dot(n) > .2) f.push = true } if (d > 0) this.touch(list, b, w, n, d, c.r, hard ? (c.tyre ? .75 : b.mu || .52) : .8, h, null, c.tyre) }
       if (Math.abs(Math.abs(lat) - R.RAIL_LAT) < .22 + c.r && R.railAt(s, lat)) { const tx = GD[t + 3], tz = GD[t + 4], sd = Math.sign(lat), top = GD[t + 5] + GD[t + 6] * sd * R.HALF + .70, e = Math.abs(lat) - R.RAIL_LAT; if (w.y < top) { const from = b.railSide || -1, d = c.r + (from < 0 ? .085 : .06) - e * from; if (d > 0 && d < .4) this.touch(list, b, w, tv(-tz * sd * from, 0, tx * sd * from), d, c.r, .35, h, null) } else if (b.railSide = e < 0 ? -1 : 1, w.y - c.r < top + .02 && Math.abs(e) < .1) this.touch(list, b, w, tv(0, 1, 0), top + .02 - w.y + c.r, c.r, .35, h, null) }
       for (const q of solids) { if (q.gone) continue; const dx = w.x - q.x, dz = w.z - q.z, d = Math.sqrt(dx * dx + dz * dz); if (d < q.r + c.r && (q.kind === 'tree' || w.y < gy + (q.kind === 'post' ? 1 : q.r * 1.1))) this.touch(list, b, w, tv(dx / d, 0, dz / d), q.r + c.r - d, c.r, .5, h, null) }
       for (const q of cars) this.carTouch(list, b, w, c.r, q, h)

@@ -195,7 +195,9 @@ function reach(a, c, l1, l2, pole, mid) {
   return mid.copy(a).addScaledVector(t1, x).addScaledVector(t2, h)
 }
 // arm shapes in degrees: out from the body, forward, elbow bend, forearm turned in, wrist bend toward the palm
-const REL = [20, -8, 42, 8, 5], FAST = [25, -20, 40, 14, 6], STOP = [40, 60, 10, 10, -14], IN = [46, 16, 20, 0, -10], OUT = [62, -20, 52, 22, -10], SUPER = [22, 98, 16, 38, -6], BACK = [27, -46, 16, -6, 10], REACH = [92, 12, 8, 0, -6], CROSS = [16, 84, 52, 44, -8], LOW = [64, 4, 6, 0, -4]
+const REL = [20, -8, 42, 8, 5], FAST = [25, -20, 40, 14, 6], STOP = [40, 60, 10, 10, -14], IN = [46, 16, 20, 0, -10], OUT = [62, -20, 52, 22, -10], SUPER = [22, 98, 16, 38, -6], BACK = [27, -46, 16, -6, 10], REACH = [92, 12, 8, 0, -6], CROSS = [16, 84, 52, 44, -8], LOW = [64, 4, 6, 0, -4], CALM = [13, -5, 16, 6, 4]
+/** how a rider stands. hero: arms ahead at speed, fold: chest down with them, tip: leans forward as one straight piece, calm: arms hang still, side: hangs into a bend more than the wheel does, squat: sinks in a bend, arms: the arm on the inside of a bend and the other one */
+export const FORMS = { plain: {}, hero: { hero: 1, fold: .30 }, carve: { side: .34, squat: .35, arms: [REACH, CROSS] }, plank: { tip: .19, calm: .9 }, low: { side: .16, squat: 1.15, arms: [LOW, CROSS] } }
 const STIFF = [9.5, 9.5, 7, 7.5, 13], LOOSE = [.52, .55, .50, .7, .35], KR = .98, KH = .85, KT = 1.35, KL = 1.12   // the elbow follows the shoulder, the hand follows the elbow
 const E = new THREE.Euler(), Q = (q, x, y, z, o = 'YXZ') => q.setFromEuler(E.set(x, y, z, o))
 
@@ -205,15 +207,16 @@ export class Poser {
   update(r, dt) {
     const s = this.s, sp = r.spec, P = this.pose, k = Math.min(1, r.v / 22), wob = r.wobble; this.t += dt; this.dt = dt
     for (let i = 0; i < PARTS.length; i++) { this.prev.p[i].copy(P.p[i]); this.prev.q[i].copy(P.q[i]) }
+    const form = r.form || FORMS.plain, going = smooth(2.5, 6, r.v) * (1 - smooth(.2, .6, wob)), tip = s.tip = damp(s.tip || 0, (form.tip || 0) * going * clamp(1 + 2 * r.lean), 3, dt), squat = (form.squat || 0) * going
     const acc = r.lean                                                                    // -1 full brake .. +1 full punch
     const push = Math.max(0, Math.min(r.acc ?? acc * 4.1, acc * 9)); s.lean = damp(s.lean, acc >= 0 ? KL * Math.atan((push + .0032 * Math.min(900, r.v * r.v)) / 9.81) : acc * .10, 7, dt); s.sit = damp(s.sit, Math.max(0, -acc), 6, dt); s.tuck = damp(s.tuck, k * .35, 4, dt); if ((r.spike || 0) > s.spike + .3) s.throw = 1; s.spike = r.spike || 0; s.throw = Math.max(0, s.throw - dt / 1.9); const rv0 = s.rv; s.rv = damp(s.rv, r.rollV || 0, 14, dt)
-    s.crouch = damp(s.crouch, .16 + k * .22 + Math.max(0, acc) * .20 + s.sit * .55 + Math.abs(r.roll) * .45 - .12 * smooth(.5, 2.2, Math.abs(s.rv)) + (r.spike || 0) * .15 + wob * .25, 7, dt)
+    s.crouch = damp(s.crouch, .16 + k * .22 + Math.max(0, acc) * .20 + s.sit * .55 + Math.abs(r.roll) * .45 - .12 * smooth(.5, 2.2, Math.abs(s.rv)) + (r.spike || 0) * .15 + wob * .25 + squat * (.10 + Math.abs(r.roll)) - tip * .8, 7, dt)
     s.roll = damp(s.roll, r.roll, 12, dt); s.look = damp(s.look, clamp(r.gaze ?? r.yawRate * .8, -.8, .8), 6, dt)
     s.dipV += (-(s.dip) * 190 - s.dipV * 17 - r.bump * 26) * dt; s.dip = clamp(s.dip + s.dipV * dt, -.09, .16)
     s.sq = damp(s.sq, r.squash, 2.5, dt)                                                  // the knees swallow what the suspension does
     s.swayV += ((r.roll - s.sway) * 70 - s.swayV * 9) * dt; s.sway += s.swayV * dt
     s.aloft = r.airborne ? Math.min(.45, (s.aloft || 0) + dt * 2.2) : Math.max(0, (s.aloft || 0) - dt); s.fl = damp(s.fl, r.airborne ? 1 : 0, 8, dt); const fly = s.poise = damp(s.poise || 0, s.aloft > .12 ? 1 : 0, r.airborne ? 11 : 5, dt)
-    s.hero = damp(s.hero, r.hero ? smooth(2.5, 6, r.v) * (1 - smooth(.2, .6, wob)) : 0, 3, dt)                          // Gio flies: one fist ahead, the other arm back, chest low
+    s.hero = damp(s.hero, (form.hero || 0) * going, 3, dt)                          // Gio flies: both arms ahead, chest low
     const shake = wob * wob * .10, w1 = Math.sin(r.wobPhase), w2 = Math.sin(r.wobPhase - 1.1)
 
     const yaw = this.yaw ||= new THREE.Quaternion(); Q(yaw, 0, -r.heading, 0)
@@ -226,9 +229,9 @@ export class Poser {
     const up = L(0, 1, 0).applyQuaternion(wl)
     const anR = fR.clone().addScaledVector(up, .087).add(L(0, 0, .055)), anL = fL.clone().addScaledVector(up, .087).add(L(0, 0, .055))
     // hips: over the pedals along the lean, back and low when braking
-    const broll = s.roll * KR + w2 * shake * .5, h = lerp(.925, .60, clamp(s.crouch)) - s.dip + s.fl * .05 + (r.squash - s.sq) * .8
-    const hip = L(0, h, .015 + s.sit * .30).applyQuaternion(Q(new THREE.Quaternion(), -s.lean * KH, 0, -broll)).add(mid)
-    const tor = clamp(.06 + s.lean * KT + s.sit * .62 + k * .10 + s.crouch * .18 + s.hero * .26 * (1 - clamp(s.sit)), 0, 1.25), twist = s.look * .45 + s.roll * .30 + (noise(this.t * .5, 3) - .5) * .06
+    const broll = s.roll * (KR + (form.side || 0) * going) + w2 * shake * .5, h = lerp(.925, .60, clamp(s.crouch)) - s.dip + s.fl * .05 + (r.squash - s.sq) * .8
+    const hip = L(0, h, .015 + s.sit * .30 + s.hero * (form.fold || 0) * .4).applyQuaternion(Q(new THREE.Quaternion(), -s.lean * KH - tip, 0, -broll)).add(mid)
+    const tor = clamp(.06 + s.lean * KT + s.sit * .62 + k * .10 + s.crouch * .18 + s.hero * (.26 + (form.fold || 0)) * (1 - clamp(s.sit)) + tip, 0, 1.25), twist = s.look * .45 + s.roll * .30 + (noise(this.t * .5, 3) - .5) * .06
     const qp = Q(P.q[0], -(tor * .42), -twist * .4, -broll * .9), qc = Q(P.q[1], -tor, -twist, -(broll * .55 - (s.roll - s.sway) * .6) + w1 * shake * .6)
     P.p[0].copy(hip)
     const waist = L(0, .13, .008).applyQuaternion(qp).add(hip); P.p[1].copy(waist)
@@ -245,8 +248,8 @@ export class Poser {
     // arms: joint angles mixed from a few shapes; every joint hangs on its own spring, the far ones slower, so the swing runs out to the hand
     const c = smooth(.10, .50, Math.abs(s.roll)), hard = smooth(.5, .9, acc) * (1 - c * .7), body = Q(new THREE.Quaternion(), -tor * .35, -twist, -broll * .5)
     for (const [i, sd] of [[3, 1], [5, -1]]) {
-      const n = sd > 0 ? 0 : 1, a = P.p[i].copy(on(qc, i, ca0).add(waist)), into = s.roll * sd > 0 ? r.carver ? r.carver === 'low' ? LOW : REACH : IN : r.carver ? CROSS : OUT, g = (y, f) => noise(this.t * f + n * 31, y) - .5, x = this.a[n], v = this.av[n], hot = clamp(s.throw * 3)
-      for (let j = 0; j < 5; j++) { let to = REL[j]; to = lerp(to, FAST[j], k); to = lerp(to, (sd > 0 ? SUPER : BACK)[j], s.hero); to = lerp(to, STOP[j], clamp(s.sit)); to = lerp(to, SUPER[j] * hot + BACK[j] * (1 - hot), hard * (1 - s.hero)); to = lerp(to, into[j], c * (1 - s.hero * .65))
+      const n = sd > 0 ? 0 : 1, a = P.p[i].copy(on(qc, i, ca0).add(waist)), into = form.arms ? form.arms[s.roll * sd > 0 ? 0 : 1] : s.roll * sd > 0 ? IN : OUT, g = (y, f) => noise(this.t * f + n * 31, y) - .5, x = this.a[n], v = this.av[n], hot = clamp(s.throw * 3)
+      for (let j = 0; j < 5; j++) { let to = REL[j]; to = lerp(to, FAST[j], k); to = lerp(to, SUPER[j], s.hero); to = lerp(to, STOP[j], clamp(s.sit)); to = lerp(to, SUPER[j] * hot + BACK[j] * (1 - hot), hard * (1 - s.hero)); to = lerp(to, into[j], c * (1 - s.hero * .65)); to = lerp(to, CALM[j], (form.calm || 0) * going * (1 - clamp(s.sit)))
         if (j === 0) { to += wob * 34 + s.fl * 14 + fly * (11 + 5 * sd * Math.sin(this.t * 7)) + w1 * shake * 200 * sd + g(1, .45) * 9 + s.dipV * 22; v[0] += (s.rv - rv0) * sd * 28 } else if (j === 1) to += g(5, .38) * 14 + g(9, 5) * 6 * k; else if (j === 2) to += g(7, .5) * 12 + fly * 8; else if (j === 4) to += v[0] * .04
         const w = STIFF[j] * (1 + hard * .35), e = Math.exp(-2 * LOOSE[j] * w * dt); if (this.new) { x[j] = to; v[j] = 0 } v[j] = (v[j] + (to - x[j]) * w * w * dt) * e; x[j] += v[j] * dt }
       const D = Math.PI / 180, ab = Math.max(6, x[0]) * D, fl = x[1] * D, el = clamp(x[2], 6, 130) * D, tw = x[3] * D, so = Math.sin(ab), co = Math.cos(ab), sf = Math.sin(fl), cf = Math.cos(fl)

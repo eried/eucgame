@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu'
 import * as R from './road.js'
 import { SUN, sunDir } from './sky.js'
 import { attribute, cameraPosition, cameraWorldMatrix, cameraProjectionMatrix, screenSize, cross, normalize, uniform, fract, positionGeometry, positionWorld, Fn, vec2, vec3, float, uv, length, dot, pow, sin, cos, max, min, texture, smoothstep, step, saturate, mix, varying } from 'three/tsl'
-const N = 420, FAR = [3, 7, 13, 22, 36, 58, 90, 140]
+const N = 560, FAR = [3, 7, 13, 22, 36, 58, 90, 140]
 /** is this spot in the sun, or behind a hill? 13 microseconds */
 export const inSun = (x, y, z) => { for (const t of FAR) if (R.height(x + SUN.x * t, z + SUN.z * t) > y + SUN.y * t) return 0; return 1 }
 const quad = n => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0]), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2)); g.setIndex([0, 1, 2, 0, 2, 3]); g.instanceCount = n; return g }
@@ -31,6 +31,11 @@ export class Fx {
     for (; e.n >= 1; e.n--) { const b = Math.random() * dt; this.add(0, x - vx * b + r() * .15, y + .04, z - vz * b + r() * .15, vx * pull + r() * 1.3, .25 + Math.random() * .7, vz * pull + r() * 1.3, (.6 + Math.random() * .9) * life, .14 * s, (.7 + Math.random() * .8) * s, o, e.lit, y) }
   }
   dust(x, y, z, n, v = 1, s = 1) { const o = Math.abs(R.project(x, z).lat) < R.HALF ? .10 : .32, lit = inSun(x, y + .4, z), r = () => Math.random() - .5; for (let i = 0; i < n; i++) this.add(0, x + r() * .3, y + .05, z + r() * .3, r() * 2.4 * v, .4 + Math.random() * v, r() * 2.4 * v, .5 + Math.random() * .9, .12 * s, (.7 + Math.random()) * s, o, lit, y) }
+  /** something heavy comes down hard: a low ring of dust runs outward and a slow cloud stays behind. v: how hard, m/s, k: how much, vx, vz: where the thing is going */
+  cloud(x, y, z, v, k, vx = 0, vz = 0) {
+    const road = Math.abs(R.project(x, z).lat) < R.HALF, h = Math.min(1, v / 6), n = Math.round((10 + 30 * h) * k), o = road ? .20 + .14 * h : .42 + .2 * h, lit = inSun(x, y + .4, z), r = () => Math.random() - .5
+    for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, low = i % 3, s = (low ? 1.6 + 3.4 * h : .5) * (.5 + Math.random()), c = .25 + Math.random() * .3; this.add(0, x + Math.cos(a) * .15, y + .05 + Math.random() * .1, z + Math.sin(a) * .15, Math.cos(a) * s + vx * c, low ? .25 + Math.random() * .7 : .8 + Math.random() * (1 + 2.2 * h), Math.sin(a) * s + vz * c, (low ? .8 : 1.3) + Math.random() * 1.3, .16, (low ? .9 : 1.3) + Math.random() * (.7 + 1.1 * h), o * (.6 + .6 * Math.random()), lit, y) }
+  }
   /** metal on tarmac: a fan that keeps a part of the speed, bounces and cools */
   sparks(e, x, y, z, vx, vz, rate, dt, side = 0, g = y) { e.k = (e.k || 0) + rate * dt; if (e.k >= 1) { this.h.position.set(x, g + .02, z); this.hot.value = (.5 + Math.random() * .5) * (inSun(x, g + .4, z) ? .15 : .8) } const l = Math.hypot(vx, vz) || 1, r = () => Math.random() - .5; for (; e.k >= 1; e.k--) { const f = .3 + Math.random() * .6, q = r() * 3 + side * (1 + Math.random() * 2), b = Math.random() * dt; this.add(1, x - vx * b, y + .02, z - vz * b, vx * f - vz / l * q, .4 + Math.random() ** 2 * 3.4, vz * f + vx / l * q, .12 + Math.random() ** 2 * .6, .005 + Math.random() * .006, .003, 1, 1, g) } }
   step(dt) {

@@ -1,4 +1,4 @@
-// Rides without a screen: a lap in traffic on each wheel, a lap on a keyboard, then every way to crash. One part: npm test laps | laps v14 | keys | cutout ...
+// Rides without a screen: a lap in traffic on each wheel, a lap on a keyboard, then every way to crash. One part: npm test laps | laps v14 | rival | keys | cutout ...
 import { readFileSync } from 'node:fs'
 globalThis.self ??= globalThis
 const THREE = await import('three/webgpu'), R = await import('../src/road.js'), { Ride, Pilot } = await import('../src/euc.js'), { Ragdoll } = await import('../src/ragdoll.js'), { Poser } = await import('../src/rider.js'), { Traffic } = await import('../src/traffic.js'), { keySteer } = await import('../src/input.js'), { CASES } = await import('../src/tour.js')
@@ -15,6 +15,12 @@ if (!only || only === 'laps') for (const w in specs) if (!one || one === w) for 
   check(!r.crash && off < 1, `lap ${w} ${k + 1}`, `${time.toFixed(1)} s, top ${top.toFixed(1)} mph, load ${load.toFixed(2)}, wobble ${wob.toFixed(2)}, off road ${off.toFixed(1)} s, battery ${(r.soc * 100).toFixed(0)}%` + (r.crash ? `, crash: ${r.crash.why} at ${r.dist | 0} m, lat ${r.lat.toFixed(1)}, ${r.mph | 0} mph${r.crash.c ? `, car dir ${r.crash.c.dir} lat ${r.crash.c.lat.toFixed(1)} v ${r.crash.c.v.toFixed(1)}` : ''}` : ''))
 }
 
+// the rival of this track, riding the way that rider rides
+if (!only || only === 'rival') { const { TRACKS } = await import('../src/tracks.js'), { RIVALS } = await import('../src/rivals.js'), who = TRACKS.find(t => t.id === R.TRACK).rival, he = RIVALS[who]
+  for (let k = 0; k < 6; k++) { const r = new Ride(specs[he.wheel]), p = new Pilot({ skill: .6 + .048 * k, lane: R.LANE * .55 }), t = new Traffic(new THREE.Scene(), R.PLACE.cars); p.line = he.line; for (let i = 0; i < k * 11; i++) t.r(); r.reset(60, R.LANE * .3); t.reset(60, true); let time = 0, off = 0, lean = 0, wob = 0
+    for (; r.dist < R.LENGTH && time < 500 && !r.crash; time += dt) { const inp = p.drive(r, dt, t.cars); t.step(dt, r, [], false); r.step(dt, inp); const c = t.hit(r); if (c && !r.crash) r.fall('car', { cv: new THREE.Vector3(c.vx, 0, c.vz), c }); if (Math.abs(r.lat) > R.HALF) off += dt; if (Math.abs(R.frame(r.s).curv) < .001) lean = Math.max(lean, Math.abs(r.roll)); wob = Math.max(wob, r.wobble) }
+    check(!r.crash && off < 1 && time < 500, `${who} ${k + 1}`, `${time.toFixed(1)} s, off road ${off.toFixed(1)} s, leans ${(lean * 57.3).toFixed(0)} degrees on a straight, wobble ${wob.toFixed(2)}${r.crash ? ', crash: ' + r.crash.why + ' at ' + (r.dist | 0) + ' m' : ''}`) } }
+
 // a person on a keyboard: keys are on or off, and 0.15 s late
 if (!only || only === 'keys') for (const w in specs) {
   const r = new Ride(specs[w]), p = new Pilot({ skill: .5, top: Math.min(55, specs[w].topMph * .8), ahead: 1.25 }), late = []; r.reset(60); let t = 0, off = 0, key = { punch: 0, brake: 0, steer: 0 }
@@ -22,7 +28,7 @@ if (!only || only === 'keys') for (const w in specs) {
   check(!r.crash && off < 4 && t < 600, 'keys ' + w, `${t.toFixed(1)} s, off road ${off.toFixed(1)} s${r.crash ? ', crash: ' + r.crash.why + ' at ' + (r.dist | 0) + ' m, ' + (r.mph | 0) + ' mph' : ''}`)
 }
 
-if (only !== 'laps' && only !== 'keys') for (const k in CASES) {
+if (only !== 'laps' && only !== 'rival' && only !== 'keys') for (const k in CASES) {
   if (only && only !== k) continue
   const { wheel: w, s, v, f, lat = R.LANE, cars } = CASES[k], r = new Ride(specs[w]), p = new Pilot({ skill: .8, lane: k === 'scrape' ? R.LANE : lat, calm: false }), po = new Poser(), T = cars ? new Traffic(new THREE.Scene(), 7) : null; r.reset(s, lat, v); T?.reset(s); let t = 0
   for (; !r.crash && t < 60; t += dt) { r.step(dt, f(r, t, p.drive(r, dt, []))); if (Math.round(t / dt) % 2) { po.update(r, 1 / 60); T?.step(1 / 60, r, [], false) } const c = T?.hit(r); if (c && !r.crash) r.fall('car', { cv: new THREE.Vector3(c.vx, 0, c.vz), c }) }

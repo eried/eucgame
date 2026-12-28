@@ -66,7 +66,8 @@ export const lights = () => {
 export function pedal(k, y, x0, x1, { up = .10, stud = steel, mt = black, half = .118 } = {}) {
   const w = x1 - x0, P = [[0, -.075], [.028, -half], [w * .80, -half * .93], [w, -half * .55], [w, half * .55], [w * .80, half * .93], [.028, half], [0, .075]], h = (a, b) => [[w * .22, a * half], [w * .72, a * half], [w * .86, b * half], [w * .5, b * half], [w * .22, (a * .4 + b * .6) * half]]
   const holes = [h(-.86, -.40), h(.86, .40).reverse(), [[w * .30, -.030], [w * .88, -.036], [w * .88, .036], [w * .30, .030]]], studs = [[.12, -.8], [.5, -.92], [.8, -.84], [.95, -.45], [.95, 0], [.95, .45], [.8, .84], [.5, .92], [.12, .8], [.5, -.34], [.5, .34], [.15, -.3], [.15, .3]]
-  k.both(mt(), s => { const g = deck(P, -.012, 0, .003, .010, holes).rotateZ(up).translate(x0, y, 0); return s > 0 ? g : mirror(g) }); k.both(mt(), s => rbox(.036, .034, .11, .005, s * (x0 - .004), y - .018, 0)); for (const [a, b] of studs) k.both(stud(), s => { const g = new THREE.CylinderGeometry(.0026, .0034, .009, 6).translate(a * w, .003, b * half).rotateZ(up).translate(x0, y, 0); return s > 0 ? g : mirror(g) })
+  const [R, L] = (k.fold = { x: x0, y, most: 1.42 - up, sides: [new Kit(), new Kit()] }).sides, both = (m, f) => { R.add(m, f(1)); L.add(m, f(-1)) }     // they fold up round the hinge
+  both(mt(), s => { const g = deck(P, -.012, 0, .003, .010, holes).rotateZ(up).translate(x0, y, 0); return s > 0 ? g : mirror(g) }); k.both(mt(), s => rbox(.036, .034, .11, .005, s * (x0 - .004), y - .018, 0)); for (const [a, b] of studs) both(stud(), s => { const g = new THREE.CylinderGeometry(.0026, .0034, .009, 6).translate(a * w, .003, b * half).rotateZ(up).translate(x0, y, 0); return s > 0 ? g : mirror(g) })
 }
 /** the other side of a piece */
 export const mirror = g => { const n = (g.index ? g.toNonIndexed() : g).applyMatrix4(new THREE.Matrix4().makeScale(-1, 1, 1)); return flip(n) }
