@@ -10,8 +10,8 @@ const HELMET = [`<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#4b525d
   `<svg viewBox="4 2 46 46" aria-hidden="true"><path fill="#1c62d2" d="M6.5 24C6 14.5 12.5 7.5 21.5 7.5 28 7.5 32.5 10.5 34.5 15.5V28L41 32.5C43 34.5 42.5 39 40 41.5L34 42.5C29.5 40.5 26.5 37 21 36.5L11.5 36C8.5 32.5 6.8 28.5 6.5 24Z"/><path fill="#f5c21a" d="M7 27.5L17.5 27 20.8 36.5 11.5 36C9.3 33.5 7.7 30.5 7 27.5Z"/><path fill="#f08c14" d="M21 27.5L34.5 27.5 41 32.5C43 34.5 42.5 39 40 41.5L36.5 42C33 37 28 33.5 21.8 31.5Z"/><path fill="#0d0f15" d="M6.5 22.5C12 22.5 18 21.7 22 20.5L24.5 16.5H37V27.5L34 30.5H26L22 26.5C17 27.3 12 27.7 7 27.7Z"/><path fill="#38a0ff" d="M26.7 18.5H37V26L33.5 28.6H27.8L25 25.7Z"/><path fill="#fff" opacity=".5" d="M29 18.5H32L29.2 27 27 25.5Z"/><path fill="#0d0f15" d="M23 20L13 11.5 30 15.5 48.5 16.2 47.5 18.5 31 18.3Z"/><path fill="#3a84f5" d="M13 11.5C17.5 5.5 24.5 5 30.5 7.5L48.5 16.2 30 15.8 23 17.7Z"/></svg>`], helmet = gio => HELMET[+!!gio]
 
 export class Board {
-  /** box: where it is drawn. mem: get(key) and put(object), what the browser remembers. name: a wheel's id -> its name. track: laps on another road do not count */
-  constructor(box, mem, { name, track, phone, chime }) { Object.assign(this, { box, mem, name, track, phone, chime, one: true, wheel: '', now: null, far: {}, sent: {} }); document.addEventListener('visibilitychange', () => document.hidden || this.poll()) }   // back from the app: ask at once
+  /** box: where it is drawn. mem: get(key) and put(object), what the browser remembers. name: a wheel's id -> its name. track: its number on EUC Stats, rival: { name, wheel } who rides here. mem holds only this track's laps, see scores.js */
+  constructor(box, mem, { name, track, rival, phone, chime }) { Object.assign(this, { box, mem, name, track, rival, phone, chime, one: true, wheel: '', now: null, far: {}, sent: {} }); document.addEventListener('visibilitychange', () => document.hidden || this.poll()) }   // back from the app: ask at once
   /** a finished lap: { wheel, t, falls, splits, gio: his time } */
   lap(l) {
     const laps = this.mem.get('laps') || {}, gio = this.mem.get('gio') || {}, mine = [...laps[l.wheel] || [], [+l.t.toFixed(2), l.falls, Math.floor(Date.now() / 864e5)]].sort((a, b) => a[0] - b[0]).slice(0, KEEP)
@@ -60,7 +60,7 @@ export class Board {
       return l.sort((a, b) => a.t - b.t).map(e => ({ ...e, now: e.me }))
     }
     const l = w ? (laps[w] || []).map(([t, falls, d]) => ({ me: true, name: 'You', t, falls, note: day(d) })) : Object.entries(laps).map(([k, [[t, falls]]]) => ({ me: true, name: 'You', t, falls, wheel: k })), g = w ? gio[w] : Math.min(...Object.values(gio))
-    if (g < 1e9) l.push({ gio: true, name: 'Gio', t: g, wheel: 'p6', note: 'P6' }); l.sort((a, b) => a.t - b.t); const at = l.findIndex(e => e.me && n && e.t === n.t && (w || e.wheel === n.wheel)); if (at >= 0) l[at].now = true; return l
+    if (g < 1e9) l.push({ gio: true, name: this.rival.name, t: g, wheel: this.rival.wheel, note: this.name(this.rival.wheel) }); l.sort((a, b) => a.t - b.t); const at = l.findIndex(e => e.me && n && e.t === n.t && (w || e.wheel === n.wheel)); if (at >= 0) l[at].now = true; return l
   }
   face(e) {
     const i = el('i', 'av'); if (e.gio || (e.me && !e.has_avatar)) { i.innerHTML = helmet(e.gio); return i }
