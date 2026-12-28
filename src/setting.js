@@ -70,7 +70,7 @@ export function makeSetting(scene, cells, solid, all) {
     const T = [facing(TOWN[0] - 60, R.HALF + 2.6, -1), facing(TOWN[1] - 20, -R.HALF - 2.6, 1)]; put(T, [{ geo: new THREE.PlaneGeometry(2.3, .75).translate(0, 2.05, .035), mat: sign('Warszawa', '#0b6b3a', '#f4f4ee', 170, 1024, 334) }, { geo: join([box(.06, 2.4, .06, -.8), box(.06, 2.4, .06, .8), box(2.3, .75, .03, 0, 1.68)]), mat: grey }], { reach: 300 }); for (const p of T) solid.push({ x: p.x, z: p.z, r: .5, kind: 'tree' })
     // the Palace of Culture, 237 m high, seen over the roofs
     const stone = facade({ bay: 3.4, storey: 3.9, wide: .40, tall: .62, sill: .2, tones: [0xb6aa92, 0xb6aa92, 0xaea188] }), P = [box(118, 34, 84), box(58, 62, 58), box(42, 140, 42), box(34, 162, 34), box(24, 178, 24), box(14, 190, 14)]; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) P.push(box(12, 48, 12, a * 53, 0, b * 36), box(6, 58, 6, a * 53, 0, b * 36), box(9, 150, 9, a * 18.5, 0, b * 18.5))
-    const x = -60, z = 90, far = { x, z, y: R.height(x, z) - 1.5, r: .5, s: .55 }; put([far], [{ geo: join(P), mat: stone }, { geo: join([new THREE.ConeGeometry(5, 26, 8).translate(0, 203, 0), new THREE.CylinderGeometry(.5, 1.2, 26, 6).translate(0, 224, 0)]), mat: grey }], { reach: 4000 })
+    const x = -440, z = -418, far = { x, z, y: R.height(x, z) - 1.5, r: Math.PI / 2, s: .7 }; put([far], [{ geo: join(P), mat: stone }, { geo: join([new THREE.ConeGeometry(5, 26, 8).translate(0, 203, 0), new THREE.CylinderGeometry(.5, 1.2, 26, 6).translate(0, 224, 0)]), mat: grey }], { reach: 4000 })
   }
 
   if (KIND === 'circuit') {
