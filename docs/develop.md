@@ -43,6 +43,6 @@ A gamepad works too. Esc or the phone's back key opens the small menu: ride on, 
 
 ## Stable and nightly
 
-`main` is the game at https://eucgame.ried.no. The working branch is the test page at https://eucgame.ried.no/nightly/, new after every push (`npm run build -- --mode nightly`). Nightly has its own memory in the browser, sends no laps to EUC Stats, and lets you choose the rival.
+`main` is the game at https://eucgame.ried.no. The working branch is the test page at https://eucgame.ried.no/nightly/, new after every push (`npm run build -- --mode nightly`). Nightly has its own memory in the browser, and sends no laps to EUC Stats. Every track has one fixed rival (`src/tracks.js`); `?rival=landy` shows another one, and nothing is recorded then.
 
 A release: run all checks (`npm test`, `npm run check`), then bring `main` up to the working branch. The site is built from both branches on every push, see `.github/workflows/pages.yml`.

@@ -1,6 +1,6 @@
 // The riders you race. Every track gets one of its own. Real people, each in the gear they ride in, all with their yes.
 // look: LOOKS in rider.js, wheel: wheels.json, paint: colours of the wheel's parts (names in kit.js), build: body size, only for the picture, style: how the arms go ('hero': one fist ahead, 'carve': both arms reach into the bend, 'low': a hand near the ground)
-// Only Gio races for now; the others are previews (?rival=landy) and nothing is recorded then. Wheels and builds: picked by Erwin, 28 Dec 2026
+// Only Gio's track can be ridden now; the others are previews (?rival=landy) and nothing is recorded then. Wheels and builds: picked by Erwin, 28 Dec 2026
 export const RIVALS = {
   gio: { name: 'Gio', wheel: 'p6', livery: 'gio', style: 'hero', voice: 'assets/voice/gio.json' },
   landy: { name: 'Landy', wheel: 'extreme', style: 'carve', voice: 'assets/voice/landy.json' },
