@@ -11,3 +11,7 @@ export const WHEEL_CAMERA = true
 
 /** chance: about one short fall in five, up to twice that when the wheel jumps around more than you. slow: up to this speed a fall counts as short, m/s */
 export const WHEELCAM = { chance: .2, slow: 9 }
+
+/** The big one: a fast crash, you stop right there and the wheel goes on alone. The camera cuts to the wheel in slow motion, bouncing and throwing sparks.
+ *  from: only above this speed, m/s (10 = 22 mph). often: how many of these crashes show it, 0 to 1, never two in a row. speed: 1 is real time. hold: real seconds */
+export const WHEELFILM = { from: 10, often: .65, speed: .28, hold: 3 }
