@@ -1,5 +1,8 @@
 // Switches to change by hand. Save, build, done.
 
+/** the test page, eucgame.ried.no/nightly/: its own memory, nothing goes to EUC Stats, any rival */
+export const NIGHTLY = import.meta.env?.MODE === 'nightly', STORE = NIGHTLY ? 'euc-nightly' : 'euc'
+
 /** Slow motion with a whoosh and a deep drone when you crash. false: crashes look and sound as before */
 export const CRASH_SLOWMO = true
 

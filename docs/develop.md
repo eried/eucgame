@@ -40,3 +40,9 @@ A gamepad works too. Esc or the phone's back key opens the small menu: ride on, 
 - `npm run assets`: rebuilds `public/assets` from polyhaven.com. Needs Playwright for the plants. `tools/pack-low.mjs` makes the half-size set phones load.
 - `tools/hear.cjs`: records the game's sound to a WAV file, for checking it without speakers.
 - `src/settings.js`: switches to change by hand, such as slow motion in a crash.
+
+## Stable and nightly
+
+`main` is the game at https://eucgame.ried.no. The working branch is the test page at https://eucgame.ried.no/nightly/, new after every push (`npm run build -- --mode nightly`). Nightly has its own memory in the browser, sends no laps to EUC Stats, and lets you choose the rival.
+
+A release: run all checks (`npm test`, `npm run check`), then bring `main` up to the working branch. The site is built from both branches on every push, see `.github/workflows/pages.yml`.

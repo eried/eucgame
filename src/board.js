@@ -1,4 +1,5 @@
 // After a lap: a podium and a list, like on EUC Stats. Laps are kept on this device. With the crew pass (one scan with EUC Planet) the best ones also go to EUC Stats, where everybody's laps are.
+import { NIGHTLY } from './settings.js'
 const API = import.meta.env?.DEV && new URLSearchParams(location.search).get('api') || 'https://eucstats.ried.no/api/v1/game', SITE = new URL(API).origin, KEEP = 10
 /** 252.37 -> 4:12.3 */
 export const clock = t => `${Math.floor(t / 60)}:${(Math.floor(t * 10 + 1e-6) / 10 % 60).toFixed(1).padStart(4, '0')}`
@@ -32,7 +33,7 @@ export class Board {
   async load() { const at = Date.now(); if (this.off > at) return; try { const w = this.wheel, list = k => this.ask(`/board?track=${this.track}${k && '&wheel=' + k}`), one = await list(w); this.far = { [w]: one.entries, '': (await list('')).entries } } catch { this.off = at + 6e4; this.far = {} } }
   /** sends the best lap of every wheel that EUC Stats does not have yet */
   async send() {
-    const pass = this.mem.get('pass'), laps = this.mem.get('laps') || {}; if (!pass) return
+    const pass = this.mem.get('pass'), laps = this.mem.get('laps') || {}; if (!pass || NIGHTLY) return
     const todo = Object.keys(laps).filter(w => !(this.sent[w] <= laps[w][0][0])).map(w => ({ wheel: w, time_ms: Math.round(laps[w][0][0] * 1000), falls: laps[w][0][1], splits: (this.mem.get('split_' + w) || []).slice(1).map(t => Math.round(t * 1000)) })); if (!todo.length) return
     try { const a = await this.ask('/laps', { track: this.track, laps: todo }, pass.key); for (const l of todo) if (!a.refused?.[l.wheel]) this.sent[l.wheel] = l.time_ms / 1000 } catch (e) { if (e.status === 401) this.mem.put({ pass: undefined }) }
   }
@@ -81,7 +82,7 @@ export class Board {
   }
   /** below the list: the crew pass */
   foot(far) {
-    const p = this.mem.get('pass'), best = (this.mem.get('laps') || {})[this.wheel]?.[0], ok = !best || this.sent[this.wheel] <= best[0]; if (!far) return null
+    const p = this.mem.get('pass'), best = (this.mem.get('laps') || {})[this.wheel]?.[0], ok = !best || this.sent[this.wheel] <= best[0]; if (NIGHTLY) return el('p', 'pass', 'Test version: your laps stay on this device'); if (!far) return null
     return p ? el('p', 'pass', el('span', '', ok ? 'Submitted as ' : this.busy ? 'Submitting as ' : 'Not submitted for ', el('b', '', p.name || 'Rider')), !ok && !this.busy && button('link', 'Try again', () => this.sync()), button('link', 'Sign out', () => this.out())) : el('div', 'pass', button('save', 'Submit score with Crew Pass', () => this.pair()))
   }
   /** the crew pass on its own in the middle, like on EUC Stats: the code to scan is also the link to the app */
