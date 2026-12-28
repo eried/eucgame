@@ -212,4 +212,15 @@ function mten(sp) {
   return { body: k, tire: { rim: .60, hub: .52 }, glow, axle: new Kit(), shocks: [] }
 }
 
-export const BODIES = { v14, p6, extreme, oryx, blitz, panther, lynx, aeon, apex, sherman, s22, mten }
+/** SV168: carbon monocoque, aluminium arch, Fastace in the tail. Silhouette is a stand-in from the published sizes, not a photo trace */
+function sv168(sp) {
+  const { head, tail, glow } = lights(), k = new Kit(), py = sp.pedal.height + sp.sag, shell = [[-.22, .58], [-.24, .42], [-.20, .22], [-.12, .16], [.14, .16], [.22, .28], [.24, .48], [.16, .62], [-.08, .64]]
+  k.both(carbon(), s => plate(shell, s * .048, s * .100, .008, .014)); k.both(alu(), s => plate([[-.18, .56], [-.16, .60], [.12, .58], [.16, .46], [.08, .42], [-.14, .44]], s * .096, s * .104, .003, .006))
+  k.add(carbon(), deck([[-.10, -.16], [.10, -.16], [.12, .12], [-.12, .12]], .60, .64, .006, .010)); k.add(alu(), bar(.62, -.14, .012, .150), bar(.60, .18, .012, .120))
+  k.add(dark(), rbox(.09, .05, .03, .008, 0, .58, -.18)); k.add(head, rbox(.06, .03, .008, .004, 0, .58, -.198)); k.add(tail, rbox(.08, .012, .006, .002, 0, .60, .20))
+  k.both(pad(), s => plate([[-.16, .48], [-.12, .50], [-.04, .40], [-.06, .32], [-.14, .34]], s * .100, s * .148, .012, .016)); k.both(pad(), s => plate([[.02, .48], [.10, .50], [.14, .40], [.08, .32], [.02, .34]], s * .100, s * .148, .012, .016))
+  k.both(black(), s => rbox(.028, .040, .20, .005, s * .082, .20, 0)); pedal(k, py, .108, .240, { up: .12, stud: alu })
+  return { body: k, tire: { rim: .72, hub: .52, spokes: 10, line: { color: 0xc4b49a } }, glow, axle: slider(sp, .52, .064, .012, alu).add(carbon(), guard(sp.tire.radius + .012, sp.tire.radius, 24, 70, .100), guard(sp.tire.radius + .012, sp.tire.radius, 112, 150, .096)), shocks: [shock([0, .58, .12], [0, .42, .16], { coil: alu, r: .022, wire: .004, turns: 7, cap: alu })] }
+}
+
+export const BODIES = { v14, sv168, p6, extreme, oryx, blitz, panther, lynx, aeon, apex, sherman, s22, mten }
