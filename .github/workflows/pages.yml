@@ -1,9 +1,8 @@
 name: Pages
-# Publishes the fork so the SV168 build can be opened without a local checkout.
 
 on:
   push:
-    branches: [main, sv168, agentic/compassionate-wright-cwv1c6]
+    branches: [main, agentic/compassionate-wright-cwv1c6]
   workflow_dispatch:
 
 permissions:

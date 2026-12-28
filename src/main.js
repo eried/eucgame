@@ -144,7 +144,7 @@ function start(s = START, lat, v, heading) { board.hide(); me.mark.clear(); foe.
 /** get up where you fell, on the lane */
 function again() { if (S.mode === 'done') { if (S.t < .6) return; return start() } const d = me.ride.dist, soc = me.ride.soc, s = me.ride.s; me.ride.reset(s, R.LANE, 5); me.ride.dist = d; me.ride.soc = soc; const f = foe.ride; if (f.dist - d > 40 && !f.crash) { const fd = d + 40, fs = f.soc; f.reset((s + 40) % R.N, R.LANE * .5, 9); f.dist = fd; f.soc = fs } me.doll = null; me.mesh.wash(.6); me.poser = new Poser(); for (let i = 0; i < 30; i++) me.poser.update(me.ride, 1 / 60); traffic.reset(s, true); S.suck = null; S.mode = 'ride'; S.slow = 1; S.clock += 3; S.cam.hard = true; mode(''); $('end').hidden = true; canvas.focus(); say(''); note('+3 S', '#FFA726', 1.8) }
 input.on.key = c => {
-  if (c === 'KeyC' && S.mode !== 'menu') { S.eye = !S.eye; S.cam.hard = true; return } if (c === 'KeyF') meter?.toggle(); if (c === 'KeyU') { units = units === 'mph' ? 'km/h' : 'mph'; keep({ units }); if (app) app.dirty = true } if (!ready) return; if (board.sign) return c === 'Escape' && board.back()
+  if (c === 'KeyF') meter?.toggle(); if (c === 'KeyU') { units = units === 'mph' ? 'km/h' : 'mph'; keep({ units }); if (app) app.dirty = true } if (!ready) return; if (board.sign) return c === 'Escape' && board.back()
   if (S.mode === 'menu') return $('end').hidden ? app.key(c) : c === 'Escape' && shut()
   else if ((S.mode === 'crash' && !$('end').hidden && settled()) || (S.mode === 'done' && S.t > 1.4)) { if (c === 'Enter' || c === 'Space') again() } if (c === 'KeyR' && S.mode !== 'menu') { pause(false); start() } if ((c === 'Escape' || c === 'KeyP') && S.mode === 'ride' && S.intro >= 1) return pause(!S.paused); if (c === 'KeyN' || c === 'Escape') toMenu()
 }
@@ -343,16 +343,6 @@ function room(c, x, z, me, dt) {
 }
 function look(dt) {
   const c = S.cam, r = me.ride; c.shake = Math.max(0, c.shake - dt * 1.8)
-  const eyes = S.eye && !me.doll && S.intro >= 1 && S.mode !== 'menu'
-  for (const m of me.mesh?.meshes || []) if (m.name === 'helmet' || m.name === 'visor') m.visible = !eyes
-  if (eyes) {
-    const head = me.mesh.bones[2]; head.updateWorldMatrix(true, false); head.getWorldPosition(tmp)
-    const sx = Math.sin(r.heading), sz = -Math.cos(r.heading); tmp.x += sx * .08; tmp.z += sz * .08; tmp.y += .05
-    camera.position.copy(tmp); tmp2.set(tmp.x + sx * 14, tmp.y - .42 - .2 * Math.max(0, -r.lean), tmp.z + sz * 14)
-    camera.up.set(0, 1, 0); camera.lookAt(tmp2); camera.rotateZ(clamp(-r.roll * .4, -.4, .4))
-    if (camera.fov !== 78 || camera.near !== .06) { camera.fov = 78; camera.near = .06; camera.updateProjectionMatrix() }
-    c.mode = 'eye'; return
-  }
   let near = .12
   if (S.mode === 'menu' || S.intro < 1) { // a little in front of the rider's eyes, the phone fits the window
     const t = performance.now() * .001, flat = low(), d = flat ? .150 : Math.max(.268, .0830 / (.689 * innerWidth / innerHeight)), q = Yq.setFromAxisAngle(UPV, -r.heading), lx = c.lx = damp(c.lx || 0, look2.x, 3, dt), ly = c.ly = damp(c.ly || 0, look2.y, 3, dt)
