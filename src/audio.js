@@ -5,6 +5,8 @@ import { bake, echo, HITS, PART, SR, GSR, LEN } from './bake.js'
 const dB = x => Math.pow(10, x / 20), rnd = (a, b) => a + Math.random() * (b - a)
 /** level of every layer in dB: the one place to balance the game */
 const MIX = { wind: -5.5, rush: -8, tyre: -13.5, knob: -31, dirt: -13, motor: -22, car: -6, scrape: -11, grind: -13, hit: 6, ui: -18, eve: -15, echo: -4 }
+/** the music: the two that go round and round (where the loop ends, s), and how loud, dB */
+const LOOP = { menu: 15.9171, close: 6.9767 }, LOUD = { menu: -15 }
 export class Sound {
   /** the baking needs no permission: a worker does it while the page loads */
   constructor() { this.raw = null; try { const w = new Worker(new URL('./bake.js', import.meta.url), { type: 'module' }); w.onmessage = e => { this.raw = e.data; w.terminate() }; w.onerror = () => w.terminate(); w.postMessage(0) } catch { /* start() bakes */ } }
@@ -123,15 +125,15 @@ export class Sound {
   /** short music for the big moments. on: the player wants it. The files are fetched only then */
   score(on) {
     this.scored = on; if (!on) this.still(); if (!on || !this.c || this.cues) return; this.cues = {}
-    for (const k of ['start', 'pass', 'crash', 'won']) fetch(`assets/music/${k}.mp3`).then(r => r.arrayBuffer()).then(b => this.c.decodeAudioData(b)).then(b => { this.cues[k] = b; if (this.due?.k === k && this.c.currentTime < this.due.t) this.cue(k) }).catch(() => {})
+    for (const k of ['menu', 'start', 'pass', 'passed', 'crash', 'close', 'won', 'lost', 'best']) fetch(`assets/music/${k}.mp3`).then(r => r.arrayBuffer()).then(b => this.c.decodeAudioData(b)).then(b => { this.cues[k] = b; if (this.due?.k === k && this.c.currentTime < this.due.t) this.cue(k) }).catch(() => {})
   }
-  /** wait: seconds from now. rest: seconds before the same one may play again */
+  /** menu and close play until something else does or still() ends them, so asking again is harmless. wait: seconds from now. rest: seconds before the same one may play again */
   cue(k, wait = 0, rest = 0) {
-    this.due = null; const c = this.c; if (!c || !this.scored) return; const t = c.currentTime, b = this.cues?.[k]; if (!b) { this.due = { k, t: t + 1.5 }; return } if (rest && t < (this.played?.[k] ?? -99) + rest) return; (this.played ||= {})[k] = t; this.still()
-    const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; g.gain.value = dB(-7); s.connect(g).connect(this.out); s.start(t + wait); s.onended = () => g.disconnect(); this.song = { s, g }
+    this.due = null; const c = this.c; if (!c || !this.scored || (LOOP[k] && this.song?.k === k)) return; const t = c.currentTime, b = this.cues?.[k]; if (!b) { this.still(); this.due = { k, t: LOOP[k] ? Infinity : t + 1.5 }; return } if (rest && t < (this.played?.[k] ?? -99) + rest) return; (this.played ||= {})[k] = t; this.still()
+    const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; if (LOOP[k]) { s.loop = true; s.loopStart = .1; s.loopEnd = LOOP[k] } g.gain.value = dB(LOUD[k] ?? -7); s.connect(g).connect(this.out); s.start(t + wait); s.onended = () => g.disconnect(); this.song = { s, g, k }
   }
-  /** the music fades out */
-  still() { const q = this.song; this.song = this.due = null; if (q) { const t = this.c.currentTime; q.g.gain.setTargetAtTime(0, t, .12); q.s.stop(t + .6) } }
+  /** the music fades out. k: only if it is this one */
+  still(k) { const q = this.song; if (k && q?.k !== k && this.due?.k !== k) return; this.song = this.due = null; if (q) { const t = this.c.currentTime; const f = k ? .5 : .12; q.g.gain.setTargetAtTime(0, t, f); q.s.stop(t + f * 5) } }
   /** a recorded line, heard through a helmet */
   clip(buffer, gain, pan = 0) { const c = this.c; if (!c) return; const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = buffer; f.type = 'lowpass'; f.frequency.value = 5200; g.gain.value = gain; p.pan.value = pan; s.connect(f).connect(g).connect(p).connect(this.out); s.start(); s.onended = () => p.disconnect(); return s }
   play(kind, gain, rate, cut, pan, at) {
