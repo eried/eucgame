@@ -3,6 +3,7 @@
 import * as THREE from 'three/webgpu'
 import { fract, Fn, fwidth, attribute, positionLocal, normalLocal, mx_noise_float, positionGeometry as pg, normalGeometry, vec2, vec3, vec4, float, mix, smoothstep, saturate, abs, texture, normalize, dot, step, length, max, min, normalView, cross, cameraViewMatrix, sin, varying, uniform, uniformArray, dFdx, dFdy, positionView, positionViewDirection, exp, atan, sign } from 'three/tsl'
 import { clamp, lerp, damp, smooth, noise, get } from './util.js'
+import { glasses, selfieStick } from './gear.js'
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), A = 40 * Math.PI / 180
 export const sa = Math.sin(A), ca = Math.cos(A), SH = .196, HU = .020 // shoulder half width, extra neck
@@ -52,7 +53,7 @@ export const SKIN = 0xb9917f, LOOKS = {
   gio: { main: 0x1560a8, trim: 0x15171b, light: 0xe9ebe6, stripe: 0xe8c51c, shell: 0x1560a8, crest: 0xe8c51c, sole: 0xe0640f, pants: 0x25272b, armor: 0x1b1d21, guard: 0xd4d7da, mx: true, gloss: .35, print: ['GIO', 'WHEEL IN MOTION'] },   // the one to beat, in the colours he rides in: blue and yellow
   landy: { main: 0x141518, trim: 0x1d1f23, light: 0x7a7e84, shell: 0xe4e6e8, crest: 0xe4e6e8, shirt: 0xd9dadb, sole: 0x4a3222, pants: 0x17181b, armor: 0x0d0e10, guard: 0x0c0d0f, gloss: .8 },   // white helmet, black armour over a white shirt, brown soles
   xan: { main: 0x16171a, trim: 0x1b1d20, light: 0x5c6066, ink: 0xc8202c, soft: true, shell: 0x121316, crest: 0xb5161d, sole: 0xd8d9da, pants: 0x17181b, armor: 0x121316, guard: 0x101113, gloss: .2, print: ['SEAL', 'ON A WHEEL'] },      // black hoodie with red letters, black and red helmet
-  wrongway: { main: 0x3a1418, trim: 0x15161a, light: 0x4a3a34, shirt: 0x17181b, soft: true, plaid: [0x14161b, 0xc9bda6], sole: 0xa9764a, pants: 0x2c4463, shell: 0xf0b90e, armor: 0x15171a, guard: 0x17191c, mx: { blue: 0xf0b90e, navy: 0x17181b, orange: 0x17181b, yellow: 0xf7d24a }, gloss: .1 },   // yellow full face helmet, checked shirt, jeans
+  wrongway: { main: 0x3a1418, trim: 0x15161a, light: 0x4a3a34, shirt: 0x17181b, soft: true, plaid: [0x14161b, 0xc9bda6], sole: 0xa9764a, pants: 0x2c4463, shell: 0xf0b90e, armor: 0x15171a, guard: 0x17191c, mx: { blue: 0xf0b90e, navy: 0x17181b, orange: 0x17181b, yellow: 0xf7d24a, glasses: {} }, stick: true, gloss: .1 },   // yellow full face helmet without goggles, glasses under it, checked shirt, jeans, films with a selfie stick
 }
 
 /** name and team across the back */
@@ -79,9 +80,10 @@ function motocross(k = {}) {
     c = mix(c, yellow, all(y.sub(1.651), z.negate().add(y.sub(1.60).mul(-.55)).add(-.018).add(.012), float(1.560).sub(y)))
     c = mix(c, navy, all(z.add(.125), e.negate().add(.052)))                                                                   // lower lip
     c = mix(c, orange, max(all(z.add(.038), e.sub(.030), y.sub(1.652)), all(z.add(.128).add(a.mul(.4)), e.sub(.056), y.sub(1.69)))); c = mix(c, blue, all(abs(side).sub(.017), abs(e.sub(.037)).sub(.010), z.add(.1)))
-    c = mix(c, black, max(all(a.sub(.018), abs(y.sub(1.583)).sub(.0065), z.add(.15)), all(float(1.717).sub(y), z.add(.095), y.sub(1.772)))); m.colorNode = mix(c, black.mul(.5), smoothstep(.35, .65, dark)); m.roughnessNode = mix(float(.30), float(.85), dark); m.clearcoatNode = dark.oneMinus(); add('mxshell', m) }
+    c = mix(c, black, max(all(a.sub(.018), abs(y.sub(1.583)).sub(.0065), z.add(.15)), all(float(1.717).sub(y), z.add(.095), y.sub(1.772)))); m.colorNode = mix(c, black.mul(.5), smoothstep(.35, .65, dark)); m.roughnessNode = mix(float(.30), float(.85), dark); m.clearcoatNode = dark.oneMinus(); if (k.glasses) { m.alphaTestNode = float(.5); m.opacityNode = float(1).sub(step(.5, dark).mul(step(a, .071)).mul(step(1.642, y)).mul(step(y, 1.745)).mul(step(z, -.03)).mul(step(-.114, z))) } add('mxshell', m) }     // the padding opens where the face is
   { const zf = a.div(.1).pow(2.4).mul(.017).sub(.254), W = mix(float(.116), float(.1255), smoothstep(-.235, -.10, z)), m = paint({ clearcoatRoughness: .12 }), arc = z.add(a.mul(a).mul(2.4)), rim = max(cut(z.sub(zf).sub(.030)), cut(W.sub(a).sub(.013))), crown = cut(float(-.052).sub(arc))
     const matt = max(max(rim, crown), smoothstep(.35, .65, dark)); m.colorNode = mix(mix(blue, black, matt), orange, min(cut(abs(arc.add(.004)).sub(.0016)), cut(a.sub(.092))).mul(dark.oneMinus())); m.roughnessNode = mix(float(.30), float(.52), matt); m.clearcoatNode = mix(float(.8), float(.12), matt); add('mxpeak', m) }
+  if (k.glasses) { for (const q of glasses(HU, k.glasses)) { q.position.set(-PARTS[2].a[0], -PARTS[2].a[1], -PARTS[2].a[2]); out.push(q) } return out }
   add('mxframe', new THREE.MeshStandardNodeMaterial({ color: 0x0d0e10, roughness: .62 }))
   { const m = new THREE.MeshPhysicalNodeMaterial({ metalness: 1, roughness: .07, clearcoat: 1, clearcoatRoughness: .02 }), f = saturate(dot(normalView, positionViewDirection)); m.colorNode = mix(C(0x7a2bd8), mix(C(0x1f9cff), C(0x0f2cff), smoothstep(.55, .95, f)), smoothstep(.15, .55, f)); add('mxlens', m) }       // a mirrored lens: blue, violet where you look along it
   { const m = new THREE.MeshStandardNodeMaterial({ roughness: .82 }), d = abs(y.sub(z.mul(.05)).sub(1.672)); m.colorNode = mix(C(0x101114), C(0x1c57b8), cut(abs(d.sub(.0125)).sub(.0016))); add('mxstrap', m) }
@@ -154,10 +156,17 @@ export function riderMaterials(T, look) {
   const metal = (paint, tone = look.armor ?? 0x1b1b1b) => { const m = new THREE.MeshPhysicalNodeMaterial({ metalness: 0, roughness: .5, clearcoat: 1 }), q = mx_noise_float(pg.mul(24)), st = smoothstep(.30, .55, mx_noise_float(pg.mul(vec3(260, 30, 260)).add(3))), scr = st.mul(smoothstep(-.1, .4, q).mul(.6).add(hitBy.mul(.9))).clamp(0, 1); m.colorNode = grime(mix(mix(C(tone), trim, paint.clamp()), vec3(.10, .095, .09), scr), smoothstep(.62, .20, pg.y).mul(.20).add(.01)); m.clearcoatRoughnessNode = q.mul(.08).add(.18).add(scr.mul(.3)); m.clearcoatNode = float(.30).mul(float(1).sub(hitBy.mul(.7))); return m }
   const ax = abs(pg.x), along = dot(vec2(ax.sub(SH), pg.y.sub(1.435)), vec2(sa, -ca))
   const S = new THREE.MeshPhysicalNodeMaterial({ roughness: .55, sheen: .3 }); { const fl = C(look.skin ?? SKIN), stub = smoothstep(1.52, 1.60, pg.y.sub(pg.z.mul(.5))).mul(step(pg.z, .05)); S.colorNode = mix(mix(fl, fl.mul(vec3(1.0, .76, .70)), mx_noise_float(pg.mul(38)).mul(.5).add(.15).clamp(0, 1)).mul(mix(vec3(1), vec3(.72, .74, .78), stub.mul(mx_noise_float(pg.mul(1500)).mul(.35).add(.65)))).mul(mx_noise_float(pg.mul(300)).mul(.06).add(1)), vec3(.022), smoothstep(1.495, 1.505, pg.y)); S.roughnessNode = mix(float(.55), float(.9), smoothstep(1.495, 1.505, pg.y)) }   // above the collar a black neck tube
+  if (look.mx?.glasses) { S.alphaTestNode = float(.5); S.opacityNode = float(1).sub(step(1.60, pg.y).mul(step(pg.z, -.02))) }      // room for a face
   const plates = metal(band(pg.y, 1.262, 1.300).mul(step(pg.z, 0)).add(band(ax, 0, .008).mul(step(0, pg.z)))), bracers = metal(band(along, .455, .485)), K = metal(band(pg.y, .572, .60), look.guard)
-  return { mx: look.mx && motocross(look.mx), air: { wind, blow, gust, mid }, dusty, soil, noLeft, jacket: J, pants: P, base: U, boots: B, gloves: G, helmet: look.mx ? null : H, visor: look.mx ? null : VI, guards: K, neck: S, plates: look.soft ? null : plates, bracers: look.soft ? null : bracers }
+  return { stick: look.stick && selfieStick(), mx: look.mx && motocross(look.mx), air: { wind, blow, gust, mid }, dusty, soil, noLeft, jacket: J, pants: P, base: U, boots: B, gloves: G, helmet: look.mx ? null : H, visor: look.mx ? null : VI, guards: K, neck: S, plates: look.soft ? null : plates, bracers: look.soft ? null : bracers }
 }
 
+/** the right hand closed round something as thick as a handle: the fingers bend once more at the knuckles */
+function fist(g0) {
+  const g = g0.clone(), p = g.attributes.position, n = g.attributes.normal, T = .080, B = -.002; for (let i = 0; i < p.count; i++) { const x = p.getX(i) - aR.c[0], y = p.getY(i) - aR.c[1]; if (p.getX(i) < 0) continue
+    const t = x * sa - y * ca, q = x * ca + y * sa, a = .95 * smooth(.070, .092, t); if (!a) continue; const s = Math.sin(a), c = Math.cos(a), turn = (u, v) => [u * c + v * s, v * c - u * s], back = (u, v) => [u * sa + v * ca, v * sa - u * ca], [u, v] = turn(t - T, q - B), [X, Y] = back(u + T, v + B), nx = n.getX(i), ny = n.getY(i), [NX, NY] = back(...turn(nx * sa - ny * ca, nx * ca + ny * sa)); p.setXY(i, X + aR.c[0], Y + aR.c[1]); n.setXY(i, NX, NY) }
+  return g
+}
 export class RiderMesh {
   /** build: { tall, wide }, 1 is the body as modelled. Only the picture changes, everybody rides and falls the same */
   constructor(scene, mats, build = {}) {
@@ -165,7 +174,8 @@ export class RiderMesh {
     this.bones = PARTS.map(p => { const b = new THREE.Bone(); b.position.set(...p.a); this.group.add(b); return b })
     for (const i of [...TWIST, ...WRIST]) { const b = new THREE.Bone(); this.group.add(b); this.bones.push(b) }
     const inv = [...PARTS, ...TWIST.map(e => PARTS[e[0]]), ...WRIST.map(a => ({ a }))].map(p => new THREE.Matrix4().makeTranslation(-p.a[0], -p.a[1], -p.a[2])), sk = new THREE.Skeleton(this.bones, inv), G = GEO
-    this.noLeft = mats.noLeft; this.air = mats.air; this.soil = mats.soil; this.dusty = mats.dusty; this.at = new THREE.Vector3(NaN, 0, 0); this.meshes = Object.keys(G).filter(k => mats[k]).map(k => { const m = new THREE.SkinnedMesh(G[k], mats[k]); m.name = k; m.bind(sk, new THREE.Matrix4()); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; this.group.add(m); return m }); if (mats.mx) this.bones[2].add(...mats.mx)
+    this.noLeft = mats.noLeft; this.air = mats.air; this.soil = mats.soil; this.dusty = mats.dusty; this.at = new THREE.Vector3(NaN, 0, 0); this.meshes = Object.keys(G).filter(k => mats[k]).map(k => { const m = new THREE.SkinnedMesh(k === 'gloves' && mats.stick ? fist(G[k]) : G[k], mats[k]); m.name = k; m.bind(sk, new THREE.Matrix4()); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; this.group.add(m); return m }); if (mats.mx) this.bones[2].add(...mats.mx)
+    if (mats.stick) { const o = mats.stick, palm = V(sa, -ca, 0), across = V(ca, sa, 0); o.position.copy(palm).multiplyScalar(.083).addScaledVector(across, -.031).add(V(0, 0, -.006)); o.quaternion.setFromUnitVectors(V(0, 1, 0), V(0, 0, -.94).addScaledVector(palm, .34).normalize()); this.bones[17].add(o) }        // through the right fist, out at the thumb
   }
   /** part i rubbed along something for d metres; n points from that thing to the body */
   dirty(i, n, d) { const s = this.soil[i], k = Math.min(1, d * .9); t1.copy(n).negate().applyQuaternion(qr.copy(this.bones[i].quaternion).invert()); s.x += (t1.x - s.x) * k; s.y += (t1.y - s.y) * k; s.z += (t1.z - s.z) * k; s.w = Math.min(.45, s.w + d * .07) }
@@ -195,9 +205,9 @@ function reach(a, c, l1, l2, pole, mid) {
   return mid.copy(a).addScaledVector(t1, x).addScaledVector(t2, h)
 }
 // arm shapes in degrees: out from the body, forward, elbow bend, forearm turned in, wrist bend toward the palm
-const REL = [20, -8, 42, 8, 5], FAST = [25, -20, 40, 14, 6], STOP = [40, 60, 10, 10, -14], IN = [46, 16, 20, 0, -10], OUT = [62, -20, 52, 22, -10], SUPER = [22, 98, 16, 38, -6], BACK = [27, -46, 16, -6, 10], REACH = [92, 12, 8, 0, -6], CROSS = [16, 84, 52, 44, -8], LOW = [64, 4, 6, 0, -4], CALM = [13, -5, 16, 6, 4]
-/** how a rider stands. hero: arms ahead at speed, fold: chest down with them, tip: leans forward as one straight piece, calm: arms hang still, side: hangs into a bend more than the wheel does, squat: sinks in a bend, arms: the arm on the inside of a bend and the other one */
-export const FORMS = { plain: {}, hero: { hero: 1, fold: .30 }, carve: { side: .34, squat: .35, arms: [REACH, CROSS] }, plank: { tip: .19, calm: .9 }, low: { side: .16, squat: 1.15, arms: [LOW, CROSS] } }
+const REL = [20, -8, 42, 8, 5], FAST = [25, -20, 40, 14, 6], STOP = [40, 60, 10, 10, -14], IN = [46, 16, 20, 0, -10], OUT = [62, -20, 52, 22, -10], SUPER = [22, 98, 16, 38, -6], BACK = [27, -46, 16, -6, 10], REACH = [92, 12, 8, 0, -6], CROSS = [16, 84, 52, 44, -8], LOW = [64, 4, 6, 0, -4], CALM = [13, -5, 16, 6, 4], FILM = [30, 58, 34, 12, 4]
+/** how a rider stands. hero: arms ahead at speed, fold: chest down with them, tip: leans forward as one straight piece, calm: arms hang still, side: hangs into a bend more than the wheel does, squat: sinks in a bend, arms: the arm on the inside of a bend and the other one, stick: the right hand holds a selfie stick out in front */
+export const FORMS = { plain: {}, hero: { hero: 1, fold: .30 }, carve: { side: .34, squat: .35, arms: [REACH, CROSS] }, plank: { tip: .19, calm: .9 }, low: { side: .16, squat: 1.15, arms: [LOW, CROSS], stick: 1 } }
 const STIFF = [9.5, 9.5, 7, 7.5, 13], LOOSE = [.52, .55, .50, .7, .35], KR = .98, KH = .85, KT = 1.35, KL = 1.12   // the elbow follows the shoulder, the hand follows the elbow
 const E = new THREE.Euler(), Q = (q, x, y, z, o = 'YXZ') => q.setFromEuler(E.set(x, y, z, o))
 
@@ -249,7 +259,7 @@ export class Poser {
     const c = smooth(.10, .50, Math.abs(s.roll)), hard = smooth(.5, .9, acc) * (1 - c * .7), body = Q(new THREE.Quaternion(), -tor * .35, -twist, -broll * .5)
     for (const [i, sd] of [[3, 1], [5, -1]]) {
       const n = sd > 0 ? 0 : 1, a = P.p[i].copy(on(qc, i, ca0).add(waist)), into = form.arms ? form.arms[s.roll * sd > 0 ? 0 : 1] : s.roll * sd > 0 ? IN : OUT, g = (y, f) => noise(this.t * f + n * 31, y) - .5, x = this.a[n], v = this.av[n], hot = clamp(s.throw * 3)
-      for (let j = 0; j < 5; j++) { let to = REL[j]; to = lerp(to, FAST[j], k); to = lerp(to, SUPER[j], s.hero); to = lerp(to, STOP[j], clamp(s.sit)); to = lerp(to, SUPER[j] * hot + BACK[j] * (1 - hot), hard * (1 - s.hero)); to = lerp(to, into[j], c * (1 - s.hero * .65)); to = lerp(to, CALM[j], (form.calm || 0) * going * (1 - clamp(s.sit)))
+      for (let j = 0; j < 5; j++) { let to = REL[j]; to = lerp(to, FAST[j], k); to = lerp(to, SUPER[j], s.hero); to = lerp(to, STOP[j], clamp(s.sit)); to = lerp(to, SUPER[j] * hot + BACK[j] * (1 - hot), hard * (1 - s.hero)); to = lerp(to, into[j], c * (1 - s.hero * .65)); to = lerp(to, CALM[j], (form.calm || 0) * going * (1 - clamp(s.sit))); if (form.stick && sd > 0) to = lerp(to, FILM[j], .94)
         if (j === 0) { to += wob * 34 + s.fl * 14 + fly * (11 + 5 * sd * Math.sin(this.t * 7)) + w1 * shake * 200 * sd + g(1, .45) * 9 + s.dipV * 22; v[0] += (s.rv - rv0) * sd * 28 } else if (j === 1) to += g(5, .38) * 14 + g(9, 5) * 6 * k; else if (j === 2) to += g(7, .5) * 12 + fly * 8; else if (j === 4) to += v[0] * .04
         const w = STIFF[j] * (1 + hard * .35), e = Math.exp(-2 * LOOSE[j] * w * dt); if (this.new) { x[j] = to; v[j] = 0 } v[j] = (v[j] + (to - x[j]) * w * w * dt) * e; x[j] += v[j] * dt }
       const D = Math.PI / 180, ab = Math.max(6, x[0]) * D, fl = x[1] * D, el = clamp(x[2], 6, 130) * D, tw = x[3] * D, so = Math.sin(ab), co = Math.cos(ab), sf = Math.sin(fl), cf = Math.cos(fl)
