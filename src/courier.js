@@ -5,13 +5,18 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { clamp } from './util.js'
 
+/** where it hangs on the chest bone */
+const HANG = [0, .30, .155]
 const V = (x, y, z) => new THREE.Vector3(x, y, z), B = { w: .41, h: .43, d: .33 }, mesh = (g, m) => { const q = new THREE.Mesh(g, m); q.castShadow = q.receiveShadow = true; q.frustumCulled = false; return q }, plain = g => { const q = g.index ? g.toNonIndexed() : g; q.deleteAttribute('uv'); return q }
 /** the company's winged fork and name in one plane, w metres wide and high: its place in assets/marks.webp (tools/bake-signs.mjs), left half */
 export const nameplate = w => { const g = new THREE.PlaneGeometry(w, w, 12, 12), t = g.attributes.uv; for (let i = 0; i < t.count; i++) t.setX(i, t.getX(i) / 2); return g }
+const LOW = -B.h + .13
+/** the bag as a solid box for a fall: its middle, from the chest bone, and half its size */
+export const BAGBOX = { at: [HANG[0], HANG[1] + LOW + B.h / 2, HANG[2] + B.d / 2], half: [B.w / 2, B.h / 2, B.d / 2] }
 /** a delivery bag in the company's colour: { name, color, ink }, marks: the picture with the name. It hangs on the chest bone; the origin is where the straps hold it, so it can swing */
 export function makeBag({ color, ink }, marks) {
-  const g = new THREE.Group(), swing = new THREE.Group(), c = new THREE.Color(color), T = vec3(c.r, c.g, c.b), Y = -B.h + .13
-  g.position.set(0, .30, .155); g.add(swing); g.userData = { swing, x: 0, z: 0, vx: 0, vz: 0 }
+  const g = new THREE.Group(), swing = new THREE.Group(), c = new THREE.Color(color), T = vec3(c.r, c.g, c.b), Y = LOW
+  g.position.set(...HANG); g.add(swing); g.userData = { swing }
   const cloth = new THREE.MeshStandardNodeMaterial(), weave = mx_noise_float(pg.mul(vec3(420, 420, 420))).mul(.5).add(.5), fold = mx_noise_float(pg.mul(vec3(9, 5, 9))), low = smoothstep(Y + .16, Y - .01, pg.y)
   cloth.colorNode = mix(T.mul(weave.mul(.18).add(.56)).mul(fold.mul(.16).add(mx_noise_float(pg.mul(vec3(3, 26, 3))).mul(.05)).add(1)), vec3(.10, .095, .09), low.mul(mx_noise_float(pg.mul(22)).mul(.5).add(.5)).mul(.42)); cloth.roughnessNode = float(.70).add(weave.mul(.14))
   const box = new RoundedBoxGeometry(B.w, B.h, B.d, 5, .030), p = box.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i) / B.w * 2, y = p.getY(i) / B.h * 2, z = p.getZ(i) / B.d * 2, k = 1 - Math.max(x * x * y * y, z * z * y * y, x * x * z * z); p.setXYZ(i, p.getX(i) + Math.sign(x) * (Math.abs(x) > .95 ? .012 * k : 0), p.getY(i), p.getZ(i) + (z > .95 ? .014 * k : 0)) } box.computeVertexNormals(); box.translate(0, Y + B.h / 2, B.d / 2)
@@ -21,13 +26,17 @@ export function makeBag({ color, ink }, marks) {
   const strap = s => { const pts = [V(s * .115, -.005, .012), V(s * .118, .040, -.040), V(s * .122, .052, -.110), V(s * .128, .010, -.205), V(s * .138, -.090, -.268), V(s * .158, -.200, -.255), V(s * .190, -.262, -.150), V(s * .165, -.270, .000)]; const t = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 46, .0245, 8, false), q = t.attributes.position, m = new THREE.CatmullRomCurve3(pts), n = 47, v = V(0, 0, 0); for (let i = 0; i < q.count; i++) { const j = Math.floor(i / 9), u = j / (n - 1), c = m.getPointAt(Math.min(1, u)), out = V(c.x * .25, c.y + .10, c.z + .115).normalize(); v.fromBufferAttribute(q, i).sub(c); const k = v.dot(out); v.addScaledVector(out, -k * .74).add(c); q.setXYZ(i, v.x, v.y, v.z) } t.computeVertexNormals(); return t }
   swing.add(mesh(mergeGeometries([loop(Y + B.h - .095, .0042), loop(Y + .028, .0040, .99), new THREE.TorusGeometry(.055, .0085, 7, 22, Math.PI).translate(0, Y + B.h - .004, .05), new THREE.BoxGeometry(.30, .32, .022).translate(0, Y + .20, -.008)].map(plain)), black)); g.add(mesh(mergeGeometries([strap(1), strap(-1)].map(plain)), black))
   // the name behind, and a grey band that throws light back
-  const I = new THREE.Color(ink), word = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, roughness: .55, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); word.colorNode = vec3(I.r, I.g, I.b).mul(.82); word.opacityNode = texture(marks, uv()).a; const back = nameplate(.275), w = back.attributes.position; for (let i = 0; i < w.count; i++) { const x = w.getX(i) / B.w * 2, y = (w.getY(i) - .01) / B.h * 2; w.setZ(i, .0155 * (1 - x * x * y * y)) } back.translate(0, Y + .212, B.d); const label = mesh(back, word); label.castShadow = false; swing.add(label)
+  const I = new THREE.Color(ink), word = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, roughness: .55, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); word.colorNode = vec3(I.r, I.g, I.b).mul(.82); word.opacityNode = texture(marks, uv()).a; const back = nameplate(.235), w = back.attributes.position; for (let i = 0; i < w.count; i++) { const x = w.getX(i) / B.w * 2, y = (w.getY(i) - .01) / B.h * 2; w.setZ(i, .0155 * (1 - x * x * y * y)) } back.translate(0, Y + .200, B.d); const label = mesh(back, word); label.castShadow = false; swing.add(label)
   const band = new THREE.MeshStandardNodeMaterial({ roughness: .32, metalness: .55 }); band.colorNode = mix(vec3(.62, .64, .66), vec3(.42, .44, .46), smoothstep(.35, .5, abs(fract(pg.x.add(pg.y).mul(150)).sub(.5)))); swing.add(mesh(mergeGeometries([new THREE.BoxGeometry(B.w - .07, .022, .004).translate(0, Y + .068, B.d + .0125)].map(plain)), band)); return g
 }
-/** the bag comes a little after the body: r is the ride */
-export function swingBag(g, r, dt) {
-  const u = g.userData, h = Math.min(dt, 1 / 30), tx = clamp((r?.acc || 0) * .016, -.10, .10), tz = clamp((r?.rollV || 0) * .07, -.12, .12); if (!h) return
-  u.vx += ((tx - u.x) * 120 - u.vx * 7) * h; u.x = clamp(u.x + u.vx * h, -.16, .10); u.vz += ((tz - u.z) * 90 - u.vz * 6) * h; u.z = clamp(u.z + u.vz * h, -.15, .15); u.swing.rotation.set(-Math.max(-.03, u.x), 0, u.z)
+/** the bag is on soft straps: it comes a little after the back it hangs on, whatever moves that back: a carve, a kerb, a fall. BOUNCE: how much, 0 is a stiff bag */
+const BOUNCE = 1, at = V(0, 0, 0), way = V(0, 0, 0), turn = new THREE.Quaternion()
+export function swingBag(g, dt) {
+  const u = g.userData, h = Math.min(dt, 1 / 30); if (!h) return; g.updateWorldMatrix(true, false); at.setFromMatrixPosition(g.matrixWorld); g.getWorldQuaternion(turn).invert()
+  if (!u.at || at.distanceTo(u.at) > 60 * dt + .3) { u.at = at.clone(); u.go = null; u.f = V(0, 0, 0); u.a = [0, 0, 0]; u.v = [0, 0, 0] }                            // just put somewhere else
+  way.subVectors(at, u.at).multiplyScalar(1 / dt); u.at.copy(at); const go = u.go ||= way.clone(), f = at.subVectors(go, way).multiplyScalar(1 / dt).clampLength(0, 45); u.go.copy(way); f.y -= 9.81; f.applyQuaternion(turn); f.copy(u.f.lerp(f, 1 - Math.exp(-dt / .05)))      // what the food feels, seen from the back
+  const push = [-.085 * f.z - .165 * (f.y + 9.81), .26 * f.x, .22 * f.x], [a, v] = [u.a, u.v]; for (let i = 0; i < 3; i++) { v[i] += (push[i] * 9 * BOUNCE - a[i] * 170 - v[i] * 8) * h; const to = a[i] + v[i] * h, lo = i ? -.09 : -.12, hi = i ? .09 : .03; a[i] = clamp(to, lo, hi); if (a[i] !== to) v[i] *= -.25 }      // it cannot swing into the back
+  u.swing.rotation.set(a[0], a[1], a[2])
 }
 
 /** a ring of light on the ground, with a thin curtain of light around it. fill: 0 to 1 while you stand in it */

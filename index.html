@@ -22,6 +22,9 @@
 { let trip = null; try { trip = JSON.parse(sessionStorage.getItem('euc-stage')); sessionStorage.removeItem('euc-stage'); if (trip && trip.id != new URLSearchParams(location.search).get('track')) trip = null; window.trip = trip } catch { /* the plain start */ }
   const at = (V, K, D, N, t) => { const u = Math.min(1, t / D) ** .5 * (N - 1), i = Math.min(N - 2, u | 0), a = K[i] * D; return V[i] + (V[i + 1] - V[i]) * Math.min(1, (t - a) / (K[i + 1] * D - a)) }
   let paint = null, ring = [...Array(72)].map((_, i) => { const a = i / 36 * Math.PI; return [100 + Math.sin(a) * 92, 100 - Math.cos(a) * 92] }), way = ring, c = document.querySelector('#bar canvas'), k = Math.max(2, devicePixelRatio || 1)
+  let ink = '#26c6da'
+  if (trip?.career) { // into the career without a wheel: a dark screen that says nothing about what comes
+    const load = document.getElementById('load'); load.className = 'career'; load.setAttribute('aria-label', 'Loading career'); load.querySelector('h1').textContent = 'Career'; document.getElementById('goal').textContent = '900 zł. No wheel. One idea.'; ink = '#ffc46b'; trip = null }
   if (trip) { // from one track to another: the last picture stays, with the phone in it. at: the corners of the phone's screen
     const load = document.getElementById('load'), st = document.getElementById('stage'), [W, H] = trip.size; c = st.lastElementChild; way = trip.way; k = Math.min(3, Math.max(1.5, innerHeight / H * devicePixelRatio)); load.className = 'stage'; load.setAttribute('aria-label', 'Loading ' + trip.name); st.hidden = false; st.firstElementChild.src = trip.pic; c.style.width = W + 'px'; c.style.height = H + 'px'; c.width = W * k; c.height = H * k
     const lay = () => { const [a, b, c1, d] = trip.at.map(p => [p[0] * innerWidth, p[1] * innerHeight]), X = a[0] - b[0] + c1[0] - d[0], Y = a[1] - b[1] + c1[1] - d[1], u = [b[0] - c1[0], b[1] - c1[1]], v = [d[0] - c1[0], d[1] - c1[1]], q = u[0] * v[1] - v[0] * u[1], g = (X * v[1] - v[0] * Y) / q, k = (u[0] * Y - X * u[1]) / q
@@ -29,17 +32,17 @@
     lay(); addEventListener('resize', lay)
   } else c.width = c.height = 200 * k
     // the pen: draws the line up to where the loading is now. It runs beside the page (a worker), so it glides on while the page is busy building the world
-    const pen = (c, way, k) => {
+    const pen = (c, way, k, ink) => {
       const g = c.getContext('2d'), P = [...way, way[0]], L = [0]; for (let i = 1; i < P.length; i++) L.push(L[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); const all = L[L.length - 1]; let m = null, old = -1
       const frame = () => {
         const u = Math.min(1, at(m.V, m.K, m.D, m.N, (performance.timeOrigin + performance.now() - m.born) / 1000) / .985), one = Math.min(1, u / .6), two = Math.max(0, u - .6) / .4, f = one * (.8 + .2 * one) + two * (.75 + .25 * two); requestAnimationFrame(frame); if (Math.abs(f - old) * all < .15) return; old = f
         g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, 405, 900); g.lineCap = g.lineJoin = 'round'; g.lineWidth = 6
         const line = (f, color, dot) => { g.beginPath(); g.moveTo(...P[0]); let i = 1; for (; i < P.length - 1 && L[i] < f * all; i++) g.lineTo(...P[i]); const e = Math.min(1, (f * all - L[i - 1]) / (L[i] - L[i - 1])), x = P[i - 1][0] + (P[i][0] - P[i - 1][0]) * e, y = P[i - 1][1] + (P[i][1] - P[i - 1][1]) * e; g.lineTo(x, y); g.strokeStyle = color; g.stroke(); if (!dot) return; g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, dot, 0, 7); g.fill() }
-        line(Math.min(1, f), '#ffffff52', f < 1 && 5); if (f > 1) line(f - 1, '#26c6da', 6.5)
+        line(Math.min(1, f), '#ffffff52', f < 1 && 5); if (f > 1) line(f - 1, ink, 6.5)
       }
       return n => { const first = !m; m = n; if (first) frame() }
     }
-    try { if (!c.transferControlToOffscreen) throw 0; const w = new Worker(URL.createObjectURL(new Blob([`const at = ${at}, pen = ${pen}; let p; onmessage = e => { const d = e.data; p ? p(d) : p = pen(d.c, d.way, d.k) }`], { type: 'text/javascript' }))), o = c.transferControlToOffscreen(); w.postMessage({ c: o, way, k }, [o]); paint = m => w.postMessage(m); window.filled = () => setTimeout(() => w.terminate(), 900) } catch { paint = pen(c, way, k) }
+    try { if (!c.transferControlToOffscreen) throw 0; const w = new Worker(URL.createObjectURL(new Blob([`const at = ${at}, pen = ${pen}; let p; onmessage = e => { const d = e.data; p ? p(d) : p = pen(d.c, d.way, d.k, d.ink) }`], { type: 'text/javascript' }))), o = c.transferControlToOffscreen(); w.postMessage({ c: o, way, k, ink }, [o]); paint = m => w.postMessage(m); window.filled = () => setTimeout(() => w.terminate(), 900) } catch { paint = pen(c, way, k, ink) }
   const D = 40, N = 160, K = [...Array(N)].map((_, i) => (i / (N - 1)) ** 2); let born = 0, V = K.map(() => 0)
   // V: how full at every moment of the curve on screen now
   const shown = t => at(V, K, D, N, t)

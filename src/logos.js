@@ -1,4 +1,4 @@
-// Our own two brands: Matfart brings the food (a fork with wings), Hjultema sells the wheels (a wheel in a shopping bag). Drawn, not loaded: the phone, the courier's bag and the box of a new wheel all use these.
+// Our own three brands: Matfart brings the food (a fork with wings), Hjultema sells the wheels (a wheel in a shopping bag), Sparegris keeps the money (a piggy bank). Drawn, not loaded: the phone, the courier's bag and the box of a new wheel all use these.
 let spare
 /** draws f(q) in one colour on a spare canvas, 100 units round 0,0, and puts it on g. In f, cut(true) makes holes that are really open */
 function stamp(g, x, y, size, color, f) {
@@ -18,5 +18,13 @@ export function wheelBag(g, x, y, size, color) {
     const disc = r => { q.beginPath(); q.arc(0, 18, r, 0, 7); q.fill() }; q.beginPath(); q.moveTo(-41, -17); q.lineTo(41, -17); q.lineTo(46, 50); q.lineTo(-46, 50); q.closePath(); q.fill()
     q.lineCap = 'butt'; q.lineWidth = 7.7; q.beginPath(); q.moveTo(-19, -8); q.lineTo(-19, -27); q.arc(0, -27, 19, Math.PI, 0); q.lineTo(19, -8); q.stroke()
     cut(true); disc(21.8); q.lineWidth = 3.6; q.setLineDash([4.565, 4.565]); q.beginPath(); q.arc(0, 18, 21.8, 0, 7); q.stroke(); q.setLineDash([]); cut(false); disc(13.9); cut(true); disc(4.4); cut(false)
+  })
+}
+/** a piggy bank that looks to the right, 100 units wide */
+export function piggy(g, x, y, size, color) {
+  stamp(g, x, y, size, color, (q, cut) => {
+    q.beginPath(); q.ellipse(-3, 4, 38, 28, 0, 0, 7); q.fill(); q.beginPath(); q.roundRect(28, -5, 20, 21, 7); q.fill(); for (const x of [-27, 8]) { q.beginPath(); q.roundRect(x, 20, 14, 24, 4); q.fill() }
+    q.beginPath(); q.moveTo(8, -20); q.quadraticCurveTo(16, -40, 31, -37); q.quadraticCurveTo(28, -22, 27, -12); q.closePath(); q.fill(); q.lineWidth = 5; q.beginPath(); q.moveTo(-39, -2); q.bezierCurveTo(-52, -4, -51, -20, -42, -17); q.stroke()
+    cut(true); q.beginPath(); q.arc(20, -3, 4, 0, 7); q.fill(); q.lineWidth = 5.5; q.beginPath(); q.moveTo(-21, -13); q.lineTo(1, -13); q.stroke(); for (const y of [2, 9]) { q.beginPath(); q.arc(42, y, 2.1, 0, 7); q.fill() } cut(false)
   })
 }
