@@ -27,15 +27,15 @@ export function tile(g, x, y, w, h, label, value, color, spark, ink) {
 }
 
 export const W = 405, H = 900
-/** the picture of the track that is loading, in the phone's units */
-export const THUMB = { x: 16, y: 92, w: 373, h: 311, r: 14 }
+/** the circle with the rider while a track loads, in the phone's units */
+export const THUMB = { x: 67.5, y: 120, w: 270, h: 270, r: 135 }, FACE = id => `assets/tracks/rider-${id}.jpg`
 const AIR = id => `assets/tracks/air-${id}.jpg`
 const LIST = { y: 244, h: 634, row: 78 }   // where the wheels are listed: from y, h high, one every row units
 /** on: play(), mode(id), track(id, scores), connect(id), best(), sound(), units(), quality(), steer(); get: what the tiles show */
 export class App {
   constructor(specs, on, get) { this.specs = specs; this.on = on; this.get = get; this.c = document.createElement('canvas'); this.s = 2; this.c.width = W * this.s; this.c.height = H * this.s; this.g = this.c.getContext('2d'); this.go('home') }
   /** the list of tracks. scores: to look at the laps, not to ride */
-  list(scores) { this.scores = !!scores; this.go('tracks'); for (const id in MAPS) this.pic(AIR(id)) }
+  list(scores) { this.scores = !!scores; this.go('tracks'); for (const id in MAPS) this.pic(FACE(id)) }
   go(screen) { this.screen = screen; this.t = 0; this.hits = []; this.sel = null; this.over = null; this.focus = 0; this.scroll = this.glide = 0; this.dirty = true; this.last = -1 }
   /** change screen, keep the wheel */
   go2(screen) { const s = this.sel; this.go(screen); this.sel = s }
@@ -117,21 +117,19 @@ export class App {
     const row = (y, ic, color, a, b, c) => { rect(g, 16, y, 373, 62, 12, C.tile); icon(g, ic, 44, y + 31, 24, color); text(g, a, 70, y + 21, 13, C.dim); text(g, b, 70, y + 42, 18, C.text, { w: 700 }); text(g, c, 373, y + 32, 16, C.text, { w: 500, a: 'right' }) }; row(497, 'restaurant', C.orange, 'Pick up', o.from.name, q.far(o.pick)); row(567, 'home', C.teal, 'Hand over', o.to.name, q.far(o.trip))
     const t = `${Math.floor(o.secs / 60)}:${String(o.secs % 60).padStart(2, '0')}`; [['Time', t, C.text], ['Pay', o.fixed.toFixed(2) + ' zł', C.green], ['On your back', f.kg + ' kg', f.kg > 3 ? C.orange : C.text]].forEach(([a, b, c], i) => tile(g, 16 + i * 127, 637, 119, 62, a, b, c)); text(g, 'A tip on top if it is quick and in one piece', W / 2, 722, 13.5, C.dim, { a: 'center' }); this.btn('take', 16, 744, 373, 104, 'play_arrow', 'Take the order', () => this.on.take(o), { on: true })
   }
-  /** on the way to another track. The page loads anew meanwhile: index.html keeps this picture on the screen and the colours rise in the thumbnail (THUMB), like the logo at the start */
+  /** on the way to another track: the rider in a circle, the name, a few words, and very faint below them the shape of the track. The page loads anew meanwhile: index.html keeps this picture on the screen and the colours rise in the circle (THUMB), like the logo at the start */
   stage() {
-    const g = this.g, { x, y, w, h, r } = THUMB, p = this.to.pic && this.pic(this.to.pic); g.save(); g.beginPath(); g.roundRect(x, y, w, h, r); g.clip(); g.fillStyle = C.tile; g.fillRect(x, y, w, h)
-    if (p) { g.drawImage(p, x, y, w, h); g.globalCompositeOperation = 'saturation'; g.globalAlpha = .75; g.fillStyle = '#808080'; g.fillRect(x, y, w, h); g.globalCompositeOperation = 'source-over'; g.globalAlpha = .55; g.fillStyle = C.bg; g.fillRect(x, y, w, h) } g.restore()
-    const t = this.to, m = MAPS[t.id]; text(g, t.name, 18, 442, 29, C.text, { w: 700 }); g.font = '400 15px ' + FONT; let line = '', at = 474; for (const word of (t.where || '').split(' ')) { if (g.measureText(line + word).width > 366) { text(g, line, 18, at, 15, C.dim); line = ''; at += 21 } line += word + ' ' } text(g, line, 18, at, 15, C.dim); if (!m) return
-    // from the air: a photo, and the way round drawn on it. Gravel is orange
-    const X = 16, Y = 558, Q = 246, P = i => { const q = m.p[(i + m.p.length) % m.p.length]; return [X + Q * (.5 + (q[0] - m.w / 2) / 1140), Y + Q * (.5 + (q[1] - m.h / 2) / 1140)] }, air = this.pic(AIR(t.id)); g.save(); g.beginPath(); g.roundRect(X, Y, Q, Q, 14); g.clip(); g.fillStyle = C.tile; g.fillRect(X, Y, Q, Q); if (air) g.drawImage(air, X, Y, Q, Q)
-    g.lineCap = g.lineJoin = 'round'; for (const [wide, over] of [[7, '#000000a0'], [3.2, '']]) for (let i = 0; i < m.p.length; i++) { g.strokeStyle = over || (m.p[i][2] ? C.orange : C.teal); g.lineWidth = wide; g.beginPath(); g.moveTo(...P(i)); g.lineTo(...P(i + 1)); g.stroke() } const [a, b] = P(2), [c, d] = P(3), turn = Math.atan2(d - b, c - a); g.translate(a, b); g.rotate(turn); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(11, 0); g.lineTo(-7, 8); g.lineTo(-7, -8); g.fill(); g.restore()
-    const mi = this.get().units === 'mph', facts = [[mi ? (m.km / 1.609).toFixed(1) : m.km.toFixed(1), mi ? 'miles a lap' : 'km a lap'], [m.corners, 'corners'], m.path ? [Math.round(m.path * 100) + '%', 'gravel'] : m.up > 40 ? [mi ? Math.round(m.up * 3.28) + ' ft' : m.up + ' m', 'uphill'] : [mi ? Math.round(m.wide * 3.28) + ' ft' : Math.round(m.wide) + ' m', 'wide']]; facts.forEach(([v, k], i) => { rect(g, 272, Y + i * 84, 117, 78, 12, C.tile); text(g, String(v), 330.5, Y + 30 + i * 84, 25, m.path && i === 2 ? C.orange : C.teal, { w: 700, a: 'center' }); text(g, k, 330.5, Y + 58 + i * 84, 13, C.dim, { a: 'center' }) })
+    const g = this.g, { x, y, w, h, r } = THUMB, t = this.to, m = MAPS[t.id], p = this.pic(FACE(t.id))
+    if (m) { const k = Math.min(350 / m.w, 292 / m.h), at = 872 - m.h * k / 2; g.save(); g.globalAlpha = .09; g.strokeStyle = '#fff'; g.lineWidth = 13; g.lineCap = g.lineJoin = 'round'; g.beginPath(); m.p.forEach((q, i) => g[i ? 'lineTo' : 'moveTo'](W / 2 + (q[0] - m.w / 2) * k, at + (q[1] - m.h / 2) * k)); g.closePath(); g.stroke(); g.restore() }
+    g.save(); g.beginPath(); g.roundRect(x, y, w, h, r); g.clip(); g.fillStyle = C.tile; g.fillRect(x, y, w, h)
+    if (p) { g.drawImage(p, x, y, w, h); g.globalCompositeOperation = 'saturation'; g.globalAlpha = .85; g.fillStyle = '#808080'; g.fillRect(x, y, w, h); g.globalCompositeOperation = 'source-over'; g.globalAlpha = .5; g.fillStyle = C.bg; g.fillRect(x, y, w, h) } g.restore()
+    text(g, t.name, W / 2, 440, 30, C.text, { w: 700, a: 'center' }); g.font = '400 16px ' + FONT; const L = ['']; for (const word of (t.where || '').split(' ')) { const l = L[L.length - 1], n = l ? l + ' ' + word : word; if (g.measureText(n).width > 310) L.push(word); else L[L.length - 1] = n } L.forEach((l, i) => text(g, l, W / 2, 480 + i * 23, 16, C.dim, { a: 'center' }))
   }
   /** a small picture, drawn as soon as it is here */
   pic(url) { const p = (this.pics ||= {})[url] ||= Object.assign(new Image(), { src: url, onload: () => { this.dirty = true } }); return p.complete && p.naturalWidth ? p : null }
   /** what to play: a race, a quiet ride, and what comes later */
   modes() {
-    const g = this.g; this.bar('Play'); const open = this.get().career; this.modeIds = ['trial', 'practice', ...open ? ['career'] : []]
+    const g = this.g; this.bar('Play'); const open = this.get().career; if (open) this.pic(FACE(6)); this.modeIds = ['trial', 'practice', ...open ? ['career'] : []]
     const L = [['trial', 'emoji_events', 'Time Trial', 'One lap against a rival, in traffic.', 'Your times go on the board.'], ['practice', 'map', 'Practice', 'You alone on the road.', 'No cars, no rival, nothing counts.'], open ? ['career', 'restaurant', 'Career', 'Deliver food in Warsaw, earn money.', 'First version: one order at a time.'] : ['career', 'lock', 'Career', 'Buy wheels, win races, earn money.', 'Coming soon']]
     L.forEach(([id, ic, a, b, c], i) => {
       const y = 126 + i * 158, off = id === 'career' && !open, hot = !off && (this.over === id || this.press === id || this.focused === id || (!this.over && this.modeIds[this.focus % this.modeIds.length] === id)); g.globalAlpha = 1; rect(g, 16, y, 373, 144, 14, off ? C.off : C.tile); if (hot) { g.strokeStyle = C.teal; g.lineWidth = 2; g.beginPath(); g.roundRect(17, y + 1, 371, 142, 13); g.stroke() }

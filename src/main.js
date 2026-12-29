@@ -31,7 +31,7 @@ import { STOPS } from './setting.js'
 import { KERB } from './stops.js'
 import { offers, settle, after, fresh, thanks, COMPANY, WHEEL as LOAN } from './career.js'
 import { makeBag, swingBag, Ring } from './courier.js'
-import { App, drawHud, drawTop, drawTrip, W as AW, H as AH, THUMB, short } from './app.js'
+import { App, drawHud, drawTop, drawTrip, W as AW, H as AH, THUMB, FACE, short } from './app.js'
 import { makePhone, SCREEN } from './phone.js'
 
 const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
@@ -131,7 +131,7 @@ function travel(id, scores) {
   app.to = t; app.go('stage')
   // the loading goes on inside the phone: the next page starts with this very picture and knows where the phone's screen is in it
   const go = () => { clearTimeout(late); if (S.going === 2) return; S.going = 2; location.assign(u) }, late = setTimeout(go, 1500)
-  S.snap = { n: 4, f: () => { try { const c = renderer.domElement, k = Math.min(1, 1600 / Math.max(c.width, c.height)), o = Object.assign(document.createElement('canvas'), { width: Math.round(c.width * k), height: Math.round(c.height * k) }); o.getContext('2d').drawImage(c, 0, 0, o.width, o.height); held3.root.updateWorldMatrix(true, true); const at = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([x, y]) => { const p = held3.screen.localToWorld(V(x * SCREEN.w / 2, y * SCREEN.h / 2)).project(camera); return [p.x / 2 + .5, .5 - p.y / 2] }); sessionStorage.setItem('euc-stage', JSON.stringify({ id, name: t.name, pic: o.toDataURL('image/jpeg', .86), at, thumb: { ...THUMB, pic: t.pic }, size: [AW, AH] })) } catch { /* no room for it: the plain start */ } go() } }
+  S.snap = { n: 4, f: () => { try { const c = renderer.domElement, k = Math.min(1, 1600 / Math.max(c.width, c.height)), o = Object.assign(document.createElement('canvas'), { width: Math.round(c.width * k), height: Math.round(c.height * k) }); o.getContext('2d').drawImage(c, 0, 0, o.width, o.height); held3.root.updateWorldMatrix(true, true); const at = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([x, y]) => { const p = held3.screen.localToWorld(V(x * SCREEN.w / 2, y * SCREEN.h / 2)).project(camera); return [p.x / 2 + .5, .5 - p.y / 2] }); sessionStorage.setItem('euc-stage', JSON.stringify({ id, name: t.name, pic: o.toDataURL('image/jpeg', .86), at, thumb: { ...THUMB, pic: FACE(id) }, size: [AW, AH] })) } catch { /* no room for it: the plain start */ } go() } }
 }
 addEventListener('pageshow', e => { if (e.persisted && S.going) { S.going = false; app?.list() } })   // back again, and the page was only asleep
 function arrive() { let go; try { go = sessionStorage.getItem('euc-go'); sessionStorage.removeItem('euc-go') } catch { /* no memory */ } if (!go) return; if (go === 'scores') { app.list(true); return records() } if (go === 'career') return CAREER && R.TRACK === JOBS ? jobs() : undefined; S.practice = go === 'practice'; app.list(); app.go('scan'); if (saved('wheel')) app.show(S.wheel) }
@@ -464,7 +464,8 @@ function draw(dt) {
     const lit = expo(r.s), ev = .55 * (1 - lit) - .22 * post.sun.value.z * lit, to = R.WINTER ? 1.35 : .95 * 2 ** ev; post.expo.value = S.mode === 'menu' || S.clock < .1 ? to : damp(post.expo.value, to, to > post.expo.value ? 1.1 : 2.2, dt) }   // the lens opens slowly in the shade of a hill and closes quicker into the sun
   post.hurt.value = damp(post.hurt.value, S.mode === 'crash' ? 1 : 0, 3, dt); { // speed: a longer shutter, and edges that stream away from where the road goes
     const v = S.mode === 'menu' || S.intro < 1 || me.doll || CALM ? 0 : r.v, d = 24 + v * 1.2, q = R.frame(r.s + d), m = tmp2.set(q.x - q.tz * r.lat, q.y + 1, q.z + q.tx * r.lat).project(camera); if (Math.abs(m.z) < 1) { post.eye.value.x = damp(post.eye.value.x, clamp(m.x * .5 + .5, .15, .85), 4, dt); post.eye.value.y = damp(post.eye.value.y, clamp(.5 - m.y * .5, .25, .7), 4, dt) }
-    post.speed = smooth(6, 28, v); post.rush.value = .055 * smooth(9, 30, v); post.cap.value = lerp(.055, phone ? .070 : .095, post.speed); post.lines.value = .26 * smooth(10, 26, v); post.split.value = .0042 * smooth(11, 30, v); rush.step(camera, r, v, dt)
+    const e = camera.matrixWorld.elements, ahead = smooth(.84, .95, -(e[8] * Math.sin(r.heading) - e[10] * Math.cos(r.heading)) / (Math.hypot(e[8], e[10]) || 1));   // only while the camera looks where you go: seen from the side the world runs across, and lines from the middle would be wrong
+    post.speed = smooth(6, 28, v); post.rush.value = .055 * smooth(9, 30, v) * ahead; post.cap.value = lerp(.055, phone ? .070 : .095, post.speed); post.lines.value = .26 * smooth(10, 26, v) * ahead; post.split.value = .0042 * smooth(11, 30, v); rush.step(camera, r, v, dt)
   }
   post.render(dt, mv)
 }
