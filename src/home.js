@@ -20,9 +20,9 @@ const spot = (u, d) => { const a = (u - VIEW) * Math.PI * 2; return V(Math.sin(a
 
 /** the light of the room for the things in it: the picture, tiny, with its lamps and windows as bright as they were */
 function glow(img) {
-  const w = 128, h = 64, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, w, h); const p = g.getImageData(0, 0, w, h).data, out = new Float32Array(w * h * 4)
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4, o = ((h - 1 - y) * w + x) * 4; for (let k = 0; k < 3; k++) { const v = Math.min(.97, (p[i + k] / 255) ** 2.2); out[o + k] = v / (1 - v) } out[o + 3] = 1 }
-  const t = new THREE.DataTexture(out, w, h, THREE.RGBAFormat, THREE.FloatType); t.mapping = THREE.EquirectangularReflectionMapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.colorSpace = THREE.LinearSRGBColorSpace; t.needsUpdate = true; return t
+  const w = 128, h = 64, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, w, h); const p = g.getImageData(0, 0, w, h).data, out = new Uint16Array(w * h * 4)
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4, o = ((h - 1 - y) * w + x) * 4; for (let k = 0; k < 3; k++) { const v = Math.min(.97, (p[i + k] / 255) ** 2.2); out[o + k] = THREE.DataUtils.toHalfFloat(v / (1 - v)) } out[o + 3] = THREE.DataUtils.toHalfFloat(1) }
+  const t = new THREE.DataTexture(out, w, h, THREE.RGBAFormat, THREE.HalfFloatType); t.mapping = THREE.EquirectangularReflectionMapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.colorSpace = THREE.LinearSRGBColorSpace; t.needsUpdate = true; return t
 }
 
 export class Home {

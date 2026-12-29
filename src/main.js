@@ -50,15 +50,16 @@ const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches, START = 60,
 let units = Q.get('units') || saved('units') || (/^en-(US|GB|LR|MM)/.test(navigator.language) ? 'mph' : 'km/h')
 
 // ------------------------------------------------------------------ scene
-/** a browser whose WebGPU could not draw the game (iPhones) gets WebGL from then on; another browser version or three.js version tries again */
-const ENGINE = THREE.REVISION + ' ' + navigator.userAgent, NOGPU = saved('nogpu')
+/** a browser whose WebGPU could not draw the game (iPhones) gets WebGL from then on; another browser version or another build of the game tries again */
+const ENGINE = THREE.REVISION + ' ' + import.meta.url.split('/').pop() + ' ' + navigator.userAgent, NOGPU = saved('nogpu')
 const canvas = $('c'), renderer = new THREE.WebGPURenderer({ canvas, antialias: false, depth: false, powerPreference: 'high-performance', forceWebGL: Q.has('webgl') || NOGPU?.on === ENGINE })
 const HOST = TRACKS.find(t => t.id === R.TRACK).rival, TRY = Object.hasOwn(RIVALS, Q.get('rival') || '') && Q.get('rival') !== HOST, RIVAL = TRY ? Q.get('rival') : HOST, HE = RIVALS[RIVAL], HIM = HE.short || HE.name                        // who you race: the track's own rival. ?rival= is only to look at another one, nothing is recorded then
+if (Q.get('webgl') === 'auto' && NOGPU?.on === ENGINE) { const u = new URL(location.href); u.searchParams.delete('webgl'); history.replaceState(history.state, '', u) }   // remembered, so the address stays clean
 let leaving = false, shown = false                                             // shown: the first picture is there
 /** true: the page loads again on WebGL. Only while loading, only for faults of the graphics, and only once */
 function plainer(why) {
   if (leaving) return true; if (shown || Q.has('webgl') || renderer.backend.isWebGLBackend || /fetch|load failed|network/i.test(why)) return false
-  leaving = true; console.warn('WebGPU failed, loading again with WebGL: ' + why); keep({ nogpu: { on: ENGINE, why: String(why).slice(0, 300) } }); const u = new URL(location.href); u.searchParams.set('webgl', ''); location.replace(u); return true
+  leaving = true; console.warn('WebGPU failed, loading again with WebGL: ' + why); keep({ nogpu: { on: ENGINE, why: String(why).slice(0, 300) } }); const u = new URL(location.href); u.searchParams.set('webgl', 'auto'); location.replace(u); return true
 }
 const report = renderer.onError; renderer.onError = function (i) { report.call(this, i); plainer(i.message || i.type || 'error') }
 THREE.setConsoleFunction((type, text, ...rest) => { console[type](text, ...rest); if (type === 'error' && /pipeline creation failed|shader/i.test(text)) plainer(text) })
@@ -95,7 +96,7 @@ async function boot() {
   board = new Board($('board'), road, { name: k => short(specs[k]?.name || k), track: R.TRACK, rival: RIVALS[HOST], phone, chime: () => sound.chime() })
   held3 = await makePhone(cloth, app.c, renderer); scene.add(held3.root); { const p = held3.pair(); film?.wear(p); home?.wear(p) }
   traffic = new Traffic(scene, phone ? Math.min(5, R.PLACE.cars) : R.PLACE.cars); traffic.park(scene, phone ? PARKED.filter((p, i) => i % 2) : PARKED); fx = new Fx(scene, T, camera); for (const w of [me, foe]) w.mark = new Track(scene, T); bits = new Debris(scene, phone ? 90 : 220); shards = new Shards(scene, SUN, phone ? 80 : 160); glare = new Glare(scene, traffic.cars.length || 1); rush = new Rush(scene, phone ? 70 : 130); post = new Post(renderer, scene, camera, { wet: R.WET, ...TIER.post }); meter = new Meter(renderer, $('stats'), post, tier); fit()
-  $('gpu').textContent = /^intel/i.test(meter.gpu) && !phone ? 'Running on Intel graphics. If this computer has a bigger GPU, set the browser to High performance in the Windows graphics settings.' : meter.gpu.startsWith('WebGL') ? (NOGPU?.on === ENGINE ? 'WebGPU did not start here, so this runs on WebGL: ' + NOGPU.why.slice(0, 120) : 'No WebGPU here, so this runs on WebGL and is slower.') : ''; setWheel(S.wheel); size(); toMenu()
+  $('gpu').textContent = /^intel/i.test(meter.gpu) && !phone ? 'Running on Intel graphics. If this computer has a bigger GPU, set the browser to High performance in the Windows graphics settings.' : meter.gpu.startsWith('WebGL') ? 'This device runs the game with simpler graphics (WebGL).' : ''; setWheel(S.wheel); size(); toMenu()
   scene.traverse(o => { if (o.isMesh && o.castShadow && !o.userData.own && o.parent?.name !== 'land' && (tier !== 'low' || !o.layers.isEnabled(STATIC))) o.layers.enable(NEAR) })   // phones: trees keep the big map's softer shadow
   for (const o of [me.mesh.group, foe.mesh.group, foe.w.root, held3.root]) first(o); for (const c of traffic.cars) first(c.o, false)
   await step('Warming up', .97, .45); await brew(async () => { if (!Q.has('manual') || Q.has('warm')) await warm(); else { look(1 / 60); draw(1 / 60) } }); ready = true; frame(1 / 60); await renderer.backend.device?.queue.onSubmittedWorkDone(); if (leaving) return; shown = true; await step('Ready', 1, 9); document.body.classList.add('ready'); window.filled?.()
