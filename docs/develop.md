@@ -53,7 +53,7 @@ Under 2 km/h without a push the wheel stops by itself and one foot goes to the g
 
 ## Career
 
-The food courier, a first version: one order at a time on the Warsaw loop. `CAREER` in `src/settings.js` opens it (nightly and development only). `src/career.js` has the rules (offers, pay, tips, stars), `src/stops.js` the places to eat and the doors, `src/courier.js` the bag and the ring of light, `errand()` in `src/main.js` the order on the way. Saved in the browser as `career`. `node tools/career-test.mjs` plays 200 orders on paper and rides ten.
+The food courier, a first version: one order at a time on the Warsaw loop. `CAREER` in `src/settings.js` opens it (nightly and development only). `src/career.js` has the rules (offers, pay, tips, stars), `src/stops.js` the places to eat and the doors, `src/courier.js` the bag and the ring of light, `errand()` in `src/main.js` the order on the way. `src/handover.js` is the short scene when food goes into the bag or comes out; `HANDOVER` in `src/settings.js` picks how it is filmed (`cuts`, `above`, `inside`) or turns it off. Saved in the browser as `career`. `node tools/career-test.mjs` plays 200 orders on paper and rides ten.
 
 ## Tracks
 

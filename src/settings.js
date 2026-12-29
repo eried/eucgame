@@ -27,3 +27,6 @@ export const WHEELFILM = { from: 10, often: .65, speed: .28, hold: 3 }
 
 /** The foot that goes down when you stop: 'right' or 'left'. This is the start value; players change it on the phone, under How to ride */
 export const FOOT_DOWN = 'right'
+
+/** The short scene when food goes into the bag or comes out: 'above' (one look down into the bag), 'cuts' (quick pictures from different sides), 'inside' (the camera lies in the bag), or false: none */
+export const HANDOVER = 'cuts'

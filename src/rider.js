@@ -182,6 +182,8 @@ export class RiderMesh {
     this.noLeft = mats.noLeft; this.air = mats.air; this.soil = mats.soil; this.dusty = mats.dusty; this.at = new THREE.Vector3(NaN, 0, 0); this.meshes = Object.keys(G).filter(k => mats[k]).map(k => { const m = new THREE.SkinnedMesh(k === 'gloves' && mats.stick ? fist(G[k]) : G[k], mats[k]); m.name = k; m.bind(sk, new THREE.Matrix4()); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; this.group.add(m); return m }); if (mats.mx) this.bones[2].add(...mats.mx)
     if (mats.stick) { const o = mats.stick, palm = V(sa, -ca, 0), across = V(ca, sa, 0); o.position.copy(palm).multiplyScalar(.083).addScaledVector(across, -.031).add(V(0, 0, -.006)); o.quaternion.setFromUnitVectors(V(0, 1, 0), V(0, 0, -.94).addScaledVector(palm, .34).normalize()); this.bones[17].add(o) }        // through the right fist, out at the thumb
   }
+  /** both hands closed round something thin, or open again */
+  grip(on) { const open = this.meshes.find(m => m.name === 'gloves'); if (!open) return; if (on && !this.fist) { const m = this.fist = new THREE.SkinnedMesh(fist(GEO.gloves), open.material); m.name = 'fist'; m.bind(open.skeleton, new THREE.Matrix4()); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; this.group.add(m) } open.visible = !on; if (this.fist) this.fist.visible = on }
   /** part i rubbed along something for d metres; n points from that thing to the body */
   dirty(i, n, d) { const s = this.soil[i], k = Math.min(1, d * .9); t1.copy(n).negate().applyQuaternion(qr.copy(this.bones[i].quaternion).invert()); s.x += (t1.x - s.x) * k; s.y += (t1.y - s.y) * k; s.z += (t1.z - s.z) * k; s.w = Math.min(.45, s.w + d * .07) }
   wash(k = 0) { for (let i = 0; i < N13; i++) this.soil[i].w *= k }
@@ -282,4 +284,13 @@ export class Poser {
     for (let i = 0; i < PARTS.length; i++) { P.p[i].applyQuaternion(yaw); P.p[i].x += r.x; P.p[i].y += r.y; P.p[i].z += r.z; P.q[i].premultiply(yaw) }
     return P
   }
+}
+/** squatting behind something on the ground, both hands at work. Local space: metres, the thing at 0, the rider at +z. R, L: where the hands are, bow: 0 upright, 1 deep over it */
+export function squat(P, { R, L: LH, bow = .4, t = 0 }) {
+  const L = (x, y, z) => V(x, y, z), breath = Math.sin(t * 2.2) * .004, tor = lerp(.72, 1.18, bow), hip = L(.0, lerp(.52, .50, bow) + breath, lerp(.80, .70, bow)), twist = clamp((R.x + LH.x) * .5, -.3, .3) * .8
+  const qp = Q(P.q[0], -tor * .45, -twist * .4, 0), qc = Q(P.q[1], -tor, -twist, 0), on = (q, i, o) => L(PARTS[i].a[0] - o[0], PARTS[i].a[1] - o[1], PARTS[i].a[2] - o[2]).applyQuaternion(q), ca0 = PARTS[1].a
+  P.p[0].copy(hip); const waist = L(0, .13, .008).applyQuaternion(qp).add(hip); P.p[1].copy(waist); P.p[2].copy(on(qc, 2, ca0).add(waist)); Q(P.q[2], -Math.min(1.25, tor + .22), -twist * 1.3, 0)
+  for (const [i, sd] of [[7, 1], [10, -1]]) { const a = P.p[i].copy(L(PARTS[i].a[0], PARTS[i].a[1] - PARTS[0].a[1], 0).applyQuaternion(qp).add(hip)), an = L(sd * .20, .095, sd > 0 ? .58 : .66), knee = L(0, 0, 0); reach(a, an, LEN.th, LEN.sh, L(sd * .85, .55, -1), knee); P.p[i + 1].copy(knee); P.p[i + 2].copy(an); const f = L(sd * .6, .2, -1); aim(P.q[i], i, L(0, 0, 0).subVectors(knee, a).normalize(), f); aim(P.q[i + 1], i + 1, L(0, 0, 0).subVectors(an, knee).normalize(), f); Q(P.q[i + 2], 0, -sd * .42, 0) }
+  for (const [i, sd, h] of [[3, 1, R], [5, -1, LH]]) { const a = P.p[i].copy(on(qc, i, ca0).add(waist)), w = h.clone().sub(a), d = w.length(), hand = a.clone().addScaledVector(w, Math.max(.2, d - .075) / d), po = L(sd * .75, -.25, .6), elb = L(0, 0, 0); reach(a, hand, LEN.ua, LEN.fa, po, elb); P.p[i + 1].copy(elb); aim(P.q[i], i, L(0, 0, 0).subVectors(elb, a).normalize(), po); aim(P.q[i + 1], i + 1, L(0, 0, 0).subVectors(hand, elb).normalize(), po); P.w[sd > 0 ? 0 : 1].identity() }
+  return P
 }
