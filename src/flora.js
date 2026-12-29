@@ -10,6 +10,7 @@ import { LeafMaterial } from './leaf.js'
 export { LeafMaterial }
 import { makeRoadside } from './roadside.js'
 import { makeSetting, taken, paved, AVENUE } from './setting.js'
+import { setback } from './city.js'
 
 /** sky light for leaves and grass: blue from above, warm bounce from below */
 export const hemi = n => mix(vec3(.30, .24, .16), vec3(.50, .62, .80), n.y.mul(.5).add(.5)).mul(.47)
@@ -92,6 +93,11 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   const slope = (x, z) => { const e = 2, a = R.height(x + e, z) - R.height(x - e, z), b = R.height(x, z + e) - R.height(x, z - e); return Math.hypot(a, b) / (2 * e) }
   /** height of what is really drawn here: beside the road the verge, further out the land's coarser triangles */
   const drawn = (x, z, p) => { return Math.abs(p.lat) - p.f.half < 10.6 ? R.height(x, z, p) : ground(x, z)?.y ?? R.height(x, z, p) }
+  // a tree stands on its whole foot: the lowest ground under the flare of its roots counts, so no root hangs in the air on a slope
+  const TREE = { firA, firB, oakA, oakB }, foot = Object.fromEntries(Object.entries(TREE).map(([k, t]) => { const g = t.trunk.attributes.position, v = new THREE.Vector3(); let low = 1e9, w = 0; for (let i = 0; i < g.count; i++) low = Math.min(low, g.getY(i)); for (let i = 0; i < g.count; i++) { v.fromBufferAttribute(g, i); if (v.y < low + .12) w = Math.max(w, Math.hypot(v.x, v.z)) } return [k, w] }))
+  const near2 = new Map(), cell = (x, z) => Math.floor(x / 4) + ',' + Math.floor(z / 4), clear = (x, z, m) => { const a = Math.floor(x / 4), b = Math.floor(z / 4); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const t of near2.get((a + i) + ',' + (b + j)) || []) if (Math.hypot(t[0] - x, t[1] - z) < Math.max(m, t[2])) return false; return true }
+  const plant = (k, x, z, s, p, gap = 1.6) => { const w = foot[k] * s * .7; if (!clear(x, z, gap)) return null; let lo = drawn(x, z, p), hi = lo; for (let i = 0; i < 6; i++) { const X = x + Math.cos(i * 1.047) * w, Z = z + Math.sin(i * 1.047) * w, y = drawn(X, Z, R.project(X, Z, p.s)); lo = Math.min(lo, y); hi = Math.max(hi, y) }
+    if (hi - lo > .45 + w * .8) return null; near2.set(cell(x, z), [...near2.get(cell(x, z)) || [], [x, z, gap]]); return put(k, x, z, s, { y: lo, sink: k[0] === 'f' ? .06 + .30 * s : .10 * s }) }
   // forest and groves: near the road every tree, further out whole groves instead of single trees far apart; pines keep to the forest, oaks stand in the grass
   const step = 7.2 / Math.sqrt(trees)
   for (let x = -1100; x < 1100; x += step) for (let z = -1000; z < 1000; z += step) {
@@ -101,17 +107,17 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     if (taken(px, pz, 5) || paved(px, pz)) continue; const y = drawn(px, pz, p); if (y < R.WATER + .8) continue
     const st = slope(px, pz); if (st > .85) continue
     const pine = r() < (f > .3 ? .86 : .05)
-    if (pine) { const s = .62 + r() * .5; put(r() < .55 ? 'firA' : 'firB', px, pz, s, { y, sink: .25 }); if (d < 40) solid.push({ x: px, z: pz, r: .3 * s, kind: 'tree' }) }
-    else { const a = r() < .5, s = a ? 1.7 + r() * 1.3 : 1.4 + r() * .9; put(a ? 'oakA' : 'oakB', px, pz, s, { y, sink: .2 }); if (d < 40) solid.push({ x: px, z: pz, r: a ? .32 : .25, kind: 'tree' }) }
+    if (pine) { const s = .62 + r() * .5; if (plant(r() < .55 ? 'firA' : 'firB', px, pz, s, p) && d < 40) solid.push({ x: px, z: pz, r: .3 * s, kind: 'tree' }) }
+    else { const a = r() < .5, s = a ? 1.7 + r() * 1.3 : 1.4 + r() * .9; if (plant(a ? 'oakA' : 'oakB', px, pz, s, p, 4) && d < 40) solid.push({ x: px, z: pz, r: a ? .32 : .25, kind: 'tree' }) }
   }
   // an old avenue: a tree every few metres on both sides
   for (const [a, b] of AVENUE) for (let s = a; s < b; s += 13) for (const side of [-1, 1]) { const q = R.frame(s + r() * 1.5, {}), l = side * (R.HALF + 3.6 + r() * .5), x = q.x - q.tz * l, z = q.z + q.tx * l; if (r() < .1 || taken(x, z, 3) || Math.abs(q.curv) > .006) continue; const s2 = 1.5 + r() * .8; put(r() < .5 ? 'oakA' : 'oakB', x, z, s2, { sink: .2 }); solid.push({ x, z, r: .3, kind: 'tree' }) }
-  // a path through the woods: trunks close on both sides, thinner further in. They are solid
-  const near2 = new Map(), key = (x, z) => Math.floor(x / 3) + ',' + Math.floor(z / 3), free = (x, z, m) => { const a = Math.floor(x / 3), b = Math.floor(z / 3); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const t of near2.get((a + i) + ',' + (b + j)) || []) if (Math.hypot(t[0] - x, t[1] - z) < m) return false; return true }
+  // the wide streets of the city: a row of trees on the lawn
+  if (R.CITY) for (let s = 6; s < R.N; s += 11) for (const side of [-1, 1]) { const b = setback(s, side); if (b < 6) continue; const q = R.frame(s + r() * 2, {}), l = side * (R.HALF + (b > 12 ? 11.5 : 7.2) + r() * .6), x = q.x - q.tz * l, z = q.z + q.tx * l; if (r() < .12 || taken(x, z, 2.2) || Math.abs(R.project(x, z).lat) < R.HALF + 6.4) continue; if (plant(r() < .5 ? 'oakA' : 'oakB', x, z, 1.1 + r() * .7, R.project(x, z), 3)) solid.push({ x, z, r: .25, kind: 'tree' }) }
+  // a path through the woods: trunks close on both sides, thinner further in. They are solid. Pines, because oaks reach out over the path at head height
   if (R.PLACE.wide) for (let s = 0; s < R.N; s += .72 / trees) for (const side of [-1, 1]) {
-    const q = R.frame(s + r(), {}), e = .62 + r() ** 1.7 * 13, u = r(); if (q.path < .6 || u > .8) continue; const l = side * (q.half + e), x = q.x - q.tz * l, z = q.z + q.tx * l, p = R.project(x, z), d = Math.abs(p.lat) - p.f.half; if (d < .6 || !free(x, z, 1.5) || R.height(x, z, p) < R.WATER + .4) continue
-    near2.set(key(x, z), [...near2.get(key(x, z)) || [], [x, z]]); const pine = r() < .8 || e < 4.5,      // oaks reach out over the path at head height: only further in
-       k = pine ? .42 + r() * .5 : 1 + r() * .9; put(pine ? r() < .55 ? 'firA' : 'firB' : r() < .5 ? 'oakA' : 'oakB', x, z, k, { y: R.height(x, z, p), sink: .2 }); solid.push({ x, z, r: pine ? .26 * k + .03 : .12 * k, kind: 'tree' })
+    const q = R.frame(s + r(), {}), e = .62 + r() ** 1.7 * 13, u = r(); if (q.path < .6 || u > .8) continue; const l = side * (q.half + e), x = q.x - q.tz * l, z = q.z + q.tx * l, p = R.project(x, z), d = Math.abs(p.lat) - p.f.half; if (d < .6 || drawn(x, z, p) < R.WATER + .4 || slope(x, z) > .42) continue
+    const pine = r() < .94 || e < 6, k = pine ? .42 + r() * .5 : 1 + r() * .6; if (plant(pine ? r() < .55 ? 'firA' : 'firB' : r() < .5 ? 'oakA' : 'oakB', x, z, k, p, pine ? 1.5 : 4)) solid.push({ x, z, r: pine ? .26 * k + .03 : .12 * k, kind: 'tree' })
   }
   // roadside: bushes, stones, broken rock on the cut faces
   const o = {}

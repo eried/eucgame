@@ -19,7 +19,10 @@ export const hazeColor = Fn(([dir]) => {
   return mix(vec3(.50, .60, .72), vec3(.95, .80, .62), pow(c, 2.5).mul(.85)).add(vec3(1.5, .95, .48).mul(pow(c, 14).mul(.55)))
 })
 /** share of haze between the camera and a point; thicker low down */
+/** ?air: no haze, for the pictures of the tracks from above */
+const AIR = !!globalThis.location && new URLSearchParams(location.search).has('air')
 export const hazeAmount = Fn(([p]) => {
+  if (AIR) return float(0)
   if (WINTER) return float(1).sub(exp(length(p.sub(cameraPosition)).sub(6).max(0).mul(-.0034)))                               // fog: a house 200 m away is half gone
   const d = length(p.sub(cameraPosition)), h = p.y.add(cameraPosition.y).mul(.5).sub(12).max(0)
   const glow = pow(saturate(dot(normalize(p.sub(cameraPosition)), sunDir)), 3)                       // air lights up toward the sun

@@ -22,15 +22,15 @@ function boards() {
 }
 /** the wall: drawn again when the title letters are there */
 function wall() {
-  const W = 2048, H = 940, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d')
+  const W = 2048, H = 940, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), logo = Object.assign(new Image(), { src: 'assets/planet.svg' })
   const draw = () => {
     const a = g.createLinearGradient(0, 0, W, H); a.addColorStop(0, '#06121c'); a.addColorStop(.5, '#0b1f30'); a.addColorStop(1, '#0a0b1c'); g.fillStyle = a; g.fillRect(0, 0, W, H); g.textAlign = 'center'; g.textBaseline = 'middle'
-    g.fillStyle = '#ffffff10'; g.font = '700 30px Title, Roboto, sans-serif'; for (let j = 0; j < 9; j++) for (let i = -1; i < 7; i++) g.fillText(['EUC PLANET', 'EUC STATS', 'EUC VIEWER'][(i + j + 3) % 3], i * 350 + (j % 2) * 175 + 60, 60 + j * 104)
+    g.fillStyle = '#ffffff10'; g.font = '700 30px Title, Roboto, sans-serif'; for (let j = 0; j < 9; j++) for (let i = -1; i < 7; i++) g.fillText('EUC PLANET', i * 350 + (j % 2) * 175 + 60, 60 + j * 104)
     for (const [x, w, col] of [[-40, 150, '#17b8d4'], [135, 60, '#7a6cf0'], [220, 24, '#e6b43a']]) for (const s of [0, 1]) { g.save(); if (s) { g.translate(W, H); g.rotate(Math.PI) } g.fillStyle = col; g.beginPath(); g.moveTo(x + 210, 0); g.lineTo(x + 210 + w, 0); g.lineTo(x + w - 90, H); g.lineTo(x - 90, H); g.fill(); g.restore() }
-    const t = g.createLinearGradient(520, 0, 1530, 0); t.addColorStop(0, '#35d6e8'); t.addColorStop(.38, '#8f8cff'); t.addColorStop(.42, '#ffffff'); t.addColorStop(1, '#dfe6ea'); g.fillStyle = t; g.font = '900 178px Title, Roboto, sans-serif'; g.fillText('EUC GAME', W / 2, 215, 1180)
+    if (logo.naturalWidth) g.drawImage(logo, 372, 82, 270, 270); g.font = '900 150px Title, Roboto, sans-serif'; const w = Math.min(1040, g.measureText('EUC PLANET').width), x0 = 665, t = g.createLinearGradient(x0, 0, x0 + w, 0); t.addColorStop(0, '#4fc3f7'); t.addColorStop(.34, '#80deea'); t.addColorStop(.36, '#ffffff'); t.addColorStop(1, '#dfe6ea'); g.fillStyle = t; g.textAlign = 'left'; g.fillText('EUC PLANET', x0, 220, 1040); g.textAlign = 'center'
     g.fillStyle = '#e6b43a'; g.fillRect(W / 2 - 520, 335, 1040, 7); g.font = '700 62px Title, Roboto, sans-serif'; g.fillText('RACE CIRCUIT', W / 2, 398, 900)
   }
-  draw(); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; document.fonts?.load('900 40px Title').then(() => { draw(); t.needsUpdate = true }).catch(() => {}); const m = std(0xffffff, .42); m.colorNode = texture(t, uv()).rgb.mul(.95); return m
+  draw(); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; document.fonts?.load('900 40px Title').then(() => { draw(); t.needsUpdate = true }).catch(() => {}); logo.onload = () => { draw(); t.needsUpdate = true }; const m = std(0xffffff, .42); m.colorNode = texture(t, uv()).rgb.mul(.95); m.emissiveNode = m.colorNode.mul(.5); return m          // lit from inside, the sun is behind it half the day
 }
 const digit = (n, high) => { const k = high / 14, s = new THREE.Shape(DIGITS[n].map(([x, y]) => new THREE.Vector2((x - 5 + (y - 7) * LEAN) * k, (y - 7) * k))); return new THREE.ExtrudeGeometry(s, { depth: .05, bevelThickness: .014, bevelSize: .012, bevelSegments: 2 }) }
 

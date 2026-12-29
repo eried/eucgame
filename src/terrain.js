@@ -1,6 +1,6 @@
 // Land, road surface, lake and far mountains.
 import * as THREE from 'three/webgpu'
-import { output, Fn, float, vec2, vec3, vec4, uv, attribute, texture, positionWorld, normalWorld, normalLocal, normalGeometry, cameraViewMatrix, cameraPosition, normalize, dot, pow, max, min, mix, smoothstep, saturate, abs, fract, step, time, varying, length, sin, cos, reflect, pmremTexture, normalView, sign, If, mat3, dFdx, dFdy, log2, exp, Loop, uniformArray } from 'three/tsl'
+import { output, Fn, floor, float, vec2, vec3, vec4, uv, attribute, texture, positionWorld, normalWorld, normalLocal, normalGeometry, cameraViewMatrix, cameraPosition, normalize, dot, pow, max, min, mix, smoothstep, saturate, abs, fract, step, time, varying, length, sin, cos, reflect, pmremTexture, normalView, sign, If, mat3, dFdx, dFdy, log2, exp, Loop, uniformArray } from 'three/tsl'
 import * as R from './road.js'
 import { clamp, smooth, noise, fbm } from './util.js'
 import { STATIC, sunDir, hazeColor } from './sky.js'
@@ -70,21 +70,29 @@ const gravelLook = (T, p, on) => {
 const CITY = R.CITY, WINTER = R.WINTER
 /** what is left of the last snow, 0 to 1 */
 const snowAt = (T, p) => { const a = texture(T.noise, p.mul(1 / 23)), b = texture(T.noise, p.mul(1 / 3.1)); return smoothstep(.50, .60, a.r.mul(.6).add(a.b.mul(.15)).add(b.g.mul(.25))) }
-/** a city pavement: grey slabs of half a metre, damp, no two the same */
-const slabs = (T, p) => { const u = p.mul(2), row = u.y.floor(), q = vec2(u.x.add(row.mod(2).mul(.5)), u.y), f = fract(q), id = q.floor(), px = length(vec2(dFdx(u.x), dFdy(u.x))).max(length(vec2(dFdx(u.y), dFdy(u.y)))), e = min(min(f.x, f.x.oneMinus()), min(f.y, f.y.oneMinus()))
-  const joint = smoothstep(px.add(.012), px.mul(.2).add(.004), e).mul(smoothstep(.7, .2, px)), own = fract(sin(dot(id, vec2(12.9898, 78.233))).mul(43758.5453)), a = texture(T.noise, p.mul(1 / 7)), b = texture(T.noise, p.mul(1.3)), damp = smoothstep(.36, .66, a.g.mul(.7).add(b.r.mul(.3)))
-  return { col: vec3(.205, .205, .20).mul(own.mul(mix(.30, 0, smoothstep(.2, .8, px))).add(.80)).mul(b.g.mul(.35).add(.82)).mul(damp.mul(-.30).add(1)).mul(joint.mul(-.62).add(1)), damp } }
+/** a laid city pavement. at: metres along the street and across it, dir: the way of the street. Square concrete slabs with bevelled edges, none quite level; bands of small dark setts divide them; bricks: the strip of narrow pavers along the kerb */
+const slabs = (T, p, at, dir, bricks = false) => {
+  const px = length(vec2(dFdx(p.x), dFdy(p.x))).max(length(vec2(dFdx(p.y), dFdy(p.y)))), rnd = (v, k) => fract(sin(dot(v, vec2(12.9898, 78.233)).add(k)).mul(43758.5453))
+  const v = abs(at.y), sett = bricks ? float(0) : max(step(4.5, v).mul(step(v, 5)), step(fract(at.x.div(6)), .5 / 6)), size = bricks ? vec2(.20, .10) : mix(vec2(.5), vec2(.1), sett), g0 = at.div(size), row = floor(g0.y), g = bricks ? vec2(g0.x.add(row.mod(2).mul(.5)), g0.y) : g0, id = floor(g), f = fract(g).mul(size), b = size.sub(f), e = min(min(f.x, b.x), min(f.y, b.y))
+  const seen = smoothstep(.35, .06, px.div(size.y)), wide = px.max(.0035), joint = smoothstep(wide.mul(1.5).add(.002), wide.mul(.4), e).mul(seen).mul(float(.0055).div(wide).min(1)), own = rnd(id, 0), rim = x => smoothstep(.016, .003, x), near = smoothstep(.02, .004, px)
+  const tilt = vec2(own, rnd(id, 7)).sub(.5).mul(mix(.045, .12, sett)).mul(seen), n = vec2(rim(b.x).sub(rim(f.x)), rim(b.y).sub(rim(f.y))).mul(.55).mul(near).add(tilt)
+  const a = texture(T.noise, p.mul(1 / 7)), fine = texture(T.noise, p.mul(2.1)), damp = smoothstep(.36, .66, a.g.mul(.7).add(fine.r.mul(.3))), tone = bricks ? mix(vec3(.20, .165, .15), vec3(.235, .215, .20), rnd(id, 3)) : mix(vec3(.225, .222, .213), vec3(.105, .106, .112), sett)
+  return { n: vec2(dir.x.mul(n.x).sub(dir.y.mul(n.y)), dir.y.mul(n.x).add(dir.x.mul(n.y))), col: tone.mul(mix(float(1), own.mul(.34).add(.82), seen)).mul(fine.g.mul(.30).add(.85)).mul(damp.mul(-.28).add(1)).mul(joint.mul(-.72).add(1)), damp } }
+
+/** the middles of the bends. Slabs are laid street by street: they run straight on into the corner and meet the other street's on a mitre */
+const MITRE = CITY ? BENDS.map(b => { const m = R.frame((b.a + b.e) / 2, {}); return { s: (b.a + b.e) / 2, m, a: R.frame(b.a - 3, {}), e: R.frame(b.e + 3, {}) } }) : []
+const laid = (st, x, z, late) => { let b = null, best = 45; for (const q of MITRE) { const d = Math.abs(st - q.s); if (d < best) { best = d; b = q } } const h = b ? (x - b.m.x) * b.m.tx + (z - b.m.z) * b.m.tz : 0, f = !b ? R.frame(st, {}) : (Math.abs(h) < .01 ? late : h > 0) ? b.e : b.a, dx = x - f.x, dz = z - f.z; return [f.s + dx * f.tx + dz * f.tz, dz * f.tx - dx * f.tz - Math.sign(dz * f.tx - dx * f.tz) * R.HALF, f.tx, f.tz] }
 
 /** colour + world normal of the open ground; w = (road distance, forest) */
 export const groundLook = (T, w, N) => {
   const p = positionWorld.xz, big = texture(T.noise, p.mul(1 / 90)), mid = texture(T.noise, p.mul(1 / 17))
-  const slope = float(1).sub(N.y), rockW = smoothstep(.16, .34, slope.add(mid.r.sub(.5).mul(.22)))
+  const slope = float(1).sub(N.y), rockW = smoothstep(.16, .34, slope.add(mid.r.sub(.5).mul(.22))).mul(R.PLACE.wide ? smoothstep(.35, .8, w.y.add(mid.b.sub(.5).mul(.5))).mul(-.92).add(1) : 1)      // in the woods needles and moss lie on the banks too
   const woods = saturate(w.y.add(mid.g.sub(.5).mul(.7))), near = CITY ? smoothstep(7.5, 7.3, w.x) : smoothstep(3.4, .6, w.x.add(mid.b.sub(.5).mul(3.4))).mul(float(1).sub(smoothstep(.05, .17, slope.add(mid.r.sub(.5).mul(.10))).mul(.85)))
   const straw = mix(texture(T.strawD, p.mul(1 / 2.6)).rgb, texture(T.strawD, p.yx.mul(1 / 9.7)).rgb, .4)
   // dry gold on top, greener in the dips
   const away = smoothstep(6, 45, length(positionWorld.sub(cameraPosition))).mul(.65).add(.35), grass = straw.mul(mix(mix(vec3(1.02, .80, .47), vec3(.96, .86, .58), away), mix(vec3(.62, .66, .36), vec3(.55, .65, .36), away), smoothstep(.45, .75, big.g))).mul(mix(.72, 1.12, big.r)).mul(mix(vec3(1), vec3(.34, .62, .26), R.PLACE.green)).mul(WINTER ? vec3(.50, .52, .50) : vec3(1))
   const floor = texture(T.floorD, p.mul(1 / 3.1)).rgb.mul(vec3(.62, .55, .42))
-  const gl = CITY ? { n: vec2(0), damp: 0, ...slabs(T, p) } : gravelLook(T, p, near), gravel = gl.col
+  const laying = CITY && varying(attribute('lay', 'vec4')), gl = CITY ? slabs(T, p, laying.xy, laying.zw) : gravelLook(T, p, near), gravel = gl.col
   const spot = texture(T.noise, p.mul(1 / 31)), scrub = smoothstep(.58, .72, spot.b.mul(.6).add(mid.a.mul(.4))).mul(float(1).sub(near)), far = smoothstep(14, 60, length(positionWorld.sub(cameraPosition)))
   const bare = mix(mix(grass, floor, woods.mul(.85)), vec3(.17, .155, .075).mul(mix(.7, 1.3, mid.r)), scrub.mul(far.mul(.42).add(.12))), soil = mix(WINTER ? mix(bare, vec3(.60, .64, .69), snowAt(T, p).mul(.85)) : bare, gravel, near)
   // rock from two sides, each in two sizes so the picture never lines up with itself; layers of older and younger stone run through it at a slant
@@ -138,7 +146,7 @@ export function makeLand(scene, T) {
       Wt[v * 2] = D[k]; Wt[v * 2 + 1] = R.forest(x, z)
     }
     ring.forEach((a, k) => { const v = V + k; for (let c = 0; c < 3; c++) { P[v * 3 + c] = P[a * 3 + c]; N[v * 3 + c] = N[a * 3 + c] } P[v * 3 + 1] -= size * .035; Wt[v * 2] = Wt[a * 2]; Wt[v * 2 + 1] = Wt[a * 2 + 1] })
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3)); geo.setAttribute('w', new THREE.BufferAttribute(Wt, 2)); geo.setIndex(index)
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3)); geo.setAttribute('w', new THREE.BufferAttribute(Wt, 2)); if (CITY) geo.setAttribute('lay', new THREE.BufferAttribute(new Float32Array(P.length / 3 * 4), 4)); geo.setIndex(index)
     const mesh = new THREE.Mesh(geo, m); mesh.castShadow = mesh.receiveShadow = true; mesh.layers.enable(STATIC); mesh.matrixAutoUpdate = false; group.add(mesh); tiles.push({ x0, z0, size, P, Wt })
   }
   const split = (x, z, size) => {
@@ -150,12 +158,12 @@ export function makeLand(scene, T) {
   // the verge: the first metres beside the shoulder, cut exactly along the road. The big tiles are too coarse for the foot of a cut, they stood up to 70 cm out of the ground
   const E = [1.5, 1.9, 2.25, 2.6, 3.1, 3.8, 4.8, 6.2, 8, 10, 11.4], CW = E.length, LEN = 94, fr = {}
   for (const side of [1, -1]) for (let s0 = 0; s0 < R.N; s0 += LEN) {
-    const rows = []; for (let s = s0; ; s += 1.45) { const st = Math.min(s, s0 + LEN, R.N); R.frame(st, fr); rows.push(E.map((e, k) => { const l = side * (fr.half + e), x = fr.x - fr.tz * l, z = fr.z + fr.tx * l, p = R.project(x, z, st); return [x, R.height(x, z, p) - (k === CW - 1 ? .9 : k === 0 ? .12 : 0), z, Math.abs(p.lat) - p.f.half - R.SHOULDER + 6 * p.f.path] })); if (st >= Math.min(s0 + LEN, R.N)) break }
+    const rows = [], end = Math.min(s0 + LEN, R.N), S = []; for (let s = s0; s < end; s += 1.45) S.push([s, 1]); S.push([end, 0]); for (const b of MITRE) if (b.s >= s0 && b.s < end) S.push([b.s, 0], [b.s, 1]); S.sort((a, b) => a[0] - b[0] || a[1] - b[1]); const Ly = []; for (const [st, late] of S) { R.frame(st, fr); if (CITY) for (const e of E) { const l = side * (fr.half + e); Ly.push(...laid(st, fr.x - fr.tz * l, fr.z + fr.tx * l, late)) } rows.push(E.map((e, k) => { const l = side * (fr.half + e), x = fr.x - fr.tz * l, z = fr.z + fr.tx * l, p = R.project(x, z, st); return [x, R.height(x, z, p) - (k === CW - 1 ? .9 : k === 0 ? .12 : 0), z, Math.abs(p.lat) - p.f.half - R.SHOULDER + 6 * p.f.path] })) }
     const P = [], N = [], W2 = [], I = []
     rows.forEach((row, j) => row.forEach((v, k) => { const a = row[Math.max(0, k - 1)], b = row[Math.min(CW - 2, k + 1)], c = rows[Math.max(0, j - 1)][k], d = rows[Math.min(rows.length - 1, j + 1)][k], ax = b[0] - a[0], ay = b[1] - a[1], az = b[2] - a[2], bx = d[0] - c[0], by = d[1] - c[1], bz = d[2] - c[2]
       let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx; const l = Math.hypot(nx, ny, nz) * Math.sign(ny || 1); P.push(v[0], v[1], v[2]); N.push(nx / l, ny / l, nz / l); W2.push(v[3], R.forest(v[0], v[2]))
       if (j < rows.length - 1 && k < CW - 1) { const q = j * CW + k; side > 0 ? I.push(q, q + 1, q + CW, q + 1, q + CW + 1, q + CW) : I.push(q, q + CW, q + 1, q + 1, q + CW, q + CW + 1) } }))
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); geo.setAttribute('w', new THREE.Float32BufferAttribute(W2, 2)); geo.setIndex(I)
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); geo.setAttribute('w', new THREE.Float32BufferAttribute(W2, 2)); if (CITY) geo.setAttribute('lay', new THREE.Float32BufferAttribute(Ly, 4)); geo.setIndex(I)
     const mesh = new THREE.Mesh(geo, m); mesh.castShadow = mesh.receiveShadow = true; mesh.layers.enable(STATIC); mesh.matrixAutoUpdate = false; group.add(mesh)
   }
 
@@ -190,7 +198,7 @@ const brakes = s => { let a = 0, b = 0; for (const q of BENDS) { const d = q.a +
 export function makeRoad(scene, T) {
   // strips of 60 m; across: gravel edge, tarmac, gravel edge
   const RACE = R.PLACE.paint === 'race', ART = RACE || CITY, US = R.PLACE.paint === 'us'
-  const across = [-R.HALF - R.SHOULDER - .7, -R.HALF - R.SHOULDER, -R.HALF - 1.2, -R.HALF, -2.7, -1.3, 0, 1.3, 2.7, R.HALF, R.HALF + 1.2, R.HALF + R.SHOULDER, R.HALF + R.SHOULDER + .7]
+  const across = [-R.HALF - R.SHOULDER - .7, -R.HALF - R.SHOULDER, -R.HALF - (CITY ? .22 : 1.2), ...(CITY ? [-R.HALF - .07] : []), -R.HALF, -2.7, -1.3, 0, 1.3, 2.7, R.HALF, ...(CITY ? [R.HALF + .07] : []), R.HALF + (CITY ? .22 : 1.2), R.HALF + R.SHOULDER, R.HALF + R.SHOULDER + .7]
   const m = new THREE.MeshStandardNodeMaterial({ metalness: 0 })
   const q = varying(attribute('q', 'vec3')), lat = q.x, s = q.y, N = normalize(varying(normalLocal)), tan = normalize(varying(attribute('t', 'vec3')))
   const q0 = attribute('q', 'vec3').y, at0 = (x, y) => texture(T.noise, vec2(x, y)).level(0), on = at0(q0.mul(.006), .13)
@@ -203,8 +211,9 @@ export function makeRoad(scene, T) {
   const fall = CITY ? vec2(0) : T.fine ? Fn(() => { const o = vec2(sign(lat).mul(lip).mul(.7), 0).toVar(); If(lip.mul(near).greaterThan(.01), () => { const f0 = flat(lat, s); o.assign(vec2(flat(lat.add(.025), s).sub(f0).div(.025).add(sign(lat)), flat(lat, s.add(.025)).sub(f0).div(.025)).clamp(-2, 2).mul(lip).mul(.9)) }); return o })() : vec2(sign(lat).mul(lip).mul(.7), 0)
   // a path through the woods: rolled gravel, paler where everyone rides, needles and leaves over the edges
   const woody = TRAIL ? smoothstep(.40, .60, hw.y.add(n2.r.sub(.5).mul(.5)).add(n1.b.sub(.5).mul(.4))).toVar() : float(0), path = g => { if (!TRAIL) return g; const rim = smoothstep(-.55, .25, edge.add(n2.g.sub(.5).mul(.9))), leaf = texture(T.floorD, p.mul(1 / 3.1)).rgb.mul(vec3(.66, .55, .40)), used = smoothstep(.75, .1, abs(al.sub(half.mul(.38))))
-    return { ...g, col: mix(g.col, mix(g.col.mul(vec3(2.05, 1.72, 1.34)).mul(used.mul(.34).add(.80)), leaf, rim), woody), n: g.n.mul(woody.mul(used).mul(-.35).add(1)) } }
-  const gr = CITY ? (() => { const s = slabs(T, p), stone = smoothstep(.20, .19, edge); return { ...s, col: mix(s.col, vec3(.30, .30, .29).mul(n2.g.mul(.4).add(.75)).mul(mix(float(.45), float(1), smoothstep(.0, .025, edge))), stone), n: vec2(0), h: float(0) } })() : path(gravelLook(T, p, TRAIL ? smoothstep(-1.05, -.95, edge).max(step(.02, hw.y)) : smoothstep(-1.05, -.95, edge)))      // the kerb stone, then slabs
+    return { ...g, col: mix(g.col, mix(g.col.mul(vec3(1.02, .90, .74)).mul(used.mul(.34).add(.80)), leaf, rim), woody), n: g.n.mul(woody.mul(used).mul(-.35).add(1)) } }
+  const gr = CITY ? (() => { const way = normalize(tan.xz), g = slabs(T, p, vec2(s, lat.sub(sign(lat).mul(R.HALF + .2))), way, true), stone = smoothstep(.205, .195, edge), k = fract(s), gap = smoothstep(.012, .004, min(k, k.oneMinus())).mul(smoothstep(.03, .008, length(vec2(dFdx(s), dFdy(s)))))
+    return { ...g, n: g.n.mul(stone.oneMinus()), h: float(0), col: mix(g.col, vec3(.30, .30, .295).mul(fract(sin(floor(s).mul(91.7)).mul(4375.5)).mul(.16).add(.86)).mul(n2.g.mul(.25).add(.86)).mul(gap.mul(-.6).add(1)).mul(smoothstep(.22, .195, edge).mul(.3).add(.7)).mul(mix(float(.62), float(1), smoothstep(.02, .07, edge))), stone) } })() : path(gravelLook(T, p, TRAIL ? smoothstep(-1.05, -.95, edge).max(step(.02, hw.y)) : smoothstep(-1.05, -.95, edge)))      // the kerb stone, then slabs
   const loose = smoothstep(-1, 0, edge).mul(smoothstep(.44, .70, n4.g.mul(.6).add(n2.r.mul(.4)))), spill = smoothstep(0, .12, gr.h.add(loose.mul(.95)).sub(1)), gw = CITY ? smoothstep(-.006, .010, edge) : max(max(smoothstep(-.006, .010, edge), spill), woody)   // single stones lie on the tarmac
   const pr = vec2(lat, s).mul(1 / 3.2), pc = vec2(lat.mul(1 / 4.1).add(.37), s.mul(1 / 4.1)), crackW = smoothstep(.5, .62, n3.r).mul(RACE ? .15 : 1)
   const cg = [dFdx(pc).toVar(), dFdy(pc).toVar()], crk = Fn(() => { const C = vec3(.095).toVar(), D = vec3(0).toVar(); If(crackW.greaterThan(.002), () => { const at = inside(T, ...cg); C.assign(at(T.crackD, pc, 1).rgb); D.assign(vec3(at(T.crackN, pc, 1).xy.mul(2).sub(1), 0)) }); return mat3(C, D, vec3(0)) })().toVar()
@@ -228,7 +237,7 @@ export function makeRoad(scene, T) {
   // words and pictures on a race track (racepaint.js): attribute d holds how far past the middle of one we are, and which
   const art = ART ? Fn(() => { const d = varying(attribute('d', 'vec3')), u = vec2(lat.div(WIDE).add(.5), d.x.div(LONG).add(.5)).toVar(), k = d.y.add(.5).floor().toVar(), gx = dFdx(u).toVar(), gy = dFdy(u).toVar(), c = vec4(0).toVar(), cell = vec2(1 / COLS, 1 / ROWS)
     If(d.z.greaterThan(.999).and(u.x.greaterThan(.01)).and(u.x.lessThan(.99)).and(u.y.greaterThan(.01)).and(u.y.lessThan(.99)), () => { const at = vec2(k.mod(COLS), float(ROWS - 1).sub(k.div(COLS).floor())).add(u).mul(cell); c.assign(texture(paintSheet(), at).grad(gx.mul(cell), gy.mul(cell))) }); return c })().toVar() : null
-  const painted0 = mix(mix(mix(base, vec3(.70, .42, .06).mul(grain), yellow), vec3(.72, .70, .66).mul(grain), white), vec3(.74, .72, .68), finish), painted = RACE ? mix(mix(painted0, kerbs, kerb), art.rgb.div(art.a.max(.02)).mul(.80).mul(grain), art.a.mul(keep.mul(.55).add(.42))) : CITY ? mix(painted0, art.rgb.div(art.a.max(.02)).mul(.80).mul(grain), art.a.mul(keep.mul(.55).add(.42))) : painted0
+  const painted0 = mix(mix(mix(base, vec3(.70, .42, .06).mul(grain), yellow), vec3(.72, .70, .66).mul(grain), white), vec3(.74, .72, .68), finish), painted = RACE ? mix(mix(painted0, kerbs, kerb), art.rgb.div(art.a.max(.02)).mul(.80).mul(grain), art.a.mul(keep.mul(.55).add(.42))) : CITY ? mix(painted0.mul(texture(T.noise, p.mul(3.7)).g.mul(.7).add(.65)), art.rgb.div(art.a.max(.02)).mul(.80).mul(grain), art.a.mul(keep.mul(.55).add(.42))) : painted0
   // cracks sealed with black tar, as road crews do it: some run along the road, others straight across a lane, over the paint too
   const wig = (x, k) => texture(T.noise, vec2(x, k)), l2 = wig(s.mul(.055), .37), run = (c, k, o) => cover(abs(lat.sub(c).add(k.sub(.5).mul(1.5)).add(l2.g.sub(.5).mul(.24))), .023, wide).mul(smoothstep(.50, .53, o))
   const cell = s.div(9).floor(), pick = wig(cell.mul(.317), cell.mul(.173).add(.05)), at = s.sub(cell.add(.5).mul(9)).add(pick.r.sub(.5).mul(5)).add(wig(lat.mul(.16), cell.mul(.391)).g.sub(.5).mul(.9))
@@ -241,11 +250,11 @@ export function makeRoad(scene, T) {
       const calm = smoothstep(.060, .018, wide.max(tall.mul(.5))).mul(smoothstep(.34, .7, u)), f = lat.mul(54).add(g.g.mul(5)).add(w.b.mul(9)).add(sin(s.mul(2.3).add(w.a.mul(9))).mul(1.1)), wave = cos(f).add(cos(f.mul(2).add(.8)).mul(.35))
       C.assign(c.mul(c2.g.div(.159).mul(.35).add(.65)).mul(vec3(1.8, 2.04, 2.32)).mul(mix(.80, 1.06, deep)).mul(sin(f).mul(calm).mul(.10).add(1))); D.assign(vec3(n.mul(.9), max(film.mul(.80), deep))); tilt.assign(wave.mul(calm).mul(.26))
     }); return mat3(C, D, vec3(tilt, 0, 0)) })().toVar(), sand = sandy.element(1).z
-  m.colorNode = mix(mix(mix(painted, vec3(.024, .023, .022), seal.mul(.85)), gr.col.mul(mix(.40, 1, smoothstep(-.004, .085, edge).max(spill.mul(.8)))), gw), sandy.element(0), sand)
+  m.colorNode = mix(mix(mix(painted, vec3(.024, .023, .022), seal.mul(.85)), gr.col.mul(mix(.40, 1, smoothstep(-.004, .085, edge).max(spill.mul(.8)).max(woody))), gw), sandy.element(0), sand)
   // winter: the whole road is damp, and water stands in the ruts, along the kerb and in every hollow, a millimetre or two deep
   const low = texture(T.noise, vec2(lat.mul(.085).add(.4), s.mul(.028))), pool = WINTER ? smoothstep(.545, .60, low.r.mul(.55).add(low.g.mul(.25)).add(n2.r.mul(.12)).add(polish.mul(.055)).add(smoothstep(R.HALF - 1.1, R.HALF, al).mul(.10))).mul(smoothstep(.02, -.02, edge)).mul(mix(float(1), float(.3), smoothstep(14, 50, length(positionWorld.sub(cameraPosition))))).toVar() : null, film = WINTER ? smoothstep(.02, -.02, edge).mul(n1.g.mul(.25).add(.36)).max(pool).toVar() : null
   if (WINTER) { m.colorNode = m.colorNode.mul(film.mul(-.36).add(1)); m.outputNode = vec4(output.rgb, film.add(1)) }
-  const tn = mix(nrm(T.roadN, pr, .75), crk.element(1).xy, crackW).mul(near.mul(.6).add(1)).mul(seal.mul(-.8).add(1)).mul(WINTER ? pool.mul(-.97).add(1) : 1).add(fall).add(WINTER ? wave.mul(pool.mul(-.97).add(1)) : wave), gn = gr.n, side = normalize(tan.cross(N))
+  const tn = mix(nrm(T.roadN, pr, CITY ? 1.25 : .75), crk.element(1).xy, crackW).mul(near.mul(.6).add(1)).mul(seal.mul(-.8).add(1)).mul(WINTER ? pool.mul(-.97).add(1) : 1).add(fall).add(WINTER ? wave.mul(pool.mul(-.97).add(1)) : wave), gn = gr.n, side = normalize(tan.cross(N))
   const sh = under(true); m.aoNode = sh.x; m.receivedShadowNode = Fn(([lit]) => lit.mul(sh.y))
   m.normalNode = toView(normalize(N.add(mix(mix(side.mul(tn.x).add(tan.mul(tn.y)), vec3(gn.x, 0, gn.y), gw), vec3(sandy.element(1).x, 0, sandy.element(1).y).add(side.mul(sandy.element(2).x)), sand))))
   m.roughnessNode = mix(float(.80).sub(polish.mul(smoothstep(.3, .7, n1.a).mul(.18).add(.04))).sub(n1.g.mul(.1)).add(n2.g.sub(.48).mul(.10)).add(n3.a.sub(.49).mul(.12)).sub(yellow.add(white).mul(.12)).sub(seal.mul(.13)).clamp(.55, .95), float(1), max(gw, sand))

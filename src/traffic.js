@@ -1,6 +1,7 @@
 // Cars: who made the models and under which licence is in the README; tools/bake-cars.mjs packs them. One material for all of them. The drivers keep their lane, slow down for bends, warn you with lights and horn, and brake.
 import * as THREE from 'three/webgpu'
 import { positionGeometry as pg, normalGeometry as ng, normalViewGeometry, normalView, normalMap, positionViewDirection, positionWorld, cameraPosition, attribute, texture, uniform, uv, vec2, vec3, float, int, mix, smoothstep, step, dot, length, luminance, saturate, varying, mx_noise_float } from 'three/tsl'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as R from './road.js'
 import { clamp, damp, glide, rng, get } from './util.js'
 import { SUN } from './sky.js'
@@ -98,6 +99,7 @@ export class Traffic {
   }
   /** riders: rides to avoid; crashed: brake to a stop near s */
   step(dt, me, others, crashed) {
+    this.near?.(me.x, me.z)
     const riders = [me, ...others]; for (const r of riders) { const w = r.latWas ?? r.lat; r.latWas = r.lat; r.latV = dt ? damp(r.latV || 0, clamp((r.lat - w) / dt, -6, 6), 8, dt) : 0 }
     for (const c of this.cars) {
       let want = this.pace(c), ttc = 99, squeeze = 0
@@ -123,4 +125,13 @@ export class Traffic {
   }
   /** first car that touches the ride */
   hit(r) { for (const c of this.cars) { const dx = r.x - c.x, dz = r.z - c.z; if (dx * dx + dz * dz > 16) continue; const s = Math.sin(c.h), k = Math.cos(c.h), lx = dx * k + dz * s, lz = -dx * s + dz * k; if (Math.abs(lx) < c.hw + .26 && lz < c.hl + .28 && -lz < c.hl + .28 + (c.K.nose || 0)) { c.hurt = true; return c } } return null }
+  /** cars that only stand there: no drivers' tricks, one mesh for all four wheels, drawn only when you are close */
+  park(scene, spots) {
+    if (!GEO || !spots.length) return; const { m, g, u, flat } = skins(), PAINT = [0x8c9196, 0x1b1d20, 0xd8d8d4, 0x5c0c0c, 0x16233f, 0x3d5a60, 0x6b6f72], KIND = ['sw84', 'kiri86', 'shvan92', 'neg80', 'niva'], tyres = {}
+    const four = (kind, n) => tyres[kind + n] ||= (() => { const H = GEO[kind].hubs, l = []; for (const [a, z] of H.z.entries()) for (const s of [-1, 1]) l.push(GEO[kind].wheel[s < 0 ? 0 : 1][n].clone().toNonIndexed().translate(s * H.x[a], KINDS[kind].wr, z)); return mergeGeometries(l) })()
+    this.parked = spots.map((p, i) => { const kind = KIND[i * 7 % KIND.length], K = KINDS[kind], G = GEO[kind], o = new THREE.Group(), look = { color: new THREE.Color(PAINT[i * 5 % PAINT.length]), brake: 0, lamp: 0, beam: 0, hazard: 0, inner: K.inner, belt: K.belt, age: .15 + (i * .37 % 1) * .45, tyre: 0, c0: z4(), c1: z4(), c2: z4(), d0: z4(), d1: z4(), skin: new THREE.Color(0x14110f), shirt: new THREE.Color(0x14110f) }
+      const body = new THREE.Mesh(G.body[1], m), glass = new THREE.Mesh(G.glass[1], g), feet = new THREE.Mesh(four(kind, 1), m), under = new THREE.Mesh(flat, u); body.userData = glass.userData = look; feet.userData = { ...look, tyre: 1, d0: z4(), d1: z4() }; body.castShadow = body.receiveShadow = feet.receiveShadow = true; glass.renderOrder = 2; under.scale.set(K.hw * 2 + .34, 1, K.hl * 2 + .2); under.position.y = .015; under.renderOrder = 1
+      o.add(under, body, glass, feet); o.position.set(p.x, p.y, p.z); o.rotation.y = p.r; o.visible = false; scene.add(o); return { x: p.x, z: p.z, o, body, glass, feet, G, kind, n: 1 } })
+    this.near = (x, z) => { for (const c of this.parked) { const d = Math.hypot(c.x - x, c.z - z); c.o.visible = d < 170; const n = d > 60 ? 2 : d > 14 ? 1 : 0; if (d < 170 && n !== c.n) { c.n = n; c.body.geometry = c.G.body[n]; c.glass.geometry = c.G.glass[n]; c.feet.geometry = four(c.kind, n) } } }
+  }
 }

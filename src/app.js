@@ -1,6 +1,7 @@
 // The EUC Planet app as the rider sees it: same layout, colours and dial as the real one (github.com/eried/eucplanet, MIT), drawn on a canvas.
 import { ICON } from './icons.js'
 import { clamp } from './util.js'
+import MAPS from './trackmaps.json'
 
 export const short = n => n.replace(/^(InMotion|Begode|LeaperKim|KingSong|Nosfet) /, '')   // the maker's name left out
 
@@ -25,14 +26,15 @@ export function tile(g, x, y, w, h, label, value, color, spark, ink) {
 }
 
 export const W = 405, H = 900
-/** the loading bar on the phone, in the phone's units */
-export const BAR = { x: 52, y: 668, w: 301, h: 8 }
+/** the picture of the track that is loading, in the phone's units */
+export const THUMB = { x: 16, y: 92, w: 373, h: 311, r: 14 }
+const AIR = id => `assets/tracks/air-${id}.jpg`
 const LIST = { y: 244, h: 634, row: 78 }   // where the wheels are listed: from y, h high, one every row units
 /** on: play(), mode(id), track(id, scores), connect(id), best(), sound(), units(), quality(), steer(); get: what the tiles show */
 export class App {
   constructor(specs, on, get) { this.specs = specs; this.on = on; this.get = get; this.c = document.createElement('canvas'); this.s = 2; this.c.width = W * this.s; this.c.height = H * this.s; this.g = this.c.getContext('2d'); this.go('home') }
   /** the list of tracks. scores: to look at the laps, not to ride */
-  list(scores) { this.scores = !!scores; this.go('tracks') }
+  list(scores) { this.scores = !!scores; this.go('tracks'); for (const id in MAPS) this.pic(AIR(id)) }
   go(screen) { this.screen = screen; this.t = 0; this.hits = []; this.sel = null; this.over = null; this.focus = 0; this.scroll = this.glide = 0; this.dirty = true; this.last = -1 }
   /** change screen, keep the wheel */
   go2(screen) { const s = this.sel; this.go(screen); this.sel = s }
@@ -94,12 +96,15 @@ export class App {
       if (hot) { g.strokeStyle = C.teal; g.lineWidth = 2; g.beginPath(); g.roundRect(17, y + 1, 371, 92, 11); g.stroke() } if (t.id) this.hits.push({ id, label: `${t.name}, ${best || 'no lap yet'}`, x: 16, y, w: 373, h: 94, f: () => this.on.track(t.id, all) })
     })
   }
-  /** on the way to another track. The page loads anew meanwhile: index.html keeps this picture on the screen and fills the bar (BAR) */
+  /** on the way to another track. The page loads anew meanwhile: index.html keeps this picture on the screen and the colours rise in the thumbnail (THUMB), like the logo at the start */
   stage() {
-    const g = this.g, t = this.to, p = t.pic && this.pic(t.pic), y = 116, h = 373 / 1.2; g.save(); g.beginPath(); g.roundRect(16, y, 373, h, 14); g.clip(); g.fillStyle = C.tile; g.fillRect(16, y, 373, h); if (p) g.drawImage(p, 16, y, 373, h); g.restore()
-    text(g, t.name, 202, 478, 31, C.text, { w: 700, a: 'center' }); text(g, t.where, 202, 512, 14.5, C.dim, { a: 'center' })
-    if (t.rival && !t.quiet) { text(g, 'Against ' + t.rival, 202, 566, 19, C.teal, { w: 700, a: 'center' }); text(g, t.say, 202, 594, 15, C.text, { a: 'center' }) } else text(g, t.quiet, 202, 576, 19, C.teal, { w: 700, a: 'center' })
-    rect(g, BAR.x, BAR.y, BAR.w, BAR.h, BAR.h / 2, C.tile); text(g, 'Loading', 202, BAR.y + 32, 14, C.dim, { a: 'center' })
+    const g = this.g, { x, y, w, h, r } = THUMB, p = this.to.pic && this.pic(this.to.pic); g.save(); g.beginPath(); g.roundRect(x, y, w, h, r); g.clip(); g.fillStyle = C.tile; g.fillRect(x, y, w, h)
+    if (p) { g.drawImage(p, x, y, w, h); g.globalCompositeOperation = 'saturation'; g.globalAlpha = .75; g.fillStyle = '#808080'; g.fillRect(x, y, w, h); g.globalCompositeOperation = 'source-over'; g.globalAlpha = .55; g.fillStyle = C.bg; g.fillRect(x, y, w, h) } g.restore()
+    const t = this.to, m = MAPS[t.id]; text(g, t.name, 18, 442, 29, C.text, { w: 700 }); g.font = '400 15px ' + FONT; let line = '', at = 474; for (const word of (t.where || '').split(' ')) { if (g.measureText(line + word).width > 366) { text(g, line, 18, at, 15, C.dim); line = ''; at += 21 } line += word + ' ' } text(g, line, 18, at, 15, C.dim); if (!m) return
+    // from the air: a photo, and the way round drawn on it. Gravel is orange
+    const X = 16, Y = 558, Q = 246, P = i => { const q = m.p[(i + m.p.length) % m.p.length]; return [X + Q * (.5 + (q[0] - m.w / 2) / 1140), Y + Q * (.5 + (q[1] - m.h / 2) / 1140)] }, air = this.pic(AIR(t.id)); g.save(); g.beginPath(); g.roundRect(X, Y, Q, Q, 14); g.clip(); g.fillStyle = C.tile; g.fillRect(X, Y, Q, Q); if (air) g.drawImage(air, X, Y, Q, Q)
+    g.lineCap = g.lineJoin = 'round'; for (const [wide, over] of [[7, '#000000a0'], [3.2, '']]) for (let i = 0; i < m.p.length; i++) { g.strokeStyle = over || (m.p[i][2] ? C.orange : C.teal); g.lineWidth = wide; g.beginPath(); g.moveTo(...P(i)); g.lineTo(...P(i + 1)); g.stroke() } const [a, b] = P(2), [c, d] = P(3), turn = Math.atan2(d - b, c - a); g.translate(a, b); g.rotate(turn); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(11, 0); g.lineTo(-7, 8); g.lineTo(-7, -8); g.fill(); g.restore()
+    const mi = this.get().units === 'mph', facts = [[mi ? (m.km / 1.609).toFixed(1) : m.km.toFixed(1), mi ? 'miles a lap' : 'km a lap'], [m.corners, 'corners'], m.path ? [Math.round(m.path * 100) + '%', 'gravel'] : m.up > 40 ? [mi ? Math.round(m.up * 3.28) + ' ft' : m.up + ' m', 'uphill'] : [mi ? Math.round(m.wide * 3.28) + ' ft' : Math.round(m.wide) + ' m', 'wide']]; facts.forEach(([v, k], i) => { rect(g, 272, Y + i * 84, 117, 78, 12, C.tile); text(g, String(v), 330.5, Y + 30 + i * 84, 25, m.path && i === 2 ? C.orange : C.teal, { w: 700, a: 'center' }); text(g, k, 330.5, Y + 58 + i * 84, 13, C.dim, { a: 'center' }) })
   }
   /** a small picture, drawn as soon as it is here */
   pic(url) { const p = (this.pics ||= {})[url] ||= Object.assign(new Image(), { src: url, onload: () => { this.dirty = true } }); return p.complete && p.naturalWidth ? p : null }

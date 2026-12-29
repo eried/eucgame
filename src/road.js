@@ -129,14 +129,15 @@ export function sand(s, lat) {
 /** Ground height with the road cut into the land. pr = project(x,z) */
 export function height(x, z, pr = project(x, z)) {
   const a = Math.abs(pr.lat), f = pr.f, e = a - f.half
-  const heap = e <= SHOULDER ? .06 * sand(pr.s, pr.lat) : 0; if (e <= 0) return f.y + f.bank * pr.lat + heap
-  const edge = f.y + f.bank * Math.sign(pr.lat) * f.half
+  const heap = e <= SHOULDER ? .06 * sand(pr.s, pr.lat) : 0; if (e <= 0) return f.y + f.bank * pr.lat + heap - (f.path ? f.path * .10 * f.half * (1 - (a / f.half) ** 2) : 0)          // a path is worn hollow by everyone who took it
+  const edge = f.y + f.bank * Math.sign(pr.lat) * f.half + (f.path ? f.path * .16 * smooth(0, 1.3, e) : 0)          // and its banks stand a little higher
+  if (CITY) return lerp(edge + .07 * smooth(0, .07, e) + .012 * Math.min(6, e), land(x, z), smooth(44, 66, e))          // the kerb, then level ground under the houses and car parks
   const sh = edge - .05 * Math.min(e, SHOULDER) - .055 * smooth(1.2, SHOULDER, e) * (1 - smooth(SHOULDER, 3.6, e))
   if (e <= SHOULDER) return sh + heap
-  const o = e - SHOULDER, B = land(x, z); if (CITY) return lerp(edge - .105, B, smooth(6, 26, o))          // level pavement up to the houses
-  const rough = (noise(x * .35, z * .35) - .5) * (CITY ? .04 : .5) * smooth(0, 5, o)
+  const o = e - SHOULDER, B = land(x, z)
+  const rough = (noise(x * .35, z * .35) - .5) * .5 * smooth(0, 5, o)
   const steep = lerp(.55, 1.25, smooth(.42, .62, noise(pr.s * .009 + 11, pr.lat > 0 ? 3.3 : 8.8)))  // cut faces differ along the road
-  const base = edge - (CITY ? .11 : .14) + rough
+  const base = edge - .14 + rough
   const up = base + steep * Math.max(0, o - .6) + .04 * o, down = base - .5 * Math.max(0, o - 1.2) - .02 * o
   // rain cuts gullies into the faces: narrow at the top, a fan of loose stones at the foot. Not where the loop closes, the pattern does not wrap there
   const cut = smooth(0, 3, B - up), fill = smooth(0, 3, down - B), h = clamp(B + rough, down, up), k = cut + fill * .5; if (k < .01) return h
@@ -151,7 +152,10 @@ export function normalAt(x, z, hint, o = NR) {
 }
 export const surface = (lat, s = 0) => { const i = at(Math.round(s)), e = Math.abs(lat) - WIDE[i]; if (PATH[i] > .5) return e <= .1 ? 'gravel' : 'grass'; return sand(s, lat) > .22 ? 'sand' : e <= .1 ? 'road' : e <= (CITY ? 9 : SHOULDER) ? 'gravel' : 'grass' }
 /** 0 = open meadow, 1 = forest */
-export const forest = (x, z) => PLACE.woods * smooth(.43, .56, fbm(x * .0042 + 20, z * .0042 + 5, 3))
+const COPSE = new Map(); for (let i = 0; i < N; i += 6) if (PATH[i] > .5) { const k = Math.floor(X[i] / 50) + ',' + Math.floor(Z[i] / 50); COPSE.has(k) ? COPSE.get(k).push(i) : COPSE.set(k, [i]) }
+/** how far away the nearest gravel path is, up to 50 m */
+const toPath = (x, z) => { let d = 50; if (COPSE.size) for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const i of COPSE.get((Math.floor(x / 50) + a) + ',' + (Math.floor(z / 50) + b)) || []) d = Math.min(d, Math.hypot(X[i] - x, Z[i] - z)); return d }
+export const forest = (x, z) => Math.max(PLACE.woods * smooth(.43, .56, fbm(x * .0042 + 20, z * .0042 + 5, 3)), smooth(46, 20, toPath(x, z)))
 /** guard rail where the outside drops away; side = +1 right, -1 left */
 export const RAIL = [new Uint8Array(N), new Uint8Array(N)]
 for (let i = 0; i < N; i++) for (const k of [0, 1]) {
