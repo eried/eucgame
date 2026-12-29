@@ -32,7 +32,7 @@ export class Ride {
     if (this.crash) return
     const sp = this.spec, fe = this.f, m = RIDER + sp.mass, f = R.frame(this.s)
     const pr = R.project(this.x, this.z, this.s); let ds = pr.s - this.s; if (ds < -R.N / 2) ds += R.N; if (ds > R.N / 2) ds -= R.N; this.dist += ds; this.s = pr.s; this.lat = pr.lat
-    const dig = this.dig = R.sand(this.s, this.lat), surf = this.surf = R.surface(this.lat, this.s), off = surf === 'grass' ? 1 : surf === 'gravel' ? .45 : 0
+    const dig = this.dig = R.sand(this.s, this.lat), surf = this.surf = R.surface(this.lat, this.s), off = surf === 'grass' ? 1 : surf === 'gravel' ? f.path > .5 ? .16 : .45 : 0      // a path is rolled firm
     const fwd = [Math.sin(this.heading), -Math.cos(this.heading)]
 
     // --- lean: what the rider asks for
@@ -61,16 +61,16 @@ export class Ride {
     // --- turning: lean the wheel, the curve follows
     const st = clamp(inp.steer, -1, 1); this.steer += clamp(st - this.steer, -dt * 9, dt * 9)
     this.hold = Math.abs(st) > .9 && Math.sign(st) === Math.sign(this.roll || st) ? this.hold + dt : 0
-    const base = this.scrapeAt - .06, need = Math.abs(this.v * this.v * f.curv / G) / Math.tan(base), into = Math.abs(this.lat) < R.HALF && f.curv * (this.steer || this.roll) > 0   // need > 1: faster than this bend allows
+    const base = this.scrapeAt - .06, need = Math.abs(this.v * this.v * f.curv / G) / Math.tan(base), into = Math.abs(this.lat) < f.half && f.curv * (this.steer || this.roll) > 0   // need > 1: faster than this bend allows
     this.need = need; const deep = Math.max(smooth(2, 3.8, this.hold), into ? smooth(1.02, 1.30, need) : 0) * .24, lim = Math.min(this.scrapeAt - .06 + deep, Math.atan(this.v * this.v / (G * 3.2)) + .10)
-    const track = Math.abs(this.lat) < R.HALF + .8 ? Math.atan(this.v * this.v * f.curv / G) * (this.help ?? HELP) : 0      // design: a little help to follow the bend
+    const track = Math.abs(this.lat) < f.half + .8 ? Math.atan(this.v * this.v * f.curv / G) * (this.help ?? HELP) : 0      // design: a little help to follow the bend
     // after a carve the wheel straightens itself for two seconds; it never steers a bend for you
     this.after = Math.abs(this.steer) > .12 ? 1 : Math.max(0, (this.after || 0) - dt / 2.2); let back = 0
-    if (this.eyes && this.after && Math.abs(this.lat) < R.HALF + .8) { let rel = wrapAngle(this.heading - Math.atan2(f.tx, -f.tz)); if (Math.abs(rel) > Math.PI / 2) rel = wrapAngle(rel + Math.PI); back = clamp(Math.atan(-rel * 1.5 * this.v / G), -.17, .17) * (1 - smooth(.04, .32, Math.abs(this.steer))) * smooth(3, 6, this.v) * smooth(1.05, .7, Math.abs(rel)) * smooth(0, .4, this.after) }
+    if (this.eyes && this.after && Math.abs(this.lat) < f.half + .8) { let rel = wrapAngle(this.heading - Math.atan2(f.tx, -f.tz)); if (Math.abs(rel) > Math.PI / 2) rel = wrapAngle(rel + Math.PI); back = clamp(Math.atan(-rel * 1.5 * this.v / G), -.17, .17) * (1 - smooth(.04, .32, Math.abs(this.steer))) * smooth(3, 6, this.v) * smooth(1.05, .7, Math.abs(rel)) * smooth(0, .4, this.after) }
     const tgt = clamp(this.steer * lim + track * (1 - Math.abs(this.steer) * .8) + back, -lim, lim)
     const stiff = lerp(98, 46, smooth(5, 30, this.v)) * fe.turn; this.rollA = (tgt - this.roll) * stiff - this.rollV * 1.8 * Math.sqrt(stiff); this.rollV += this.rollA * dt; this.flick = damp(this.flick, clamp(this.rollA, -8, 8) * .009, 14, dt)      // the spinning wheel resists more with speed
     this.rollV = clamp(this.rollV, -2.6, 2.6); this.roll += this.rollV * dt
-    const ar = Math.abs(this.roll), grip = lerp(fe.grip[off ? surf === 'gravel' ? 1 : 2 : 0], sp.tire.knobby ? .52 : .43, smooth(.08, .45, dig)); if (dig > .1 && !this.airborne) this.rollV += (noise(this.odo * .8, 3) + noise(this.odo * 2.3, 7) - 1) * 26 * dig * smooth(3, 14, this.v) * dt      // sand: the wheel goes its own way
+    const ar = Math.abs(this.roll), grip = lerp(off && f.path > .5 && surf === 'gravel' ? lerp(fe.grip[1], fe.grip[0], .75) : fe.grip[off ? surf === 'gravel' ? 1 : 2 : 0], sp.tire.knobby ? .52 : .43, smooth(.08, .45, dig)); if (dig > .1 && !this.airborne) this.rollV += (noise(this.odo * .8, 3) + noise(this.odo * 2.3, 7) - 1) * 26 * dig * smooth(3, 14, this.v) * dt      // sand: the wheel goes its own way
     this.yawRate = this.airborne ? this.yawRate * .98 : this.v > 2.2 ? G * Math.tan(this.roll) / this.v : lerp(this.steer * 1.9, G * Math.tan(this.roll) / 2.2, this.v / 2.2)
     this.heading += this.yawRate * dt
     const push = Math.hypot(Math.tan(ar), Math.min(0, this.acc) / G * 1.35); this.grip = push / grip      // leaning and braking share the same grip
@@ -106,7 +106,7 @@ export class Ride {
       if (into > 2.3) return this.fall('rail', { side, into })
       const push = al - (R.RAIL_LAT - wide); this.x -= -f.tz * side * push; this.z -= f.tx * side * push
       if (into > 0) { this.heading -= rel * side * 1.02 + .01 * side; this.v *= .97; this.wobble = clamp(this.wobble + into * .10, 0, .95); this.roll *= .3; if (!this.rub) this.rollV = -side * Math.min(1.3, .25 + into * .45); this.knock = into; this.rub = .16; this.event = 'rub' }
-    } else if (al > R.HALF + .5 && !this.airborne) { // a bank too steep to ride: the tyre, a pedal, the knee, elbow or helmet meets it first, and it turns the rider away
+    } else if (al > f.half + .5 && !this.airborne) { // a bank too steep to ride: the tyre, a pedal, the knee, elbow or helmet meets it first, and it turns the rider away
       const H = (x, z) => R.height(x, z, R.project(x, z, this.s))
       for (let pass = 0; pass < 3; pass++) { const sh = Math.sin(this.heading), ch = Math.cos(this.heading), sr = Math.sin(this.roll), cr = Math.cos(this.roll); let pen = .015, bx = 0, bz = 0
       for (const q of BODY) { const X = q[0] * cr + q[1] * sr, x = this.x + ch * X + sh * q[2], z = this.z + sh * X - ch * q[2], d = H(x, z) - this.y - q[1] * cr + q[0] * sr; if (d > pen) { pen = d; bx = x; bz = z } }
@@ -134,7 +134,7 @@ export class Pilot {
   constructor({ skill = .8, lane = R.LANE, top = 99, calm = true, ahead = .8 } = {}) { this.calm = calm; this.ahead = ahead; this.skill = skill; this.lane = lane; this.top = top * MPH; this.want = lane; this.out = { punch: 0, brake: 0, steer: 0 }; this.weave = 0 }
   drive(r, dt, cars = []) {
     const o = this.out, f = {}, side = Math.min(6.6 * this.skill, 7.4 * Math.tan(r.scrapeAt - .06)); let vmax = Math.min(this.top, r.spec.topMph * MPH)
-    let bend = 0, corner = 1e9; for (let d = 0; d < 110; d += 5) { const c0 = R.frame(r.s + d, f).curv, c = Math.abs(c0) / Math.max(.6, 1 - this.lane * c0); if (c > .035 && corner > d) corner = d; if (d < 20 + r.v * 3.2) bend = Math.max(bend, c * r.v * r.v); if (c > .002) vmax = Math.min(vmax, Math.sqrt(side / c + 2 * 2.9 * Math.max(0, d - 6))); if (R.sandy(r.s + d)) vmax = Math.min(vmax, Math.sqrt(200 + 2 * 2.6 * Math.max(0, d - 6))) }
+    let bend = 0, corner = 1e9; for (let d = 0; d < 110; d += 5) { const c0 = R.frame(r.s + d, f).curv, c = Math.abs(c0) / Math.max(.6, 1 - this.lane * c0); if (c > .035 && corner > d) corner = d; if (d < 20 + r.v * 3.2) bend = Math.max(bend, c * r.v * r.v); if (f.path > .3) { const cap = (f.half < 1.5 ? 7.5 : 9) + 3 * this.skill; vmax = Math.min(vmax, Math.sqrt(cap * cap + 2 * 2.6 * Math.max(0, d - 6))) } if (c > .002) vmax = Math.min(vmax, Math.sqrt((f.path > .3 ? side * .72 : side) / c + 2 * 2.9 * Math.max(0, d - 6))); if (R.sandy(r.s + d)) vmax = Math.min(vmax, Math.sqrt(200 + 2 * 2.6 * Math.max(0, d - 6))) }
     // cars: pass a slow one if the other lane stays free long enough, else wait behind it
     let want = this.lane, slow = 1e9; const side0 = Math.sign(this.lane), gapTo = c => { let d = c.s - r.s; if (d < -R.N / 2) d += R.N; if (d > R.N / 2) d -= R.N; return d * side0 }
     for (const c of cars) {
@@ -146,9 +146,9 @@ export class Pilot {
     }
     for (const c of cars) { const o = r.lat - c.lat; if (c.dir === side0 && Math.abs(gapTo(c)) < c.hl + 1.8 && Math.abs(o) > c.hw && Math.abs(o) < 4) want = o > 0 ? Math.max(want, c.lat + c.hw + .6) : Math.min(want, c.lat - c.hw - .6) }      // never into a car beside you
     // another rider beside: stay an arm's length apart, or drop back when there is no room
-    const m = this.mate, ahead = m ? m.dist - r.dist : 99; if (ahead > -4 && ahead < 14) {
+    const nar = R.frame(r.s + 2, f).half / R.HALF, rl = r.lat / nar, m = this.mate && { dist: this.mate.dist, lat: this.mate.lat / nar, v: this.mate.v }, ahead = m ? m.dist - r.dist : 99; if (ahead > -4 && ahead < 14) {
       if (!this.side || (this.side < 0 && m.lat < 1.2) || (this.side > 0 && m.lat > 1.75)) this.side = m.lat > 1.45 ? -1 : 1
-      if (want === this.lane && m.lat > .2) want = clamp(m.lat + this.side * 1.65, .1, 3.05); const near = Math.min(Math.abs(r.lat - m.lat), Math.abs(want - m.lat)); if (near < 1.4 && ahead > -1.6) slow = Math.min(slow, Math.max(2, m.v - 4 * clamp((5 - ahead) / 2)))
+      if (want === this.lane && m.lat > .2) want = clamp(m.lat + this.side * 1.65, .1, 3.05); const near = Math.min(Math.abs(rl - m.lat), Math.abs(want - m.lat)); if (near < 1.4 && ahead > -1.6) slow = Math.min(slow, Math.max(2, m.v - 4 * clamp((5 - ahead) / 2)))
     } else this.side = 0
     vmax = Math.min(vmax, slow); { const go = want - this.want, max = 2.6 - 1.9 * (go * R.frame(r.s + r.v, f).curv < 0 ? smooth(1.5, 4, bend) : 0); this.want += clamp(go, -max * dt, max * dt) }   // slowly outward in a bend: there is little lean left to stop the drift
     if (r.wobble > .22 && this.calm) this.weave = 1.6; this.weave = Math.max(0, this.weave - dt)
@@ -156,7 +156,7 @@ export class Pilot {
       const room = this.calm && !this.pass && !(ahead > -9 && ahead < 16) && want === this.lane && !cars.some(c => { const d = gapTo(c); return d > -12 && d < 60 }), free = room && r.dig < .1 ? 1 : 0, c = R.frame(r.s + r.v * .8, f).curv
       this.sw = damp(this.sw || 0, free * (1 - smooth(1.2, 2.6, bend)) * smooth(6, 10, r.v), 1.2, dt); this.cut = damp(this.cut || 0, free * Math.sign(c) * smooth(1, 3.5, Math.abs(c) * r.v * r.v), 1.2, dt); this.beat = (this.beat || 0) + dt * 6.283 / (own.every || 4)
       extra = this.sw * (own.sweep || 0) * Math.sin(this.beat) + this.cut * (own.cut || 0) }
-    const by = this.pass && Math.abs(gapTo(this.pass) - 3) < 11, tgt = this.want + extra + (this.weave > 0 && !by ? Math.sin(r.odo * .16) * 1.0 : 0), look = Math.max(5, r.v * this.ahead), q = R.frame(r.s + look, f)
+    const by = this.pass && Math.abs(gapTo(this.pass) - 3) < 11, tgt = (this.want + extra) * R.frame(r.s + Math.max(3, r.v * .5), f).half / R.HALF + (this.weave > 0 && !by ? Math.sin(r.odo * .16) * 1.0 : 0), look = Math.max(5, r.v * this.ahead), q = R.frame(r.s + look, f)
     const tx = q.x - q.tz * tgt, tz = q.z + q.tx * tgt, e = wrapAngle(Math.atan2(tx - r.x, -(tz - r.z)) - r.heading), yr = 2 * r.v * Math.sin(e) / look
     const roll = Math.atan(r.v * yr / 9.81), lim = Math.min(r.scrapeAt - .06, Math.atan(r.v * r.v / (9.81 * 3.2)) + .10), c0 = R.frame(r.s, f).curv, track = Math.atan(r.v * r.v * c0 / 9.81) * HELP
     o.steer = clamp(r.v < 2.5 ? e * 2 : (roll - track * .6) / lim, -.88, .88); if (r.dig > .1) o.steer = clamp(o.steer, -.62, .62)      // soft hands on sand

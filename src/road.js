@@ -43,10 +43,12 @@ export const LENGTH = Math.round(acc[acc.length - 1])
 export const N = LENGTH                      // one sample per metre
 export const X = new Float64Array(N), Y = new Float64Array(N), Z = new Float64Array(N)
 export const TX = new Float64Array(N), TZ = new Float64Array(N), CURV = new Float64Array(N), BANK = new Float64Array(N), GRADE = new Float64Array(N)
+/** half the width at every metre, and 1 where it is a gravel path through the woods */
+export const WIDE = new Float64Array(N).fill(HALF), PATH = new Float64Array(N)
 for (let i = 0, j = 0; i < N; i++) {
   const s = i / N * acc[acc.length - 1]
   while (acc[j + 1] < s) j++
-  const f = (s - acc[j]) / (acc[j + 1] - acc[j]); [X[i], Z[i], Y[i]] = [0, 1, 2].map(k => lerp(raw[j][k], raw[j + 1][k], f))
+  const f = (s - acc[j]) / (acc[j + 1] - acc[j]); if (PLACE.wide) { const w = PLACE.wide((j + f) / (raw.length - 1)); WIDE[i] = w.half; PATH[i] = w.path } [X[i], Z[i], Y[i]] = [0, 1, 2].map(k => lerp(raw[j][k], raw[j + 1][k], f))
 }
 const at = i => (i % N + N) % N
 for (let i = 0; i < N; i++) { const a = at(i - 1), b = at(i + 1), l = Math.hypot(X[b] - X[a], Z[b] - Z[a]); TX[i] = (X[b] - X[a]) / l; TZ[i] = (Z[b] - Z[a]) / l; GRADE[i] = (Y[b] - Y[a]) / l }
@@ -62,7 +64,7 @@ export function frame(s, o = {}) {
   if (!(s >= 0 && s < N)) s = (s % N + N) % N; const i = Math.floor(s), j = i + 1 === N ? 0 : i + 1, f = s - i
   o.x = lerp(X[i], X[j], f); o.y = lerp(Y[i], Y[j], f); o.z = lerp(Z[i], Z[j], f)
   o.tx = lerp(TX[i], TX[j], f); o.tz = lerp(TZ[i], TZ[j], f); const l = Math.sqrt(o.tx * o.tx + o.tz * o.tz); o.tx /= l; o.tz /= l
-  o.curv = lerp(CURV[i], CURV[j], f); o.bank = lerp(BANK[i], BANK[j], f); o.grade = lerp(GRADE[i], GRADE[j], f); o.s = s
+  o.curv = lerp(CURV[i], CURV[j], f); o.bank = lerp(BANK[i], BANK[j], f); o.grade = lerp(GRADE[i], GRADE[j], f); o.half = lerp(WIDE[i], WIDE[j], f); o.path = lerp(PATH[i], PATH[j], f); o.s = s
   return o
 }
 export const heading = s => { const f = frame(s); return Math.atan2(f.tx, -f.tz) }
@@ -126,9 +128,9 @@ export function sand(s, lat) {
 
 /** Ground height with the road cut into the land. pr = project(x,z) */
 export function height(x, z, pr = project(x, z)) {
-  const a = Math.abs(pr.lat), f = pr.f, e = a - HALF
+  const a = Math.abs(pr.lat), f = pr.f, e = a - f.half
   const heap = e <= SHOULDER ? .06 * sand(pr.s, pr.lat) : 0; if (e <= 0) return f.y + f.bank * pr.lat + heap
-  const edge = f.y + f.bank * Math.sign(pr.lat) * HALF
+  const edge = f.y + f.bank * Math.sign(pr.lat) * f.half
   const sh = edge - .05 * Math.min(e, SHOULDER) - .055 * smooth(1.2, SHOULDER, e) * (1 - smooth(SHOULDER, 3.6, e))
   if (e <= SHOULDER) return sh + heap
   const o = e - SHOULDER, B = land(x, z); if (CITY) return lerp(edge - .105, B, smooth(6, 26, o))          // level pavement up to the houses
@@ -147,13 +149,13 @@ export function normalAt(x, z, hint, o = NR) {
   const e = .35, h = (a, b) => height(a, b, project(a, b, hint)), dx = h(x + e, z) - h(x - e, z), dz = h(x, z + e) - h(x, z - e), l = Math.hypot(dx, 2 * e, dz)
   o.x = -dx / l; o.y = 2 * e / l; o.z = -dz / l; return o
 }
-export const surface = (lat, s = 0) => { const e = Math.abs(lat) - HALF; return sand(s, lat) > .22 ? 'sand' : e <= .1 ? 'road' : e <= (CITY ? 9 : SHOULDER) ? 'gravel' : 'grass' }
+export const surface = (lat, s = 0) => { const i = at(Math.round(s)), e = Math.abs(lat) - WIDE[i]; if (PATH[i] > .5) return e <= .1 ? 'gravel' : 'grass'; return sand(s, lat) > .22 ? 'sand' : e <= .1 ? 'road' : e <= (CITY ? 9 : SHOULDER) ? 'gravel' : 'grass' }
 /** 0 = open meadow, 1 = forest */
 export const forest = (x, z) => PLACE.woods * smooth(.43, .56, fbm(x * .0042 + 20, z * .0042 + 5, 3))
 /** guard rail where the outside drops away; side = +1 right, -1 left */
 export const RAIL = [new Uint8Array(N), new Uint8Array(N)]
 for (let i = 0; i < N; i++) for (const k of [0, 1]) {
-  const side = k ? 1 : -1, d = HALF + 9; const x = X[i] - TZ[i] * side * d, z = Z[i] + TX[i] * side * d
+  const side = k ? 1 : -1, d = HALF + 9; if (PATH[i] > 0) continue; const x = X[i] - TZ[i] * side * d, z = Z[i] + TX[i] * side * d
   if (land(x, z) < Y[i] - 3.6) RAIL[k][i] = 1
 }
 for (const r of RAIL) { // close small gaps, drop short bits
@@ -162,5 +164,6 @@ for (const r of RAIL) { // close small gaps, drop short bits
 }
 if (DESERT) for (let i = 0; i < N; i++) if (Math.hypot(X[i] - PIN.x, Z[i] - PIN.z) < PIN.r + 4) RAIL[1][i] = 1            // the hairpin always has one outside
 for (const [a, b, k] of PLACE.rails || []) for (let i = a; i < b; i++) RAIL[k][at(i)] = 1
+for (let i = 0; i < N; i++) if (PATH[i] > 0) RAIL[0][i] = RAIL[1][i] = 0            // no steel in the woods
 export const railAt = (s, lat) => RAIL[lat > 0 ? 1 : 0][at(Math.floor(s))] === 1
 export const RAIL_LAT = HALF + 1.0

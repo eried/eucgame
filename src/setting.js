@@ -98,7 +98,7 @@ export function makeSetting(scene, cells, solid, all) {
 
   if (KIND === 'lake') {
     const plank = std(0x7d654a, .9); plank.colorNode = mix(vec3(.16, .115, .075), vec3(.32, .25, .18), mx_noise_float(positionGeometry.mul(vec3(3, 40, 40))).mul(.5).add(.5))
-    const seat = []; for (let s = 120; s < R.N; s += 190) { const p = spot(s, -(R.HALF + 3.4), 0); seat.push({ ...p, r: p.r + Math.PI }); solid.push({ x: p.x, z: p.z, r: .6, kind: 'rock' }) }
+    const seat = []; for (let s = 120; s < R.N; s += 190) { if (R.PATH[s] > 0) continue; const p = spot(s, -(R.HALF + 3.4), 0); seat.push({ ...p, r: p.r + Math.PI }); solid.push({ x: p.x, z: p.z, r: .6, kind: 'rock' }) }
     put(seat, [{ geo: join([0, 1, 2].map(i => box(1.8, .045, .12, 0, .44, .05 + i * .15)).concat([0, 1].map(i => box(1.8, .13, .035, 0, .62 + i * .19, -.10 - i * .05)))), mat: plank }, { geo: join([-.7, .7].flatMap(x => [box(.06, .44, .42, x, 0, .18), box(.06, .95, .05, x, 0, -.13)])), mat: dark }], { reach: 220 })
   }
 }

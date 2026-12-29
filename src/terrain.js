@@ -126,7 +126,7 @@ export function makeLand(scene, T) {
       const x = x0 + (i - 1) * st, z = z0 + (j - 1) * st, k = j * M + i
       if (close) {
         const p = R.project(x, z, hint !== undefined && st < 5 ? hint : undefined); hint = Math.abs(p.lat) < 60 ? p.s : undefined
-        const e = Math.abs(p.lat) - R.HALF - R.SHOULDER; D[k] = e
+        const e = Math.abs(p.lat) - p.f.half - R.SHOULDER; D[k] = e + 6 * p.f.path
         H[k] = R.height(x, z, p) - (e < -.2 ? .35 : e < 4.9 && st < 5 ? .8 : .02)                       // the verge below lies on top of it here
       } else { D[k] = 999; H[k] = R.land(x, z) }
     } }
@@ -150,7 +150,7 @@ export function makeLand(scene, T) {
   // the verge: the first metres beside the shoulder, cut exactly along the road. The big tiles are too coarse for the foot of a cut, they stood up to 70 cm out of the ground
   const E = [1.5, 1.9, 2.25, 2.6, 3.1, 3.8, 4.8, 6.2, 8, 10, 11.4], CW = E.length, LEN = 94, fr = {}
   for (const side of [1, -1]) for (let s0 = 0; s0 < R.N; s0 += LEN) {
-    const rows = []; for (let s = s0; ; s += 1.45) { const st = Math.min(s, s0 + LEN, R.N); R.frame(st, fr); rows.push(E.map((e, k) => { const l = side * (R.HALF + e), x = fr.x - fr.tz * l, z = fr.z + fr.tx * l, p = R.project(x, z, st); return [x, R.height(x, z, p) - (k === CW - 1 ? .9 : k === 0 ? .12 : 0), z, Math.abs(p.lat) - R.HALF - R.SHOULDER] })); if (st >= Math.min(s0 + LEN, R.N)) break }
+    const rows = []; for (let s = s0; ; s += 1.45) { const st = Math.min(s, s0 + LEN, R.N); R.frame(st, fr); rows.push(E.map((e, k) => { const l = side * (fr.half + e), x = fr.x - fr.tz * l, z = fr.z + fr.tx * l, p = R.project(x, z, st); return [x, R.height(x, z, p) - (k === CW - 1 ? .9 : k === 0 ? .12 : 0), z, Math.abs(p.lat) - p.f.half - R.SHOULDER + 6 * p.f.path] })); if (st >= Math.min(s0 + LEN, R.N)) break }
     const P = [], N = [], W2 = [], I = []
     rows.forEach((row, j) => row.forEach((v, k) => { const a = row[Math.max(0, k - 1)], b = row[Math.min(CW - 2, k + 1)], c = rows[Math.max(0, j - 1)][k], d = rows[Math.min(rows.length - 1, j + 1)][k], ax = b[0] - a[0], ay = b[1] - a[1], az = b[2] - a[2], bx = d[0] - c[0], by = d[1] - c[1], bz = d[2] - c[2]
       let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx; const l = Math.hypot(nx, ny, nz) * Math.sign(ny || 1); P.push(v[0], v[1], v[2]); N.push(nx / l, ny / l, nz / l); W2.push(v[3], R.forest(v[0], v[2]))
@@ -197,12 +197,15 @@ export function makeRoad(scene, T) {
   const wv = varying(vec4(at0(.5, q0.mul(.0021)).r, at0(.2, q0.mul(.0026)).r, at0(.2, q0.mul(.017)).g, at0(.6, q0.mul(.017)).g)), rv = varying(vec4(at0(q0.mul(.006), .61).r, at0(q0.mul(.006), .83).r, on.g, on.b))
   const n1 = texture(T.noise, vec2(lat.mul(.11), s.mul(.035))), n2 = texture(T.noise, vec2(lat.mul(.45), s.mul(.4))), n3 = texture(T.noise, vec2(lat.mul(.02).add(.3), s.mul(.011))), n4 = texture(T.noise, vec2(lat.mul(.9), s.mul(.55)))
   // the tarmac ends in a broken lip a few centimetres high: rag is its outline, its slope gives the lip a lit and a dark side
-  const p = positionWorld.xz, near = T.fine ? smoothstep(12, 2.5, length(positionWorld.sub(cameraPosition))) : float(0)
-    const al = abs(lat), r0 = n2.g.sub(.5).mul(.34).add(smoothstep(.56, .66, n4.r).mul(smoothstep(.45, .6, n1.g)).mul(.34)).add(texture(T.noise, vec2(lat.mul(3.1), s.mul(2.3))).r.sub(.5).mul(.10)), edge = al.sub(R.HALF).add(CITY ? 0 : n1.b.sub(.5).mul(.3).add(r0)), lip = smoothstep(-.07, -.015, edge).mul(smoothstep(.02, -.004, edge))
+  const TRAIL = !!R.PLACE.wide, hw = TRAIL ? varying(attribute('way', 'vec2')) : null, half = TRAIL ? hw.x : float(R.HALF), p = positionWorld.xz, near = T.fine ? smoothstep(12, 2.5, length(positionWorld.sub(cameraPosition))) : float(0)
+    const al = abs(lat), r0 = n2.g.sub(.5).mul(.34).add(smoothstep(.56, .66, n4.r).mul(smoothstep(.45, .6, n1.g)).mul(.34)).add(texture(T.noise, vec2(lat.mul(3.1), s.mul(2.3))).r.sub(.5).mul(.10)), edge = al.sub(half).add(CITY ? 0 : n1.b.sub(.5).mul(.3).add(r0)), lip = smoothstep(-.07, -.015, edge).mul(smoothstep(.02, -.004, edge))
   const flat = (a, b) => texture(T.noise, vec2(a.mul(.45), b.mul(.4))).level(0).g.sub(.5).mul(.34).add(smoothstep(.56, .66, texture(T.noise, vec2(a.mul(.9), b.mul(.55))).level(0).r).mul(smoothstep(.45, .6, n1.g)).mul(.34)).add(texture(T.noise, vec2(a.mul(3.1), b.mul(2.3))).level(0).r.sub(.5).mul(.10))
   const fall = CITY ? vec2(0) : T.fine ? Fn(() => { const o = vec2(sign(lat).mul(lip).mul(.7), 0).toVar(); If(lip.mul(near).greaterThan(.01), () => { const f0 = flat(lat, s); o.assign(vec2(flat(lat.add(.025), s).sub(f0).div(.025).add(sign(lat)), flat(lat, s.add(.025)).sub(f0).div(.025)).clamp(-2, 2).mul(lip).mul(.9)) }); return o })() : vec2(sign(lat).mul(lip).mul(.7), 0)
-  const gr = CITY ? (() => { const s = slabs(T, p), stone = smoothstep(.20, .19, edge); return { ...s, col: mix(s.col, vec3(.30, .30, .29).mul(n2.g.mul(.4).add(.75)).mul(mix(float(.45), float(1), smoothstep(.0, .025, edge))), stone), n: vec2(0), h: float(0) } })() : gravelLook(T, p, smoothstep(-1.05, -.95, edge))      // the kerb stone, then slabs
-  const loose = smoothstep(-1, 0, edge).mul(smoothstep(.44, .70, n4.g.mul(.6).add(n2.r.mul(.4)))), spill = smoothstep(0, .12, gr.h.add(loose.mul(.95)).sub(1)), gw = CITY ? smoothstep(-.006, .010, edge) : max(smoothstep(-.006, .010, edge), spill)   // single stones lie on the tarmac
+  // a path through the woods: rolled gravel, paler where everyone rides, needles and leaves over the edges
+  const woody = TRAIL ? smoothstep(.40, .60, hw.y.add(n2.r.sub(.5).mul(.5)).add(n1.b.sub(.5).mul(.4))).toVar() : float(0), path = g => { if (!TRAIL) return g; const rim = smoothstep(-.55, .25, edge.add(n2.g.sub(.5).mul(.9))), leaf = texture(T.floorD, p.mul(1 / 3.1)).rgb.mul(vec3(.66, .55, .40)), used = smoothstep(.75, .1, abs(al.sub(half.mul(.38))))
+    return { ...g, col: mix(g.col, mix(g.col.mul(vec3(2.05, 1.72, 1.34)).mul(used.mul(.34).add(.80)), leaf, rim), woody), n: g.n.mul(woody.mul(used).mul(-.35).add(1)) } }
+  const gr = CITY ? (() => { const s = slabs(T, p), stone = smoothstep(.20, .19, edge); return { ...s, col: mix(s.col, vec3(.30, .30, .29).mul(n2.g.mul(.4).add(.75)).mul(mix(float(.45), float(1), smoothstep(.0, .025, edge))), stone), n: vec2(0), h: float(0) } })() : path(gravelLook(T, p, TRAIL ? smoothstep(-1.05, -.95, edge).max(step(.02, hw.y)) : smoothstep(-1.05, -.95, edge)))      // the kerb stone, then slabs
+  const loose = smoothstep(-1, 0, edge).mul(smoothstep(.44, .70, n4.g.mul(.6).add(n2.r.mul(.4)))), spill = smoothstep(0, .12, gr.h.add(loose.mul(.95)).sub(1)), gw = CITY ? smoothstep(-.006, .010, edge) : max(max(smoothstep(-.006, .010, edge), spill), woody)   // single stones lie on the tarmac
   const pr = vec2(lat, s).mul(1 / 3.2), pc = vec2(lat.mul(1 / 4.1).add(.37), s.mul(1 / 4.1)), crackW = smoothstep(.5, .62, n3.r).mul(RACE ? .15 : 1)
   const cg = [dFdx(pc).toVar(), dFdy(pc).toVar()], crk = Fn(() => { const C = vec3(.095).toVar(), D = vec3(0).toVar(); If(crackW.greaterThan(.002), () => { const at = inside(T, ...cg); C.assign(at(T.crackD, pc, 1).rgb); D.assign(vec3(at(T.crackN, pc, 1).xy.mul(2).sub(1), 0)) }); return mat3(C, D, vec3(0)) })().toVar()
   const rd = texture(T.roadD, pr).rgb, ck = crk.element(0), z = mix(rd.g.sub(.216).mul(14), ck.g.sub(.095).mul(16), crackW).clamp(-1.6, 1.6)   // z: how far a stone in the tarmac stands out
@@ -250,20 +253,20 @@ export function makeRoad(scene, T) {
 
   const L = 60, count = Math.ceil(R.N / L), o = {}, group = new THREE.Group(); group.name = 'road'
   for (let c = 0; c < count; c++) {
-    const P = [], N = [], Q = [], Tn = [], K = [], Bd = [], Pd = [], I = [], a = c * L, b = Math.min(R.N, a + L), heap = R.SAND.some(q => q.s + q.l * 1.6 > a && q.s - q.l * 1.6 < b), cols = heap ? [...across, ...Array.from({ length: 40 }, (_, i) => -5.5 + i * .282)].sort((x, y) => x - y) : across, W = cols.length
+    const P = [], N = [], Q = [], Tn = [], K = [], Bd = [], Pd = [], Wy = [], I = [], a = c * L, b = Math.min(R.N, a + L), heap = R.SAND.some(q => q.s + q.l * 1.6 > a && q.s - q.l * 1.6 < b), cols = heap ? [...across, ...Array.from({ length: 40 }, (_, i) => -5.5 + i * .282)].sort((x, y) => x - y) : across, W = cols.length
     for (let st = a; ; st = Math.min(b, st + (heap ? .4 : 1.5))) {
       R.frame(st, o); const rx = -o.tz, rz = o.tx
-      const art = ART && paintAt(st), row = cols.map(l => { const x = o.x + rx * l, z = o.z + rz * l; return [x, R.height(x, z, { s: o.s, lat: l, f: o }) - (Math.abs(l) > R.HALF + R.SHOULDER ? .28 : 0), z] })
+      const art = ART && paintAt(st), row = cols.map(l0 => { const l = TRAIL ? Math.abs(l0) >= R.HALF ? Math.sign(l0) * (Math.abs(l0) - R.HALF + o.half) : l0 * o.half / R.HALF : l0; const x = o.x + rx * l, z = o.z + rz * l; return [x, R.height(x, z, { s: o.s, lat: l, f: o }) - (Math.abs(l0) > R.HALF + R.SHOULDER ? .28 : 0), z] })
       row.forEach((v, k) => {
         const u = row[Math.max(0, k - 1)], w = row[Math.min(W - 1, k + 1)], ax = [w[0] - u[0], w[1] - u[1], w[2] - u[2]], t = [o.tx, o.grade, o.tz], up = heap ? o.grade + (R.sand(st + .2, cols[k]) - R.sand(st - .2, cols[k])) * .15 : o.grade
         const n = [ax[1] * t[2] - ax[2] * up, ax[2] * t[0] - ax[0] * t[2], ax[0] * up - ax[1] * t[0]], l = Math.hypot(...n)
-        P.push(...v); N.push(n[0] / l, n[1] / l, n[2] / l); Q.push(cols[k], st, heap ? R.sand(st, cols[k]) : 0); Tn.push(...t); K.push(...brakes(st)); if (ART) Pd.push(...art); Bd.push(Math.max(...[-14, -7, 0, 7, 14].map(d => Math.abs(R.CURV[Math.floor(st + d + R.N) % R.N]))))
+        P.push(...v); N.push(n[0] / l, n[1] / l, n[2] / l); if (TRAIL) Wy.push(o.half, o.path); Q.push(TRAIL ? Math.abs(cols[k]) >= R.HALF ? Math.sign(cols[k]) * (Math.abs(cols[k]) - R.HALF + o.half) : cols[k] * o.half / R.HALF : cols[k], st, heap ? R.sand(st, cols[k]) : 0); Tn.push(...t); K.push(...brakes(st)); if (ART) Pd.push(...art); Bd.push(Math.max(...[-14, -7, 0, 7, 14].map(d => Math.abs(R.CURV[Math.floor(st + d + R.N) % R.N]))))
       })
       if (st === b) break
     }
     const rows = P.length / 3 / W
     for (let j = 0; j < rows - 1; j++) for (let k = 0; k < W - 1; k++) { const v = j * W + k; I.push(v, v + 1, v + W, v + 1, v + W + 1, v + W) }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('q', new THREE.Float32BufferAttribute(Q, 3)); g.setAttribute('t', new THREE.Float32BufferAttribute(Tn, 3)); g.setAttribute('k', new THREE.Float32BufferAttribute(K, 2)); if (RACE) g.setAttribute('b', new THREE.Float32BufferAttribute(Bd, 1)); if (ART) g.setAttribute('d', new THREE.Float32BufferAttribute(Pd, 3)); g.setIndex(I)
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('q', new THREE.Float32BufferAttribute(Q, 3)); g.setAttribute('t', new THREE.Float32BufferAttribute(Tn, 3)); g.setAttribute('k', new THREE.Float32BufferAttribute(K, 2)); if (RACE) g.setAttribute('b', new THREE.Float32BufferAttribute(Bd, 1)); if (TRAIL) g.setAttribute('way', new THREE.Float32BufferAttribute(Wy, 2)); if (ART) g.setAttribute('d', new THREE.Float32BufferAttribute(Pd, 3)); g.setIndex(I)
     const mesh = new THREE.Mesh(g, m); mesh.renderOrder = -1; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; group.add(mesh)
   }
   scene.add(group); return group
