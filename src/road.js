@@ -8,6 +8,7 @@ const asked = +(globalThis.location ? new URLSearchParams(location.search).get('
 export const TRACK = PLACES[asked] ? asked : 2
 /** what kind of place this is */
 export const PLACE = PLACES[TRACK], DESERT = TRACK === 2
+export const CITY = PLACE.kind === 'poland', WINTER = !!PLACE.winter
 export const HALF = PLACE.half   // paved half width, m
 export const LANE = PLACE.lane         // lane centre from the middle line
 export const SHOULDER = 1.7
@@ -53,7 +54,7 @@ for (let i = 0; i < N; i++) { const a = at(i - 1), b = at(i + 1), l = Math.hypot
   const c = new Float64Array(N)
   for (let i = 0; i < N; i++) { const a = at(i - 4), b = at(i + 4); c[i] = Math.asin(clamp(TX[a] * TZ[b] - TZ[a] * TX[b], -1, 1)) / 8 } // + = bends right
   for (let i = 0; i < N; i++) { let s = 0; for (let k = -8; k <= 8; k++) s += c[at(i + k)]; CURV[i] = s / 17 }
-  for (let i = 0; i < N; i++) { let s = 0; for (let k = -14; k <= 14; k++) s += CURV[at(i + k)]; BANK[i] = clamp(-s / 29 * 5, -.07, .07) }   // + = the right side is higher; the outside of a bend must be, so a right bend (+) leans to minus
+  for (let i = 0; i < N; i++) { let s = 0; for (let k = -14; k <= 14; k++) s += CURV[at(i + k)]; BANK[i] = clamp(-s / 29 * 5, -.07, .07) * (CITY ? .7 : 1) }   // + = the right side is higher; the outside of a bend must be, so a right bend (+) leans to minus
 }
 
 /** Road frame at arc length s: position, forward (tx,tz), right = (-tz, tx) */
@@ -130,10 +131,10 @@ export function height(x, z, pr = project(x, z)) {
   const edge = f.y + f.bank * Math.sign(pr.lat) * HALF
   const sh = edge - .05 * Math.min(e, SHOULDER) - .055 * smooth(1.2, SHOULDER, e) * (1 - smooth(SHOULDER, 3.6, e))
   if (e <= SHOULDER) return sh + heap
-  const o = e - SHOULDER, B = land(x, z)
-  const rough = (noise(x * .35, z * .35) - .5) * .5 * smooth(0, 5, o)
+  const o = e - SHOULDER, B = land(x, z); if (CITY) return lerp(edge - .105, B, smooth(6, 26, o))          // level pavement up to the houses
+  const rough = (noise(x * .35, z * .35) - .5) * (CITY ? .04 : .5) * smooth(0, 5, o)
   const steep = lerp(.55, 1.25, smooth(.42, .62, noise(pr.s * .009 + 11, pr.lat > 0 ? 3.3 : 8.8)))  // cut faces differ along the road
-  const base = edge - .14 + rough
+  const base = edge - (CITY ? .11 : .14) + rough
   const up = base + steep * Math.max(0, o - .6) + .04 * o, down = base - .5 * Math.max(0, o - 1.2) - .02 * o
   // rain cuts gullies into the faces: narrow at the top, a fan of loose stones at the foot. Not where the loop closes, the pattern does not wrap there
   const cut = smooth(0, 3, B - up), fill = smooth(0, 3, down - B), h = clamp(B + rough, down, up), k = cut + fill * .5; if (k < .01) return h
@@ -146,7 +147,7 @@ export function normalAt(x, z, hint, o = NR) {
   const e = .35, h = (a, b) => height(a, b, project(a, b, hint)), dx = h(x + e, z) - h(x - e, z), dz = h(x, z + e) - h(x, z - e), l = Math.hypot(dx, 2 * e, dz)
   o.x = -dx / l; o.y = 2 * e / l; o.z = -dz / l; return o
 }
-export const surface = (lat, s = 0) => { const e = Math.abs(lat) - HALF; return sand(s, lat) > .22 ? 'sand' : e <= .1 ? 'road' : e <= SHOULDER ? 'gravel' : 'grass' }
+export const surface = (lat, s = 0) => { const e = Math.abs(lat) - HALF; return sand(s, lat) > .22 ? 'sand' : e <= .1 ? 'road' : e <= (CITY ? 9 : SHOULDER) ? 'gravel' : 'grass' }
 /** 0 = open meadow, 1 = forest */
 export const forest = (x, z) => PLACE.woods * smooth(.43, .56, fbm(x * .0042 + 20, z * .0042 + 5, 3))
 /** guard rail where the outside drops away; side = +1 right, -1 left */

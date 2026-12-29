@@ -36,7 +36,7 @@ const board = (w, h, y, [u, v, uw, vh], turn = 0) => {
 export function makeRoadside(scene, cells, solid, all, plain = false) {
   const r = rng(77), o = {}, M4 = new THREE.Matrix4()
   // ---- power line on the right, some way off the road
-  const poles = [], wired = R.DESERT || R.PLACE.kind === 'poland'
+  const poles = [], wired = R.DESERT
   if (wired) for (let s = 20; s < R.N - 20; s += POLE) {
     for (const l of [10.6, 12.5, 14.5, 9.4]) { R.frame(s, o); const x = o.x - o.tz * l, z = o.z + o.tx * l, y = R.height(x, z); if (y < R.WATER + .4 || Math.abs(R.project(x, z).lat) < 8.6) continue; poles.push({ x, y, z, s, r: -Math.atan2(o.tz, o.tx), rx: (r() - .5) * .05, rz: (r() - .5) * .05 }); break }
   }
@@ -114,7 +114,7 @@ export function makeRoadside(scene, cells, solid, all, plain = false) {
       row[j] = s; hit = true; const q = rng(s * 131 + 7)
       for (let i = 0; i < PER; i++) {
         const ss = s + q(), sd = i & 1 ? 1 : -1, e = q() < .16 ? -.55 * q() * q() : q() * 1.9, l = sd * (R.HALF + .06 + e), z = .007 + q() ** 5 * .034 + (e > .3 ? q() * .006 : 0); R.frame(ss, F)
-        const x = F.x - F.tz * l, y = R.height(x, F.z + F.tx * l, { s: F.s, lat: l, f: F }), w = F.z + F.tx * l; if (R.sand(ss, l) > .12) { stones.setMatrixAt(j * PER + i, zero); continue }
+        const x = F.x - F.tz * l, y = R.height(x, F.z + F.tx * l, { s: F.s, lat: l, f: F }), w = F.z + F.tx * l; if (R.CITY || R.sand(ss, l) > .12) { stones.setMatrixAt(j * PER + i, zero); continue }
         stones.setMatrixAt(j * PER + i, M4.compose(V.set(x, y + z * .22, w), Q.setFromEuler(Es.set(q() * .8, q() * 6.283, q() * .8)), V2.set(z, z, z)))
       }
     }

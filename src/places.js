@@ -1,14 +1,14 @@
 // The places you ride in, by track number (tracks.js). Numbers only: road.js makes the ground from them, setting.js puts up what stands there.
 // half, lane: half the paved width and the middle of your lane, m. line: the road seen from above, x east and z south, a closed curve; it starts at the first point
 // rise: height along the road, u = 0 to 2 pi. base, hills, peaks: land far away, how hilly near, how high the mountains. woods: forest. green: 0 dry gold, 1 green. mow: how high the grass is. rails: guard rail [from, to, 0 left 1 right]
-// lake: middle and radius, wild: how crooked the shore, deep and shore: where the bank ends and begins, as parts of the radius. paint: us (yellow middle), eu (white dashes), race (kerbs, no middle line). cars: how many are on the road. signs: us, eu, or none
+// lake: middle and radius, wild: how crooked the shore, deep and shore: where the bank ends and begins, as parts of the radius. paint: us (yellow middle), eu (white dashes), race (kerbs, no middle line). cars: how many are on the road. winter: grey sky, fog, wet road. signs: us, eu, or none
 const { sin, cos, PI } = Math, round = (n, f) => Array.from({ length: n }, (_, i) => f(i / n * 2 * PI))
 /** straights joined by round corners: [x, z, radius]. The first point only says where on the first straight the lap begins */
 const corners = ([start, ...P]) => {
   const out = [], n = P.length, unit = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l, l] }, line = (a, b) => { const l = unit(a, b)[2], k = Math.max(1, Math.round(l / 9)); for (let i = 0; i < k; i++) out.push([a[0] + (b[0] - a[0]) * i / k, a[1] + (b[1] - a[1]) * i / k]) }
   let at = start; P.forEach((p, i) => {
     const u = unit(i ? P[i - 1] : start, p), v = unit(p, i === n - 1 ? start : P[i + 1]), turn = Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]), t = p[2] * Math.tan(Math.abs(turn) / 2), a = [p[0] - u[0] * t, p[1] - u[1] * t], side = Math.sign(turn), c = [a[0] - u[1] * side * p[2], a[1] + u[0] * side * p[2]]; line(at, a)
-    const k = Math.max(2, Math.round(Math.abs(turn) * p[2] / 7)); for (let j = 0; j < k; j++) { const w = turn * j / k, x = a[0] - c[0], z = a[1] - c[1]; out.push([c[0] + x * Math.cos(w) - z * Math.sin(w), c[1] + x * Math.sin(w) + z * Math.cos(w)]) }
+    const k = Math.max(2, Math.round(Math.abs(turn) * p[2] / (p[2] < 20 ? 4 : 7))); for (let j = 0; j < k; j++) { const w = turn * j / k, x = a[0] - c[0], z = a[1] - c[1]; out.push([c[0] + x * Math.cos(w) - z * Math.sin(w), c[1] + x * Math.sin(w) + z * Math.cos(w)]) }
     at = [p[0] + v[0] * t, p[1] + v[1] * t]
   }); line(at, start); return out
 }
@@ -17,9 +17,9 @@ export const PLACES = {
   3: { kind: 'circuit', half: 5.4, lane: 1.6, base: 40, hills: .16, peaks: .3, woods: .8, green: .9, mow: .32, paint: 'race', signs: '', cars: 0, rails: [[0, 560, 0], [0, 560, 1]],
     rise: u => 40 + 2.6 * sin(u - 1.2) + 1.5 * sin(2 * u + 1),
     line: corners([[-430, 330], [440, 330, 60], [440, 150, 24], [250, 150, 30], [250, 40, 30], [430, -10, 40], [400, -330, 70], [180, -330, 28], [180, -190, 24], [60, -190, 30], [-40, -340, 40], [-330, -340, 60], [-330, -130, 22], [-150, -90, 22], [-150, 40, 28], [-330, 60, 40], [-520, 150, 60], [-520, 330, 45]]) },
-  4: { kind: 'poland', half: 4.2, lane: 1.95, base: 38, hills: .13, peaks: .05, woods: .75, green: .85, mow: .7, paint: 'eu', signs: 'eu', cars: 7,
-    rise: u => 38 + 2.2 * sin(u + .5) + 1.4 * sin(3 * u) + .6 * sin(5 * u + 2),
-    line: corners([[-480, 420], [380, 420, 42], [380, 190, 28], [560, 190, 28], [560, -140, 30], [250, -220, 60], [120, -400, 40], [-160, -400, 30], [-160, -120, 28], [-420, -120, 28], [-420, 60, 28], [-600, 110, 30], [-600, 420, 30]]) },
+  6: { kind: 'poland', half: 4.2, lane: 1.95, base: 38, hills: .02, peaks: 0, woods: .1, green: .2, mow: .3, paint: 'eu', signs: 'eu', cars: 9, winter: true,      // a city: short streets, corners of about 90 degrees, fog and a thin film of water. It was number 4 with an older, gentler road
+    rise: u => 38 + 1.1 * sin(u + .5) + .7 * sin(3 * u),
+    line: corners([[-330, 334], [304, 326, 13], [298, 206, 12.5], [424, 212, 12], [418, 20, 12.5], [300, 24, 12], [306, -132, 13], [422, -126, 12.5], [418, -322, 14], [184, -318, 12.5], [176, -98, 12], [42, -104, 12.5], [46, -302, 12], [-158, -298, 13], [-164, -92, 12.5], [-304, -88, 12], [-298, -240, 12.5], [-452, -244, 14], [-446, 42, 12], [-212, 36, 12.5], [-206, 182, 12], [-448, 176, 12.5], [-454, 334, 14]]) },
   5: { kind: 'lake', half: 4.6, lane: 1.9, base: 34, hills: .55, peaks: .8, woods: 1, green: .9, lake: { x: 0, z: 0, r: 372, wild: 46, deep: .84, shore: 1.12 }, paint: 'eu', signs: '', cars: 2,
     rise: u => 19 + 1.6 * sin(u) + .8 * sin(2 * u + 1),
     line: round(26, a => { const r = 430 + 26 * sin(2 * a + .4) + 14 * sin(3 * a + 2); return [r * sin(a), -r * .92 * cos(a)] }) }

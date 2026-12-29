@@ -3,6 +3,6 @@ export const TRACKS = [
   { id: 2, name: 'Desert road', rival: 'gio', pic: 'assets/tracks/desert.jpg', where: 'Sand on both sides, and bends that tighten' },
   { id: 5, name: 'Lake loop', rival: 'xan', pic: 'assets/tracks/lake.jpg', where: 'Forest, water, and a road that never sits still' },
   { id: 3, name: 'Race circuit', rival: 'landy', pic: 'assets/tracks/circuit.jpg', where: 'Wide tarmac, kerbs, and nobody coming the other way' },
-  { id: 4, name: 'Warsaw, Poland', rival: 'wrongway', pic: 'assets/tracks/warsaw.jpg', where: 'Tower blocks, street lamps and city traffic' },
+  { id: 6, name: 'Warsaw, Poland', rival: 'wrongway', pic: 'assets/tracks/warsaw.jpg', where: 'Fog, wet streets, and a corner every hundred metres' },
   { name: 'Tromsø bridge', pic: 'assets/tracks/tromso.jpg' }
 ]

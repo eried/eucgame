@@ -9,7 +9,7 @@ import { STATIC, NEAR, sunDir } from './sky.js'
 import { LeafMaterial } from './leaf.js'
 export { LeafMaterial }
 import { makeRoadside } from './roadside.js'
-import { makeSetting, taken, AVENUE } from './setting.js'
+import { makeSetting, taken, paved, AVENUE } from './setting.js'
 
 /** sky light for leaves and grass: blue from above, warm bounce from below */
 export const hemi = n => mix(vec3(.30, .24, .16), vec3(.50, .62, .80), n.y.mul(.5).add(.5)).mul(.47)
@@ -78,10 +78,10 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   }
   const barkMat = (p, tint) => { const m = new THREE.MeshStandardNodeMaterial({ roughness: .95 }); m.map = p.bd; m.normalMap = p.bn; m.normalScale.set(1.4, 1.4); m.colorNode = texture(p.bd, uv()).rgb.mul(tint).mul(1.75); m.emissiveNode = m.colorNode.mul(hemi(normalize(varying(normalLocal)))).mul(.35); return m }
   const kind = (p, tint, through, sway, bark, cut = .45) => [{ geo: p.cards, mat: leafMat(p, tint, through, sway, cut, p.trunk ? .5 : .8) }, ...(p.trunk ? [{ geo: p.trunk, mat: barkMat(p, bark), reach: 420 }] : [])]
-  const fir = vec3(.80, .92, .52), oak = vec3(1.02, .92, .44)
+  const fir = vec3(.80, .92, .52), oak = R.WINTER ? vec3(.62, .40, .22) : vec3(1.02, .92, .44)
   const K = {
     firA: kind(firA, fir, vec3(.9, 1, .35), .05, vec3(.9, .78, .66), .5), firB: kind(firB, fir, vec3(.9, 1, .35), .05, vec3(.9, .78, .66), .5),
-    oakA: kind(oakA, oak, vec3(1.5, 1.35, .4), .05, vec3(.8, .72, .62)), oakB: kind(oakB, oak, vec3(1.5, 1.35, .4), .05, vec3(.8, .72, .62)),
+    oakA: kind(oakA, oak, vec3(1.5, 1.35, .4), .05, vec3(.8, .72, .62), R.WINTER ? .93 : .45), oakB: kind(oakB, oak, vec3(1.5, 1.35, .4), .05, vec3(.8, .72, .62), R.WINTER ? .93 : .45),      // in winter a few brown leaves are left
     bushA: kind(bushA, vec3(.95, .82, .42), vec3(1.5, 1.3, .4), .03), bushB: kind(bushB, vec3(1.0, .82, .5), vec3(1.5, 1.2, .4), .03), bushC: kind(bushC, vec3(4.9, 4.7, 3.7), vec3(1.05, .95, .5), .02)   // its picture is eight times darker than the others
   }
 
@@ -98,7 +98,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     const px = x + (r() - .5) * step * .95, pz = z + (r() - .5) * step * .95, roll = r()
     const f = R.forest(px, pz), grove = smooth(.60, .74, noise(px * .013 + 8, pz * .013 + 44)), want = f * .8 + (1 - f) * grove * .075 + .0008; if (roll > want) continue
     const p = R.project(px, pz), d = Math.abs(p.lat) - R.HALF, t = d > 420 ? .74 : d > 150 ? .63 : 0; if (d < 4.6 || (f > .3 && t && roll > want * smooth(t - .06, t + .06, noise(px * .021 + 70, pz * .021 + 12)))) continue
-    if (taken(px, pz, 5)) continue; const y = drawn(px, pz, p); if (y < R.WATER + .8) continue
+    if (taken(px, pz, 5) || paved(px, pz)) continue; const y = drawn(px, pz, p); if (y < R.WATER + .8) continue
     const st = slope(px, pz); if (st > .85) continue
     const pine = r() < (f > .3 ? .86 : .05)
     if (pine) { const s = .62 + r() * .5; put(r() < .55 ? 'firA' : 'firB', px, pz, s, { y, sink: .25 }); if (d < 40) solid.push({ x: px, z: pz, r: .3 * s, kind: 'tree' }) }
@@ -111,7 +111,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   for (let s = 0; s < R.N; s += 1.1) for (const side of [-1, 1]) {
     R.frame(s, o); const e = 2.6 + r() * r() * 34, l = side * (R.HALF + e), x = o.x - o.tz * l, z = o.z + o.tx * l, roll = r()
     if (roll > .5) continue
-    const p = R.project(x, z, s); if (Math.abs(p.lat) - R.HALF < 2.3 || taken(x, z, 1)) continue
+    const p = R.project(x, z, s); if (Math.abs(p.lat) - R.HALF < 2.3 || taken(x, z, 1) || paved(x, z)) continue
     const y = drawn(x, z, p); if (y < R.WATER + .3) continue
     const st = slope(x, z), n = noise(x * .05 + 9, z * .05)
     if (st > .5 && e < 22) { if (roll < .07) { const s2 = .8 + r() * 1.3; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .55 }) } else if (roll < .3) put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, .3 + r() * r() * .9, { y, sink: .2 }) }
@@ -129,7 +129,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   const hill = 5.2 / Math.sqrt(trees)
   for (let x = -900; x < 900; x += hill) for (let z = -800; z < 800; z += hill) {
     const px = x + (r() - .5) * hill, pz = z + (r() - .5) * hill, roll = r(), patch = smooth(.52, .74, noise(px * .031 + 5, pz * .031 + 61)); if (roll > (1 - R.forest(px, pz) * .7) * (patch * .30 + .012) * (R.PLACE.mow ? .25 : 1)) continue
-    const p = R.project(px, pz), d = Math.abs(p.lat) - R.HALF, q = ground(px, pz); if (d < 30 || d > 240 || taken(px, pz, 2) || !q || q.y < R.WATER + .5) continue
+    const p = R.project(px, pz), d = Math.abs(p.lat) - R.HALF, q = ground(px, pz); if (d < 30 || d > 240 || taken(px, pz, 2) || paved(px, pz) || !q || q.y < R.WATER + .5) continue
     if (r() < .10) put(['r0', 'r1', 'r2'][r() * 3 | 0], px, pz, .4 + r() * r() * 1.6, { y: q.y, sink: .25 }); else put(noise(px * .011 + 3, pz * .011) > .5 ? 'bushA' : 'bushB', px, pz, .5 + r() * r() * .9, { y: q.y, sink: .1 })
   }
   const all = []
@@ -172,7 +172,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   // weeds in the first metre beside the tarmac, in groups: they rush past the low lens
   for (let s = 0; s < R.N; s += .5 / Math.sqrt(grass)) for (const side of [-1, 1]) {
     const e = .10 + G3() ** 1.8 * 1.5, ss = s + G3() * .5; if (noise(ss * .13 + side * 40, e * .9) < .50 + (e > .9 ? .1 : 0)) continue
-    R.frame(ss, o); const l = side * (R.HALF + e), x = o.x - o.tz * l, z = o.z + o.tx * l; G[G3() < .5 ? 0 : 1].push({ x, y: R.height(x, z, { s: ss, lat: l, f: o }) - .02, z, r: G3() * 6.283, s: .25 + G3() * .30, sy: .8 + G3() * .4 })
+    R.frame(ss, o); const l = side * (R.HALF + e), x = o.x - o.tz * l, z = o.z + o.tx * l; if (!R.CITY || G3() < .04) G[G3() < .5 ? 0 : 1].push({ x, y: R.height(x, z, { s: ss, lat: l, f: o }) - .02, z, r: G3() * 6.283, s: .25 + G3() * .30, sy: .8 + G3() * .4 })
   }
   for (let s = 0; s < R.N; s += .25 / grass) for (const side of [-1, 1]) for (let j = 0; j < 9; j++) {
     const e = 1.25 + Math.pow(G2(), 1.5) * 26, ss = s + G2() * .5; R.frame(ss, o); const l = side * (R.HALF + e), x = o.x - o.tz * l, z = o.z + o.tx * l
@@ -180,7 +180,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     const q = ground(x, z); if (!q || q.e < -.35 || (q.e > 9 && q.g > .95)) continue
     const f = q.f, y = q.e < 9 ? R.height(x, z, R.project(x, z, ss)) : q.y; if (y < R.WATER + .2 || (q.e < 9 && Math.abs(R.height(x - o.tz * side * .6, z + o.tx * side * .6) - y) / .6 > .95)) continue
     const tall = lerp(.55, 1.25, noise(x * .06, z * .06 + 30)) * (1 - f * .45) * (e < 2.2 ? .55 : 1)
-    if (!taken(x, z)) G[G2() < .5 ? 0 : 1].push({ x, y: y - .03, z, r: G2() * 6.283, s: .75 + G2() * .6, sy: tall * (R.PLACE.mow || 1) })
+    if (!taken(x, z) && !paved(x, z)) G[G2() < .5 ? 0 : 1].push({ x, y: y - .03, z, r: G2() * 6.283, s: .75 + G2() * .6, sy: tall * (R.PLACE.mow || 1) })
   }
   const gg = [[blades(26, .20, .52, 3, 11), blades(11, .20, .52, 3, 11)], [blades(22, .26, .68, 4, 9), blades(9, .26, .68, 4, 9)]]                       // full clumps near the eye, a third of the blades further out
   G.forEach((l, i) => all.push(...cells(scene, l, 32, [{ geo: gg[i][0], mat: gm, reach: 26 }, { geo: gg[i][1], mat: gm, from: 26 }], { cast: false, still: false, reach: 100 })))
@@ -213,7 +213,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   steel.side = THREE.DoubleSide
   for (const g of rail) { const m = new THREE.Mesh(g, steel); m.castShadow = m.receiveShadow = m.static = true; m.layers.enable(STATIC); m.matrixAutoUpdate = false; m.userData.reach = 900; g.computeBoundingSphere(); scene.add(m); all.push(m) }
   const pg = new THREE.BoxGeometry(.15, 1.3, .13).translate(0, .62, 0); all.push(...cells(scene, posts, 160, [{ geo: pg, mat: wood }], { reach: 260 }))
-  const marks = []; if (R.PLACE.kind !== 'circuit') for (let s = 0; s < R.N; s += 40) for (const side of [-1, 1]) if (!R.railAt(s, side)) { R.frame(s, o); const l = side * (R.HALF + 1.35), x = o.x - o.tz * l, z = o.z + o.tx * l; marks.push({ x, z, y: R.height(x, z), r: -Math.atan2(o.tz, o.tx), s: 1, kind: 'post' }) }
+  const marks = []; if (R.PLACE.kind !== 'circuit' && !R.CITY) for (let s = 0; s < R.N; s += 40) for (const side of [-1, 1]) if (!R.railAt(s, side)) { R.frame(s, o); const l = side * (R.HALF + 1.35), x = o.x - o.tz * l, z = o.z + o.tx * l; marks.push({ x, z, y: R.height(x, z), r: -Math.atan2(o.tz, o.tx), s: 1, kind: 'post' }) }
   const mg = new THREE.BoxGeometry(.04, 1.0, .11).translate(0, .5, 0), mm = new THREE.MeshStandardNodeMaterial({ roughness: .6 }); mm.colorNode = mix(vec3(.75, .74, .70), vec3(.85, .16, .04), smoothstep(.78, .785, positionGeometry.y).mul(smoothstep(.92, .915, positionGeometry.y)))
   if (marks.length) all.push(...cells(scene, marks, 300, [{ geo: mg, mat: mm }], { reach: 260 })); for (const q of marks) solid.push(q.solid = { x: q.x, z: q.z, r: .05, kind: 'post', mark: q })
   const broken = [], none = new THREE.Matrix4().makeScale(0, 0, 0)

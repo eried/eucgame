@@ -4,28 +4,26 @@ import { abs, attribute, cameraPosition, float, floor, fract, hash, instanceInde
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as R from './road.js'
 import { BENDS } from './roadside.js'
+import { planCity, makeCity } from './city.js'
 import { podium } from './podium.js'
-import { lap } from './racepaint.js'
+import { lap, PAINT } from './racepaint.js'
 import { rng } from './util.js'
 
-const KIND = R.PLACE.kind, TOWN = [2330, 3660]            // the blocks of flats stand along this part of the Polish road
+const KIND = R.PLACE.kind
 /** stretches with a tree every few metres on both sides [from, to] */
-export const AVENUE = KIND === 'poland' ? [[150, 760], [1230, 1540], [1660, 2010]] : []
+export const AVENUE = []
 
-const plan = [], B = (kind, s, side, off, w, d, o = {}) => { // a building beside the road, its front turned to it
-  const f = R.frame(s), l = side * (R.HALF + off + d / 2), x = f.x - f.tz * l, z = f.z + f.tx * l, r = Math.atan2(f.tz * side, -f.tx * side)
-  const c = Math.cos(r), n = Math.sin(r), spots = [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1], [0, 1], [0, -1]].map(([a, b]) => [x + c * a * w / 2 + n * b * d / 2, z - n * a * w / 2 + c * b * d / 2])
-  if (spots.some(p => Math.abs(R.project(...p).lat) < R.HALF + Math.min(off, 5) - .2)) return           // it would stand on another part of the road
-  if (plan.some(q => Math.hypot(q.x - x, q.z - z) < (Math.max(w, d) + Math.max(q.w, q.d)) / 2)) return
-  const y = Math.min(...spots.map(p => R.height(...p))); if (y < R.WATER + .5) return
-  plan.push({ kind, x, z, y, r, w, d, s: 1, ...o })
-}
-if (KIND === 'poland') {
-  const q = rng(21); for (let s = TOWN[0]; s < TOWN[1]; s += 24) for (const side of [-1, 1]) { if (Math.abs(R.frame(s).curv) > .004) continue; const k = q(); k < .30 ? B('tower', s, side, 13 + q() * 8, 22, 13) : k < .85 ? B('slab', s, side, 11 + q() * 6, 52, 11.5) : B('shop', s, side, 8, 16, 9) }
-  for (let s = TOWN[0]; s < TOWN[1]; s += 60) for (const side of [-1, 1]) B(q() < .6 ? 'tower' : 'slab', s, side, 62 + q() * 30, q() < .6 ? 22 : 52, 13)                    // a second row behind
-  for (let s = 780; s < 2300; s += 47) for (const side of [-1, 1]) if (q() < .42) B('house', s, side, 9 + q() * 9, 11, 9)
-}
+const plan = [], inside = (p, q, m) => { const c = Math.cos(p.r), n = Math.sin(p.r); for (let i = -2; i <= 2; i++) for (let j = -1; j <= 1; j++) { const a = i / 2 * (q.w / 2 - .1), b = j * (q.d / 2 - .1), C = Math.cos(q.r), N = Math.sin(q.r), dx = q.x + C * a + N * b - p.x, dz = q.z - N * a + C * b - p.z; if (Math.abs(dx * c - dz * n) < p.w / 2 + m && Math.abs(dx * n + dz * c) < p.d / 2 + m) return true } return false }
+/** a building at a place, turned by r. Not where it would stand on a road (free: metres it keeps from one) or in another building */
+const E = (kind, x, z, r, w, d, free = 4.2, o = {}) => {
+  const c = Math.cos(r), n = Math.sin(r), spots = []; for (let a = -1; a <= 1; a += Math.min(1, 12 / w)) for (const b of [-1, 0, 1]) spots.push([x + c * a * w / 2 + n * b * d / 2, z - n * a * w / 2 + c * b * d / 2])
+  if (spots.some(p => Math.abs(R.project(...p).lat) < R.HALF + free)) return false; const q = { kind, x, z, r, w, d, s: 1, ...o }, reach = Math.hypot(w, d) / 2; if (plan.some(p => Math.hypot(p.x - x, p.z - z) < reach + Math.hypot(p.w, p.d) / 2 && (inside(p, q, 0) || inside(q, p, 0)))) return false
+  q.y = Math.min(...spots.map(p => R.height(...p))); if (q.y < R.WATER + .5) return false; plan.push(q); return true }
+const B = (kind, s, side, off, w, d, o = {}) => { const f = R.frame(s), l = side * (R.HALF + off + d / 2); return E(kind, f.x - f.tz * l, f.z + f.tx * l, Math.atan2(f.tz * side, -f.tx * side), w, d, Math.min(off, 5) - .2, o) }     // beside the road, its front turned to it
+if (R.CITY) planCity(B, E)
 if (KIND === 'circuit') { for (let s = 40; s < 330; s += 58) B('stand', s + 20, 1, 9, 52, 13); for (let s = 20; s < 330; s += 64) B('pits', s + 26, -1, 10, 62, 13); for (const b of BENDS) if (b.e - b.a < 70) B('stand', (b.a + b.e) / 2, b.c > 0 ? -1 : 1, 24, 52, 13) }
+/** the pavement of a city, where nothing grows */
+export const paved = (x, z) => R.CITY && Math.abs(R.project(x, z).lat) < R.HALF + 9.6
 /** true where a building stands, with room m around it: nothing grows there */
 export const taken = (x, z, m = 0) => plan.some(p => { const dx = x - p.x, dz = z - p.z, c = Math.cos(p.r), n = Math.sin(p.r); return Math.abs(dx * c - dz * n) < p.w / 2 + m && Math.abs(dx * n + dz * c) < p.d / 2 + m })
 
@@ -34,7 +32,7 @@ const join = l => mergeGeometries(l.map(g => { const q = g.index ? g.toNonIndexe
 const std = (color, roughness = .8, metalness = 0) => new THREE.MeshStandardNodeMaterial({ color, roughness, metalness })
 
 /** a wall with windows, worked out from the place on the wall: bay and storey in metres, glass share of the bay */
-function facade({ bay = 3.1, storey = 2.8, wide = .52, tall = .5, sill = .32, tones, ground = 0 }) {
+function facade({ bay = 3.1, storey = 2.8, wide = .52, tall = .5, sill = .32, tones, ground = 0, lit = 0 }) {
   const m = new THREE.MeshStandardNodeMaterial(), p = positionGeometry, n = abs(normalGeometry), side = step(.5, n.x), wall = step(n.y, .5), u = mix(p.x, p.z, side).add(400), v = p.y.sub(ground), own = varying(hash(instanceIndex.add(17)))
   const a = fract(u.div(bay)), b = fract(v.div(storey)), cell = floor(u.div(bay)).add(floor(v.div(storey)).mul(37)).add(own.mul(911)), px = length(positionWorld.sub(cameraPosition)).mul(.0012).add(.004)
   const slot = (t, mid, half, w) => smoothstep(half.add ? half.add(w) : float(half).add(w), float(half).sub(w), abs(t.sub(mid))), on = step(0, v).mul(wall)
@@ -43,7 +41,7 @@ function facade({ bay = 3.1, storey = 2.8, wide = .52, tall = .5, sill = .32, to
   const c = tones.map(t => new THREE.Color(t)), T = i => vec3(c[i].r, c[i].g, c[i].b), stripe = step(.62, hash(floor(u.div(bay * 3)).add(own.mul(57)))), paint = mix(mix(T(0), T(1), step(.5, own)), T(2), stripe), dirt = mx_noise_float(vec3(u.mul(.35), v.mul(.09), own.mul(9))).mul(.5).add(.5), streak = mx_noise_float(vec3(u.mul(2.4), v.mul(.16), 4)).mul(.5).add(.5)
   const plaster = paint.mul(mix(.80, 1.06, dirt)).mul(mix(.90, 1, streak)).mul(float(1).sub(seam)).mul(mix(.72, 1, smoothstep(0, 1.6, p.y)))
   const pane = mix(vec3(.030, .036, .042), vec3(.34, .32, .28), lace.mul(smoothstep(sill, sill + tall, b).mul(.6).add(.25)).mul(hash(cell.add(3))))
-  m.colorNode = mix(mix(mix(plaster, vec3(.66, .65, .62), frame), pane, glass), vec3(.62, .61, .58), cross); m.roughnessNode = mix(float(.88), float(.12), glass.mul(cross.oneMinus())); m.emissiveNode = m.colorNode.mul(vec3(.055, .068, .085)); return m
+  m.colorNode = mix(mix(mix(plaster, vec3(.66, .65, .62), frame), pane, glass), vec3(.62, .61, .58), cross); m.roughnessNode = mix(float(.88), float(.12), glass.mul(cross.oneMinus())); m.emissiveNode = m.colorNode.mul(vec3(.055, .068, .085)); if (lit) m.emissiveNode = m.emissiveNode.add(mix(vec3(1, .62, .30), vec3(.85, .80, .66), hash(cell.add(5))).mul(step(float(1).sub(lit), hash(cell.add(9)))).mul(lace.mul(.4).add(.35)).mul(glass).mul(cross.oneMinus()).mul(.8)); return m
 }
 
 /** words on a board, drawn once */
@@ -55,24 +53,17 @@ export function makeSetting(scene, cells, solid, all) {
   const r = rng(5), by = k => plan.filter(p => p.kind === k).map(p => ({ ...p, y: p.y - .25 })), put = (list, parts, o) => { if (list.length) all.push(...cells(scene, list, 260, parts, o)) }
   const spot = (s, l, turn = 0) => { const f = R.frame(s), x = f.x - f.tz * l, z = f.z + f.tx * l; return { x, z, y: R.height(x, z), r: Math.atan2(f.tz * Math.sign(l || 1), -f.tx * Math.sign(l || 1)) + turn, s: 1 } }     // +z looks at the road
   const facing = (s, l, way) => { const f = R.frame(s); return { ...spot(s, l), r: Math.atan2(f.tx * way, f.tz * way) } }, grey = std(0x8d8f8e, .55, .6), dark = std(0x2b2c2d, .8), concrete = std(0x8f8b83, .93)
-  const wallOf = p => { const n = Math.ceil(p.w / 1.6), c = Math.cos(p.r), q = Math.sin(p.r); for (let i = 0; i <= n; i++) { const a = (i / n - .5) * p.w, b = p.d / 2 - .8; solid.push({ x: p.x + c * a + q * b, z: p.z - q * a + c * b, r: .9, kind: 'tree' }) } }; plan.forEach(wallOf)
+  const wallOf = p => { const n = Math.ceil(p.w / 1.6), c = Math.cos(p.r), q = Math.sin(p.r); for (let i = 0; i <= n; i++) { const a = (i / n - .5) * p.w, b = p.d / 2 - .8; solid.push({ x: p.x + c * a + q * b, z: p.z - q * a + c * b, r: .9, kind: 'tree' }) } }; plan.filter(p => p.kind !== 'bied' && p.kind !== 'orlen').forEach(wallOf); for (const p of plan) { const c = Math.cos(p.r), q = Math.sin(p.r), row = (x0, x1, z) => { for (let x = x0; x <= x1; x += 1.6) solid.push({ x: p.x + c * x + q * z, z: p.z - q * x + c * z, r: .9, kind: 'tree' }) }; if (p.kind === 'bied') row(-19, 19, -3.8); if (p.kind === 'orlen') row(-14, 4, -6.3) }
 
   if (KIND === 'poland') {
     const balcony = (w, storeys, d, step0) => { const l = []; for (let x = -w / 2 + step0 * 1.5; x < w / 2 - 2; x += step0 * 3) for (let k = 1; k < storeys; k++) { const y = k * 2.8 + .1; l.push(box(3.0, .14, 1.15, x, y, d / 2 + .57), box(3.0, .92, .06, x, y + .14, d / 2 + 1.12), box(.06, .92, 1.1, x - 1.47, y + .14, d / 2 + .57), box(.06, .92, 1.1, x + 1.47, y + .14, d / 2 + .57)) } return join(l) }
-    const flats = facade({ tones: [0xc9bfa6, 0xbfc4c0, 0xb88f62] }), rails = std(0xa9a69c, .8), roof = std(0x4c4a47, .95)
+    const flats = facade({ tones: [0xc9bfa6, 0xbfc4c0, 0xb88f62], lit: .14 }), rails = std(0xa9a69c, .8), roof = std(0x4c4a47, .95)
     put(by('tower'), [{ geo: join([box(22, 31, 13)]), mat: flats }, { geo: balcony(22, 11, 13, 3.1), mat: rails, reach: 420 }, { geo: join([box(22.5, .7, 13.5, 0, 31), box(6, 2.6, 5, 2, 31.6), box(.12, 5, .12, -5, 31.6)]), mat: roof }], { reach: 1500 })
     put(by('slab'), [{ geo: join([box(52, 14.2, 11.5)]), mat: flats }, { geo: balcony(52, 5, 11.5, 3.1), mat: rails, reach: 420 }, { geo: join([box(52.5, .6, 12, 0, 14.2), ...[-17, 0, 17].map(x => box(2.2, 1.3, 1.4, x, 14.8)), ...[-19, -6, 7, 20].map(x => box(2.6, .2, 1.7, x, 2.55, 6.5))]), mat: roof }], { reach: 1500 })
-    const gable = (w, d, y, h) => { const s = new THREE.Shape([new THREE.Vector2(-d / 2, 0), new THREE.Vector2(d / 2, 0), new THREE.Vector2(0, h)]); return new THREE.ExtrudeGeometry(s, { depth: w, bevelEnabled: false }).translate(0, 0, -w / 2).rotateY(Math.PI / 2).translate(0, y, 0) }, tiles = std(0x7a3a28, .9), c = positionGeometry; tiles.colorNode = mix(vec3(.17, .062, .038), vec3(.30, .12, .075), mx_noise_float(c.mul(vec3(1.3, 3, 3))).mul(.5).add(.5)).mul(mix(.72, 1, smoothstep(.05, .25, fract(c.y.mul(3.2)))))
-    put(by('house'), [{ geo: join([box(11, 5.6, 9)]), mat: facade({ bay: 3.6, storey: 2.8, wide: .36, tall: .46, tones: [0xd8cfb8, 0xcfc9c0, 0xd2b98a] }) }, { geo: join([gable(11.9, 10.2, 5.5, 4.3), box(.7, 2.4, .7, 3, 8)]), mat: tiles }], { reach: 700 })
-    put(by('shop'), [{ geo: join([box(16, 4.2, 9)]), mat: facade({ bay: 4, storey: 4.2, wide: .82, tall: .58, sill: .12, tones: [0xb9b4a8, 0xa8b0ac, 0x9c5a3c] }) }, { geo: join([box(16.8, .5, 10.6, 0, 4.2, .6)]), mat: roof }], { reach: 700 }); put(by('shop').map(p => ({ ...p })), [{ geo: new THREE.PlaneGeometry(6.4, .9).translate(0, 3.65, 4.56), mat: sign('SKLEP', '#a3161c', '#f5f1e6', 170, 1024, 144) }], { reach: 300 })
-    // street lamps in town
-    const lamps = []; for (let s = TOWN[0]; s < TOWN[1]; s += 34) for (const side of [-1, 1]) if ((s / 34 | 0) % 2 === (side > 0 ? 1 : 0)) { const p = spot(s, side * (R.HALF + 2.3)); lamps.push(p); solid.push({ x: p.x, z: p.z, r: .12, kind: 'tree' }) }
-    put(lamps, [{ geo: join([new THREE.CylinderGeometry(.055, .10, 8.4, 8).translate(0, 4.2, 0), new THREE.CylinderGeometry(.035, .045, 1.9, 6).rotateX(Math.PI / 2 - .14).translate(0, 8.45, .9), box(.24, .10, .62, 0, 8.5, 1.95)]), mat: grey }], { reach: 480 })
-    // the town sign: white on green, with the outline of a town as in Poland
-    const T = [facing(TOWN[0] - 60, R.HALF + 2.6, -1), facing(TOWN[1] - 20, -R.HALF - 2.6, 1)]; put(T, [{ geo: new THREE.PlaneGeometry(2.3, .75).translate(0, 2.05, .035), mat: sign('Warszawa', '#0b6b3a', '#f4f4ee', 170, 1024, 334) }, { geo: join([box(.06, 2.4, .06, -.8), box(.06, 2.4, .06, .8), box(2.3, .75, .03, 0, 1.68)]), mat: grey }], { reach: 300 }); for (const p of T) solid.push({ x: p.x, z: p.z, r: .5, kind: 'tree' })
+    makeCity({ scene, put, by, spot, facing, facade, sheet, std, box, join, solid, r, paint: PAINT })
     // the Palace of Culture, 237 m high, seen over the roofs
-    const stone = facade({ bay: 3.4, storey: 3.9, wide: .40, tall: .62, sill: .2, tones: [0xb6aa92, 0xb6aa92, 0xaea188] }), P = [box(118, 34, 84), box(58, 62, 58), box(42, 140, 42), box(34, 162, 34), box(24, 178, 24), box(14, 190, 14)]; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) P.push(box(12, 48, 12, a * 53, 0, b * 36), box(6, 58, 6, a * 53, 0, b * 36), box(9, 150, 9, a * 18.5, 0, b * 18.5))
-    const x = -440, z = -418, far = { x, z, y: R.height(x, z) - 1.5, r: Math.PI / 2, s: .7 }; put([far], [{ geo: join(P), mat: stone }, { geo: join([new THREE.ConeGeometry(5, 26, 8).translate(0, 203, 0), new THREE.CylinderGeometry(.5, 1.2, 26, 6).translate(0, 224, 0)]), mat: grey }], { reach: 4000 })
+    const stone = facade({ bay: 3.4, storey: 3.9, wide: .40, tall: .62, sill: .2, tones: [0xb6aa92, 0xb6aa92, 0xaea188], lit: .05 }), P = [box(118, 34, 84), box(58, 62, 58), box(42, 140, 42), box(34, 162, 34), box(24, 178, 24), box(14, 190, 14)]; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) P.push(box(12, 48, 12, a * 53, 0, b * 36), box(6, 58, 6, a * 53, 0, b * 36), box(9, 150, 9, a * 18.5, 0, b * 18.5))
+    const x = 60, z = 118, far = { x, z, y: R.height(x, z) - 1.5, r: Math.PI / 2, s: .7 }; put([far], [{ geo: join(P), mat: stone }, { geo: join([new THREE.ConeGeometry(5, 26, 8).translate(0, 203, 0), new THREE.CylinderGeometry(.5, 1.2, 26, 6).translate(0, 224, 0)]), mat: grey }], { reach: 4000 })
   }
 
   if (KIND === 'circuit') {

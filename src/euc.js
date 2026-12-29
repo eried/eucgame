@@ -134,13 +134,13 @@ export class Pilot {
   constructor({ skill = .8, lane = R.LANE, top = 99, calm = true, ahead = .8 } = {}) { this.calm = calm; this.ahead = ahead; this.skill = skill; this.lane = lane; this.top = top * MPH; this.want = lane; this.out = { punch: 0, brake: 0, steer: 0 }; this.weave = 0 }
   drive(r, dt, cars = []) {
     const o = this.out, f = {}, side = Math.min(6.6 * this.skill, 7.4 * Math.tan(r.scrapeAt - .06)); let vmax = Math.min(this.top, r.spec.topMph * MPH)
-    let bend = 0; for (let d = 0; d < 110; d += 5) { const c = Math.abs(R.frame(r.s + d, f).curv); if (d < 20 + r.v * 3.2) bend = Math.max(bend, c * r.v * r.v); if (c > .002) vmax = Math.min(vmax, Math.sqrt(side / c + 2 * 2.9 * Math.max(0, d - 6))); if (R.sandy(r.s + d)) vmax = Math.min(vmax, Math.sqrt(200 + 2 * 2.6 * Math.max(0, d - 6))) }
+    let bend = 0, corner = 1e9; for (let d = 0; d < 110; d += 5) { const c0 = R.frame(r.s + d, f).curv, c = Math.abs(c0) / Math.max(.6, 1 - this.lane * c0); if (c > .035 && corner > d) corner = d; if (d < 20 + r.v * 3.2) bend = Math.max(bend, c * r.v * r.v); if (c > .002) vmax = Math.min(vmax, Math.sqrt(side / c + 2 * 2.9 * Math.max(0, d - 6))); if (R.sandy(r.s + d)) vmax = Math.min(vmax, Math.sqrt(200 + 2 * 2.6 * Math.max(0, d - 6))) }
     // cars: pass a slow one if the other lane stays free long enough, else wait behind it
     let want = this.lane, slow = 1e9; const side0 = Math.sign(this.lane), gapTo = c => { let d = c.s - r.s; if (d < -R.N / 2) d += R.N; if (d > R.N / 2) d -= R.N; return d * side0 }
     for (const c of cars) {
       const d = gapTo(c); if (Math.sign(c.lat) !== side0 || c.dir !== side0 || d < -6.5) continue
       const vc = c.v, gain = Math.max(2.5, Math.min(vmax, Math.max(r.v, vc + 5)) - vc), sight = 16 + Math.max(0, r.v - vc) * 2.6; if (d > sight) continue
-      const on = this.pass === c, time = (d + 9) / gain + (on ? .3 : .8), free = !cars.some(q => { const e = gapTo(q); return q.dir !== side0 && e > -6 && e < (r.v + q.v + (on ? 0 : 3)) * time + (on ? 3 : 12) }), out = Math.abs(r.lat - c.lat) > c.hw + (d < 3 ? .2 : .5)   // beside it already: stay out
+      const on = this.pass === c, time = (d + 9) / gain + (on ? .3 : .8), free = corner > Math.max(r.v, vc + gain) * time + (on ? -8 : 6) && !cars.some(q => { const e = gapTo(q); return q.dir !== side0 && e > -6 && e < (r.v + q.v + (on ? 0 : 3)) * time + (on ? 3 : 12) }), out = Math.abs(r.lat - c.lat) > c.hw + (d < 3 ? .2 : .5)   // beside it already: stay out
       if ((free && (bend < 3 || on)) || (out && d < 7) || (on && d < 14)) { this.pass = c; want = cars.some(q => { const e = gapTo(q); return q.dir !== side0 && e > -6 && e < 90 }) ? 0 : -.4 * side0; if (!out && d > 0) slow = Math.min(slow, Math.sqrt(vc * vc + 2 * 3.2 * Math.max(0, d - 5))) }
       else if (d > 0) this.pass = this.pass === c ? null : this.pass, slow = Math.min(slow, d < 8 ? vc * .85 : Math.sqrt(vc * vc + 2 * 3.0 * (d - 8)))
     }

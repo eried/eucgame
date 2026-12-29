@@ -9,7 +9,11 @@ export const LINE = 60, COLS = 4, ROWS = 3, WIDE = 9, LONG = 9       // the star
 export const lap = m => (LINE + m + R.N) % R.N
 const NAMES = ['1 KM', '2 KM', '3 KM', '500 M', '200 M', '100 M', 'podium', 'left', 'right', 'grid', 'START', 'FINISH']
 /** [{ k: picture, s: its middle }] in no order; never two on top of each other */
-export const PAINT = R.PLACE.paint !== 'race' ? [] : (() => {
+const CITY = R.CITY && ['zebra', 'left', 'right', 'bus']
+export const PAINT = CITY ? (() => { // a crossing on every street that is long enough, arrows before the corners
+  const l = [], put = (n, s) => l.push({ k: CITY.indexOf(n), s: (Math.round(s) + R.N) % R.N })
+  BENDS.forEach((b, i) => { const w = BENDS[(i || BENDS.length) - 1], room = (b.a - w.e + R.N) % R.N; if (room > 50) put('zebra', b.a - 15); if (room > 85) put(b.c > 0 ? 'right' : 'left', b.a - 34); if (room > 400) for (const d of [.3, .55, .8]) put('zebra', b.a - room * d) }); return l
+})() : R.PLACE.paint !== 'race' ? [] : (() => {
   const l = [], put = (name, s) => { s = (Math.round(s) + R.N) % R.N; if (l.every(q => { const d = Math.abs(q.s - s); return Math.min(d, R.N - d) > LONG + 5 })) l.push({ k: NAMES.indexOf(name), s }) }
   put('grid', LINE - 8); put('FINISH', LINE - 24); put('START', LINE + 16); for (const k of [1, 2, 3]) put(k + ' KM', lap(k * 1000)); for (const m of [500, 200, 100]) put(m + ' M', lap(-m))
   for (const s of [LINE + 60, 640, 1390, 2290, 2560, 3270]) put('podium', s)
@@ -21,8 +25,9 @@ export const paintAt = s => { for (const q of PAINT) { let d = s - q.s; if (d > 
 export function paintSheet() {
   const S = 512, c = document.createElement('canvas'); c.width = COLS * S; c.height = ROWS * S; const g = c.getContext('2d'), W = '#eceae2', words = (t, x, y, w, h, color = W) => { g.save(); g.fillStyle = color; g.font = '900 100px Roboto, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; const m = g.measureText(t), a = m.actualBoundingBoxAscent; g.translate(x, y + h / 2); g.scale(w / m.width, h / a); g.fillText(t, 0, 0); g.restore() }
   const checks = (x, y, w, n) => { for (let j = 0; j < 2; j++) for (let i = 0; i < n; i++) { g.fillStyle = (i + j) % 2 ? '#111' : W; g.fillRect(x + i * w / n, y + j * w / n, w / n + .5, w / n + .5) } }
-  NAMES.forEach((n, i) => { g.save(); g.beginPath(); g.rect(i % COLS * S, (i / COLS | 0) * S, S, S); g.clip(); g.translate(i % COLS * S, (i / COLS | 0) * S)
-    if (/ K?M$/.test(n)) { words(n, 256, 262, 370, 250); checks(40, 440, 432, 24) }                                              // long letters: they are read from far away and low
+  ;(CITY || NAMES).forEach((n, i) => { g.save(); g.beginPath(); g.rect(i % COLS * S, (i / COLS | 0) * S, S, S); g.clip(); g.translate(i % COLS * S, (i / COLS | 0) * S)
+    if (n === 'zebra') { g.fillStyle = W; for (let x = -4; x < 4; x++) g.fillRect(256 + (x + .25) * 512 / WIDE, 150, 512 / WIDE * .5, 212) }
+    else if (/ K?M$/.test(n)) { words(n, 256, 262, 370, 250); checks(40, 440, 432, 24) }                                              // long letters: they are read from far away and low
     else if (n === 'START' || n === 'FINISH') words(n, 256, 256, 440, 300)
     else if (n === 'podium') [[256, 92, '#f0b52a', 1], [98, 210, '#d5dade', 2], [414, 290, '#d47a38', 3]].forEach(([x, y, col, t]) => {     // the steps as outlines, the numbers of the real one standing on them, a dark edge behind
       const h = 200, k = h / 14, w = k * 1.02, path = (dx, dy) => { g.beginPath(); DIGITS[t].forEach(([a, b], q) => g[q ? 'lineTo' : 'moveTo'](x + dx + (a - 5 + (b - 7) * LEAN) * w * .82, y + h - 24 + dy - b * k)); g.closePath() }

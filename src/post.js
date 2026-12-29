@@ -1,17 +1,18 @@
 // Picture: motion blur from depth, sun rays, bloom, film curve.
 import * as THREE from 'three/webgpu'
-import { Fn, If, sin, cos, atan, abs, pass, rtt, uniform, uniformArray, uv, vec2, vec3, vec4, float, mix, smoothstep, saturate, length, dot, clamp, max, min, step, screenCoordinate, interleavedGradientNoise, getViewPosition, Loop, int, output, floor, log2, screenSize, renderOutput, luminance, time, fract, rand, select, texture, convertToTexture } from 'three/tsl'
+import { Fn, If, Break, mx_noise_float, normalize, reflect, sin, cos, atan, abs, pass, rtt, uniform, uniformArray, uv, vec2, vec3, vec4, float, mix, smoothstep, saturate, length, dot, clamp, max, min, step, screenCoordinate, interleavedGradientNoise, getViewPosition, Loop, int, output, floor, log2, screenSize, renderOutput, luminance, time, fract, rand, select, texture, convertToTexture } from 'three/tsl'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { ao } from 'three/addons/tsl/display/GTAONode.js'
 import { denoise } from 'three/addons/tsl/display/DenoiseNode.js'
 import { SUN } from './sky.js'
+import { WINTER } from './road.js'
 
 const MOVERS = 5
 /** marks something that moves by itself in the unused fourth channel of the picture, so the blur knows its exact outline. Call it before its first picture */
 export const tag = o => o.traverse(n => { for (const m of [n.material].flat()) if (m && !m.transparent && !m.outputNode) m.outputNode = vec4(output.rgb, 64) })
 const FLAT = { depthBuffer: false }, NEAREST = { ...FLAT, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }, GX = 12, GY = 20
 export class Post {
-  constructor(renderer, scene, camera, { samples = 4, taps = 9, rays = true, gloom = true, film: real = true, crisp = 0 } = {}) {
+  constructor(renderer, scene, camera, { samples = 4, taps = 9, rays = true, gloom = true, film: real = true, crisp = 0, wet = false } = {}) {
     this.camera = camera; this.pipe = new THREE.RenderPipeline(renderer); this.pipe.outputColorTransform = false
     const P = this.pass = pass(scene, camera, { samples, storeMultisampledColorBuffer: false }), col = P.getTextureNode('output'), dep = P.getTextureNode('depth')
     const pInv = uniform(camera.projectionMatrixInverse), cw = uniform(camera.matrixWorld), prev = this.prev = uniform(new THREE.Matrix4()), shutter = this.shutter = uniform(1), aspect = this.aspect = uniform(1.7)
@@ -35,6 +36,21 @@ export class Post {
     const past = real && rtt(Fn(() => { const m = vec2(0).toVar(); Loop(3, 3, ({ i, j }) => { m.assign(big(m, tile.sample(uv().add(vec2(float(i).sub(1).div(GX), float(j).sub(1).div(GY)))).xy)) }); return vec4(m, 0, 1) })(), GX, GY, NEAREST)
     let lit = col
     if (gloom) { const g = this.ao = ao(dep, null, camera); g.resolutionScale = .5; g.radius.value = .55; g.thickness.value = 1; g.scale.value = 1.15; g.samples.value = 8; const a = g.getTextureNode(); this.aoTex = a; lit = rtt(Fn(() => { const q = uv(), t = vec2(1).div(vec2(a.size(0))), s = [[0, 0], [1.2, .4], [-.4, 1.2], [-1.2, -.4], [.4, -1.2]].reduce((n, [x, y]) => n.add(a.sample(q.add(t.mul(vec2(x, y)))).r), float(0)).mul(.2); return vec4(col.sample(q).rgb.mul(mix(float(1), s, .85)), 1) })(), null, null, FLAT); this.lit = lit }
+    // a thin film of water: the road writes how wet it is into the fourth channel (1 dry, 2 a puddle). From there a ray runs through the picture until it meets a wall, a lamp or the rider
+    if (wet && gloom) { const from = lit, P4 = uniform(camera.projectionMatrix), base = vec3(.47, .515, .565).mul(.92)
+      this.wet = lit = rtt(Fn(() => { const q = uv(), c = from.sample(q).rgb.toVar(), w = col.sample(q).a.sub(1).toVar()
+        If(w.greaterThan(.06).and(w.lessThan(1.2)), () => {
+          const vp = getViewPosition(q, dep.sample(q).r, pInv).toVar(), wp = cw.mul(vec4(vp, 1)).xyz.toVar(), axis = k => vec3(cw.element(0).element(k), cw.element(1).element(k), cw.element(2).element(k)), pool = smoothstep(.5, .95, w).toVar(), rough = mix(float(1), float(.12), pool).toVar()
+          const near = smoothstep(26, 4, length(vp)), rip = vec2(mx_noise_float(vec3(wp.xz.mul(7), time.mul(.5))), mx_noise_float(vec3(wp.zx.mul(7).add(31), time.mul(.5)))).mul(rough.mul(.018).add(.004)).mul(near)
+          const n = normalize(axis(1).add(axis(0).mul(rip.x)).add(axis(2).mul(rip.y))), eye = normalize(vp), r = reflect(eye, n).toVar(), j = interleavedGradientNoise(screenCoordinate.add(tick.mul(5.588238))), t = float(.10).toVar(), last = float(0).toVar(), hit = float(0).toVar(), at = vec2(0).toVar(), len = float(0).toVar()
+          const see = d => { const p = vp.add(r.mul(d)), h = P4.mul(vec4(p, 1)); return vec3(h.xy.div(h.w).mul(vec2(.5, -.5)).add(.5), p.z.negate()) }
+          Loop(24, ({ i }) => { const s = see(t.add(t.sub(last).mul(j.sub(.5)).mul(.5))).toVar(); If(s.x.lessThan(0).or(s.x.greaterThan(1)).or(s.y.lessThan(0)).or(s.y.greaterThan(1)).or(s.z.lessThan(.1)), () => { Break() })
+            const d = V.sample(s.xy).w, gap = s.z.sub(d).toVar(); const wetToo = col.sample(s.xy).a.sub(1).toVar(); If(gap.greaterThan(.02).and(gap.lessThan(t.sub(last).mul(1.5).add(.25))).and(wetToo.lessThan(.06).or(wetToo.greaterThan(1.2))), () => { hit.assign(1); at.assign(s.xy); len.assign(t); Break() }); last.assign(t); t.assign(t.mul(1.36).add(.04)) })
+          If(hit.greaterThan(.5), () => { const lo = last.toVar(), hi = len.toVar(); Loop(5, () => { const m = lo.add(hi).mul(.5), s = see(m).toVar(); If(s.z.greaterThan(V.sample(s.xy).w.add(.02)), () => { hi.assign(m); at.assign(s.xy) }).Else(() => { lo.assign(m) }) })
+            const far = len.div(length(vp).add(len)), sp = rough.mul(far).mul(.055), sum = vec3(0).toVar(); for (const [k, x] of [[-1.6, .15], [-.8, -.2], [0, 0], [.8, .2], [1.6, -.15]]) sum.addAssign(from.sample(at.add(vec2(x, k).mul(sp)).add(vec2(0, j.sub(.5).mul(sp)))).rgb.min(vec3(1.6)))
+            const F = float(1).sub(dot(eye.negate(), n)).max(0).pow(5).mul(.95).add(.05).mul(mix(mix(float(.62), float(1), smoothstep(10, 50, length(vp))), float(1), pool)), edge = smoothstep(0, .20, at.x).mul(smoothstep(1, .80, at.x)).mul(smoothstep(0, .10, at.y))
+            c.assign(c.add(sum.div(5).sub(base).mul(F).mul(edge).mul(smoothstep(.06, .3, w))).max(c.mul(.22))) }) })
+        return vec4(c, 1) })(), null, null, FLAT) }
     const blur = Fn(() => {
       const q = uv(), v = V.sample(q).toVar(), j = interleavedGradientNoise(screenCoordinate.add(tick.mul(5.588238))).sub(.5), here = lit.sample(q).rgb.toVar(), s = here.toVar(), n = float(1).toVar()
       if (real) { // at every moment of the exposure: did something nearer and fast cover this point? Then its colour, else what lies here
@@ -109,12 +125,12 @@ export class Post {
     const c = this.camera; c.updateMatrixWorld(); this.now.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); if (this.first) { this.prev.value.copy(this.now); this.first = false }
     this.shutter.value = Math.min(4, THREE.MathUtils.lerp(1 / 72, 1 / 45, this.speed) / Math.max(dt, 1e-3)) ; this.aspect.value = c.aspect
     for (let i = 0; i < MOVERS; i++) { const m = movers[i]; if (m) { this.mp[i].set(m.x, m.y, m.z, m.r); this.mv[i].set(m.vx * dt, m.vy * dt, m.vz * dt, m.h); } else this.mp[i].y = -999 }
-    const v = this.v3.copy(SUN).multiplyScalar(5000).add(c.position).project(c), ahead = c.getWorldDirection(new THREE.Vector3()).dot(SUN); this.sun.value.set(v.x * .5 + .5, .5 - v.y * .5, THREE.MathUtils.smoothstep(ahead, .35, .8))
+    const v = this.v3.copy(SUN).multiplyScalar(5000).add(c.position).project(c), ahead = c.getWorldDirection(new THREE.Vector3()).dot(SUN); this.sun.value.set(v.x * .5 + .5, .5 - v.y * .5, WINTER ? 0 : THREE.MathUtils.smoothstep(ahead, .35, .8))
     { const m = movers[0], A = this.a3, b = this.b3, t = this.track.value.set(0, 0); if (m) { A.set(m.x, m.y + (m.h > 1.3 ? 1.1 : .9), m.z); b.set(A.x - m.vx * dt, A.y - m.vy * dt, A.z - m.vz * dt); const z = -v.copy(A).applyMatrix4(c.matrixWorldInverse).z; this.front.value = Math.max(.6, z + .9); if (z > .5) { A.applyMatrix4(this.now); b.applyMatrix4(this.prev.value); t.set((A.x - b.x) * .5, (b.y - A.y) * .5).multiplyScalar(.85) } } }
     this.dofN.value = this.dof.value > .5 ? 28 : 10
     this.tick.value = (this.tick.value + 1) % 64; this.pipe.render(); this.prev.value.copy(this.now)
   }
   cut() { this.first = true }
   /** fewer pixels for a slow device: everything up to the finished blur, the film itself stays at full size */
-  scale(s = this.now1 ?? 1) { this.now1 = s; s *= this.base ?? 1; for (const n of [this.pass, this.V, this.B, this.lit]) n?.setResolutionScale(s); if (this.ao) this.ao.resolutionScale = .5 * s }
+  scale(s = this.now1 ?? 1) { this.now1 = s; s *= this.base ?? 1; for (const n of [this.pass, this.V, this.B, this.lit, this.wet]) n?.setResolutionScale(s); if (this.ao) this.ao.resolutionScale = .5 * s }
 }
