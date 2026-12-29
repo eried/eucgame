@@ -2,7 +2,7 @@
 import { ICON } from './icons.js'
 import { clamp } from './util.js'
 import MAPS from './trackmaps.json'
-import { FOOD, COMPANY, PRICE, rating } from './career.js'
+import { FOOD, COMPANY, PRICE, PARTS, level, costOf, worth, tuned, rating } from './career.js'
 
 export const short = n => n.replace(/^(InMotion|Begode|LeaperKim|KingSong|Nosfet) /, '')   // the maker's name left out
 
@@ -39,7 +39,7 @@ export class App {
   constructor(specs, on, get) { this.specs = specs; this.ids = Object.keys(specs).filter(k => !specs[k].career); this.wares = Object.keys(specs).sort((a, b) => PRICE[a] - PRICE[b]); this.on = on; this.get = get; this.c = document.createElement('canvas'); this.s = 2; this.c.width = W * this.s; this.c.height = H * this.s; this.g = this.c.getContext('2d'); this.go('home') }
   /** the list of tracks. scores: to look at the laps, not to ride */
   list(scores) { this.scores = !!scores; this.go('tracks'); for (const id in MAPS) this.pic(FACE(id)) }
-  go(screen) { this.screen = screen; this.t = 0; this.hits = []; this.sel = null; this.over = null; this.focus = 0; this.scroll = this.glide = 0; this.dirty = true; this.last = -1 }
+  go(screen) { this.sale = null; this.screen = screen; this.t = 0; this.hits = []; this.sel = null; this.over = null; this.focus = 0; this.scroll = this.glide = 0; this.dirty = true; this.last = -1 }
   /** change screen, keep the wheel */
   go2(screen) { const s = this.sel; this.go(screen); this.sel = s }
   /** move the list of wheels; v: it glides on at this speed */
@@ -52,8 +52,8 @@ export class App {
   run(h) { if (h) { this.press = h.id; this.pressT = 0; h.f(); this.dirty = true } return !!h }
   key(c) {
     if (this.screen === 'help' && /Enter|Space|Escape/.test(c)) return this.go('home')
-    if (this.screen === 'orders' || this.screen === 'order') { const l = this.hits.filter(h => h.id !== 'back'); if (/^Arrow/.test(c) && l.length) { this.focus = (this.focus + (/Left|Up/.test(c) ? l.length - 1 : 1)) % l.length; this.over = null; this.dirty = true } if (c === 'Enter' || c === 'Space') this.run(l[this.focus]); if (c === 'Escape') this.back(); return }
-    if (this.screen === 'shop') { if (/^Arrow/.test(c)) { this.focus = clamp(this.focus + (/Left|Up/.test(c) ? -1 : 1), 0, this.wares.length - 1); this.show(this.wares[this.focus]); this.over = null; this.dirty = true } if (c === 'Enter' || c === 'Space') this.on.buy(this.wares[this.focus]); if (c === 'Escape') this.back(); return }
+    if (/^(orders|order|desk|garage)$/.test(this.screen)) { const l = this.hits.filter(h => h.id !== 'back'); if (/^Arrow/.test(c) && l.length) { this.focus = (this.focus + (/Left|Up/.test(c) ? l.length - 1 : 1)) % l.length; this.over = null; this.dirty = true } if (c === 'Enter' || c === 'Space') this.run(l[this.focus]); if (c === 'Escape') this.back(); return }
+    if (this.screen === 'shop') { if (/^Arrow/.test(c)) { this.focus = clamp(this.focus + (/Left|Up/.test(c) ? -1 : 1), 0, this.wares.length - 1); this.show(this.wares[this.focus]); this.over = null; this.dirty = true } if (c === 'Enter' || c === 'Space') this.trade(this.wares[this.focus]); if (c === 'Escape') this.back(); return }
     if (this.screen === 'bought') return
     if (this.screen === 'home') { if (c === 'Enter' || c === 'Space') this.on.play(); return }
     if (this.screen === 'modes') { if (/^Arrow/.test(c)) { this.focus += /Left|Up/.test(c) ? this.modeIds.length - 1 : 1; this.over = null; this.dirty = true } if (c === 'Enter' || c === 'Space') this.on.mode(this.modeIds[this.focus % this.modeIds.length]); if (c === 'Escape') this.go('home'); return }
@@ -114,7 +114,7 @@ export class App {
       text(g, f.name, 32, y + 28, 20, C.text, { w: 700 }); text(g, o.fixed.toFixed(2) + ' zł', 373, y + 28, 20, C.green, { w: 700, a: 'right' }); text(g, `${f.kg} kg. ${f.ride}`, 32, y + 54, 14, f.kg > 3 ? C.orange : C.dim); text(g, '+ tip', 373, y + 54, 13, C.dim, { a: 'right' })
       icon(g, 'restaurant', 42, y + 90, 19, C.orange); text(g, o.from.name, 62, y + 91, 16, C.text, { w: 500 }); text(g, q.far(o.pick), 373, y + 91, 14, C.dim, { a: 'right' }); icon(g, 'home', 42, y + 124, 20, C.teal); text(g, o.to.name, 62, y + 125, 16, C.text, { w: 500 }); text(g, q.far(o.trip), 373, y + 125, 14, C.dim, { a: 'right' }); this.hits.push({ id, label: `${f.name}, from ${o.from.name} to ${o.to.name}, ${o.fixed} zloty`, x: 16, y, w: 373, h: 156, f: () => this.on.order(o) })
     })
-    if (!l.length) text(g, 'No orders here just now', W / 2, 330, 17, C.dim, { a: 'center' }); this.btn('shop', 16, 720, 373, 104, 'home', 'Go home and shop for a wheel', () => this.on.home()); text(g, `You ride your ${this.specs[c.wheel]?.name || 'own wheel'}. Real names, made-up prices, pay and rules`, W / 2, 846, 11.5, C.faint, { a: 'center' })
+    if (!l.length) text(g, 'No orders here just now', W / 2, 330, 17, C.dim, { a: 'center' }); this.btn('shop', 16, 720, 373, 104, 'home', 'Go home: buy, choose and upgrade wheels', () => this.on.home()); text(g, `You ride your ${this.specs[c.wheel]?.name || 'own wheel'}. Real names, made-up prices, pay and rules`, W / 2, 846, 11.5, C.faint, { a: 'center' })
   }
   /** a web shop on the sofa at home: every wheel there is, cheap ones first */
   shop() {
@@ -123,13 +123,39 @@ export class App {
     text(g, c.wheel ? 'Time for something faster?' : 'Your first wheel', 16, 138, 23, ink, { w: 700 }); text(g, c.wheel ? 'Every order brings you closer.' : 'You need one to earn money. Pick what you can pay.', 16, 168, 14, dim)
     g.save(); g.beginPath(); g.rect(0, top, W, high); g.clip()
     this.wares.forEach((id, i) => {
-      const s = this.specs[id], y = top + 4 + i * row - this.scroll, own = c.own.includes(id), can = own || c.money >= PRICE[id], on = this.over === id || this.focused === id || (!this.over && this.focus === i), out = y > top + high - 40 || y < top - 90; if (can) this.hits.push({ id, label: (own ? 'Ride ' : 'Buy ') + s.name, x: 16, y: Math.max(y, top), w: 373, h: y < top ? y + 120 - top : 120, out, f: () => this.on.buy(id) }); if (y > top + high || y < top - row) return
+      const s = this.specs[id], y = top + 4 + i * row - this.scroll, own = c.own.includes(id), mine = c.wheel === id, can = own ? !mine : c.money >= PRICE[id], sure = this.sale === id, on = this.over === id || this.focused === id || (!this.over && this.focus === i), out = y > top + high - 40 || y < top - 90; if (can) this.hits.push({ id, label: (own ? sure ? 'Really sell ' : 'Sell ' : 'Buy ') + s.name, x: 16, y: Math.max(y, top), w: 373, h: y < top ? y + 120 - top : 120, out, f: () => this.trade(id) }); if (y > top + high || y < top - row) return
       rect(g, 16, y, 373, 122, 14, '#fff'); if (on) { g.strokeStyle = can ? '#0a84ff' : '#c4c8ce'; g.lineWidth = 2; g.beginPath(); g.roundRect(17, y + 1, 371, 120, 13); g.stroke() }
-      const k = names.indexOf(id); if (sheet) { g.globalAlpha = can ? 1 : .7; g.drawImage(sheet, k % 4 * SHEET4, Math.floor(k / 4) * SHEET4, SHEET4, SHEET4, 22, y + 7, 108, 108); g.globalAlpha = 1 }
-      text(g, s.name, 140, y + 25, 17, can ? ink : dim, { w: 700 }); text(g, `${q.units === 'mph' ? Math.round(s.topMph) + ' mph' : Math.round(s.topMph * 1.609) + ' km/h'} · ${s.battery} Wh · ${s.mass} kg`, 140, y + 48, 13, dim); text(g, zl(PRICE[id]), 140, y + 91, 20, can ? ink : dim, { w: 700 })
-      if (can) { rect(g, 292, y + 72, 84, 38, 19, own ? '#16181c' : '#0a84ff'); text(g, own ? c.wheel === id ? 'Yours' : 'Ride' : 'Buy', 334, y + 92, 16, '#fff', { w: 700, a: 'center' }) } else { icon(g, 'lock', 366, y + 82, 16, '#6d727a'); text(g, zl(Math.ceil(PRICE[id] - c.money)) + ' short', 376, y + 101, 12, '#6d727a', { a: 'right' }) }
+      const k = names.indexOf(id); if (sheet) { g.globalAlpha = can || own ? 1 : .7; g.drawImage(sheet, k % 4 * SHEET4, Math.floor(k / 4) * SHEET4, SHEET4, SHEET4, 22, y + 7, 108, 108); g.globalAlpha = 1 }
+      text(g, s.name, 140, y + 25, 17, can ? ink : dim, { w: 700 }); text(g, `${q.units === 'mph' ? Math.round(s.topMph) + ' mph' : Math.round(s.topMph * 1.609) + ' km/h'} · ${s.battery} Wh · ${s.mass} kg`, 140, y + 48, 13, dim); text(g, own ? mine ? 'Yours, in use' : `Sells for ${zl(worth(c, id))}` : zl(PRICE[id]), 140, y + 91, own ? 16 : 20, can ? ink : dim, { w: 700 })
+      if (can) { rect(g, 292, y + 72, 84, 38, 19, own ? sure ? '#d0342c' : '#16181c' : '#0a84ff'); text(g, own ? sure ? 'Sure?' : 'Sell' : 'Buy', 334, y + 92, 16, '#fff', { w: 700, a: 'center' }) } else if (!own) { icon(g, 'lock', 366, y + 82, 16, '#6d727a'); text(g, zl(Math.ceil(PRICE[id] - c.money)) + ' short', 376, y + 101, 12, '#6d727a', { a: 'right' }) }
     })
     const reach = this.wares.length * row - high; if (reach > 0) { const h = high * high / (high + reach); rect(g, 397, top + (high - h) * this.scroll / reach, 3, h, 1.5, '#9aa0a8', .8) } g.restore(); rect(g, W / 2 - 53, 886, 106, 4, 2, '#000', .8)
+  }
+  /** buy, or sell with a second tap */
+  trade(id) { if (!this.get().courier.own.includes(id)) return this.on.buy(id); if (this.sale !== id) { this.sale = id; this.dirty = true; return } this.sale = null; this.on.sell(id) }
+  /** the phone at home: what you have, and the apps */
+  desk() {
+    const g = this.g, q = this.get(), c = q.courier, d = new Date(), sky = g.createLinearGradient(0, 0, 90, H), sheet = this.pic('assets/shop.webp'), k = Object.keys(this.specs).indexOf(c.wheel), sp = this.specs[c.wheel]; sky.addColorStop(0, '#15324a'); sky.addColorStop(.55, '#3a4a63'); sky.addColorStop(1, '#a4624a'); g.fillStyle = sky; g.fillRect(0, 0, W, H)
+    g.fillStyle = '#0d1a26'; g.globalAlpha = .55; for (const [y, a, b] of [[690, 40, .011], [760, 26, .019]]) { g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= W; x += 9) g.lineTo(x, y - a * Math.sin(x * b + y) - a * .4 * Math.sin(x * b * 2.7)); g.lineTo(W, H); g.fill() } g.globalAlpha = 1; this.clock('#fff')
+    text(g, `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`, W / 2, 128, 76, '#fff', { w: 500, a: 'center' }); text(g, d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }), W / 2, 186, 18, '#ffffffd0', { a: 'center' })
+    rect(g, 24, 236, 357, 128, 24, '#0c141d', .62); if (sheet && k >= 0) { rect(g, 36, 248, 104, 104, 18, '#fff'); g.drawImage(sheet, k % 4 * SHEET4, Math.floor(k / 4) * SHEET4, SHEET4, SHEET4, 41, 253, 94, 94) } text(g, sp ? short(sp.name) : 'No wheel yet', 156, 272, 19, '#fff', { w: 700 }); text(g, `${c.done} ${c.done === 1 ? 'order' : 'orders'} · ★ ${rating(c).toFixed(1)}`, 156, 300, 15, '#ffffffb0'); text(g, zl(Math.floor(c.money)), 156, 334, 23, '#7dffa8', { w: 700 })
+    const app = (id, x, name, label, f, draw) => { const y = 470, on = this.over === id || this.press === id || this.focused === id; if (on) rect(g, x - 58, y - 58, 116, 146, 24, '#fff', .16); draw(x, y); text(g, name, x, y + 66, 15, '#fff', { w: 500, a: 'center' }); this.hits.push({ id, label, x: x - 60, y: y - 60, w: 120, h: 150, f }) }
+    app('market', 78, 'Voltride', 'Voltride, buy and sell wheels', () => this.go('shop'), (x, y) => { rect(g, x - 42, y - 42, 84, 84, 21, '#101216'); g.fillStyle = '#ffd21f'; g.beginPath(); for (const [i, [a, b]] of [[8, -29], [-20, 6], [-2, 6], [-9, 29], [20, -7], [2, -7]].entries()) g[i ? 'lineTo' : 'moveTo'](x + a, y + b); g.fill() })
+    app('planet', 202, 'EUC Planet', 'EUC Planet, choose and upgrade your wheel', () => this.go('garage'), (x, y) => { const p = this.pic('icon-180.png'); if (p) { g.save(); g.beginPath(); g.roundRect(x - 42, y - 42, 84, 84, 21); g.clip(); g.drawImage(p, x - 42, y - 42, 84, 84); g.restore() } else rect(g, x - 42, y - 42, 84, 84, 21, '#0b0d10') })
+    app('work', 326, COMPANY.name, COMPANY.name + ', go out and deliver', () => this.on.leave(), (x, y) => { rect(g, x - 42, y - 42, 84, 84, 21, COMPANY.color); text(g, COMPANY.name, x, y + 1, 27, COMPANY.ink, { w: 700, a: 'center' }) })
+    text(g, 'Buy and sell', 78, 562, 12.5, '#ffffffa0', { a: 'center' }); text(g, 'Choose, upgrade', 202, 562, 12.5, '#ffffffa0', { a: 'center' }); text(g, 'Go to work', 326, 562, 12.5, '#ffffffa0', { a: 'center' }); rect(g, W / 2 - 53, 886, 106, 4, 2, '#fff', .9)
+  }
+  /** EUC Planet at home: the wheel you ride, and what can be better on it */
+  garage() {
+    const g = this.g, q = this.get(), c = q.courier, id = c.wheel, s = this.specs[id], t = this.on.tuned(id), own = this.wares.filter(k => c.own.includes(k)), at = own.indexOf(id), k = Object.keys(this.specs).indexOf(id), sheet = this.pic('assets/shop.webp'), mph = q.units === 'mph', kmh = v => mph ? v.toFixed(1) + ' mph' : (v * 1.609).toFixed(1) + ' km/h'; this.bar('My wheels'); text(g, zl(Math.floor(c.money)), 385, 81, 19, C.green, { w: 700, a: 'right' })
+    rect(g, 16, 112, 373, 226, 16, C.tile); rect(g, 122, 124, 161, 150, 14, '#fff'); if (sheet) g.drawImage(sheet, k % 4 * SHEET4, Math.floor(k / 4) * SHEET4, SHEET4, SHEET4, 131, 128, 142, 142); text(g, s.name, W / 2, 297, 20, C.text, { w: 700, a: 'center' }); text(g, own.length > 1 ? `${at + 1} of ${own.length}. You ride the one you see` : 'Your only wheel. Voltride has more', W / 2, 321, 13, C.dim, { a: 'center' })
+    if (own.length > 1) for (const [n, x, d, w] of [['prev', 24, -1, 'Previous wheel'], ['next', 291, 1, 'Next wheel']]) { const on = this.over === n || this.press === n || this.focused === n; rect(g, x, 160, 90, 80, 14, '#fff', on ? .14 : .06); g.strokeStyle = C.teal; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); g.moveTo(x + 45 - d * 7, 184); g.lineTo(x + 45 + d * 8, 200); g.lineTo(x + 45 - d * 7, 216); g.stroke(); this.hits.push({ id: n, label: w, x, y: 160, w: 90, h: 80, f: () => this.on.choose(own[(at + d + own.length) % own.length]) }) }
+    ;[['TOP SPEED', kmh(t.topMph), C.green], ['POWER', Math.round(t.peak) + ' W', C.orange], ['WEIGHT', s.mass + ' kg', C.blue]].forEach(([a, b, d], i) => tile(g, 16 + i * 127, 350, 119, 60, a, b, d))
+    text(g, 'Workshop', 20, 442, 18, C.text, { w: 700 }); Object.entries(PARTS).forEach(([p, { name, what }], i) => {
+      const y = 464 + i * 98, n = level(c, id, p), cost = costOf(c, id, p), can = cost !== null && c.money >= cost, on = this.over === p || this.press === p || this.focused === p; rect(g, 16, y, 373, 88, 14, C.tile); if (on && can) { g.strokeStyle = C.teal; g.lineWidth = 2; g.beginPath(); g.roundRect(17, y + 1, 371, 86, 13); g.stroke() }
+      text(g, name, 32, y + 22, 17, C.text, { w: 700 }); text(g, what, 32, y + 45, 13, C.dim); for (let j = 0; j < 3; j++) rect(g, 32 + j * 38, y + 65, 32, 7, 3.5, j < n ? C.teal : '#ffffff22')
+      rect(g, 280, y + 24, 97, 40, 20, can ? C.teal : '#ffffff10'); text(g, cost === null ? 'Best' : zl(cost), 328, y + 45, 15, can ? '#04181b' : C.faint, { w: 700, a: 'center' }); if (can) this.hits.push({ id: p, label: `${name}, ${what}, ${cost} zloty`, x: 16, y, w: 373, h: 88, f: () => this.on.improve(p) })
+    })
   }
   /** ordered: now it has to come */
   bought() {
@@ -164,7 +190,7 @@ export class App {
     })
   }
   bar(title) { const g = this.g; icon(g, 'arrow_back', 28, 80, 24, C.text); text(g, title, 56, 81, 21, C.text); if (!this.sel) this.hits.push({ id: 'back', label: 'Back', x: 4, y: 56, w: 50, h: 48, f: () => this.back() }) }
-  back() { if (this.screen === 'shop') return this.on.leave(); this.go(this.screen === 'order' ? 'orders' : this.screen === 'orders' ? 'modes' : this.screen === 'scan' ? 'tracks' : this.screen === 'tracks' && !this.scores ? 'modes' : 'home') }
+  back() { if (this.screen === 'shop' && this.get().courier.wheel || this.screen === 'garage') return this.go('desk'); if (this.screen === 'shop' || this.screen === 'desk') return this.on.leave(); this.go(this.screen === 'order' ? 'orders' : this.screen === 'orders' ? 'modes' : this.screen === 'scan' ? 'tracks' : this.screen === 'tracks' && !this.scores ? 'modes' : 'home') }
   scan() {
     const g = this.g, t = this.t, sel = this.sel, { y: top, h: high, row } = LIST, all = this.ids.map(k => [k, this.specs[k]]); this.bar('Connect to wheel')
     const a = t * 5; g.lineWidth = 4; g.lineCap = 'round'; g.strokeStyle = C.teal; g.beginPath(); g.arc(40, 146, 17, a, a + 1.2 + Math.sin(t * 3) * .9 + 1.2); g.stroke(); text(g, sel ? `Connecting to ${short(this.specs[sel].name)}…` : 'Searching…', 74, 147, 17, C.text)

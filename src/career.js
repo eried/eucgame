@@ -14,6 +14,27 @@ export const PAY = { base: 32, perKm: 18, tip: 20, pace: 8.6, stop: 18, fall: .3
 export const START = 900, PRICE = { onec: 590, one: 890, mten: 1490, s22: 2900, v14: 3600, aeon: 3900, extreme: 4400, lynx: 5200, blitz: 5600, apex: 5900, panther: 6200, sherman: 6800, p6: 7900, oryx: 8900 }
 /** the courier with a new wheel, or null: not enough money */
 export const buy = (c, id) => c.own.includes(id) ? { ...c, wheel: id } : c.money < PRICE[id] ? null : { ...c, money: round(c.money - PRICE[id]), own: [...c.own, id], wheel: id }
+/** the workshop in EUC Planet: three steps each. share: of the wheel's price, per step */
+export const PARTS = {
+  motor: { name: 'Motor tune', what: 'More power, higher top speed', share: [.12, .20, .30] },
+  tyre: { name: 'Better tyre', what: 'Holds on in bends and on wet road', share: [.06, .10, .16] },
+  pads: { name: 'Power pads', what: 'Harder starts, shorter braking', share: [.05, .08, .12] },
+  bag: { name: 'Padded bag', what: 'The food survives a fall', cost: [150, 300, 600] }
+}
+/** how far a part is: 0 to 3. The bag goes along to every wheel */
+export const level = (c, id, part) => (part === 'bag' ? c.bag : c.up?.[id]?.[part]) || 0
+/** what the next step costs, or null when there is none */
+export const costOf = (c, id, part) => { const p = PARTS[part], n = level(c, id, part); return n > 2 ? null : p.cost ? p.cost[n] : Math.max(20, Math.round(PRICE[id] * p.share[n] / 10) * 10) }
+/** the courier with a better part, or null */
+export function improve(c, id, part) { const k = costOf(c, id, part), n = level(c, id, part) + 1; return k === null || c.money < k || !c.own.includes(id) ? null : { ...c, money: round(c.money - k), ...part === 'bag' ? { bag: n } : { up: { ...c.up, [id]: { ...c.up?.[id], [part]: n } } } } }
+/** a wheel you don't ride can go back to the shop, parts and all */
+export const worth = (c, id) => Math.round((PRICE[id] + ['motor', 'tyre', 'pads'].reduce((s, p) => s + PARTS[p].share.slice(0, level(c, id, p)).reduce((a, b) => a + b, 0) * PRICE[id], 0)) * .6 / 10) * 10
+export function sell(c, id) { if (c.wheel === id || !c.own.includes(id)) return null; const up = { ...c.up }; delete up[id]; return { ...c, money: round(c.money + worth(c, id)), own: c.own.filter(k => k !== id), up } }
+/** the wheel's numbers with its parts on. feel: from euc.js */
+export function tuned(sp, up, feel) {
+  const { motor: m = 0, tyre: t = 0, pads: p = 0 } = up || {}; if (!(m + t + p)) return sp; const k = 1 + .07 * m, s = { ...sp, torque: sp.torque * k, peak: sp.peak * k, topMph: sp.topMph * k, freeSpinMph: sp.freeSpinMph * k, wobbleMph: sp.wobbleMph * k }, f = feel(s)
+  return { ...s, feel: { ...sp.feel, grip: f.grip.map(g => g * (1 + .05 * t)), push: f.push * (1 + .07 * p), brake: f.brake * (1 + .07 * p) } }
+}
 /** metres a second a customer may expect from a wheel with this top speed (m/s) */
 export const paceOf = top => Math.min(PAY.pace, top * .9)
 const KEEP = 20, round = x => Math.round(x * 100) / 100
@@ -38,10 +59,10 @@ export function order(food, from, to, pick, trip, pace = PAY.pace) {
   const m = pick + trip, bulk = FOOD[food].kg > 3 ? 12 : 0; return { food, from, to, pick, trip, fixed: round(PAY.base + PAY.perKm * m / 1000 + bulk), secs: Math.round((m / pace + 2 * PAY.stop) / 5) * 5 }
 }
 /** what is left of the food, 0 to 1 */
-export const condition = falls => clamp(1 - PAY.fall * falls)
+export const condition = (falls, bag = 0) => clamp(1 - PAY.fall * (1 - .22 * bag) * falls)
 /** how it went: secs it took, falls on the way with the food on the back */
-export function settle(o, { secs, falls = 0 }) {
-  const late = secs - o.secs, left = condition(falls), time = clamp(1 - late / (o.secs * .5)), good = left > .3 && time > 0, tip = good ? round(PAY.tip * time * left) : 0
+export function settle(o, { secs, falls = 0, bag = 0 }) {
+  const late = secs - o.secs, left = condition(falls, bag), time = clamp(1 - late / (o.secs * .5)), good = left > .3 && time > 0, tip = good ? round(PAY.tip * time * left) : 0
   const stars = clamp(Math.round(5 - (late > 0 ? 1 + 2 * (1 - time) : 0) - falls * 1.2), 1, 5); return { fixed: o.fixed, tip, total: round(o.fixed + tip), late, left, stars }
 }
 /** the courier after an order */

@@ -15,6 +15,10 @@ check(eats.length > 8 && doors.length > 20, 'stops', `${eats.length} places to e
 
 { const a = C.buy(C.fresh(), 'one'), b = C.buy(C.fresh(), 'mten'), d = C.buy({ ...a, money: 5000 }, 'mten'); check(a?.wheel === 'one' && a.money === C.START - C.PRICE.one && !b && d.own.join() === 'one,mten' && C.buy(d, 'one').money === d.money && Object.keys(specs).every(k => C.PRICE[k]), 'shop', `${Object.keys(C.PRICE).filter(k => C.PRICE[k] <= C.START).join(' or ')} on the first day, the next one after ${Math.ceil((C.PRICE.mten - a.money) / 75)} orders or so`) }
 
+{ // parts: cost money, make the wheel better, go no further than three steps; a sold wheel is gone
+  let c = { ...C.buy(C.fresh(), 'one'), money: 9000 }; const m = c.money; for (const p in C.PARTS) for (let i = 0; i < 5; i++) c = C.improve(c, 'one', p) || c; const { feel } = await import('../src/euc.js'), a = feel(specs.one), t = C.tuned(specs.one, c.up.one, feel), b = feel(t), two = C.buy(c, 'mten'), s = C.sell(two, 'one')
+  check(Object.keys(C.PARTS).every(p => C.level(c, 'one', p) === 3 && C.costOf(c, 'one', p) === null) && t.topMph > specs.one.topMph * 1.2 && b.push > a.push * 1.2 && b.grip[0] > a.grip[0] * 1.14 && C.condition(1, 3) > .85 && !C.sell(two, 'mten') && s.own.join() === 'mten' && !s.up.one && s.money > two.money && C.tuned(specs.one, null, feel) === specs.one, 'workshop', `all parts for ${m - c.money} zl: ${(specs.one.topMph * 1.609).toFixed(1)} to ${(t.topMph * 1.609).toFixed(1)} km/h, sells for ${C.worth(two, 'one')}`) }
+
 // a careful rider does ten orders in a row: rides to the ring, stops in it, goes on
 { let c = C.fresh(), falls = 0, t = 0; const dt = 1 / 120, late = [], traffic = new Traffic(new THREE.Scene(), R.PLACE.cars); traffic.reset(c.at, true)
   for (let i = 0; i < 10; i++) { const o = C.offers(c, eats, doors, n, PACE)[i % 2], r = new Ride(specs.one), p = new Pilot({ skill: .6 }); r.reset(c.at); let secs = 0

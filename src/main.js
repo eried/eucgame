@@ -9,7 +9,7 @@ import { RIVALS } from './rivals.js'
 import { tidy, onTrack, bests } from './scores.js'
 import { TRACKS } from './tracks.js'
 import { RiderMesh, loadRider, loadHelmet, LOOKS, riderMaterials, Poser, FORMS } from './rider.js'
-import { Ride, Pilot, BEEP, bendAhead, duel } from './euc.js'
+import { Ride, feel as traits, Pilot, BEEP, bendAhead, duel } from './euc.js'
 import { ICON } from './icons.js'
 import { Ragdoll } from './ragdoll.js'
 import { Traffic, loadCars } from './traffic.js'
@@ -30,7 +30,7 @@ import { PARKED } from './city.js'
 import { taken } from './setting.js'
 import { STOPS } from './setting.js'
 import { KERB } from './stops.js'
-import { offers, settle, after, fresh, thanks, buy, paceOf, COMPANY, START as SAVINGS } from './career.js'
+import { offers, settle, after, fresh, thanks, buy, sell, improve, tuned, paceOf, COMPANY, START as SAVINGS } from './career.js'
 import { makeBag, swingBag, Ring } from './courier.js'
 import { Home, UP as LOFT } from './home.js'
 import { App, drawHud, drawTop, drawTrip, W as AW, H as AH, WAY, FACE, short } from './app.js'
@@ -91,7 +91,7 @@ async function boot() {
   $('gio').firstElementChild.textContent = HIM.toUpperCase(); foe.w = makeWheel(HE.wheel, { ...specs[HE.wheel], livery: HE.livery, paint: HE.paint }); scene.add(foe.w.root)   // Gio always rides his own P6
   await step('Charging the phone', .87, 1.2); await Promise.all([400, 500, 700].map(w => document.fonts.load(w + ' 20px Roboto'))).catch(() => {})
   if (phone && saved('steer') === 'tilt') input.mode = 'tilt'
-  app = new App(specs, { play: () => app.go('modes'), mode: k => { S.practice = k === 'practice'; S.career = k === 'career'; if (S.career) return R.TRACK === JOBS ? jobs() : travel(JOBS); app.list() }, order: o => { app.o = o; app.go('order') }, buy: id => { const had = courier().own.includes(id), c = buy(courier(), id); if (!c) return; keep({ career: c }); sound.start(); sound.mute(S.mute); if (had) return jobs(); app.got = id; app.go('bought'); den('ring'); sound.chime() }, home: () => goHome(), leave: () => courier().wheel ? jobs() : toMenu('modes'), take: o => { if (input.mode === 'tilt') input.tiltOn(); sound.start(); voice.wake(); sound.mute(S.mute); sound.score(S.music); full(); launch(o) }, track: (id, scores) => { if (id !== R.TRACK) return travel(id, scores); if (scores) return records(); app.go('scan'); if (saved('wheel')) app.show(saved('wheel')) }, connect, best: () => { app.list(true); board.places().then(() => { app.dirty = true }) }, sound: () => { hear(); tune() }, legal: () => { keep({ legal: !saved('legal') }); app.dirty = true }, foot: () => { keep({ foot: footSide() > 0 ? 'left' : 'right' }); S.side2 = footSide(); app.dirty = true }, units: () => { units = units === 'mph' ? 'km/h' : 'mph'; keep({ units }) }, quality: () => { const o = Object.keys(TIERS), u = new URL(location.href); keep({ q: o[(o.indexOf(tier) + 1) % o.length] }); u.searchParams.delete('q'); u.href === location.href ? location.reload() : location.assign(u) }, steer: async () => { const t = input.mode === 'touch' && await input.tiltOn(); if (!t) input.tiltOff(); keep({ steer: input.mode }); app.dirty = true } }, stats)
+  app = new App(specs, { play: () => app.go('modes'), mode: k => { S.practice = k === 'practice'; S.career = k === 'career'; if (S.career) return R.TRACK === JOBS ? jobs() : travel(JOBS); app.list() }, order: o => { app.o = o; app.go('order') }, buy: id => { const had = courier().own.includes(id), c = buy(courier(), id); if (!c) return; keep({ career: c }); sound.start(); sound.mute(S.mute); if (had) return jobs(); app.got = id; app.go('bought'); den('ring'); sound.chime() }, sell: id => { const c = sell(courier(), id); if (c) { keep({ career: c }); app.dirty = true; sound.chime() } }, tuned: id => mine(id), choose: id => { keep({ career: { ...courier(), wheel: id } }); app.dirty = true }, improve: p => { const c = courier(), n = improve(c, c.wheel, p); if (n) { keep({ career: n }); app.dirty = true; sound.chime() } }, home: () => goHome(), leave: () => courier().wheel ? jobs() : toMenu('modes'), take: o => { if (input.mode === 'tilt') input.tiltOn(); sound.start(); voice.wake(); sound.mute(S.mute); sound.score(S.music); full(); launch(o) }, track: (id, scores) => { if (id !== R.TRACK) return travel(id, scores); if (scores) return records(); app.go('scan'); if (saved('wheel')) app.show(saved('wheel')) }, connect, best: () => { app.list(true); board.places().then(() => { app.dirty = true }) }, sound: () => { hear(); tune() }, legal: () => { keep({ legal: !saved('legal') }); app.dirty = true }, foot: () => { keep({ foot: footSide() > 0 ? 'left' : 'right' }); S.side2 = footSide(); app.dirty = true }, units: () => { units = units === 'mph' ? 'km/h' : 'mph'; keep({ units }) }, quality: () => { const o = Object.keys(TIERS), u = new URL(location.href); keep({ q: o[(o.indexOf(tier) + 1) % o.length] }); u.searchParams.delete('q'); u.href === location.href ? location.reload() : location.assign(u) }, steer: async () => { const t = input.mode === 'touch' && await input.tiltOn(); if (!t) input.tiltOff(); keep({ steer: input.mode }); app.dirty = true } }, stats)
   board = new Board($('board'), road, { name: k => short(specs[k]?.name || k), track: R.TRACK, rival: RIVALS[HOST], phone, chime: () => sound.chime() })
   held3 = await makePhone(cloth, app.c, renderer); scene.add(held3.root); { const p = held3.pair(); film?.wear(p); home?.wear(p) }
   traffic = new Traffic(scene, phone ? Math.min(5, R.PLACE.cars) : R.PLACE.cars); traffic.park(scene, phone ? PARKED.filter((p, i) => i % 2) : PARKED); fx = new Fx(scene, T, camera); for (const w of [me, foe]) w.mark = new Track(scene, T); bits = new Debris(scene, phone ? 90 : 220); shards = new Shards(scene, SUN, phone ? 80 : 160); glare = new Glare(scene, traffic.cars.length || 1); rush = new Rush(scene, phone ? 70 : 130); post = new Post(renderer, scene, camera, { wet: R.WET, ...TIER.post }); meter = new Meter(renderer, $('stats'), post, tier); fit()
@@ -165,13 +165,15 @@ const wheel = k => wheels[k] ||= (() => { const w = makeWheel(k, specs[k]); w.ro
 /** what moves: marked for the blur, and drawn before the road and the land it hides */
 const first = (o, order = true) => { tag(o); o.traverse(m => { const a = m.material; if (order && a?.isMeshStandardNodeMaterial && !a.envMap) { a.envMap = scene.environment; a.envMapRotation.copy(scene.environmentRotation) } });   // riders get a third more sky light than the land, like a film crew's reflector
   if (order) o.traverse(m => { if (m.isMesh && !m.material.transparent) m.renderOrder = -2 }) }
-function setWheel(k) {
+/** a courier's wheel with the parts on it */
+const mine = k => tuned(specs[k], courier().up?.[k], traits)
+function setWheel(k, sp = specs[k]) {
   S.wheel = k; me.w = wheel(k)
-  for (const j in wheels) wheels[j].root.visible = j === k; me.ride = new Ride(specs[k]); foe.ride = new Ride(specs[HE.wheel]); foe.ride.form = FORMS[HE.style]; foe.pilot.line = HE.line; place(here())
+  for (const j in wheels) wheels[j].root.visible = j === k; me.ride = new Ride(sp); foe.ride = new Ride(specs[HE.wheel]); foe.ride.form = FORMS[HE.style]; foe.pilot.line = HE.line; place(here())
 }
 function place(s, lat = R.LANE, v = 0, heading) { me.ride.soc = foe.ride.soc = 1; me.ride.reset(s, lat, v); if (heading !== undefined) me.ride.heading = heading; foe.ride.reset(s + 5, R.LANE * .3); foe.ride.dist = 5; me.doll = null; for (const a of [me, foe]) { a.poser = new Poser(); for (let i = 0; i < 60; i++) a.poser.update(a.ride, 1 / 60) } traffic.reset(s); S.cam.hard = true }
 const mode = c => { document.body.className = (document.body.classList.contains('ready') ? 'ready ' : '') + c }
-function toMenu(screen = 'home') { if (S.den) den(null); S.career = screen === 'orders' || screen === 'shop'; S.job = null; ring?.hide(); voice.hush(); sound.still(); board.hide(); awake(false); if (history.state?.ride) history.go(-history.state.ride); bank(); S.mode = 'menu'; pause(false); S.note = null; S.link = null; S.slow = S.intro = 1; tune(); mode('menu'); if (screen === 'orders') app.offers = offers(courier(), STOPS.eats, STOPS.doors, R.N, paceOf(specs[S.wheel].topMph * MPH)); app.go(screen); say(''); $('end').hidden = true; place(here()); S.bank = 0; post?.cut() }
+function toMenu(screen = 'home') { if (S.den) den(null); S.career = /orders|shop|desk/.test(screen); S.job = null; ring?.hide(); voice.hush(); sound.still(); board.hide(); awake(false); if (history.state?.ride) history.go(-history.state.ride); bank(); S.mode = 'menu'; pause(false); S.note = null; S.link = null; S.slow = S.intro = 1; tune(); mode('menu'); if (screen === 'orders') app.offers = offers(courier(), STOPS.eats, STOPS.doors, R.N, paceOf(me.ride.spec.topMph * MPH)); app.go(screen); say(''); $('end').hidden = true; place(here()); S.bank = 0; post?.cut() }
 /** from the phone to the road */
 function launch(o) { S.job = o ? { o } : null; S.empty = !!S.practice && !o; S.solo = S.empty || !!o; ridden(); awake(true); start(); S.intro = 0; mode('intro'); S.cam.hard = true }
 function start(s = here(), lat, v, heading) { if (S.job) { Object.assign(S.job, { leg: 0, hold: 0, falls: 0, d: S.job.o.pick, r: null }); aim(S.job.o.from) } board.hide(); me.mark.clear(); foe.mark.clear(); sound.start(); voice.wake(); voice.race(); S.was = undefined; S.apart = true; sound.mute(S.mute); sound.score(S.music); S.close = false; S.auto ? sound.still() : sound.cue('start'); sound.next = 0; bank(); { const st = saved('st') || {}; S.easy = (st.rides || 0) < 3; S.legal = !!saved('legal'); S.told = 0; S.level = Math.min(6, road.get('wins')?.[S.wheel] || 0); S.bestSplit = road.get('split_' + S.wheel) || []; S.best = road.get('best')?.[S.wheel] || 0; S.split = []; S.closest = 9; S.home = false; S.suck = null } S.go = Q.has('manual'); place(s, lat, v, heading); S.bank = 0; log(p => S.auto || S.empty ? p : { rides: (p.rides || 0) + 1 }); S.mode = 'ride'; S.clock = S.t = 0; S.meT = S.foeT = 0; S.crashes = 0; S.slow = S.intro = 1; S.topV = 0; S.trip = []; S.hudN = S.hudT = 0; mode(''); $('end').hidden = true; S.note = null; canvas.focus(); say(''); me.mesh?.wash(); flora.mend(); S.dust = .15 }
@@ -189,9 +191,9 @@ function athome(dt) {
 /** a tap or key at home that is not for the phone. true: it was used */
 const skip = () => { const d = S.den; if (!d || d.at === 'shop') return false; if (d.at === 'look' && d.t > .3) den('shop'); if (d.at === 'wow' && d.t > 1.2) jobs(); return true }
 /** the orders on the phone, where the last one ended */
-function jobs() { const w = courier().wheel; if (!w) return goHome(); if (S.wheel !== w) setWheel(w); toMenu('orders') }
+function jobs() { const w = courier().wheel; if (!w) return goHome(); setWheel(w, mine(w)); toMenu('orders') }
 /** home, to buy a wheel. The first time you see the room before the phone */
-function goHome() { toMenu('shop'); sound.start(); sound.mute(S.mute); sound.still(); den(courier().wheel ? 'shop' : 'look') }
+function goHome() { toMenu(courier().wheel ? 'desk' : 'shop'); sound.start(); sound.mute(S.mute); sound.still(); den(courier().wheel ? 'shop' : 'look') }
 /** the ring of light goes to a stop, on the pavement where nothing is in the way */
 function aim(p) {
   const at = [0, 2, -2, 4, -4, 6, -6, 9, -9, 12, -12].map(d => { const f = R.frame((p.s + d + R.N) % R.N); return { s: f.s, x: f.x - f.tz * KERB, z: f.z + f.tx * KERB } }), free = q => !flora.near(q.x, q.z).some(o => !o.gone && Math.hypot(o.x - q.x, o.z - q.z) < o.r + 1.3), q = at.find(free) || at[0]; ring.put(q.x, q.z, (x, z) => R.height(x, z)); ring.s = q.s
@@ -201,7 +203,7 @@ function errand(dt, r) {
   const j = S.job, o = j.o; let d = ring.s - r.s; if (d > R.N / 2) d -= R.N; if (d < -R.N / 2) d += R.N; j.d = d; const off = Math.hypot(ring.x - r.x, ring.z - r.z), stand = off < ring.r && r.foot > .95; j.hold = clamp(j.hold + dt * (stand ? .8 : -2))
   if (off < ring.r + 14 && !stand) say(j.leg ? 'Stop in the ring to hand it over' : 'Stop in the ring to pick it up', .3); else if (d < -14 && d > -400) say('You rode past. Turn round', .3)
   if (film?.on) return; if (j.hold < 1 && !j.shown) return; if (film && !j.shown) { j.shown = true; j.hold = 0; return serve(o, !!j.leg) } j.shown = false; j.hold = 0; jolt(.3); if (!j.leg) { j.leg = 1; aim(o.to); sound.chime(); return note('PICKED UP', '#26C6DA', 3) }
-  j.r = settle(o, { secs: S.clock, falls: j.falls }); S.meT = S.clock; S.mode = 'done'; S.t = 0; bank(); keep({ career: after(courier(), o, j.r) }); ring.hide(); say(''); summary(); sound.cue(j.r.stars > 3 ? 'won' : 'lost')
+  j.r = settle(o, { secs: S.clock, falls: j.falls, bag: courier().bag }); S.meT = S.clock; S.mode = 'done'; S.t = 0; bank(); keep({ career: after(courier(), o, j.r) }); ring.hide(); say(''); summary(); sound.cue(j.r.stars > 3 ? 'won' : 'lost')
 }
 /** the short scene at a stop: the bag on the pavement ahead of the wheel, the food goes in or out */
 function serve(o, out, style = HANDOVER) { const r = me.ride, k = 1.75, x = r.x + Math.sin(r.heading) * k, z = r.z - Math.cos(r.heading) * k; film.play({ food: o.food, from: o.from, out, style, at: { x, y: R.height(x, z), z, h: Math.atan2(SUN.x, -SUN.z) + .25 } });      // the light falls on what you look at
