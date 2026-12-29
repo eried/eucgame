@@ -58,7 +58,7 @@ export class App {
     if (this.screen === 'shop') { if (/^Arrow/.test(c)) { this.focus = clamp(this.focus + (/Left|Up/.test(c) ? -1 : 1), 0, this.wares.length - 1); this.show(this.wares[this.focus]); this.over = null; this.dirty = true } if (c === 'Enter' || c === 'Space') this.trade(this.wares[this.focus]); if (c === 'Escape') this.back(); return }
     if (this.screen === 'bought') return
     if (this.screen === 'home') { if (c === 'Enter' || c === 'Space') this.on.play(); return }
-    if (this.screen === 'modes') { if (/^Arrow/.test(c)) { this.focus += /Left|Up/.test(c) ? this.modeIds.length - 1 : 1; this.over = null; this.dirty = true } if (c === 'Enter' || c === 'Space') this.on.mode(this.modeIds[this.focus % this.modeIds.length]); if (c === 'Escape') this.go('home'); return }
+    if (/^(modes|career)$/.test(this.screen)) { if (/^Arrow/.test(c)) { this.focus += /Left|Up/.test(c) ? this.modeIds.length - 1 : 1; this.over = null; this.dirty = true } if (c === 'Enter' || c === 'Space') this.run(this.hits.find(h => h.id === this.modeIds[this.focus % this.modeIds.length])); if (c === 'Escape') this.back(); return }
     if (this.screen === 'tracks') { const l = this.trackIds; if (/^Arrow/.test(c)) { this.focus = (this.focus + (/Left|Up/.test(c) ? l.length - 1 : 1)) % l.length; this.over = null; this.dirty = true } if (c === 'Enter' || c === 'Space') this.run(this.hits.find(h => h.id === l[this.focus % l.length])); if (c === 'Escape') this.back(); return }
     if (this.screen !== 'scan' || this.sel) return; const ids = this.ids; if (/^Arrow/.test(c)) { this.focus = (this.focus + (/Left|Up/.test(c) ? ids.length - 1 : 1)) % ids.length; this.show(ids[this.focus]) } if (c === 'Enter' || c === 'Space') this.pick(ids[this.focus]); if (c === 'Escape') this.back()
   }
@@ -186,14 +186,23 @@ export class App {
   /** what to play: a race, a quiet ride, and what comes later */
   modes() {
     const g = this.g; this.bar('Play'); const open = this.get().career; if (open) this.pic(FACE(6)); this.modeIds = ['trial', 'practice', ...open ? ['career'] : []]
-    const L = [['trial', 'emoji_events', 'Time Trial', 'One lap against a rival, in traffic.', 'Your times go on the board.'], ['practice', 'map', 'Practice', 'You alone on the road.', 'No cars, no rival, nothing counts.'], open ? ['career', 'restaurant', 'Career', 'Buy a wheel, deliver food.', 'You start at home, with little money.'] : ['career', 'lock', 'Career', 'Buy wheels, win races, earn money.', 'Coming soon']]
-    L.forEach(([id, ic, a, b, c], i) => {
-      const y = 126 + i * 158, off = id === 'career' && !open, hot = !off && (this.over === id || this.press === id || this.focused === id || (!this.over && this.modeIds[this.focus % this.modeIds.length] === id)); g.globalAlpha = 1; rect(g, 16, y, 373, 144, 14, off ? C.off : C.tile); if (hot) { g.strokeStyle = C.teal; g.lineWidth = 2; g.beginPath(); g.roundRect(17, y + 1, 371, 142, 13); g.stroke() }
-      icon(g, ic, 62, y + 72, 44, off ? C.faint : id === 'trial' ? '#ffd24a' : C.teal); text(g, a, 112, y + 42, 25, off ? C.dim : C.text, { w: 700 }); text(g, b, 112, y + 76, 15.5, off ? C.faint : C.text); text(g, c, 112, y + 102, off ? 14 : 14.5, off ? C.orange : C.dim, { w: off ? 700 : 400 }); if (!off) this.hits.push({ id, label: a, x: 16, y, w: 373, h: 144, f: () => this.on.mode(id) })
+    const L = [['trial', 'emoji_events', 'Time Trial', 'One lap against a rival, in traffic.', 'Your times go on the board.'], ['practice', 'map', 'Practice', 'You alone on the road.', 'No cars, no rival, nothing counts.'], open ? ['career', 'whatshot', 'Career', 'You start with nothing.', 'Earn your wheel. Own the city.'] : ['career', 'lock', 'Career', 'Buy wheels, win races, earn money.', 'Coming soon']]
+    this.rows(L, { off: open ? '' : 'career', gold: 'trial' }, id => this.on.mode(id))
+  }
+  /** a career has begun: ride on, or back to the empty living room */
+  career() {
+    const c = this.get().courier; this.bar('Career'); this.pic(FACE(6)); this.modeIds = ['ride', 'new']; const sure = this.sale === 'new', n = c.own.length
+    this.rows([['ride', 'play_arrow', 'Ride on', `${c.done} ${c.done === 1 ? 'job' : 'jobs'} done, ${n} ${n === 1 ? 'wheel' : 'wheels'}.`, `${c.money.toFixed(2)} zł in your pocket.`], ['new', 'replay', sure ? 'Really start over?' : 'Start over', sure ? 'Your wheels and money will be gone.' : 'Back home, without a wheel.', sure ? 'Tap again to begin from nothing.' : 'From nothing, once more.']], {}, id => { if (id === 'new' && !sure) { this.sale = 'new'; this.dirty = true; return } this.on.career(id === 'new') })
+  }
+  /** big buttons: id, icon, title and two lines */
+  rows(L, { off: shut, gold }, f) {
+    const g = this.g; L.forEach(([id, ic, a, b, c], i) => {
+      const y = 126 + i * 158, off = id === shut, hot = !off && (this.over === id || this.press === id || this.focused === id || (!this.over && this.modeIds[this.focus % this.modeIds.length] === id)); g.globalAlpha = 1; rect(g, 16, y, 373, 144, 14, off ? C.off : C.tile); if (hot) { g.strokeStyle = C.teal; g.lineWidth = 2; g.beginPath(); g.roundRect(17, y + 1, 371, 142, 13); g.stroke() }
+      icon(g, ic, 62, y + 72, 44, off ? C.faint : id === gold ? '#ffd24a' : C.teal); text(g, a, 112, y + 42, 25, off ? C.dim : C.text, { w: 700 }); text(g, b, 112, y + 76, 15.5, off ? C.faint : C.text); text(g, c, 112, y + 102, off ? 14 : 14.5, off ? C.orange : C.dim, { w: off ? 700 : 400 }); if (!off) this.hits.push({ id, label: a, x: 16, y, w: 373, h: 144, f: () => f(id) })
     })
   }
   bar(title) { const g = this.g; icon(g, 'arrow_back', 28, 80, 24, C.text); text(g, title, 56, 81, 21, C.text); if (!this.sel) this.hits.push({ id: 'back', label: 'Back', x: 4, y: 56, w: 50, h: 48, f: () => this.back() }) }
-  back() { if (this.screen === 'shop' && this.get().courier.wheel || this.screen === 'garage') return this.go('desk'); if (this.screen === 'shop' || this.screen === 'desk') return this.on.leave(); this.go(this.screen === 'order' ? 'orders' : this.screen === 'orders' ? 'modes' : this.screen === 'scan' ? 'tracks' : this.screen === 'tracks' && !this.scores ? 'modes' : 'home') }
+  back() { if (this.screen === 'shop' && this.get().courier.wheel || this.screen === 'garage') return this.go('desk'); if (this.screen === 'shop' || this.screen === 'desk') return this.on.leave(); this.go(this.screen === 'order' ? 'orders' : /orders|career/.test(this.screen) ? 'modes' : this.screen === 'scan' ? 'tracks' : this.screen === 'tracks' && !this.scores ? 'modes' : 'home') }
   scan() {
     const g = this.g, t = this.t, sel = this.sel, { y: top, h: high, row } = LIST, all = this.ids.map(k => [k, this.specs[k]]); this.bar('Connect to wheel')
     const a = t * 5; g.lineWidth = 4; g.lineCap = 'round'; g.strokeStyle = C.teal; g.beginPath(); g.arc(40, 146, 17, a, a + 1.2 + Math.sin(t * 3) * .9 + 1.2); g.stroke(); text(g, sel ? `Connecting to ${short(this.specs[sel].name)}…` : 'Searching…', 74, 147, 17, C.text)
