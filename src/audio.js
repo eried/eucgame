@@ -148,6 +148,12 @@ export class Sound {
     for (const [at, l] of [[0, 1], [.019, .30], [.043, .17], [.071, .08]]) { const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = this.wood; f.type = 'bandpass'; f.frequency.value = odd ? 1450 : 1950; f.Q.value = 2.2; g.gain.value = .85 * l; p.pan.value = .55 - at * 9; s.connect(f).connect(g).connect(p).connect(this.out); s.start(t + at) }
     this.note(odd ? 172 : 205, t, .11, [[1, 1, .10], [2.6, .4, .05]])
   }
+  /** a night at home, sped up: crickets in the dark, birds when it gets light */
+  night() {
+    const c = this.c; if (!c) return; const t = c.currentTime, f = c.createBiquadFilter(), sing = (at, a, b, len, l, pan) => { const o = c.createOscillator(), g = c.createGain(), p = c.createStereoPanner(); o.frequency.setValueAtTime(a, t + at); o.frequency.exponentialRampToValueAtTime(b, t + at + len); g.gain.setValueAtTime(0, t + at); g.gain.linearRampToValueAtTime(l, t + at + len * .3); g.gain.linearRampToValueAtTime(0, t + at + len); p.pan.value = pan; o.connect(g).connect(p).connect(f); o.start(t + at); o.stop(t + at + len + .02) }; f.type = 'lowpass'; f.frequency.value = 5200; f.connect(this.out)
+    for (let i = 0; i < 13; i++) for (let k = 0; k < 3; k++) sing(1.75 + i * .115 + k * .022, 4300 + (i % 2) * 260, 4250 + (i % 2) * 260, .017, .020, i % 2 ? .6 : -.5)
+    for (const [at, n, hz, pan] of [[3.35, 3, 2700, -.4], [3.72, 5, 3300, .5], [4.12, 2, 2350, -.2], [4.36, 4, 3050, .3]]) for (let k = 0; k < n; k++) sing(at + k * .078, hz * (1.25 - k * .03), hz * (.86 + (k % 2) * .3), .058, .035, pan); setTimeout(() => f.disconnect(), 7000)
+  }
   /** it strikes, once, far down in its case */
   gong() { if (this.c) this.note(155.6, this.c.currentTime + .02, .10, [[1, 1, 4.5], [2.01, .55, 3.2], [2.76, .5, 2.4], [5.4, .22, .9], [8.9, .08, .35]]) }
   /** the bell at the door: a hammer strikes two metal bars, ding, dong. You hear it from the hall, so the top is dull and the walls answer */

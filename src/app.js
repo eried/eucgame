@@ -31,6 +31,8 @@ export const W = 405, H = 900
 export const FACE = id => `assets/tracks/rider-${id}.jpg`
 /** the way round a track over that picture, in the phone's units, from the start line on. It keeps clear of the thumb on the left edge: the painted part lies on top of everything */
 export const WAY = id => { const m = MAPS[id], k = Math.min(300 / m.w, 340 / m.h); return m.p.map(q => [+(W / 2 + (q[0] - m.w / 2) * k).toFixed(1), +(300 + (q[1] - m.h / 2) * k).toFixed(1)]) }
+/** the way into the career has pictures of its own: home, and the street when you have a wheel. In place of the track, a house or the pin of an address fills up */
+export const JOB = wheel => ({ name: 'Career', where: wheel ? 'Somebody is hungry. Take an order.' : 'No wheel yet, a little money, and a phone.', face: `assets/tracks/career-${wheel ? 'street' : 'home'}.jpg`, way: wheel ? [...Array(41)].map((_, i) => { const a = Math.PI * (.80 + 1.40 * i / 40); return [+(W / 2 + Math.cos(a) * 98).toFixed(1), +(262 + Math.sin(a) * 98).toFixed(1)] }).concat([[W / 2, 440]]) : [[112, 425], [112, 292], [76, 292], [W / 2, 178], [W - 76, 292], [W - 112, 292], [W - 112, 425]] })
 const AIR = id => `assets/tracks/air-${id}.jpg`
 const LIST = { y: 244, h: 634, row: 78 }, SHOP = { y: 196, h: 684, row: 132 }   // where the wheels are listed: from y, h high, one every row units
 const SHEET4 = 208, zl = n => n.toLocaleString('en').replace(/,/g, ' ') + ' zł'      // assets/shop.webp: four pictures in a row, in the order of wheels.json
@@ -159,8 +161,9 @@ export class App {
   }
   /** ordered: now it has to come */
   bought() {
-    const g = this.g, s = this.specs[this.got], k = Object.keys(this.specs).indexOf(this.got), sheet = this.pic('assets/shop.webp'); g.fillStyle = '#f1f2f4'; g.fillRect(0, 0, W, H); g.fillStyle = '#101216'; g.fillRect(0, 0, W, 108); this.clock('#fff'); text(g, 'VOLTRIDE', 24, 79, 23, '#fff', { w: 700 }); rect(g, 16, 128, 373, 470, 18, '#fff'); if (sheet) g.drawImage(sheet, k % 4 * SHEET4, Math.floor(k / 4) * SHEET4, SHEET4, SHEET4, 70, 146, 265, 265)
-    text(g, 'Thank you!', W / 2, 452, 30, '#16181c', { w: 700, a: 'center' }); text(g, s.name, W / 2, 492, 19, '#16181c', { w: 500, a: 'center' }); text(g, 'is on its way to you', W / 2, 520, 16, '#6b7078', { a: 'center' }); rect(g, 40, 554, 325, 8, 4, '#e3e5e9'); rect(g, 40, 554, 325 * clamp(this.t / 1.5), 8, 4, '#1fae5a'); if (this.t < 1.7) this.dirty = true; text(g, this.t > 1.5 ? 'At your door' : 'Express delivery', W / 2, 632, 17, this.t > 1.5 ? '#1fae5a' : '#6b7078', { w: 700, a: 'center' }); rect(g, W / 2 - 53, 886, 106, 4, 2, '#000', .8)
+    const g = this.g, s = this.specs[this.got], t = this.t, pop = clamp(t / .28), z = 1 - (1 - pop) ** 3 + .16 * Math.sin(pop * Math.PI), line = clamp((t - .16) / .22); g.fillStyle = '#1fae5a'; g.fillRect(0, 0, W, H); this.clock('#fff'); if (t < 1) this.dirty = true
+    g.save(); g.translate(W / 2, 372); g.scale(z, z); g.fillStyle = '#fff'; g.beginPath(); g.arc(0, 0, 74, 0, 7); g.fill(); g.restore(); if (line > 0) { g.strokeStyle = '#1fae5a'; g.lineWidth = 15; g.lineCap = g.lineJoin = 'round'; const P = [[-32, 3], [-9, 26], [34, -23]], k = line * 2; g.beginPath(); g.moveTo(W / 2 + P[0][0], 372 + P[0][1]); const to = (a, b, u) => g.lineTo(W / 2 + a[0] + (b[0] - a[0]) * u, 372 + a[1] + (b[1] - a[1]) * u); to(P[0], P[1], Math.min(1, k)); if (k > 1) to(P[1], P[2], k - 1); g.stroke() }
+    text(g, 'Ordered', W / 2, 510, 40, '#fff', { w: 700, a: 'center' }); text(g, s.name, W / 2, 556, 20, '#ffffffd8', { w: 500, a: 'center' }); rect(g, W / 2 - 53, 886, 106, 4, 2, '#fff', .8)
   }
   /** one order: the way on the picture from the air */
   order() {
@@ -173,9 +176,9 @@ export class App {
   }
   /** on the way to another track: the rider fills the phone, and the shape of the track lies faint over the picture. The page loads anew meanwhile: index.html keeps this picture on the screen and paints the track, so far as it has loaded (WAY) */
   stage() {
-    const g = this.g, t = this.to, m = MAPS[t.id], p = this.pic(FACE(t.id)), high = 640, shade = (y0, y1, c0, c1) => { const f = g.createLinearGradient(0, y0, 0, y1); f.addColorStop(0, C.bg + c0); f.addColorStop(1, C.bg + c1); g.fillStyle = f; g.fillRect(0, y0, W, y1 - y0) }
+    const g = this.g, t = this.to, m = MAPS[t.id], p = this.pic(t.face || FACE(t.id)), high = 640, shade = (y0, y1, c0, c1) => { const f = g.createLinearGradient(0, y0, 0, y1); f.addColorStop(0, C.bg + c0); f.addColorStop(1, C.bg + c1); g.fillStyle = f; g.fillRect(0, y0, W, y1 - y0) }
     if (p) { g.drawImage(p, 0, 0, W, high); shade(0, 110, 'b0', '00'); shade(470, high + 1, '00', 'ff'); this.clock(C.text) }
-    if (m) { g.save(); g.globalAlpha = .27; g.strokeStyle = '#fff'; g.lineWidth = 6; g.lineCap = g.lineJoin = 'round'; g.beginPath(); WAY(t.id).forEach((q, i) => g[i ? 'lineTo' : 'moveTo'](...q)); g.closePath(); g.stroke(); g.restore() }
+    if (m) { g.save(); g.globalAlpha = .27; g.strokeStyle = '#fff'; g.lineWidth = 6; g.lineCap = g.lineJoin = 'round'; g.beginPath(); (t.way || WAY(t.id)).forEach((q, i) => g[i ? 'lineTo' : 'moveTo'](...q)); g.closePath(); g.stroke(); g.restore() }
     text(g, t.name, W / 2, 676, 31, C.text, { w: 700, a: 'center' }); g.font = '400 16px ' + FONT; const L = ['']; for (const word of (t.where || '').split(' ')) { const l = L[L.length - 1], n = l ? l + ' ' + word : word; if (g.measureText(n).width > 316) L.push(word); else L[L.length - 1] = n } L.forEach((l, i) => text(g, l, W / 2, 716 + i * 23, 16, C.dim, { a: 'center' }))
   }
   /** a small picture, drawn as soon as it is here */
@@ -183,7 +186,7 @@ export class App {
   /** what to play: a race, a quiet ride, and what comes later */
   modes() {
     const g = this.g; this.bar('Play'); const open = this.get().career; if (open) this.pic(FACE(6)); this.modeIds = ['trial', 'practice', ...open ? ['career'] : []]
-    const L = [['trial', 'emoji_events', 'Time Trial', 'One lap against a rival, in traffic.', 'Your times go on the board.'], ['practice', 'map', 'Practice', 'You alone on the road.', 'No cars, no rival, nothing counts.'], open ? ['career', 'restaurant', 'Career', 'Buy a wheel, deliver food in Warsaw.', 'You start at home, with little money.'] : ['career', 'lock', 'Career', 'Buy wheels, win races, earn money.', 'Coming soon']]
+    const L = [['trial', 'emoji_events', 'Time Trial', 'One lap against a rival, in traffic.', 'Your times go on the board.'], ['practice', 'map', 'Practice', 'You alone on the road.', 'No cars, no rival, nothing counts.'], open ? ['career', 'restaurant', 'Career', 'Buy a wheel, deliver food.', 'You start at home, with little money.'] : ['career', 'lock', 'Career', 'Buy wheels, win races, earn money.', 'Coming soon']]
     L.forEach(([id, ic, a, b, c], i) => {
       const y = 126 + i * 158, off = id === 'career' && !open, hot = !off && (this.over === id || this.press === id || this.focused === id || (!this.over && this.modeIds[this.focus % this.modeIds.length] === id)); g.globalAlpha = 1; rect(g, 16, y, 373, 144, 14, off ? C.off : C.tile); if (hot) { g.strokeStyle = C.teal; g.lineWidth = 2; g.beginPath(); g.roundRect(17, y + 1, 371, 142, 13); g.stroke() }
       icon(g, ic, 62, y + 72, 44, off ? C.faint : id === 'trial' ? '#ffd24a' : C.teal); text(g, a, 112, y + 42, 25, off ? C.dim : C.text, { w: 700 }); text(g, b, 112, y + 76, 15.5, off ? C.faint : C.text); text(g, c, 112, y + 102, off ? 14 : 14.5, off ? C.orange : C.dim, { w: off ? 700 : 400 }); if (!off) this.hits.push({ id, label: a, x: 16, y, w: 373, h: 144, f: () => this.on.mode(id) })

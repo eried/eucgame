@@ -14,6 +14,9 @@ export const UP = 300, EYE = 1.5
 const GLOW = { transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }
 /** the room's walls around the place where the photo was taken, metres, measured in the photo from its corners and skirting board; at: the window wall in the picture. The photo is folded onto them, so things stay in place when the camera moves */
 const WALL = { at: .553, front: 2.345, back: 4.71, left: 2.43, right: 3.65, up: 2.54 }
+const BRICK = V(.33, 0, -1.02)
+/** a night at home in five seconds: when, the light on everything (r, g, b), the sun or moon on the floor (r, g, b) */
+const DAY = [[0, .84, .84, .86, 2.4, 2.0, 1.4], [.75, .80, .62, .44, 3.4, 1.9, .75], [1.2, .52, .30, .27, .5, .16, .08], [1.42, .20, .15, .17, 0, 0, 0], [1.52, .62, .42, .20, 0, 0, 0], [2.0, .60, .40, .19, 0, 0, 0], [2.1, .075, .10, .20, 0, 0, 0], [2.35, .062, .085, .17, 3.0, 4.0, 5.4], [3.0, .062, .085, .17, 2.4, 3.2, 4.6], [3.15, .14, .15, .25, 0, 0, 0], [3.55, .46, .37, .40, 1.2, .6, .3], [4.0, .78, .64, .50, 3.4, 2.1, 1.0], [4.6, .90, .87, .84, 2.4, 2.0, 1.4], [9, .92, .90, .87, 2.2, 1.9, 1.4]], NIGHT = 2.05, NIGHT_END = 3.15
 const VIEW = .538      // the part of the picture you look at, 0 to 1 from its left edge
 /** a place on the carpet: at this part of the picture, d metres away. Local space, you look to -z */
 const spot = (u, d) => { const a = (u - VIEW) * Math.PI * 2; return V(Math.sin(a) * d, 0, -Math.cos(a) * d) }
@@ -29,9 +32,13 @@ export class Home {
   constructor(scene, pic) {
     this.root = new THREE.Group(); this.root.visible = false; scene.add(this.root); this.dim = uniform(1); this.env = glow(pic.image); this.mats = []
     pic.wrapS = THREE.RepeatWrapping; pic.generateMipmaps = false; pic.minFilter = THREE.LinearFilter; pic.colorSpace = THREE.NoColorSpace; pic.needsUpdate = true
-    const m = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, fog: false }), d = normalize(positionLocal), c = texture(pic, vec2(atan(d.x, d.z.negate()).div(Math.PI * 2).add(VIEW), asin(d.y).div(Math.PI).add(.5))).rgb.pow(2.2); m.colorNode = c.div(float(1).sub(c.min(.62))).mul(this.dim)
+    const m = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, fog: false }), d = normalize(positionLocal), c = texture(pic, vec2(atan(d.x, d.z.negate()).div(Math.PI * 2).add(VIEW), asin(d.y).div(Math.PI).add(.5))).rgb.pow(2.2)
+    // the sun through the window: from every spot in the room back along its ray to the window wall. ray: how far aside and how high per metre of depth
+    this.ray = uniform(new THREE.Vector2()); this.beamC = uniform(new THREE.Color(0, 0, 0)); const A = (VIEW - WALL.at) * Math.PI * 2, X = positionLocal.x.mul(Math.cos(A)).sub(positionLocal.z.mul(Math.sin(A))), far = positionLocal.x.mul(Math.sin(A)).add(positionLocal.z.mul(Math.cos(A))).add(WALL.front), wx = X.add(far.mul(this.ray.x)), wy = positionLocal.y.add(EYE).add(far.mul(this.ray.y)), soft = far.mul(.022).add(.02), box = (v, a, b) => smoothstep(float(a).sub(soft), float(a).add(soft), v).mul(smoothstep(float(b).add(soft), float(b).sub(soft), v))
+    const pane = box(wx, -.75, .12).add(box(wx, .17, 1.02)).mul(box(wy, .72, 1.62).add(box(wy, 1.67, 2.35)))
+    m.colorNode = c.div(float(1).sub(c.min(.62))).mul(this.dim).mul(vec3(1).add(this.beamC.mul(pane).mul(smoothstep(.02, .6, far))))
     const room = new THREE.Mesh(new THREE.BoxGeometry(WALL.left + WALL.right, WALL.up + EYE, WALL.front + WALL.back).translate((WALL.right - WALL.left) / 2, (WALL.up - EYE) / 2, (WALL.back - WALL.front) / 2).rotateY((VIEW - WALL.at) * Math.PI * 2), m); room.position.y = EYE; room.renderOrder = -4; room.frustumCulled = false; this.ball = room; this.root.add(room)
-    this.stuff = new THREE.Group(); this.root.add(this.stuff); this.bike(); this.board(); this.parcel(); this.wonder(); this.lens = { expo: 1.12, dof: .42 }
+    this.stuff = new THREE.Group(); this.root.add(this.stuff); this.bike(); this.board(); this.parcel(); this.wonder(); this.charger(); this.lens = { expo: 1.12, dof: .42, tint: new THREE.Vector3(1, 1, 1) }
   }
   /** a paint of this room */
   mat(color, roughness, metalness = 0, o = {}) { const m = new THREE.MeshStandardNodeMaterial({ color, roughness, metalness, fog: false, ...o }); m.envMap = this.env; this.mats.push(m); return m }
@@ -72,6 +79,18 @@ export class Home {
     const beam = this.beam = new THREE.MeshBasicNodeMaterial(GLOW); beam.colorNode = vec3(1, .72, .34).mul(smoothstep(.5, .12, abs(uv().x.sub(.5))).mul(smoothstep(1, .05, uv().y)).mul(this.gold).mul(.30)); for (const r of [0, 1.05, 2.1]) o.add(new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.7).translate(0, 1.55, 0).rotateY(r), beam))
     const cloth = this.mat(0x15171b, .95); this.arms = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.CylinderGeometry(.062, .046, .56, 20, 1, true), cloth); m.castShadow = true; this.limbs.add(m); return m }); this.shade(o, 1.9, 1.7, .9); o.visible = false; this.root.add(o)
   }
+  /** the charger on the carpet, its lamp, the lead to the wheel (laid when the wheel stands there) and the one to the wall */
+  charger() {
+    const o = this.plug = new THREE.Group(), dark = this.mat(0x1b1c1f, .6, .1), b = new THREE.Group(); this.put(b, [new RoundedBoxGeometry(.19, .052, .085, 3, .008).translate(0, .026, 0), ...[-3, -2, -1, 0, 1, 2, 3].map(i => new THREE.BoxGeometry(.004, .004, .07).translate(i * .012 - .03, .053, 0))], dark); b.position.copy(BRICK); b.rotation.y = -.35; o.add(b); this.led = uniform(new THREE.Color())
+    const lamp = new THREE.MeshBasicNodeMaterial({ fog: false }); lamp.colorNode = this.led; const q = new THREE.Mesh(new THREE.SphereGeometry(.0065, 14, 10).translate(-.068, .054, .022), lamp); b.add(q); const halo = new THREE.MeshBasicNodeMaterial(GLOW); halo.colorNode = this.led.mul(smoothstep(.5, 0, length(uv().sub(.5))).pow(3).mul(.012)); b.add(new THREE.Mesh(new THREE.PlaneGeometry(.75, .75).rotateX(-Math.PI / 2).translate(-.07, .006, .06), halo)); this.shade(b, .30, .19, .9)
+    this.wire = this.put(o, [this.lead([V(0, .5, -1.1), V(.2, .1, -1), BRICK])], dark); this.put(o, [this.lead([V(BRICK.x + .09, .03, BRICK.z), V(BRICK.x + .24, .005, BRICK.z - .10), V(BRICK.x + .10, .005, BRICK.z - .55), V(BRICK.x + .02, .005, BRICK.z - .95), V(BRICK.x - .08, .06, -2.33)])], dark); o.visible = false; this.root.add(o)
+  }
+  lead(p) { return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p, false, 'centripetal'), 72, .0036, 8) }
+  /** the light in the room at t seconds of the night at home: afternoon, sunset, the lamp on, off, moon, dawn, morning */
+  hours(t) {
+    let i = 0; while (i < DAY.length - 2 && t > DAY[i + 1][0]) i++; const [a, b] = [DAY[i], DAY[i + 1]], k = smooth(a[0], b[0], t), at = n => lerp(a[n], b[n], k), cloud = 1 + .035 * Math.sin(t * 41) * Math.sin(t * 17.3); this.lens.tint.set(at(1) * cloud, at(2) * cloud, at(3) * cloud); this.beamC.value.setRGB(at(4), at(5), at(6))
+    const u = t < NIGHT ? t / NIGHT : clamp((t - NIGHT) / (NIGHT_END - NIGHT)), moon = t > NIGHT && t < 3.15; this.ray.value.set(lerp(-.75, .95, moon ? .25 + u * .4 : t < NIGHT ? .35 + u * .6 : (t - 3.15) / 2.6), t < NIGHT ? lerp(.75, .12, u) : moon ? .55 : lerp(.12, .70, (t - 3.15) / 1.9))
+  }
   /** beams of light behind the rider, and sparks that float up */
   wonder() {
     const o = this.wow = new THREE.Group(); this.time = uniform(0); this.shine = uniform(0); const p = uv().sub(.5).mul(2), r = length(p), a = atan(p.y, p.x), T = this.time
@@ -84,14 +103,19 @@ export class Home {
   /** the detailed hands of the food scene help here too */
   wear(hands) { this.hands = hands }
   /** at: 'look' round the room, 'shop' and 'ring' with the phone, 'box', 'wow' */
-  stage(at, back) { this.limbs.visible = /box|wow/.test(at); this.box.visible = at === 'box'; this.wow.visible = at === 'wow'; this.stuff.visible = at !== 'wow'; this.ball.rotation.y = at === 'wow' ? (.815 - VIEW) * Math.PI * 2 : 0; if (at === 'wow') { this.root.rotation.y = Math.atan2(SUN.x, SUN.z); this.root.updateMatrixWorld(true) } this.dim.value = 1; this.lens.dof = at === 'look' ? .16 : at === 'box' ? .2 : at === 'wow' ? 0 : .42; this.lens.expo = 1.12; if (this.hands) (/box|wow/.test(at) ? this.root : back).add(this.hands.root) }
+  stage(at, back) { this.limbs.visible = /box|wow/.test(at); this.box.visible = /box|charge/.test(at); this.plug.visible = at === 'charge'; this.laid = false; this.lens.tint.set(1, 1, 1); this.beamC.value.setRGB(0, 0, 0); this.wow.visible = at === 'wow'; this.stuff.visible = at !== 'wow'; this.ball.rotation.y = at === 'wow' ? (.815 - VIEW) * Math.PI * 2 : 0; if (at === 'wow') { this.root.rotation.y = Math.atan2(SUN.x, SUN.z); this.root.updateMatrixWorld(true) } this.dim.value = 1; this.lens.dof = at === 'look' ? .16 : at === 'box' ? .2 : at === 'wow' ? 0 : .42; this.lens.expo = 1.12; if (this.hands) (/box|wow/.test(at) ? this.root : back).add(this.hands.root) }
   /** the wheel w goes to a place in the room */
   set(w, p, yaw = 0, tilt) { w.root.position.copy(p); this.root.localToWorld(w.root.position); w.root.quaternion.setFromAxisAngle(V(0, 1, 0), yaw); if (tilt) w.root.quaternion.premultiply(tilt); w.root.quaternion.premultiply(this.root.quaternion); w.set(0, 0, 0) }
   /** the moving things of a short scene. P: the rider's pose */
   step(at, t, w, P) {
-    if (at === 'box') { const z = w.spec.size, W = .36, H = z.height + .07, D = z.length + .10, a = lerp(1.38, 2.45, smooth(0, .8, t)), at0 = V(0, 0, -.98); this.box.scale.set(W, H, D); this.box.position.copy(at0); this.flaps[0].rotation.z = a; this.flaps[1].rotation.z = -a; this.flaps.forEach(f => f.scale.set(1, 1, 1)); this.gold.value = smooth(.15, .95, t); this.set(w, V(0, .02, at0.z)); this.lens.expo = 1.12 + 5 * smooth(.72, 1.05, t) ** 2
+    if (at === 'box') { const z = w.spec.size, W = .36, H = z.height + .07, D = z.length + .10, a = lerp(1.38, 2.45, smooth(0, .8, t)), at0 = V(0, 0, -.98); this.box.scale.set(W, H, D); this.box.position.copy(at0); this.box.rotation.y = 0; this.flaps[0].rotation.z = a; this.flaps[1].rotation.z = -a; this.flaps.forEach(f => f.scale.set(1, 1, 1)); this.gold.value = smooth(.15, .95, t); this.set(w, V(0, .02, at0.z)); this.lens.expo = 1.12 + 5 * smooth(.72, 1.05, t) ** 2
       const u = .70, edge = V(-W / 2 + Math.cos(a) * W / 2 * u + Math.sin(a) * .006, H + Math.sin(a) * W / 2 * u - Math.cos(a) * .006, at0.z + D * .10), hand = put('flat', [.04, .42, -.90], [-1, 0, 0], [.040, -.130, .010], V(0, 0, 0)), q = new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), a - Math.PI / 2), el = V(-.25, .98, .06); hand.q.premultiply(q); hand.p.applyQuaternion(q).add(edge); const wr = wristOf(hand), way = el.clone().sub(wr).normalize()
       this.hold(hand, el, wr, way, t) }
+    if (at === 'charge') { // the wheel leans on its box and charges, and a night goes by
+      const z = w.spec.size, W = .36, H = z.height + .07, D = z.length + .10, Y = .34, back = V(-Math.sin(Y), 0, -Math.cos(Y)), side = V(Math.cos(Y), 0, -Math.sin(Y)), c = V(.02, 0, -1.22), a = .12, gap = z.height * .8 * Math.sin(a) + z.width / 2; this.hours(t); this.lens.expo = 1.12; this.gold.value = 0
+      this.box.scale.set(W, H, D); this.box.rotation.y = Y + Math.PI / 2; this.box.position.copy(c).addScaledVector(back, gap + W / 2).addScaledVector(side, -.17); this.flaps[0].rotation.z = .10; this.flaps[1].rotation.z = -.17; w.fold(1, 1); this.set(w, c, Y + Math.PI / 2, new THREE.Quaternion().setFromAxisAngle(side, -a))
+      if (!this.laid) { this.laid = true; w.root.updateMatrixWorld(true); const from = this.root.localToWorld(c.clone().addScaledVector(back, -1).addScaledVector(side, .07).setY(z.height * .60)), hit = new THREE.Raycaster(from, back.clone().applyQuaternion(this.root.quaternion), 0, 2).intersectObject(w.root)[0], p = hit ? this.root.worldToLocal(hit.point) : c.clone().addScaledVector(back, -z.width / 2).setY(z.height * .60), out = (k, y) => p.clone().addScaledVector(back, -k).setY(y); this.wire.geometry.dispose(); this.wire.geometry = plain(this.lead([p, out(.035, p.y), out(.085, p.y - .06), out(.105, p.y * .45), V(BRICK.x - .165, .010, BRICK.z + .035), V(BRICK.x - .085, .026, BRICK.z + .032)])) }
+      const full = smooth(3.6, 3.65, t), dark = 1 / Math.max(.12, this.lens.tint.y); this.led.value.setRGB(lerp(1, .05, full), lerp(.03, 1, full), lerp(.01, .18, full)).multiplyScalar(5 * dark * (full ? 1 : .55 + .45 * Math.sin(t * 9))) }
     if (at === 'wow') { // held up like a treasure: the palms carry it from below, the fingers close behind it, and you look up to it
       const k = 1 - Math.exp(-6.5 * t) * Math.cos(6.5 * t), R = w.spec.tire.radius, H = w.spec.size.height, S = clamp(H / .50, 1, 1.5), c = V(0, lerp(.95, 1.08 + .52 * S, k) + Math.sin(t * 2.1) * .003, -.85 * S), yaw = Math.PI / 2 + .20 * Math.sin(t * .8 + .5), tilt = new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), .32); this.time.value = t; this.shine.value = smooth(0, .5, t) * .85; this.dim.value = lerp(1, .20, smooth(0, .5, t)); this.lens.expo = lerp(5, 1.25, smooth(0, .38, t))
       this.set(w, V(0, -H * .485, 0).applyQuaternion(tilt).add(c), yaw, tilt); const A = .72, r = R + .006, sn = Math.sin(A), cs = Math.cos(A), hand = along(put('loose', [.22, .30, -.93], [sn, cs, .10], [.026, -.070, .002], V(-r * sn, c.y - H * .485 + R - r * cs, c.z)), tilt, c)
@@ -101,11 +125,11 @@ export class Home {
   /** both hands with their sleeves, the right one mirrored */
   hold(hand, el, wr, way, t) { for (const i of [0, 1]) { this.hands.set(i, hand, el, t); const m = this.arms[i]; m.position.copy(wr).addScaledVector(way, .345); m.quaternion.setFromUnitVectors(V(0, 1, 0), way); if (i) { m.position.x *= -1; m.quaternion.y *= -1; m.quaternion.z *= -1 } } }
   look(cam, at, t) {
-    const tall = smooth(1.15, .65, cam.aspect); let p, a, f; if (at === 'look') { const u = clamp(t / 2.9), e = u * u * (3 - 2 * u) * .8 + u * .2; p = V(-.34 + .52 * e, 1.22 - .10 * e, -.10 - .10 * e); a = spot(lerp(.474, .568, e), 2.0); a.y = lerp(.62, .34, e); f = lerp(40, 50, tall) } else if (at === 'box') { p = V(.03, 1.46 - .05 * t, -.24 - .05 * t); a = V(0, .44, -1.0); f = lerp(46, 58, tall) } else { const u = 1 - Math.exp(-t * .5); p = V(.09 - .11 * u, 1.12 - .04 * u, .06 - .06 * u); a = V(0, 1.545, -.85); f = lerp(43, 60, tall) }
+    const tall = smooth(1.15, .65, cam.aspect); let p, a, f; if (at === 'look') { const u = clamp(t / 2.9), e = u * u * (3 - 2 * u) * .8 + u * .2; p = V(-.34 + .52 * e, 1.22 - .10 * e, -.10 - .10 * e); a = spot(lerp(.474, .568, e), 2.0); a.y = lerp(.62, .34, e); f = lerp(40, 50, tall) } else if (at === 'box') { p = V(.03, 1.46 - .05 * t, -.24 - .05 * t); a = V(0, .44, -1.0); f = lerp(46, 58, tall) } else if (at === 'wait') { const e = smooth(.42, 1.12, t); p = V(0, 1.42, 0); a = spot(lerp(.80, 1.035, e) + t * .006, 2); a.y = 1.18; f = lerp(46, 60, tall) } else if (at === 'charge') { const u = t / 5; p = V(.50 - .22 * u, .66 + .06 * u, .30 - .12 * u); a = V(.05, .33, -1.25); f = lerp(38, 47, tall) } else { const u = 1 - Math.exp(-t * .5); p = V(.09 - .11 * u, 1.12 - .04 * u, .06 - .06 * u); a = V(0, 1.545, -.85); f = lerp(43, 60, tall) }
     cam.position.copy(this.root.localToWorld(p)); cam.up.set(0, 1, 0); cam.lookAt(this.root.localToWorld(a)); cam.fov = f; cam.near = .03; cam.updateProjectionMatrix()
   }
   /** everything in sight once, while loading */
-  warm(on, r) { if (on) this.show(r); else this.hide(); this.box.visible = this.limbs.visible = this.wow.visible = on }
+  warm(on, r) { if (on) this.show(r); else this.hide(); this.box.visible = this.limbs.visible = this.wow.visible = this.plug.visible = on }
   /** at: the rider on the track, who stands below */
   show(r) { this.root.position.set(r.x, r.y + UP, r.z); this.root.rotation.y = -r.heading; this.root.updateMatrixWorld(true); for (const m of this.mats) m.envMapRotation.set(0, r.heading - (VIEW - .5) * Math.PI * 2, 0); this.root.visible = true }
   hide() { this.root.visible = false }

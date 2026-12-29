@@ -19,7 +19,7 @@ export class Post {
     const pInv = uniform(camera.projectionMatrixInverse), cw = uniform(camera.matrixWorld), prev = this.prev = uniform(new THREE.Matrix4()), shutter = this.shutter = uniform(1), aspect = this.aspect = uniform(1.7)
     // things that move with their own speed: capsule foot (xyz, radius), top offset by height, and velocity * frame time
     this.mp = Array.from({ length: MOVERS }, () => new THREE.Vector4(0, -999, 0, 1)); this.mv = Array.from({ length: MOVERS }, () => new THREE.Vector4()); const mp = uniformArray(this.mp, 'vec4'), mv = uniformArray(this.mv, 'vec4'), track = this.track = uniform(new THREE.Vector2()), front = this.front = uniform(3); this.a3 = new THREE.Vector3(); this.b3 = new THREE.Vector3()
-    this.sun = uniform(new THREE.Vector3()); this.fade = uniform(1); this.hurt = uniform(0); this.expo = uniform(.95); this.dof = uniform(0); this.dofN = uniform(28, 'int'); this.eye = uniform(new THREE.Vector2(.5, .42)); this.rush = uniform(0); this.split = uniform(0); this.cap = uniform(.055); this.glare = uniform(1); this.lines = uniform(0); this.speed = 0; this.focus = uniform(new THREE.Vector2(.55, 2.6)) // sharp up to x metres, fully soft from y
+    this.sun = uniform(new THREE.Vector3()); this.fade = uniform(1); this.hurt = uniform(0); this.expo = uniform(.95); this.dof = uniform(0); this.dofN = uniform(28, 'int'); this.eye = uniform(new THREE.Vector2(.5, .42)); this.rush = uniform(0); this.split = uniform(0); this.cap = uniform(.055); this.glare = uniform(1); this.tint = uniform(new THREE.Vector3(1, 1, 1)); this.lines = uniform(0); this.speed = 0; this.focus = uniform(new THREE.Vector2(.55, 2.6)) // sharp up to x metres, fully soft from y
 
     // for every pixel: how far it moves while the shutter is open, whether it moves by itself, metres from the camera. The camera follows its rider, so he stays sharp in a bend
     const vel = Fn(() => {
@@ -112,7 +112,7 @@ export class Post {
     out = out.add(flare()); out = mix(out, vec3(1.35, 1.30, 1.22), strokes())
     const film = Fn(() => {
       const q = uv().sub(.5), vg = dot(q.mul(vec2(1.05, 1.2)), q.mul(vec2(1.05, 1.2))), lens = float(1).sub(vg.mul(.42)), g = out.toVar(); g.mulAssign(mix(vec3(.93, .995, 1.09), vec3(1.04, 1, .94), smoothstep(-4.5, .5, log2(max(luminance(g), 1e-5)))))                                             // cool shade, warm light, mixed in the light itself
-      const c = renderOutput(vec4(g.mul(this.expo).mul(lens.mul(lens)), 1), THREE.AgXToneMapping, THREE.SRGBColorSpace).rgb.toVar(), l = luminance(c)   // the lens darkens the corners before the film sees them, so the sun stays white
+      const c = renderOutput(vec4(g.mul(this.expo).mul(this.tint).mul(lens.mul(lens)), 1), THREE.AgXToneMapping, THREE.SRGBColorSpace).rgb.toVar(), l = luminance(c)   // the lens darkens the corners before the film sees them, so the sun stays white
       c.assign(max(mix(vec3(l), c, mix(float(1.30), float(.88), this.hurt)), 0).pow(vec3(1.10)))                              // a crash drains the colour and tints nothing
       c.assign(mix(c, c.mul(c).mul(float(3).sub(c.mul(2))), .5))                                                             // a little more contrast
       { const p = screenCoordinate.div(max(screenSize.y.div(900), 1.15)), i = floor(p), f = fract(p), w = f.mul(f).mul(vec2(3).sub(f.mul(2))), seed = fract(floor(time.mul(24)).mul(.618)), h = (x, y) => rand(i.add(vec2(x, y)).div(977).add(seed)), n = mix(mix(h(0, 0), h(1, 0), w.x), mix(h(0, 1), h(1, 1), w.x), w.y).sub(.5)
