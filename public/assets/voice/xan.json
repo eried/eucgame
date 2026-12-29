@@ -1,53 +1,53 @@
 {
   "start": [
-    { "text": "Try to keep up!" },
-    { "text": "Easy lap? Let's see." },
-    { "text": "Nice lake. Don't end up in it." },
-    { "text": "No rush. I'm just faster." }
+    { "text": "Try to keep up!", "file": "xan-start1.mp3" },
+    { "text": "Easy lap? Let's see.", "file": "xan-start2.mp3" },
+    { "text": "Nice lake. Don't end up in it.", "file": "xan-start3.mp3" },
+    { "text": "No rush. I'm just faster.", "file": "xan-start4.mp3" }
   ],
   "passed": [
-    { "text": "Okay, I see you!" },
-    { "text": "Go on, I'll catch up." },
-    { "text": "Somebody had breakfast." }
+    { "text": "Okay, I see you!", "file": "xan-passed1.mp3" },
+    { "text": "Go on, I'll catch up.", "file": "xan-passed2.mp3" },
+    { "text": "Somebody had breakfast.", "file": "xan-passed3.mp3" }
   ],
   "pass": [
-    { "text": "On your left!" },
-    { "text": "Just passing by." },
-    { "text": "Don't get up." }
+    { "text": "On your left!", "file": "xan-pass1.mp3" },
+    { "text": "Just passing by.", "file": "xan-pass2.mp3" },
+    { "text": "Don't get up.", "file": "xan-pass3.mp3" }
   ],
   "fall": [
-    { "text": "You okay back there?" },
-    { "text": "The ducks saw that." },
-    { "text": "Gravity: one. You: zero." },
-    { "text": "Did you find something down there?" }
+    { "text": "You okay back there?", "file": "xan-fall1.mp3" },
+    { "text": "The ducks saw that.", "file": "xan-fall2.mp3" },
+    { "text": "Gravity: one. You: zero.", "file": "xan-fall3.mp3" },
+    { "text": "Did you find something down there?", "file": "xan-fall4.mp3" }
   ],
   "fallahead": [
-    { "text": "Nice landing!" },
-    { "text": "Taking a break already?" },
-    { "text": "I'd stop, but I'm winning." }
+    { "text": "Nice landing!", "file": "xan-fallahead1.mp3" },
+    { "text": "Taking a break already?", "file": "xan-fallahead2.mp3" },
+    { "text": "I'd stop, but I'm winning.", "file": "xan-fallahead3.mp3" }
   ],
   "ouch": [
-    { "text": "Nobody saw that, right?" },
-    { "text": "I dropped something. Me." },
-    { "text": "That was a parking move." }
+    { "text": "Nobody saw that, right?", "file": "xan-ouch1.mp3" },
+    { "text": "I dropped something. Me.", "file": "xan-ouch2.mp3" },
+    { "text": "That was a parking move.", "file": "xan-ouch3.mp3" }
   ],
   "won": [
-    { "text": "My battery was low!" },
-    { "text": "Okay, you're buying the coffee. Wait, I am." },
-    { "text": "I was looking at the lake." }
+    { "text": "My battery was low!", "file": "xan-won1.mp3" },
+    { "text": "Okay, you're buying the coffee. Wait, I am.", "file": "xan-won2.mp3" },
+    { "text": "I was looking at the lake.", "file": "xan-won3.mp3" }
   ],
   "lost": [
-    { "text": "Better luck next lap!" },
-    { "text": "I barely turned it on." },
-    { "text": "I'll wait here. Take your time." }
+    { "text": "Better luck next lap!", "file": "xan-lost1.mp3" },
+    { "text": "I barely turned it on.", "file": "xan-lost2.mp3" },
+    { "text": "I'll wait here. Take your time.", "file": "xan-lost3.mp3" }
   ],
   "near": [
-    { "text": "Oh, hi there." },
-    { "text": "You're close. I can hear you breathing." },
-    { "text": "Riding together? Cute." }
+    { "text": "Oh, hi there.", "file": "xan-near1.mp3" },
+    { "text": "You're close. I can hear you breathing.", "file": "xan-near2.mp3" },
+    { "text": "Riding together? Cute.", "file": "xan-near3.mp3" }
   ],
   "home": [
-    { "text": "Almost there. Race you!" },
-    { "text": "Last bit. Wake up!" }
+    { "text": "Almost there. Race you!", "file": "xan-home1.mp3" },
+    { "text": "Last bit. Wake up!", "file": "xan-home2.mp3" }
   ]
 }
