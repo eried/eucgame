@@ -1,10 +1,46 @@
 {
-  "start": [{ "text": "Okay, this is the wrong way. Follow me!" }],
-  "passed": [{ "text": "Oh, nice one!" }],
-  "pass": [{ "text": "Sorry, coming through!" }],
-  "fall": [{ "text": "Ouch. Gear check?" }],
-  "fallahead": [{ "text": "And this is why we wear gear." }],
-  "ouch": [{ "text": "That was the wrong way." }],
-  "won": [{ "text": "Good ride! You get an award." }],
-  "lost": [{ "text": "Right way, for once!" }]
+  "start": [
+    { "text": "Okay, this is the wrong way. Follow me!" },
+    { "text": "Camera is on. Look good!" },
+    { "text": "Welcome to Poland! Try to keep up." }
+  ],
+  "near": [
+    { "text": "Hey, smile! You are on camera." },
+    { "text": "Come closer, I need you in the shot." },
+    { "text": "Oh, you found me!" }
+  ],
+  "passed": [
+    { "text": "Oh, nice one!" },
+    { "text": "Wait, I was filming!" },
+    { "text": "Good, now I film you." }
+  ],
+  "pass": [
+    { "text": "Sorry, coming through!" },
+    { "text": "This goes in the video!" },
+    { "text": "Bye bye!" }
+  ],
+  "home": [
+    { "text": "Almost home! Battery is fine, I think." },
+    { "text": "Last part, full power!" }
+  ],
+  "fall": [
+    { "text": "Ouch. Gear check?" },
+    { "text": "I have that on video!" }
+  ],
+  "fallahead": [
+    { "text": "And this is why we wear gear." },
+    { "text": "Do not worry, I will cut that out." }
+  ],
+  "ouch": [
+    { "text": "That was the wrong way." },
+    { "text": "My glasses! Okay, I have them." }
+  ],
+  "won": [
+    { "text": "Good ride! You get an award." },
+    { "text": "You win. I delete the video." }
+  ],
+  "lost": [
+    { "text": "Right way, for once!" },
+    { "text": "Thank you for watching!" }
+  ]
 }
