@@ -5,14 +5,15 @@ import { positionLocal, positionGeometry as pg, texture, vec2, vec3, atan, asin,
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { smooth, lerp, clamp } from './util.js'
-import { put, wristOf } from './hands.js'
+import { put, wristOf, along } from './hands.js'
 import { SUN } from './sky.js'
-import { raise } from './rider.js'
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), plain = g => { const q = g.index ? g.toNonIndexed() : g; q.deleteAttribute('uv'); return q }
 export const UP = 300, EYE = 1.5
 /** light that is added to the picture; the fourth channel, which post.js reads, stays as it was */
 const GLOW = { transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }
+/** the room's walls around the place where the photo was taken, metres, measured in the photo from its corners and skirting board; at: the window wall in the picture. The photo is folded onto them, so things stay in place when the camera moves */
+const WALL = { at: .553, front: 2.345, back: 4.71, left: 2.43, right: 3.65, up: 2.54 }
 const VIEW = .538      // the part of the picture you look at, 0 to 1 from its left edge
 /** a place on the carpet: at this part of the picture, d metres away. Local space, you look to -z */
 const spot = (u, d) => { const a = (u - VIEW) * Math.PI * 2; return V(Math.sin(a) * d, 0, -Math.cos(a) * d) }
@@ -29,7 +30,7 @@ export class Home {
     this.root = new THREE.Group(); this.root.visible = false; scene.add(this.root); this.dim = uniform(1); this.env = glow(pic.image); this.mats = []
     pic.wrapS = THREE.RepeatWrapping; pic.generateMipmaps = false; pic.minFilter = THREE.LinearFilter; pic.colorSpace = THREE.NoColorSpace; pic.needsUpdate = true
     const m = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, fog: false }), d = normalize(positionLocal), c = texture(pic, vec2(atan(d.x, d.z.negate()).div(Math.PI * 2).add(VIEW), asin(d.y).div(Math.PI).add(.5))).rgb.pow(2.2); m.colorNode = c.div(float(1).sub(c.min(.62))).mul(this.dim)
-    const room = new THREE.Mesh(new THREE.SphereGeometry(7, 48, 32), m); room.position.y = EYE; room.renderOrder = -4; room.frustumCulled = false; this.ball = room; this.root.add(room)
+    const room = new THREE.Mesh(new THREE.BoxGeometry(WALL.left + WALL.right, WALL.up + EYE, WALL.front + WALL.back).translate((WALL.right - WALL.left) / 2, (WALL.up - EYE) / 2, (WALL.back - WALL.front) / 2).rotateY((VIEW - WALL.at) * Math.PI * 2), m); room.position.y = EYE; room.renderOrder = -4; room.frustumCulled = false; this.ball = room; this.root.add(room)
     this.stuff = new THREE.Group(); this.root.add(this.stuff); this.bike(); this.board(); this.parcel(); this.wonder(); this.lens = { expo: 1.12, dof: .42 }
   }
   /** a paint of this room */
@@ -49,7 +50,7 @@ export class Home {
     this.put(o, [new THREE.SphereGeometry(1, 24, 14).scale(.135, .032, .085).translate(.285, .945, 0), new THREE.SphereGeometry(1, 18, 10).scale(.09, .026, .03).translate(.17, .945, 0), ...[-1, 1].map(s => tube(.0155, V(-.225, 1.049, s * .275), V(-.145, 1.032, s * .305)))], skin)
     this.put(o, [new THREE.BoxGeometry(.09, .018, .085).translate(.012, .14, .115), new THREE.BoxGeometry(.09, .018, .085).translate(.168, .43, -.115), tor(.084, .0055, V(.09, .285, .045)), new THREE.SphereGeometry(.045, 16, 12).scale(1.1, 1, 1).translate(-.41, .86, 0)], dark)
     const wire = []; for (let i = 0; i <= 9; i++) { const x = -.42 - i * .034; wire.push(tube(.0018, V(x, .985, -.165), V(x + .02, .775, -.13), V(x + .02, .775, .13), V(x, .985, .165))) } for (let i = 0; i < 6; i++) { const y = .80 + i * .037, k = .13 + i * .007; wire.push(tube(.0018, V(-.41, y, -k), V(-.715, y, -k)), tube(.0018, V(-.41, y, k), V(-.715, y, k)), tube(.0018, V(-.41, y, -k), V(-.41, y, k)), tube(.0018, V(-.715, y, -k), V(-.715, y, k))) } this.put(o, wire, dark)
-    this.shade(o, .75, 2.1, .85); o.children.at(-1).rotation.y = Math.PI / 2; const p = spot(.478, 2.3); o.position.copy(p); o.rotation.set(0, .30, 0); this.stuff.add(o); this.velo = o
+    this.shade(o, .75, 2.1, .85); o.children.at(-1).rotation.y = Math.PI / 2; const p = spot(.480, 2.18); o.position.copy(p); o.rotation.set(0, -.04, 0); this.stuff.add(o); this.velo = o
   }
   /** a Onewheel, resting on its tail as they do */
   board() {
@@ -57,7 +58,7 @@ export class Home {
     const pts = []; for (let i = 0; i <= 72; i++) { const y = (i / 72 * 2 - 1) * .080, e = Math.abs(y) / .080, cut = [.016, .044].some(g => Math.abs(Math.abs(y) - g) < .0021) ? .0045 : 0; pts.push(new THREE.Vector2(.075 + (R - .075) * (1 - e ** 7) ** .42 - .004 * e * e - (e < .9 ? cut : 0), y)) } this.put(b, [new THREE.LatheGeometry(pts, 72).rotateZ(Math.PI / 2)], rubber); this.put(b, [new THREE.CylinderGeometry(.074, .074, .150, 40).rotateZ(Math.PI / 2)], alu)
     this.put(b, [-1, 1].map(s => new RoundedBoxGeometry(.017, .046, .70, 3, .006).translate(s * .1115, -.012, 0)), alu); this.put(b, [-1, 1].flatMap(s => [new RoundedBoxGeometry(.216, .052, .205, 3, .012).translate(0, -.014, s * .258), new RoundedBoxGeometry(.244, .042, .10, 3, .016).rotateX(s * -.42).translate(0, .004, s * .385)]), black)
     this.put(b, [-1, 1].map(s => new RoundedBoxGeometry(.226, .008, .215, 2, .003).translate(0, .018, s * .252)), grip); const lamp = new THREE.MeshBasicNodeMaterial({ fog: false }); lamp.colorNode = vec3(2.4, 2.5, 2.7); this.put(b, [new THREE.BoxGeometry(.13, .006, .004).rotateX(-.42).translate(0, .010, -.4345)], lamp)
-    b.position.y = R; b.rotation.x = -.30; o.add(b); this.shade(o, .75, 1.25, .95); o.position.copy(spot(.584, 2.2)); o.rotation.y = -.72; this.stuff.add(o); this.one = o
+    b.position.y = R; b.rotation.x = -.30; o.add(b); this.shade(o, .75, 1.25, .95); o.position.copy(spot(.584, 1.92)); o.rotation.y = -.95; this.stuff.add(o); this.one = o
   }
   /** the parcel: a carton the size of the wheel, its flaps opened by two hands, and a golden light inside */
   parcel() {
@@ -74,28 +75,33 @@ export class Home {
   /** beams of light behind the rider, and sparks that float up */
   wonder() {
     const o = this.wow = new THREE.Group(); this.time = uniform(0); this.shine = uniform(0); const p = uv().sub(.5).mul(2), r = length(p), a = atan(p.y, p.x), T = this.time
-    const fan = (n, v, w) => smoothstep(w, 1, sin(a.mul(n).add(T.mul(v))).mul(.5).add(.5)), m = new THREE.MeshBasicNodeMaterial(GLOW), rays = fan(9, .55, .35).mul(.55).add(fan(14, -.38, .45).mul(.40)).add(fan(5, .21, .2).mul(.35))
-    m.colorNode = mix(vec3(1, .86, .56), vec3(1, .52, .16), smoothstep(.05, .8, r)).mul(rays.mul(smoothstep(1, .12, r)).mul(smoothstep(.02, .22, r)).add(smoothstep(.55, 0, r).pow(2).mul(1.3)).mul(this.shine)); const q = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 6.4), m); q.position.set(0, 2.05, -.55); o.add(q)
+    const fan = (n, v, w) => smoothstep(w, 1, sin(a.mul(n).add(T.mul(v))).mul(.5).add(.5)), m = new THREE.MeshBasicNodeMaterial(GLOW), rays = fan(9, .55, .35).mul(.55).add(fan(14, -.38, .45).mul(.40)).add(fan(5, .21, .2).mul(.35)).add(.16)
+    m.colorNode = mix(vec3(1, .86, .56), vec3(1, .52, .16), smoothstep(.05, .8, r)).mul(rays.mul(smoothstep(1, .12, r)).mul(smoothstep(.02, .22, r)).add(smoothstep(.55, 0, r).pow(2).mul(1.3)).mul(this.shine)); const q = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 6.4), m); q.position.set(0, 2.02, .77); q.rotation.x = .566; q.scale.setScalar(.69); o.add(q)
     const n = 60, geos = Array.from({ length: n }, (_, i) => { const g = new THREE.PlaneGeometry(1, 1), s = new Float32Array(16), R = k => (Math.sin(i * 127.1 + k * 311.7) * 43758.5453 % 1 + 1) % 1; for (let j = 0; j < 4; j++) s.set([R(1), R(2), R(3), R(4)], j * 4); g.setAttribute('seed', new THREE.BufferAttribute(s, 4)); return g }), dots = new THREE.MeshBasicNodeMaterial(GLOW), S = attribute('seed', 'vec4'), life = fract(S.w.add(T.mul(S.z.mul(.16).add(.14))))
-    dots.positionNode = pg.mul(S.z.mul(.022).add(.010)).add(vec3(S.x.sub(.5).mul(2.6).add(sin(T.mul(1.3).add(S.w.mul(30))).mul(.06)), life.mul(2.6).add(.2), S.y.sub(.35).mul(1.1))); dots.colorNode = vec3(1, .80, .42).mul(2.2).mul(smoothstep(.5, .05, length(uv().sub(.5))).mul(sin(life.mul(Math.PI))).mul(sin(T.mul(7).add(S.w.mul(60))).mul(.35).add(.65)).mul(this.shine)); const d = new THREE.Mesh(mergeGeometries(geos), dots); d.frustumCulled = false; o.add(d)
+    dots.positionNode = pg.mul(S.z.mul(.022).add(.010)).add(vec3(S.x.sub(.5).mul(2.6).add(sin(T.mul(1.3).add(S.w.mul(30))).mul(.06)), life.mul(2.6).add(.2), S.y.mul(1.9))); dots.colorNode = vec3(1, .80, .42).mul(2.2).mul(smoothstep(.5, .05, length(uv().sub(.5))).mul(sin(life.mul(Math.PI))).mul(sin(T.mul(7).add(S.w.mul(60))).mul(.35).add(.65)).mul(this.shine)); const d = new THREE.Mesh(mergeGeometries(geos), dots); d.frustumCulled = false; o.add(d)
     o.position.set(0, 0, -2.25); o.visible = false; this.root.add(o)
   }
   /** the detailed hands of the food scene help here too */
   wear(hands) { this.hands = hands }
   /** at: 'look' round the room, 'shop' and 'ring' with the phone, 'box', 'wow' */
-  stage(at, back) { this.box.visible = this.limbs.visible = at === 'box'; this.wow.visible = at === 'wow'; this.stuff.visible = at !== 'wow'; this.ball.rotation.y = at === 'wow' ? (.815 - VIEW) * Math.PI * 2 : 0; if (at === 'wow') { this.root.rotation.y = Math.atan2(SUN.x, SUN.z); this.root.updateMatrixWorld(true) } this.dim.value = 1; this.lens.dof = at === 'look' ? .16 : at === 'box' ? .2 : at === 'wow' ? 0 : .42; this.lens.expo = 1.12; if (this.hands) (at === 'box' ? this.root : back).add(this.hands.root) }
+  stage(at, back) { this.limbs.visible = /box|wow/.test(at); this.box.visible = at === 'box'; this.wow.visible = at === 'wow'; this.stuff.visible = at !== 'wow'; this.ball.rotation.y = at === 'wow' ? (.815 - VIEW) * Math.PI * 2 : 0; if (at === 'wow') { this.root.rotation.y = Math.atan2(SUN.x, SUN.z); this.root.updateMatrixWorld(true) } this.dim.value = 1; this.lens.dof = at === 'look' ? .16 : at === 'box' ? .2 : at === 'wow' ? 0 : .42; this.lens.expo = 1.12; if (this.hands) (/box|wow/.test(at) ? this.root : back).add(this.hands.root) }
   /** the wheel w goes to a place in the room */
-  set(w, p, yaw = 0) { w.root.position.copy(p); this.root.localToWorld(w.root.position); w.root.quaternion.setFromAxisAngle(V(0, 1, 0), yaw).premultiply(this.root.quaternion); w.set(0, 0, 0) }
+  set(w, p, yaw = 0, tilt) { w.root.position.copy(p); this.root.localToWorld(w.root.position); w.root.quaternion.setFromAxisAngle(V(0, 1, 0), yaw); if (tilt) w.root.quaternion.premultiply(tilt); w.root.quaternion.premultiply(this.root.quaternion); w.set(0, 0, 0) }
   /** the moving things of a short scene. P: the rider's pose */
   step(at, t, w, P) {
     if (at === 'box') { const z = w.spec.size, W = .36, H = z.height + .07, D = z.length + .10, a = lerp(1.38, 2.45, smooth(0, .8, t)), at0 = V(0, 0, -.98); this.box.scale.set(W, H, D); this.box.position.copy(at0); this.flaps[0].rotation.z = a; this.flaps[1].rotation.z = -a; this.flaps.forEach(f => f.scale.set(1, 1, 1)); this.gold.value = smooth(.15, .95, t); this.set(w, V(0, .02, at0.z)); this.lens.expo = 1.12 + 5 * smooth(.72, 1.05, t) ** 2
       const u = .70, edge = V(-W / 2 + Math.cos(a) * W / 2 * u + Math.sin(a) * .006, H + Math.sin(a) * W / 2 * u - Math.cos(a) * .006, at0.z + D * .10), hand = put('flat', [.04, .42, -.90], [-1, 0, 0], [.040, -.130, .010], V(0, 0, 0)), q = new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), a - Math.PI / 2), el = V(-.25, .98, .06); hand.q.premultiply(q); hand.p.applyQuaternion(q).add(edge); const wr = wristOf(hand), way = el.clone().sub(wr).normalize()
-      for (const i of [0, 1]) { this.hands.set(i, hand, el, t); const m = this.arms[i]; m.position.copy(wr).addScaledVector(way, .345); m.quaternion.setFromUnitVectors(V(0, 1, 0), way); if (i) { m.position.x *= -1; m.quaternion.y *= -1; m.quaternion.z *= -1 } } }
-    if (at === 'wow') { const k = 1 - Math.exp(-7 * t) * Math.cos(9 * t), y = lerp(1.35, 1.965, k) + Math.sin(t * 2.4) * .004, half = w.spec.size.length / 2, x = half - .015, o = this.wow.position; this.time.value = t; this.shine.value = smooth(0, .5, t) * .85; this.dim.value = lerp(1, .20, smooth(0, .5, t)); this.lens.expo = lerp(5, 1.25, smooth(0, .38, t))
-      raise(P, { R: V(x, y, -.05), L: V(-x, y, -.05), k: clamp(k), t }); const turn = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), Math.PI), Q = this.root.quaternion; for (let i = 0; i < P.p.length; i++) { P.p[i].applyQuaternion(turn).add(o); this.root.localToWorld(P.p[i]); P.q[i].premultiply(turn).premultiply(Q) } this.set(w, V(o.x, y - w.spec.tire.radius * .62, o.z + .05), Math.PI / 2 + .22 * Math.sin(t * .9 + .6)) }
+      this.hold(hand, el, wr, way, t) }
+    if (at === 'wow') { // held up like a treasure: the palms carry it from below, the fingers close behind it, and you look up to it
+      const k = 1 - Math.exp(-6.5 * t) * Math.cos(6.5 * t), R = w.spec.tire.radius, H = w.spec.size.height, S = clamp(H / .50, 1, 1.5), c = V(0, lerp(.95, 1.08 + .52 * S, k) + Math.sin(t * 2.1) * .003, -.85 * S), yaw = Math.PI / 2 + .20 * Math.sin(t * .8 + .5), tilt = new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), .32); this.time.value = t; this.shine.value = smooth(0, .5, t) * .85; this.dim.value = lerp(1, .20, smooth(0, .5, t)); this.lens.expo = lerp(5, 1.25, smooth(0, .38, t))
+      this.set(w, V(0, -H * .485, 0).applyQuaternion(tilt).add(c), yaw, tilt); const A = .72, r = R + .006, sn = Math.sin(A), cs = Math.cos(A), hand = along(put('loose', [.22, .30, -.93], [sn, cs, .10], [.026, -.070, .002], V(-r * sn, c.y - H * .485 + R - r * cs, c.z)), tilt, c)
+      const wr = wristOf(hand), el = V(wr.x - .10, wr.y - .34, wr.z + .36), way = el.clone().sub(wr).normalize(); this.hold(hand, el, wr, way, t)
+    }
   }
+  /** both hands with their sleeves, the right one mirrored */
+  hold(hand, el, wr, way, t) { for (const i of [0, 1]) { this.hands.set(i, hand, el, t); const m = this.arms[i]; m.position.copy(wr).addScaledVector(way, .345); m.quaternion.setFromUnitVectors(V(0, 1, 0), way); if (i) { m.position.x *= -1; m.quaternion.y *= -1; m.quaternion.z *= -1 } } }
   look(cam, at, t) {
-    const tall = smooth(1.15, .65, cam.aspect); let p, a, f; if (at === 'look') { const u = smooth(.1, 2.7, t); p = V(-.10 + .2 * u, EYE - .02, .12 - .10 * u); a = spot(lerp(.488, .574, u), 2.2); a.y = lerp(.72, .42, u); f = lerp(38, 46, tall) } else if (at === 'box') { p = V(.03, 1.46 - .05 * t, -.24 - .05 * t); a = V(0, .44, -1.0); f = lerp(46, 58, tall) } else { const u = 1 - Math.exp(-t * .5); p = V(.30 - .34 * u, .98 + .10 * u, .32 - .28 * u); a = V(0, 1.56, -2.25); f = lerp(38, 43, tall) }
+    const tall = smooth(1.15, .65, cam.aspect); let p, a, f; if (at === 'look') { const u = clamp(t / 2.9), e = u * u * (3 - 2 * u) * .8 + u * .2; p = V(-.34 + .52 * e, 1.22 - .10 * e, -.10 - .10 * e); a = spot(lerp(.474, .568, e), 2.0); a.y = lerp(.62, .34, e); f = lerp(40, 50, tall) } else if (at === 'box') { p = V(.03, 1.46 - .05 * t, -.24 - .05 * t); a = V(0, .44, -1.0); f = lerp(46, 58, tall) } else { const u = 1 - Math.exp(-t * .5); p = V(.09 - .11 * u, 1.12 - .04 * u, .06 - .06 * u); a = V(0, 1.545, -.85); f = lerp(43, 60, tall) }
     cam.position.copy(this.root.localToWorld(p)); cam.up.set(0, 1, 0); cam.lookAt(this.root.localToWorld(a)); cam.fov = f; cam.near = .03; cam.updateProjectionMatrix()
   }
   /** everything in sight once, while loading */

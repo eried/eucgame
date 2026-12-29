@@ -150,8 +150,13 @@ export class Sound {
   }
   /** it strikes, once, far down in its case */
   gong() { if (this.c) this.note(155.6, this.c.currentTime + .02, .10, [[1, 1, 4.5], [2.01, .55, 3.2], [2.76, .5, 2.4], [5.4, .22, .9], [8.9, .08, .35]]) }
-  /** the bell at the door */
-  bell() { if (this.c) { const t = this.c.currentTime + .02, P = [[1, 1, 1.5], [2, .35, .9], [3.01, .28, .6], [4.17, .16, .35], [6.8, .06, .15]]; this.note(659.3, t, .20, P); this.note(523.3, t + .52, .22, P) } }
+  /** the bell at the door: a hammer strikes two metal bars, ding, dong. You hear it from the hall, so the top is dull and the walls answer */
+  bell() {
+    const c = this.c; if (!c) return; const t = c.currentTime + .02, hall = c.createBiquadFilter(), wet = c.createGain(), room = c.createConvolver(), n = c.sampleRate * .9 | 0, b = c.createBuffer(2, n, c.sampleRate); hall.type = 'lowpass'; hall.frequency.value = 3600; hall.Q.value = .4; wet.gain.value = .55
+    for (const ch of [0, 1]) { const d = b.getChannelData(ch); let lp = 0; for (let i = 0; i < n; i++) { lp += ((Math.random() * 2 - 1) - lp) * .35; d[i] = i < c.sampleRate * .009 ? 0 : lp * Math.exp(-i / c.sampleRate / .19) } } room.buffer = b; hall.connect(this.out); hall.connect(room).connect(wet).connect(this.out)
+    for (const [at, f, l] of [[0, 659.3, .15], [.66, 523.3, .17]]) { for (const k of [.9988, 1.0011]) this.note(f * k, t + at, l / 2, [[1, 1, 2.2], [2.756, .20, .75], [5.404, .11, .22], [8.933, .05, .07]], hall); this.note(148, t + at, .05, [[1, 1, .05], [3.3, .6, .025]], hall) }
+    setTimeout(() => { hall.disconnect(); wet.disconnect() }, 6000)
+  }
   /** a small triumph, our own: a run on a harp, three chords of brass, bells on top */
   fanfare() {
     const c = this.c; if (!c) return; const t = c.currentTime + .03, bus = c.createGain(), f = c.createBiquadFilter(), hz = n => 440 * 2 ** ((n - 69) / 12); bus.gain.value = .9; bus.connect(this.out); f.type = 'lowpass'; f.Q.value = .6; f.connect(bus); f.frequency.setValueAtTime(700, t); f.frequency.linearRampToValueAtTime(3400, t + 1.05); f.frequency.setTargetAtTime(1300, t + 1.4, .7)
