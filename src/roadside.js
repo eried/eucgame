@@ -9,7 +9,7 @@ import { STATIC } from './sky.js'
 const POLE = 45, TOP = 8.7
 /** sharp bends: [{a, e, c}] first metre, last metre, strongest curve (+ = right) */
 export const BENDS = (() => {
-  const l = []; let b = null
+  const l = []; let b = null; if (R.TOWN) return l
   for (let s = 0; s < R.N; s++) { const c = R.CURV[s]; if (Math.abs(c) > 1 / 80) { if (b && Math.sign(b.c) === Math.sign(c)) { b.e = s; if (Math.abs(c) > Math.abs(b.c)) b.c = c } else l.push(b = { a: s, e: s, c }) } else if (b && s - b.e > 12) b = null }
   return l
 })()

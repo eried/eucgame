@@ -36,7 +36,7 @@ export class Ride {
   step(dt, inp) {
     if (this.crash) return
     const sp = this.spec, fe = this.f, m = RIDER + sp.mass, f = R.frame(this.s)
-    const pr = R.project(this.x, this.z, this.s); let ds = pr.s - this.s; if (ds < -R.N / 2) ds += R.N; if (ds > R.N / 2) ds -= R.N; this.dist += ds; this.s = pr.s; this.lat = pr.lat
+    const pr = R.project(this.x, this.z, this.s); let ds = pr.s - this.s; if (ds < -R.N / 2) ds += R.N; if (ds > R.N / 2) ds -= R.N; if (R.TOWN) ds = this.v * dt; this.dist += ds; this.s = pr.s; this.lat = pr.lat
     const dig = this.dig = R.sand(this.s, this.lat), surf = this.surf = R.surface(this.lat, this.s), off = surf === 'grass' ? 1 : surf === 'gravel' ? f.path > .5 ? .16 : .45 : 0      // a path is rolled firm
     const fwd = [Math.sin(this.heading), -Math.cos(this.heading)]
 
@@ -107,10 +107,10 @@ export class Ride {
     // --- things to hit
     const al = Math.abs(this.lat), side = Math.sign(this.lat)
     const wide = .455 * Math.cos(this.roll) + .62 * Math.max(0, Math.sin(this.roll) * side); this.rub = Math.max(0, this.rub - dt)     // from the middle of the wheel to the steel: half the beam and the knee, more when he leans into it
-    if (al > R.RAIL_LAT - wide && al < R.RAIL_LAT + .8 && R.railAt(this.s, this.lat)) {
+    const RL = R.railLat(this.s); if (al > RL - wide && al < RL + .8 && R.railAt(this.s, this.lat)) {
       const rel = wrapAngle(this.heading - Math.atan2(f.tx, -f.tz)) * side, into = Math.sin(rel) * this.v
       if (into > 2.3) return this.fall('rail', { side, into })
-      const push = al - (R.RAIL_LAT - wide); this.x -= -f.tz * side * push; this.z -= f.tx * side * push
+      const push = al - (RL - wide); this.x -= -f.tz * side * push; this.z -= f.tx * side * push
       if (into > 0) { this.heading -= rel * side * 1.02 + .01 * side; this.v *= .97; this.wobble = clamp(this.wobble + into * .10, 0, .95); this.roll *= .3; if (!this.rub) this.rollV = -side * Math.min(1.3, .25 + into * .45); this.knock = into; this.rub = .16; this.event = 'rub' }
     } else if (al > f.half + .5 && !this.airborne) { // a bank too steep to ride: the tyre, a pedal, the knee, elbow or helmet meets it first, and it turns the rider away
       const H = (x, z) => R.height(x, z, R.project(x, z, this.s))

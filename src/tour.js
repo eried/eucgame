@@ -1,13 +1,13 @@
 // Every way to crash, reached by inputs alone. Used by "npm test" and, on screen, by ?tour (all crashes, then a full lap).
 import * as R from './road.js'
-const straight = (() => { let best = 0, at = 0, n = 0; for (let s = 0; s < R.N * 2; s++) { if (Math.abs(R.frame(s).curv) < .004 && !R.sandy(s % R.N)) { if (++n > best) { best = n; at = s - n + 1 } } else n = 0 } return at % R.N })()
-const railed = R.RAIL[1].findIndex((v, i) => v && R.RAIL[1][(i + 40) % R.N])
+const straight = R.TOWN ? 0 : (() => { let best = 0, at = 0, n = 0; for (let s = 0; s < R.N * 2; s++) { if (Math.abs(R.frame(s).curv) < .004 && !R.sandy(s % R.N)) { if (++n > best) { best = n; at = s - n + 1 } } else n = 0 } return at % R.N })()
+const railed = R.TOWN ? 0 : R.RAIL[1].findIndex((v, i) => v && R.RAIL[1][(i + 40) % R.N])
 /** right side of the road at s, how steep the ground rises between the shoulder and 12 m out */
 const rise = s => { const f = R.frame(s % R.N), h = l => R.height(f.x - f.tz * l, f.z + f.tx * l); let m = -9; for (let l = 5; l < 12; l += .7) m = Math.max(m, (h(l + .7) - h(l)) / .7); return m }
-const stretch = ok => { for (let s = 0; s < R.N; s += 5) { let n = 0; while (n < 45 && !R.railAt((s + n) % R.N, 6) && Math.abs(R.frame(s + n).curv) < .012 && ok(rise(s + n))) n += 3; if (n >= 45) return s } return 0 }
+const stretch = ok => { if (R.TOWN) return 0; for (let s = 0; s < R.N; s += 5) { let n = 0; while (n < 45 && !R.railAt((s + n) % R.N, 6) && Math.abs(R.frame(s + n).curv) < .012 && ok(rise(s + n))) n += 3; if (n >= 45) return s } return 0 }
 const open = stretch(g => g < .35), cut = stretch(g => g > .95)
 
-const tight = (() => { let m = 0, at = 0; for (let s = 0; s < R.N; s++) { const c = Math.abs(R.frame(s).curv); if (c > m) { m = c; at = s } } return (at - 70 + R.N) % R.N })()
+const tight = R.TOWN ? 0 : (() => { let m = 0, at = 0; for (let s = 0; s < R.N; s++) { const c = Math.abs(R.frame(s).curv); if (c > m) { m = c; at = s } } return (at - 70 + R.N) % R.N })()
 
 /** name: wheel, start (m), side (m), speed (m/s), input(ride, time, what a careful rider would do) */
 export const CASES = {
