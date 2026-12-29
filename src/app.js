@@ -25,6 +25,8 @@ export function tile(g, x, y, w, h, label, value, color, spark, ink) {
 }
 
 export const W = 405, H = 900
+/** the loading bar on the phone, in the phone's units */
+export const BAR = { x: 52, y: 668, w: 301, h: 8 }
 const LIST = { y: 244, h: 634, row: 78 }   // where the wheels are listed: from y, h high, one every row units
 /** on: play(), mode(id), track(id, scores), connect(id), best(), sound(), units(), quality(), steer(); get: what the tiles show */
 export class App {
@@ -91,6 +93,13 @@ export class App {
       if (!t.id) text(g, 'Coming soon', 375, y + 62, 13, C.orange, { w: 700, a: 'right' }); else { text(g, best || 'Not yet', 375, y + 34, best ? 19 : 14, best ? C.green : C.dim, { w: best ? 700 : 400, a: 'right' }); if (t.place) text(g, t.place, 375, y + 62, 14, C.dim, { a: 'right' }) }
       if (hot) { g.strokeStyle = C.teal; g.lineWidth = 2; g.beginPath(); g.roundRect(17, y + 1, 371, 92, 11); g.stroke() } if (t.id) this.hits.push({ id, label: `${t.name}, ${best || 'no lap yet'}`, x: 16, y, w: 373, h: 94, f: () => this.on.track(t.id, all) })
     })
+  }
+  /** on the way to another track. The page loads anew meanwhile: index.html keeps this picture on the screen and fills the bar (BAR) */
+  stage() {
+    const g = this.g, t = this.to, p = t.pic && this.pic(t.pic), y = 116, h = 373 / 1.2; g.save(); g.beginPath(); g.roundRect(16, y, 373, h, 14); g.clip(); g.fillStyle = C.tile; g.fillRect(16, y, 373, h); if (p) g.drawImage(p, 16, y, 373, h); g.restore()
+    text(g, t.name, 202, 478, 31, C.text, { w: 700, a: 'center' }); text(g, t.where, 202, 512, 14.5, C.dim, { a: 'center' })
+    if (t.rival && !t.quiet) { text(g, 'Against ' + t.rival, 202, 566, 19, C.teal, { w: 700, a: 'center' }); text(g, t.say, 202, 594, 15, C.text, { a: 'center' }) } else text(g, t.quiet, 202, 576, 19, C.teal, { w: 700, a: 'center' })
+    rect(g, BAR.x, BAR.y, BAR.w, BAR.h, BAR.h / 2, C.tile); text(g, 'Loading', 202, BAR.y + 32, 14, C.dim, { a: 'center' })
   }
   /** a small picture, drawn as soon as it is here */
   pic(url) { const p = (this.pics ||= {})[url] ||= Object.assign(new Image(), { src: url, onload: () => { this.dirty = true } }); return p.complete && p.naturalWidth ? p : null }

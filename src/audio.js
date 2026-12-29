@@ -32,7 +32,7 @@ export class Sound {
   }
   mute(m) { if (this.master) this.master.gain.value = m ? 0 : 1 }
   /** a pedal folds against the body, or falls open */
-  clack(v) { if (this.c && !(this.c.currentTime < this.clackAt)) { this.clackAt = this.c.currentTime + .09; this.play('pedal', .10 + .20 * clamp(v / 20), 1.25, 5200, 0, 0) } }
+  clack(v) { if (this.c && !(this.c.currentTime < this.clackAt)) { this.clackAt = this.c.currentTime + .09; this.play('pedal', .10 + .20 * clamp(v / 20), 1.1, 3600, 0, 0) } }
   /** the wheel's hello when the app links to it */
   chime() { if (this.c) { this.beep(1400, .07); setTimeout(() => this.beep(2100, .10), 130) } }
   set(p, v, t = .06) { if (p.to !== v) { p.to = v; p.setTargetAtTime(v, this.c.currentTime, t) } }

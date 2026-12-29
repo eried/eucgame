@@ -25,8 +25,8 @@ import { Input } from './input.js'
 import { Post, tag } from './post.js'
 import { Meter, bench } from './meter.js'
 import { Tour } from './tour.js'
-import { App, drawHud, drawTop, drawTrip, W as AW, H as AH, short } from './app.js'
-import { makePhone } from './phone.js'
+import { App, drawHud, drawTop, drawTrip, W as AW, H as AH, BAR, short } from './app.js'
+import { makePhone, SCREEN } from './phone.js'
 
 const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
 /** what the browser remembers: units, sound, quality, best laps */
@@ -112,7 +112,14 @@ const hear = () => { if (S.mute) S.mute = false; else if (S.music) { S.music = f
 /** another track is another place: the page loads again with its number and carries on where you were */
 /** the menu's music. Browsers allow sound only after a tap, so every tap on the menu asks for it */
 const tune = () => { if (S.mode !== 'menu' || !S.music || S.mute || navigator.userActivation?.hasBeenActive === false) return; sound.start(); sound.mute(false); sound.score(true); sound.cue('menu') }
-function travel(id, scores) { const u = new URL(location); u.searchParams.set('track', id); try { sessionStorage.setItem('euc-go', scores ? 'scores' : S.practice ? 'practice' : 'race') } catch { /* starts at home then */ } location.assign(u) }
+function travel(id, scores) {
+  if (S.going) return; S.going = true; const u = new URL(location), t = list().find(t => t.id === id), w = RIVALS[TRACKS.find(t => t.id === id).rival].wait; u.searchParams.set('track', id); try { sessionStorage.setItem('euc-go', scores ? 'scores' : S.practice ? 'practice' : 'race') } catch { /* starts at home then */ }
+  app.to = { ...t, say: w[Math.random() * w.length | 0], quiet: scores ? 'Your laps' : S.practice ? 'Practice: you alone on the road' : '' }; app.go('stage')
+  // the loading goes on inside the phone: the next page starts with this very picture and knows where the phone's screen is in it
+  const go = () => { clearTimeout(late); if (S.going === 2) return; S.going = 2; location.assign(u) }, late = setTimeout(go, 1500)
+  S.snap = { n: 4, f: () => { try { const c = renderer.domElement, k = Math.min(1, 1600 / Math.max(c.width, c.height)), o = Object.assign(document.createElement('canvas'), { width: Math.round(c.width * k), height: Math.round(c.height * k) }); o.getContext('2d').drawImage(c, 0, 0, o.width, o.height); held3.root.updateWorldMatrix(true, true); const at = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([x, y]) => { const p = held3.screen.localToWorld(V(x * SCREEN.w / 2, y * SCREEN.h / 2)).project(camera); return [p.x / 2 + .5, .5 - p.y / 2] }); sessionStorage.setItem('euc-stage', JSON.stringify({ id, name: t.name, pic: o.toDataURL('image/jpeg', .86), at, bar: BAR, size: [AW, AH] })) } catch { /* no room for it: the plain start */ } go() } }
+}
+addEventListener('pageshow', e => { if (e.persisted && S.going) { S.going = false; app?.list() } })   // back again, and the page was only asleep
 function arrive() { let go; try { go = sessionStorage.getItem('euc-go'); sessionStorage.removeItem('euc-go') } catch { /* no memory */ } if (!go) return; if (go === 'scores') { app.list(true); return records() } S.practice = go === 'practice'; app.list(); app.go('scan'); if (saved('wheel')) app.show(S.wheel) }
 /** the rows of the track list */
 function list() { const b = Object.fromEntries(bests(saved).map(l => [l.track, l])); return TRACKS.map(t => ({ ...t, rival: RIVALS[t.rival]?.name, best: b[t.id] && clock(b[t.id].t), place: board?.place[t.id] })) }
@@ -276,7 +283,7 @@ function tick(dt) {
     me.doll.step(dt, near, flora.near(p.x, p.z)); me.doll.out(me.poser.pose); me.doll.wheelTo(me.w.root); me.w.fold(me.doll.feet[0].a, me.doll.feet[1].a); if (me.doll.clack > 4) sound.clack(me.doll.clack); if (me.doll.hug) hold2(me.doll); for (const o of me.doll.glass) smash(o); for (const o of me.doll.dents) { o.c.look?.['d' + (o.c.dents.length - 1)].set(o.x, o.y, o.z, clamp(o.v * .006, .02, .06)); sound.dent?.(o.v) } me.w.set(me.doll.roll, 0, .1); { const w = me.doll.wheel; if (me.doll.scrub > 4 && w.contact > .5 && Math.random() < dt * me.doll.scrub * 2.5) fx.dust(w.p.x, R.height(w.p.x, w.p.z), w.p.z, 1, .9, .7) }   // the tyre still turns and throws up dirt
     for (const k of me.doll.hits) { jolt(k.v / 14); if (k.v > 3) S.cam.shake = Math.max(S.cam.shake, Math.min(1, S.cam.shake + k.v * .035)); const pr = R.project(k.p.x, k.p.z, r.s); sound.hit(k.v, k.part === 'wheel', { part: k.part, tyre: k.tyre, car: k.car, surf: R.surface(pr.lat, pr.s) }); if (k.part === 'wheel' && !k.car && k.v > 2) fx.cloud(k.p.x, k.p.y, k.p.z, k.v, BOUNCE_DUST * (phone ? .6 : 1), me.doll.wheel.v.x, me.doll.wheel.v.z); if (k.car) { if (k.part === 'wheel') fx.sparks(me.hx ||= {}, k.p.x, k.p.y, k.p.z, me.doll.wheel.v.x, me.doll.wheel.v.z, 26 / Math.max(dt, 1e-3), dt, 0, R.height(k.p.x, k.p.z)); if (k.v > 5) bits.burst('trim', 7, k.p.x, k.p.y, k.p.z, me.doll.b[0].v, 2.2, [.004, .016]) } else if (Math.abs(pr.lat) > R.HALF) { fx.dust(k.p.x, k.p.y, k.p.z, 5, 1.5, 1.2); if (k.v > 2.5) { bits.burst('stone', 5, k.p.x, k.p.y + .05, k.p.z, tmp2.copy(me.doll.b[0].v).multiplyScalar(.45), 1.5, [.006, .028], [.4, .05, .4]); if (Math.abs(pr.lat) > R.HALF + 3) bits.burst('straw', 6, k.p.x, k.p.y + .15, k.p.z, tmp2, 1.3, [.03, .09], [.5, .2, .5]) } } else if (k.part === 'wheel') fx.sparks(me.hx ||= {}, k.p.x, k.p.y, k.p.z, me.doll.wheel.v.x, me.doll.wheel.v.z, (S.wheelT ? 34 : 9) / Math.max(dt, 1e-3), dt, 0, R.height(k.p.x, k.p.z)); else fx.dust(k.p.x, k.p.y, k.p.z, 2, .6, .6) }
     for (let i = 0; i < 13; i++) { const b = me.doll.b[i]; if (b.contact > .9 && b.cn) me.mesh.dirty(i, b.cn, b.v.length() * dt) }   // the road stays on his clothes
-    { const w = me.doll.wheel, v = Math.hypot(w.v.x, w.v.z); if (w.contact > .5 && v > 3 && Math.abs(tmp2.set(1, 0, 0).applyQuaternion(w.q).y) > .5 && under(w) === 'road') fx.sparks(w.fx ||= {}, w.p.x, R.height(w.p.x, w.p.z), w.p.z, w.v.x, w.v.z, (S.cam.wheel ? 14 : 5) * v, dt) }
+    { const w = me.doll.wheel, v = Math.hypot(w.v.x, w.v.z); if (w.contact > .5 && v > 3 && Math.abs(tmp2.set(1, 0, 0).applyQuaternion(w.q).y) > .5 && under(w) === 'road') fx.sparks(w.fx ||= {}, w.p.x, R.height(w.p.x, w.p.z), w.p.z, w.v.x, w.v.z, (S.cam.wheel ? 14 : 5) * v, dt, 0, undefined, w.r ? w.r + .06 : .32) }
     if (me.doll.slide > 3 && Math.random() < dt * 24) fx.dust(p.x, R.height(p.x, p.z), p.z, 1, .8, .9)
     // near standstill as the head meets the glass, a second in deep slow motion while he hangs in it, then real speed for the throw
     const raw = dt / S.slow; S.rt += raw; if (S.glassT !== undefined) S.glassT += raw; const g = S.glassT, u = S.rt - SLOWMO.start, want = S.rt - S.wheelT < WHEELFILM.hold ? WHEELFILM.speed : g !== undefined ? g < 1.15 ? .16 : lerp(.16, 1, smooth(1.15, 2, g)) : S.film ? u < 0 ? .6 : u < SLOWMO.hold ? SLOWMO.speed : 1 : S.why === 'car' && S.t < .16 ? .35 : S.t > 1 ? 1 : .5; S.slow = g < .07 ? .03 : damp(S.slow, want, S.film && (g === undefined || S.wheelT) ? want < .5 ? 13 : 4 : 9, raw)
@@ -426,7 +433,7 @@ function draw(dt) {
 }
 let tour = null
 const under = b => { const q = R.project(b.p.x, b.p.z, b.s ?? me.ride.s); return R.surface(q.lat, q.s) }   // what a loose body lies on
-function frame(raw) { tour?.step(raw); voice.step(raw); if (S.back < 1) S.back = Math.min(1, S.back + raw / 1.2); const dt = raw * S.slow * lerp(.15, 1, smooth(0, 1, S.back ?? 1)); tick(dt); look(raw); draw(raw); sound.frame(me.ride, S.mode === 'ride' || S.mode === 'done', traffic.cars, me.doll ? me.doll.slide : 0, dt, { slow: S.slow, doll: me.doll, surf: under }) }
+function frame(raw) { tour?.step(raw); voice.step(raw); if (S.back < 1) S.back = Math.min(1, S.back + raw / 1.2); const dt = raw * S.slow * lerp(.15, 1, smooth(0, 1, S.back ?? 1)); tick(dt); look(raw); draw(raw); sound.frame(me.ride, S.mode === 'ride' || S.mode === 'done', traffic.cars, me.doll ? me.doll.slide : 0, dt, { slow: S.slow, doll: me.doll, surf: under }); if (S.snap && !--S.snap.n) { const f = S.snap.f; S.snap = null; f() } }     // a copy of the picture must be made before the browser takes it away
 let last = 0, held = false
 addEventListener('visibilitychange', () => { held = document.hidden; last = 0; if (held && S.mode === 'ride' && !S.auto && !S.script) pause(true); else if (!held && S.paused) requestAnimationFrame(() => draw(1 / 60)); if (S.mode !== 'menu' && !S.paused) awake(true); if (sound.c) document.hidden || S.paused ? sound.c.suspend() : sound.c.resume() })
 for (const n of ['touchend', 'keydown', 'pointerup']) addEventListener(n, () => { if (ready) tune(); if (ready && S.mode === 'ride' && !S.paused && S.intro >= 1) ridden(); if (sound.c && sound.c.state !== 'running' && !held && !S.paused) sound.c.resume() })   // iOS stops it for a call or an alarm
