@@ -6,7 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { clamp } from './util.js'
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), B = { w: .41, h: .43, d: .33 }, mesh = (g, m) => { const q = new THREE.Mesh(g, m); q.castShadow = q.receiveShadow = true; q.frustumCulled = false; return q }, plain = g => { const q = g.index ? g.toNonIndexed() : g; q.deleteAttribute('uv'); return q }
-/** the company's wolf and name in one plane, w metres wide and high: its place in assets/marks.webp (tools/bake-signs.mjs), left half */
+/** the company's winged fork and name in one plane, w metres wide and high: its place in assets/marks.webp (tools/bake-signs.mjs), left half */
 export const nameplate = w => { const g = new THREE.PlaneGeometry(w, w, 12, 12), t = g.attributes.uv; for (let i = 0; i < t.count; i++) t.setX(i, t.getX(i) / 2); return g }
 /** a delivery bag in the company's colour: { name, color, ink }, marks: the picture with the name. It hangs on the chest bone; the origin is where the straps hold it, so it can swing */
 export function makeBag({ color, ink }, marks) {

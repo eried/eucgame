@@ -2,7 +2,7 @@
 import { ICON } from './icons.js'
 import { clamp } from './util.js'
 import MAPS from './trackmaps.json'
-import { wolf, wheelBolt } from './logos.js'
+import { wingFork, wheelBag } from './logos.js'
 import { FOOD, COMPANY, PRICE, PARTS, level, costOf, worth, tuned, rating } from './career.js'
 
 export const short = n => n.replace(/^(InMotion|Begode|LeaperKim|KingSong|Nosfet) /, '')   // the maker's name left out
@@ -136,18 +136,18 @@ export class App {
   }
   /** the courier's orders: up to three, the nearest first */
   orders() {
-    const g = this.g, q = this.get(), c = q.courier, l = this.offers || []; this.bar('Deliveries'); this.pic(AIR(6)); rect(g, 16, 112, 373, 84, 14, COMPANY.color); wolf(g, 56, 154, 56, COMPANY.ink); text(g, COMPANY.name, 94, 142, 27, COMPANY.ink, { w: 700 }); text(g, c.done ? `${c.done} ${c.done === 1 ? 'order' : 'orders'} delivered` : 'Your first day', 94, 173, 14, COMPANY.ink, { alpha: .9 }); text(g, c.money.toFixed(2) + ' zł', 372, 142, 24, COMPANY.ink, { w: 700, a: 'right' }); text(g, '★ ' + rating(c).toFixed(1), 372, 173, 15, COMPANY.ink, { w: 500, a: 'right' })
+    const g = this.g, q = this.get(), c = q.courier, l = this.offers || []; this.bar('Deliveries'); this.pic(AIR(6)); rect(g, 16, 112, 373, 84, 14, COMPANY.color); wingFork(g, 56, 154, 62, COMPANY.ink); text(g, COMPANY.name, 94, 142, 27, COMPANY.ink, { w: 700 }); text(g, c.done ? `${c.done} ${c.done === 1 ? 'order' : 'orders'} delivered` : 'Your first day', 94, 173, 14, COMPANY.ink, { alpha: .9 }); text(g, c.money.toFixed(2) + ' zł', 372, 142, 24, COMPANY.ink, { w: 700, a: 'right' }); text(g, '★ ' + rating(c).toFixed(1), 372, 173, 15, COMPANY.ink, { w: 500, a: 'right' })
     l.forEach((o, i) => {
       const id = 'o' + i, y = 212 + i * 168, f = FOOD[o.food], hot = this.over === id || this.press === id || this.focused === id || (!this.over && this.focus === i); rect(g, 16, y, 373, 156, 14, C.tile); if (hot) { g.strokeStyle = C.teal; g.lineWidth = 2; g.beginPath(); g.roundRect(17, y + 1, 371, 154, 13); g.stroke() }
       text(g, f.name, 32, y + 28, 20, C.text, { w: 700 }); text(g, o.fixed.toFixed(2) + ' zł', 373, y + 28, 20, C.green, { w: 700, a: 'right' }); text(g, `${f.kg} kg. ${f.ride}`, 32, y + 54, 14, f.kg > 3 ? C.orange : C.dim); text(g, '+ tip', 373, y + 54, 13, C.dim, { a: 'right' })
       icon(g, 'restaurant', 42, y + 90, 19, C.orange); text(g, o.from.name, 62, y + 91, 16, C.text, { w: 500 }); text(g, q.far(o.pick), 373, y + 91, 14, C.dim, { a: 'right' }); icon(g, 'home', 42, y + 124, 20, C.teal); text(g, o.to.name, 62, y + 125, 16, C.text, { w: 500 }); text(g, q.far(o.trip), 373, y + 125, 14, C.dim, { a: 'right' }); this.hits.push({ id, label: `${f.name}, from ${o.from.name} to ${o.to.name}, ${o.fixed} zloty`, x: 16, y, w: 373, h: 156, f: () => this.on.order(o) })
     })
-    if (!l.length) text(g, 'No orders here just now', W / 2, 330, 17, C.dim, { a: 'center' }); this.btn('shop', 16, 720, 373, 104, 'home', 'Go home: buy, choose and upgrade wheels', () => this.on.home()); text(g, `You ride your ${this.specs[c.wheel]?.name || 'own wheel'}. Real names, made-up prices, pay and rules`, W / 2, 846, 11.5, C.faint, { a: 'center' })
+    if (!l.length) text(g, 'No orders here just now', W / 2, 330, 17, C.dim, { a: 'center' }); this.btn('shop', 16, 720, 373, 104, 'home', 'Go home: buy, choose and upgrade wheels', () => this.on.home()); text(g, `You ride your ${this.specs[c.wheel]?.name || 'own wheel'}. Prices, pay and rules are made up`, W / 2, 846, 11.5, C.faint, { a: 'center' })
   }
   /** a web shop on the sofa at home: every wheel there is, cheap ones first */
   shop() {
-    const g = this.g, q = this.get(), c = q.courier, { y: top, h: high, row } = SHOP, ink = '#16181c', dim = '#454a52', sheet = this.pic('assets/shop.webp'), names = Object.keys(this.specs); g.fillStyle = '#f1f2f4'; g.fillRect(0, 0, W, H); g.fillStyle = '#101216'; g.fillRect(0, 0, W, 108); this.clock('#fff')
-    icon(g, 'arrow_back', 28, 78, 24, '#fff'); this.hits.push({ id: 'back', label: 'Back', x: 4, y: 54, w: 50, h: 48, f: () => this.back() }); wheelBolt(g, 71, 79, 30, '#fff', '#ffd21f'); text(g, 'EUC SHOP', 98, 79, 23, '#fff', { w: 700 }); text(g, zl(Math.floor(c.money)), 385, 70, 19, '#7dffa8', { w: 700, a: 'right' }); text(g, 'your savings', 385, 90, 11.5, '#aab0b8', { a: 'right' })
+    const g = this.g, q = this.get(), c = q.courier, { y: top, h: high, row } = SHOP, ink = '#16181c', dim = '#454a52', sheet = this.pic('assets/shop.webp'), names = Object.keys(this.specs); g.fillStyle = '#f1f2f4'; g.fillRect(0, 0, W, H); g.fillStyle = '#ffd21f'; g.fillRect(0, 0, W, 108); this.clock(ink)
+    icon(g, 'arrow_back', 28, 78, 24, ink); this.hits.push({ id: 'back', label: 'Back', x: 4, y: 54, w: 50, h: 48, f: () => this.back() }); wheelBag(g, 72, 77, 36, ink); text(g, 'Hjultema', 100, 79, 26, ink, { w: 700 }); text(g, zl(Math.floor(c.money)), 385, 70, 20, ink, { w: 700, a: 'right' }); text(g, 'your savings', 385, 90, 12, ink, { a: 'right' })
     text(g, c.wheel ? 'Time for something faster?' : 'Your first wheel', 16, 138, 23, ink, { w: 700 }); text(g, c.wheel ? 'Every order brings you closer.' : 'You need one to earn money. Pick what you can pay.', 16, 168, 14, dim)
     g.save(); g.beginPath(); g.rect(0, top, W, high); g.clip()
     this.wares.forEach((id, i) => {
@@ -172,8 +172,8 @@ export class App {
     const app = (id, x, y, r, name, label, f, draw) => { const on = this.over === id || this.press === id || this.focused === id, z = this.press === id ? .92 : 1; g.save(); g.translate(x, y); g.scale(z * r / 42, z * r / 42); g.shadowColor = '#00000070'; g.shadowBlur = 14; g.shadowOffsetY = 5; draw(); g.restore(); if (on) rect(g, x - r, y - r, r * 2, r * 2, r / 2, '#fff', .18); text(g, name, x, y + r + 17, r > 35 ? 14 : 12.5, '#fff', { w: 500, a: 'center' }); this.hits.push({ id, label, at: [x, y], x: x - r - 14, y: y - r - 6, w: r * 2 + 28, h: r * 2 + 34, f }) }
     const box = (c0, c1) => { const f = g.createLinearGradient(0, -42, 0, 42); f.addColorStop(0, c0); f.addColorStop(1, c1); g.fillStyle = f; g.beginPath(); g.roundRect(-42, -42, 84, 84, 21); g.fill(); g.shadowColor = '#0000' }, far = s => c.wheel ? q.inside ? this.go(s) : this.on.home(s) : this.go('shop')
     const planet = ['planet', 'EUC Planet', job ? 'EUC Planet, choose and upgrade your wheel' : 'EUC Planet, ride', () => job ? far('garage') : this.go('home'), () => { box('#141a24', '#07090d'); const p = this.pic('icon-180.png'); if (p) { g.beginPath(); g.roundRect(-42, -42, 84, 84, 21); g.clip(); g.drawImage(p, -42, -42, 84, 84) } }]
-    const market = ['market', 'EUC Shop', 'EUC Shop, buy and sell wheels', () => job ? far('shop') : this.on.mode('career'), () => { box('#2d323b', '#0b0d11'); wheelBolt(g, 0, 0, 58, '#fff', '#ffd21f') }]
-    const work = ['work', COMPANY.name, COMPANY.name + ', go to work', () => !job ? this.on.mode('career') : !c.wheel ? this.go('shop') : q.inside ? this.on.leave() : this.go('orders'), () => { box('#1fb9ee', '#0077bd'); wolf(g, 0, 1, 60, COMPANY.ink) }], L = q.career ? [market, planet, work] : [planet]; L.forEach(([id, name, label, f, draw], i) => app(id, L.length > 1 ? 78 + i * 124.5 : W / 2, 634, 38, name, label, f, draw))
+    const market = ['market', 'Hjultema', 'Hjultema, buy and sell wheels', () => job ? far('shop') : this.on.mode('career'), () => { box('#ffdb3d', '#ffc400'); wheelBag(g, 0, 0, 52, '#15171b') }]
+    const work = ['work', COMPANY.name, COMPANY.name + ', go to work', () => !job ? this.on.mode('career') : !c.wheel ? this.go('shop') : q.inside ? this.on.leave() : this.go('orders'), () => { box('#ff7d2b', '#f45a00'); wingFork(g, 0, 0, 58, COMPANY.ink) }], L = q.career ? [market, planet, work] : [planet]; L.forEach(([id, name, label, f, draw], i) => app(id, L.length > 1 ? 78 + i * 124.5 : W / 2, 634, 38, name, label, f, draw))
     glass(24, 728, 357, 118, 30); [['race', 'sports_score', 'Race', 'Race, time trial and practice', '#ff8a3d', '#e2511b', () => job ? this.on.quit() : this.go('modes')], ['scores', 'emoji_events', 'Scores', 'Scores', '#ffd65c', '#e39a12', () => this.on.best()], ['noise', q.sound[0], 'Sound', q.sound[1] + ', change', '#8f7bff', '#5b3fe0', () => this.on.sound()], ['guide', 'help', 'Help', 'How to ride', '#5fd08a', '#239a55', () => this.go('help')]].forEach(([id, ic, name, label, a, b, f], i) => app(id, 72 + i * 87, 774, 28, name, label, f, () => { box(a, b); glyph(ic, 0, 0, 48, '#fff') }))
   }
   /** EUC Planet at home: the wheel you ride, and what can be better on it */

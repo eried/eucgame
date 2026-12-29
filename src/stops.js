@@ -1,5 +1,5 @@
 // Where a courier stops in the city: the places that sell food and the doors it goes to. Worked out from the houses (setting.js), without graphics, so tests can use it.
-// The names are real ones, in plain letters. What they pay and how they work is made up for the game.
+// Some names are real ones, in plain letters, some are jokes. What they pay and how they work is made up for the game.
 import * as R from './road.js'
 import { BENDS } from './roadside.js'
 
@@ -7,8 +7,8 @@ import { BENDS } from './roadside.js'
 const KITCHENS = [
   { name: 'Pasibus', food: ['burger', 'burgers'] },
   { name: 'Pizza Hytta', food: ['pizza', 'pizzas'] },
-  { name: '77 Sushi', food: ['sushi'] },
-  { name: 'Bar Bambino', food: ['soups'] }
+  { name: 'Miso Hungry', food: ['sushi'] },
+  { name: 'Bar Bambi-No', food: ['soups'] }
 ], ZABKA = { name: 'Żabka', food: ['hotdogs'] }, CAFE = { name: 'Orlen Stop Cafe', food: ['hotdogs', 'coffee'] }
 /** one name a street, from corner to corner */
 const STREETS = ['Marszałkowska', 'Hoża', 'Krucza', 'Wilcza', 'Puławska', 'Żurawia', 'Mokotowska', 'Nowogrodzka', 'Piękna', 'Chmielna', 'Solec', 'Dobra', 'Tamka', 'Złota', 'Browarna', 'Wspólna', 'Koszykowa', 'Polna', 'Lwowska', 'Bracka', 'Górskiego', 'Foksal']
