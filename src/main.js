@@ -85,13 +85,13 @@ async function boot() {
   await step('Growing trees', .78, .8); flora = await makeFlora(scene, T, load, { ...TIER, ground: land.ground })
   await step('Dressing riders', .83, 1.2); const cloth = { leatherN: ln, denimN: dn, denimD: dd, linenN: wn }
   me.mesh = new RiderMesh(scene, riderMaterials(cloth, LOOKS.black)); foe.mesh = new RiderMesh(scene, riderMaterials(cloth, LOOKS[RIVAL]), HE.build)
-  if (CAREER && STOPS.eats.length) { bag = makeBag(COMPANY); bag.visible = false; me.mesh.bones[1].add(bag); ring = new Ring(scene); if (HANDOVER) film = new Handover(scene, COMPANY) }
+  if (CAREER && STOPS.eats.length) { const marks = await load('assets/marks.webp', true); marks.anisotropy = 8; bag = makeBag(COMPANY, marks); bag.visible = false; me.mesh.bones[1].add(bag); ring = new Ring(scene); if (HANDOVER) film = new Handover(scene, COMPANY, cloth, marks) }
   wheel(S.wheel); $('gio').firstElementChild.textContent = HIM.toUpperCase(); foe.w = makeWheel(HE.wheel, { ...specs[HE.wheel], livery: HE.livery, paint: HE.paint }); scene.add(foe.w.root)   // Gio always rides his own P6
   await step('Charging the phone', .87, 1.2); await Promise.all([400, 500, 700].map(w => document.fonts.load(w + ' 20px Roboto'))).catch(() => {})
   if (phone && saved('steer') === 'tilt') input.mode = 'tilt'
   app = new App(specs, { play: () => app.go('modes'), mode: k => { S.practice = k === 'practice'; S.career = k === 'career'; if (S.career) return R.TRACK === JOBS ? jobs() : travel(JOBS); app.list() }, order: o => { app.o = o; app.go('order') }, take: o => { if (input.mode === 'tilt') input.tiltOn(); sound.start(); voice.wake(); sound.mute(S.mute); sound.score(S.music); full(); launch(o) }, track: (id, scores) => { if (id !== R.TRACK) return travel(id, scores); if (scores) return records(); app.go('scan'); if (saved('wheel')) app.show(saved('wheel')) }, connect, best: () => { app.list(true); board.places().then(() => { app.dirty = true }) }, sound: () => { hear(); tune() }, legal: () => { keep({ legal: !saved('legal') }); app.dirty = true }, foot: () => { keep({ foot: footSide() > 0 ? 'left' : 'right' }); S.side2 = footSide(); app.dirty = true }, units: () => { units = units === 'mph' ? 'km/h' : 'mph'; keep({ units }) }, quality: () => { const o = Object.keys(TIERS), u = new URL(location.href); keep({ q: o[(o.indexOf(tier) + 1) % o.length] }); u.searchParams.delete('q'); u.href === location.href ? location.reload() : location.assign(u) }, steer: async () => { const t = input.mode === 'touch' && await input.tiltOn(); if (!t) input.tiltOff(); keep({ steer: input.mode }); app.dirty = true } }, stats)
   board = new Board($('board'), road, { name: k => short(specs[k]?.name || k), track: R.TRACK, rival: RIVALS[HOST], phone, chime: () => sound.chime() })
-  held3 = await makePhone(cloth, app.c, renderer); scene.add(held3.root)
+  held3 = await makePhone(cloth, app.c, renderer); scene.add(held3.root); film?.wear(held3.pair())
   traffic = new Traffic(scene, phone ? Math.min(5, R.PLACE.cars) : R.PLACE.cars); traffic.park(scene, phone ? PARKED.filter((p, i) => i % 2) : PARKED); fx = new Fx(scene, T, camera); for (const w of [me, foe]) w.mark = new Track(scene, T); bits = new Debris(scene, phone ? 90 : 220); shards = new Shards(scene, SUN, phone ? 80 : 160); glare = new Glare(scene, traffic.cars.length || 1); rush = new Rush(scene, phone ? 70 : 130); post = new Post(renderer, scene, camera, { wet: R.WET, ...TIER.post }); meter = new Meter(renderer, $('stats'), post, tier); fit()
   $('gpu').textContent = /^intel/i.test(meter.gpu) && !phone ? 'Running on Intel graphics. If this computer has a bigger GPU, set the browser to High performance in the Windows graphics settings.' : meter.gpu.startsWith('WebGL') ? (NOGPU?.on === ENGINE ? 'WebGPU did not start here, so this runs on WebGL: ' + NOGPU.why.slice(0, 120) : 'No WebGPU here, so this runs on WebGL and is slower.') : ''; setWheel(S.wheel); size(); toMenu()
   scene.traverse(o => { if (o.isMesh && o.castShadow && !o.userData.own && o.parent?.name !== 'land' && (tier !== 'low' || !o.layers.isEnabled(STATIC))) o.layers.enable(NEAR) })   // phones: trees keep the big map's softer shadow
@@ -110,7 +110,7 @@ async function brew(pictures) {
 async function warm() {
   const one = async () => { await new Promise(r => { const id = setTimeout(r, 400); requestAnimationFrame(() => { clearTimeout(id); r() }) }); look(1 / 60); draw(1 / 60) }
   const cut = [], vis = []; scene.traverse(o => { if (o.isMesh && o.frustumCulled) { o.frustumCulled = false; cut.push(o) } }); for (const w of [wheels, { p6: foe.w }]) for (const k in w) { vis.push([w[k].root, w[k].root.visible]); w[k].root.visible = true }
-  S.mode = 'ride'; S.intro = 1; mode(''); rush.warm = true; film?.warm(true); me.mesh.grip(true); tick(1 / 60); await one(); film?.warm(false); me.mesh.grip(false); S.intro = .5; tick(1 / 60); await one(); rush.warm = false; for (const o of cut) o.frustumCulled = true; for (const [o, v] of vis) o.visible = v; toMenu(); tick(1 / 60); await one()
+  S.mode = 'ride'; S.intro = 1; mode(''); rush.warm = true; film?.warm(true); me.mesh.bare(true); tick(1 / 60); await one(); film?.warm(false); me.mesh.bare(false); S.intro = .5; tick(1 / 60); await one(); rush.warm = false; for (const o of cut) o.frustumCulled = true; for (const [o, v] of vis) o.visible = v; toMenu(); tick(1 / 60); await one()
 }
 /** phones: the picture is drawn smaller than the canvas and sharpened */
 const fit = () => { if (post && TIER.inner) { post.base = Math.min(1, TIER.inner / renderer.getPixelRatio()); post.scale() } }
@@ -188,7 +188,7 @@ function errand(dt, r) {
 }
 /** the short scene at a stop: the bag on the pavement ahead of the wheel, the food goes in or out */
 function serve(o, out, style = HANDOVER) { const r = me.ride, k = 1.75, x = r.x + Math.sin(r.heading) * k, z = r.z - Math.cos(r.heading) * k; film.play({ food: o.food, from: o.from, out, style, at: { x, y: R.height(x, z), z, h: Math.atan2(SUN.x, -SUN.z) + .25 } });      // the light falls on what you look at
-  me.mesh.grip(film.fist); me.mesh.at.x = NaN; say(''); document.body.classList.add('film') }
+  me.mesh.bare(true); me.mesh.at.x = NaN; say(''); document.body.classList.add('film') }
 /** where a rider can go on after a fall: in the lane if nothing stands in the next 18 m, else in the middle of the road, else a little further back */
 function clearing(s, lat = R.LANE) {
   const free = (a, k) => { for (let d = -1; d < 18; d += .6) { const f = R.frame((a + d + R.N) % R.N), l = k * f.half / R.HALF, x = f.x - f.tz * l, z = f.z + f.tx * l; for (const q of flora.near(x, z)) if (!q.gone && Math.hypot(q.x - x, q.z - z) < q.r + .60) return false } return true }
@@ -349,7 +349,7 @@ function tick(dt) {
     if (r.landed) { jolt(r.landed / 7); if (r.landed > 1.5) { fx.cloud(r.x, r.y, r.z, r.landed, BOUNCE_DUST * (phone ? .5 : .8), Math.sin(r.heading) * r.v, -Math.cos(r.heading) * r.v); sound.hit(r.landed, false) } r.landed = 0 }
   }
   if (stick && !me.doll) stick.visible = false; if (S.mode === 'ride' && !r.airborne) S.dust = Math.min(1, (S.dust || .15) + dt * r.v * (r.surf === 'road' ? .00012 : r.dig > .1 ? .012 : .005)); me.mesh.dusty.value = me.w.root.userData.dusty.value = S.dust || .15
-  if (film?.on) { if (film.step(dt)) film.pose(me.poser.pose); else { document.body.classList.remove('film'); me.mesh.grip(false); me.mesh.at.x = NaN; S.cam.hard = true } }
+  if (film?.on) { if (film.step(dt)) film.pose(me.poser.pose); else { document.body.classList.remove('film'); me.mesh.bare(false); me.mesh.at.x = NaN; S.cam.hard = true } }
   me.mesh.apply(me.poser.pose, dt); foe.poser.update(f, dt); foe.mesh.apply(foe.poser.pose, dt); foe.w.root.position.set(f.x, f.y, f.z); foe.w.root.quaternion.copy(f.wheelQ); foe.w.set(f.spin, f.squash, f.lean < -.1 ? 1 : .1)
   const gone = S.mode === 'menu' || S.solo || !!f.crash || (S.mode === 'ride' && f.dist - r.dist < -14); foe.mesh.group.visible = foe.w.root.visible = !gone
   if (bag) { bag.visible = S.career && !film?.on; if (S.career) swingBag(bag, me.doll ? null : r, dt); if (S.job) ring.step(dt, S.job.hold || 0) }

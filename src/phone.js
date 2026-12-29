@@ -5,6 +5,7 @@ import * as THREE from 'three/webgpu'
 import { Fn, attribute, normalView, positionView, positionWorld, normalWorld, cameraPosition, vec2, vec3, vec4, float, mix, smoothstep, saturate, abs, dot, pow, max, min, sin, exp, length, normalize, step, texture, uv, uniform, mx_worley_noise_vec2, mx_noise_float, mx_fractal_noise_float, dFdx, dFdy, cross, fwidth, varying } from 'three/tsl'
 import { sunDir } from './sky.js'
 import { makeRig, skin, smoothMesh, FINGERS } from './hand.js'
+import { Hands } from './hands.js'
 
 export const SIZE = { w: .0725, h: .1560, d: .0084 }, SCREEN = { w: .0684, h: .1520 }
 // found by tools/grip.mjs: palm place and tilt, then bend of each joint
@@ -47,10 +48,17 @@ async function makeHand(url, rounds) {
     for (let i = 0; i < N; i++) { const e = hem[i], k = .0014 * THREE.MathUtils.smoothstep(e, -.0004, .0006) + .0005 * Math.exp(-(((e - .0011) / .0010) ** 2)); for (let c = 0; c < 3; c++) out[i * 3 + c] += G[i * 3 + c] * k }
     geo.computeVertexNormals(); geo.computeBoundingSphere(); return o
   }
-  return { geo, fit, marks }
+  /** the same hand for the graphics card to bend: the four strongest bones per point, the glove already puffed out */
+  const skinned = () => {
+    const g = new THREE.BufferGeometry(), P = rest.slice(), I = new Uint16Array(N * 4), W = new Float32Array(N * 4); g.setIndex(idx); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.computeVertexNormals(); const G = g.attributes.normal.array
+    for (let i = 0; i < N; i++) { const e = hem[i], k = .0014 * THREE.MathUtils.smoothstep(e, -.0004, .0006) + .0005 * Math.exp(-(((e - .0011) / .0010) ** 2)); for (let c = 0; c < 3; c++) P[i * 3 + c] += G[i * 3 + c] * k; const w = []; for (let b = 0; b < nb; b++) { const x = D[i * ch + 3 + b]; if (x > 1e-4) w.push([x, b]) } w.sort((a, b) => b[0] - a[0]).length = Math.min(4, w.length); const s = w.reduce((a, x) => a + x[0], 0); w.forEach(([x, b], c) => { I[i * 4 + c] = b; W[i * 4 + c] = x / s }) }
+    g.computeVertexNormals(); g.setAttribute('skinIndex', new THREE.BufferAttribute(I, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(W, 4)); for (const k of ['rest', 'hem', 'nail', 'kn']) g.setAttribute(k, geo.attributes[k]); return { geo: g, h, rig }
+  }
+  return { geo, fit, marks, skinned }
 }
 
-function handMaterial(T, tone, trim, marks) {
+/** work: 0 washed this morning, 1 a long day of work */
+function handMaterial(T, tone, trim, marks, work = 0) {
   const m = new THREE.MeshPhysicalNodeMaterial(), P = attribute('rest', 'vec3'), hem = attribute('hem', 'float'), nl = attribute('nail', 'vec3'), kn = attribute('kn', 'vec4'), C = c => vec3(...new THREE.Color(c).toArray()), g2 = (x, w) => exp(x.div(w).pow(2).negate())
   const glove = smoothstep(-.0002, .0002, hem), nail = smoothstep(.35, .65, nl.z), rim = nl.z.mul(float(1).sub(nl.z)).mul(4), back = smoothstep(-.15, .55, kn.z), pad = smoothstep(.1, -.5, kn.z)
   // fine relief: the net of lines on the skin, in two sizes, longer across the finger
@@ -74,8 +82,14 @@ function handMaterial(T, tone, trim, marks) {
   let pl = mix(base.mul(vec3(1.05, .97, .93)), base.mul(vec3(1.14, 1.14, 1.16)), moon.mul(.35)); pl = mix(pl, base.mul(vec3(1.02, .84, .78)), band.mul(.35)); pl = mix(pl, vec3(.62, .54, .44), free.mul(.55)).mul(mx_noise_float(P.mul(500)).mul(.05).add(1))
   const freck = smoothstep(.60, .74, mx_noise_float(P.mul(330).add(31))).mul(.20).mul(float(1).sub(pad)), dirt = smoothstep(.05, .6, mx_fractal_noise_float(P.mul(190).add(5), 3)).mul(.10).add(fold.add(bend).clamp(0, 1).mul(.18))   // sun spots, road dust in the lines
   col = col.mul(mix(vec3(1), vec3(.62, .46, .36), freck)).mul(mix(vec3(1), vec3(.45, .38, .32), dirt)); col = mix(col, base.mul(vec3(1.05, .60, .52)), hurt.w.mul(.42)); col = mix(col, base.mul(vec3(1.16, 1.10, 1.08)), hurt.x.mul(.62)); col = mix(col, vec3(.26, .055, .036), hurt.y.mul(.70)); col = mix(col, vec3(.085, .020, .014), hurt.z.mul(.88))
-  col = mix(col, pl, nail).mul(mix(vec3(1), vec3(.70, .62, .57), rim.mul(.75))); m.colorNode = mix(col, mix(vec3(.0085, .009, .010), C(trim), smoothstep(.0012, .0009, hem)), glove)
-  m.roughnessNode = mix(mix(float(.47).add(lines.mul(.10)).sub(tip.mul(.05)).add(mx_noise_float(P.mul(300)).mul(.05)), float(.27), nail), float(.62), glove); m.specularIntensityNode = mix(mix(float(.75), float(1), nail), float(.4), glove)
+  col = mix(col, pl, nail).mul(mix(vec3(1), vec3(.70, .62, .57), rim.mul(.75))); let hide = mix(vec3(.0085, .009, .010), C(trim), smoothstep(.0012, .0009, hem)), foul = float(0), rub = float(0)
+  if (work) { // black in the folds, round and under the nails, smears on the back; the glove rubbed pale at the knuckles, cracked and dusty
+    const patch = smoothstep(-.05, .55, mx_fractal_noise_float(P.mul(75).add(11), 3)), smear = smoothstep(.10, .55, mx_noise_float(P.mul(vec3(420, 95, 260)).add(3))), dust = smoothstep(-.15, .6, mx_fractal_noise_float(P.mul(48).add(23), 3)), row = g2(P.y.add(.106), .016).mul(smoothstep(.004, -.010, P.x)), crack = mx_worley_noise_vec2(P.mul(vec3(1, .55, 1)).mul(330)), split = smoothstep(.16, .02, crack.y.sub(crack.x))
+    foul = patch.mul(.30).add(smear.mul(back).mul(.34)).add(fold.mul(.55)).add(bend.mul(.75)).add(lines.mul(.30)).add(rim.mul(.55)).mul(work).clamp(0, .82); col = mix(col, vec3(.062, .048, .036), foul.mul(float(1).sub(nail.mul(.55)))); col = mix(col, vec3(.045, .036, .028), nail.mul(free).mul(.85 * work))
+    rub = smoothstep(-.1, .5, mx_noise_float(P.mul(vec3(900, 260, 900)))).mul(row.mul(.9).add(g2(kn.x, .010).mul(back).mul(.5)).add(patch.mul(.10)).add(g2(hem.sub(.0011), .0016).mul(.5))).clamp(0, 1).mul(work); hide = mix(hide, vec3(.115, .098, .082), rub.mul(.75)); hide = mix(hide, vec3(.085, .073, .058), dust.mul(mx_noise_float(P.mul(1300)).mul(.5).add(.5)).mul(.26 * work)).mul(float(1).sub(split.mul(.55 * work)))
+  }
+  m.colorNode = mix(col, hide, glove)
+  m.roughnessNode = mix(mix(float(.47).add(lines.mul(.10)).sub(tip.mul(.05)).add(mx_noise_float(P.mul(300)).mul(.05)), float(.27), nail).add(foul.mul(.25)), float(.62).add(rub.mul(.22)), glove); m.specularIntensityNode = mix(mix(float(.75), float(1), nail), float(.4), glove)
   // light that travels inside the flesh: soft red edge where the sun ends, glow through thin parts against it
   const v = normalize(cameraPosition.sub(positionWorld)), d = dot(normalWorld, sunDir), soft = saturate(d.add(.42).div(1.42)).pow(2).sub(saturate(d)).max(0), thru = pow(saturate(dot(v, sunDir.negate())), 3).mul(pow(float(1).sub(saturate(dot(normalWorld, v))), 2))
   m.emissiveNode = base.mul(vec3(1.0, .26, .12)).mul(soft.mul(1.1).add(thru.mul(1.0)).add(.012)).mul(float(1).sub(glove)).mul(float(1).sub(nail.mul(.6))); return m
@@ -92,5 +106,5 @@ export async function makePhone(T, canvas, renderer, { tone = 0xb9917f, trim = 0
   const hole = new THREE.Mesh(new THREE.CircleGeometry(.0017, 24), new THREE.MeshBasicNodeMaterial({ color: 0x000000 })); hole.position.set(0, SCREEN.h / 2 - .0042, d / 2 + .0008)
   const keys = new THREE.Group(); for (const [y, l] of [[.030, .018], [.006, .010]]) { const k = new THREE.Mesh(new THREE.CapsuleGeometry(.0011, l, 4, 10), metal); k.position.set(w / 2 + .0002, y, 0); keys.add(k) }
   const hand = await makeHand('assets/hand/hand.json', rounds), hm = new THREE.Mesh(hand.geo, handMaterial(T, tone, trim, hand.marks)); let grip = hand.fit(GRIP); root.add(frame, front, back, screen, hole, keys, hm); root.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false } }); screen.castShadow = hole.castShadow = false
-  return { root, screen, tex, lit, hand: hm, get wrist() { return grip.wrist }, get dir() { return grip.dir }, fit(g) { grip = hand.fit(g) } }
+  return { root, screen, tex, lit, hand: hm, get wrist() { return grip.wrist }, get dir() { return grip.dir }, fit(g) { grip = hand.fit(g) }, pair: (work = 1) => new Hands(hand.skinned(), handMaterial(T, tone, trim, hand.marks, work)) }
 }

@@ -3,12 +3,12 @@
 import * as R from './road.js'
 import { BENDS } from './roadside.js'
 
-/** the places that cook. food: what they send out, see FOOD in career.js. sign: board, letters */
+/** the places that cook. food: what they send out, see FOOD in career.js. */
 const KITCHENS = [
-  { name: 'Pasibus', food: ['burger', 'burgers'], sign: ['#17181a', '#ffd200'] },
-  { name: 'Pizza Hut', food: ['pizza', 'pizzas'], sign: ['#c8102e', '#ffffff'] },
-  { name: '77 Sushi', food: ['sushi'], sign: ['#111214', '#f2f2f0'] },
-  { name: 'Bar Bambino', food: ['soups'], sign: ['#e9e4d6', '#24457a'] }
+  { name: 'Pasibus', food: ['burger', 'burgers'] },
+  { name: 'Pizza Hut', food: ['pizza', 'pizzas'] },
+  { name: '77 Sushi', food: ['sushi'] },
+  { name: 'Bar Bambino', food: ['soups'] }
 ], ZABKA = { name: 'Żabka', food: ['hotdogs'] }, CAFE = { name: 'Orlen Stop Cafe', food: ['hotdogs', 'coffee'] }
 /** one name a street, from corner to corner */
 const STREETS = ['Marszałkowska', 'Hoża', 'Krucza', 'Wilcza', 'Puławska', 'Żurawia', 'Mokotowska', 'Nowogrodzka', 'Piękna', 'Chmielna', 'Solec', 'Dobra', 'Tamka', 'Złota', 'Browarna', 'Wspólna', 'Koszykowa', 'Polna', 'Lwowska', 'Bracka', 'Górskiego', 'Foksal']

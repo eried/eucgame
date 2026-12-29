@@ -95,7 +95,7 @@ export function riderMaterials(T, look) {
   // road dirt: one vec4 per body part, xyz = the side of that part that touched the road, w = how much. Every rest rotation is identity, so the resting normal is already in the part's own axes
   const soil = PARTS.map(() => new THREE.Vector4(0, 0, 0, 0)); soil.push(soil[3], soil[3], soil[5], soil[5], soil[4], soil[6]); const soilU = uniformArray(soil, 'vec4')
   const hitBy = varying(Fn(() => { const I = attribute('skinIndex', 'uvec4'), W = attribute('skinWeight', 'vec4'), n = normalGeometry, one = (i, w) => { const s = soilU.element(i); return smoothstep(-.15, .65, dot(n, s.xyz)).mul(s.w).mul(w) }; return one(I.x, W.x).add(one(I.y, W.y)).add(one(I.z, W.z)).add(one(I.w, W.w)) })())
-  const dusty = uniform(.15)                                                               // 0 clean .. 1 a day on gravel
+  const elbow = uniform(1), dusty = uniform(.15)                                                               // 0 clean .. 1 a day on gravel
   const grime = (c, road, at = pg) => { const a = mx_noise_float(at.mul(21)).mul(.5).add(.5), f = mx_noise_float(at.mul(140)).mul(.5).add(.5), d = max(road.mul(mix(.35, 1.25, a)), hitBy.mul(mix(.2, 1.6, a))).mul(mix(.55, 1.12, f)).clamp(0, .55); return mix(mix(c, vec3(.25, .21, .165), d), vec3(.40, .335, .25), dusty.mul(smoothstep(.62, .02, at.y)).mul(mix(.12, .80, a)).mul(mix(.6, 1.1, f)).clamp(0, .6)) }
   // the weave bends the bones' normal, so the light turns with the rider
   const side = smoothstep(.35, .65, abs(normalGeometry.x)), cloth = (tex, f, k) => { const a = texture(tex, pg.xy.mul(f)).xy, b = texture(tex, pg.zy.mul(f)).xy, d = mix(a, b, side).mul(2).sub(1).mul(k), t = normalize(cross(normalView, cameraViewMatrix.mul(vec4(0, 1, .01, 0)).xyz)); return normalize(normalView.add(t.mul(d.x)).add(cross(normalView, t).mul(d.y))) }
@@ -125,7 +125,7 @@ export function riderMaterials(T, look) {
     const line = (d, w) => smoothstep(w, w * .45, abs(d)), stitch = d => line(abs(d).sub(.0042), .0007).mul(step(-.25, sin(pt.y.add(pt.x).add(pt.z).mul(1500))))
     const cs = ax.add(pt.y.sub(1.2).mul(.10)).sub(.134), vent = ax.sub(.082).add(pt.y.sub(1.2).mul(.06)), ventOn = band(pt.y, 1.085, 1.265).mul(behind).mul(torso).mul(look.print ? 0 : 1)
     const seams = line(yk, .0012).mul(torso).add(line(cs, .0012).mul(torso)).add(line(as, .0012).mul(step(.12, ax))).add(line(along.sub(.285), .0012).mul(arm)).add(line(vent, .0040).mul(ventOn)).clamp(0, 1), sew = stitch(yk).mul(torso).add(stitch(cs).mul(torso).mul(float(1).sub(yoke))).add(stitch(as).mul(step(.12, ax))).clamp(0, 1)
-    const pipe = line(yk.add(.0125), .0034).mul(torso).add(line(along.sub(.272), .0034).mul(arm)).clamp(0, 1), rp = pt.y.mul(720), rib = sin(rp).mul(flank).mul(smoothstep(1.4, .5, fwidth(rp)))
+    const pipe = line(yk.add(.0125), .0034).mul(torso).add(line(along.sub(.272), .0034).mul(arm).mul(elbow)).clamp(0, 1), rp = pt.y.mul(720), rib = sin(rp).mul(flank).mul(smoothstep(1.4, .5, fwidth(rp)))
     const bands = line(along.sub(LEN.ua - .052), .013).add(line(along.sub(LEN.ua + .062), .013)).add(line(along.sub(LEN.ua + .195), .013)).mul(arm).clamp(0, 1), heavy = yoke.add(fore).clamp(0, 1); let c = mix(main, trim, heavy.mul(look.stripe || look.plaid ? 0 : .85))
     if (look.plaid) { // a checked shirt: dark bands both ways, darkest where they cross, with a thin pale line
       const u = mix(pt.x, along, arm), v = mix(pt.y, out.add(pt.z.mul(.6)), arm), w = pt.z.mul(step(.115, ax)).mul(float(1).sub(arm)), a = fract(u.add(w).div(.074)), b = fract(v.div(.074)), wide = q => smoothstep(.02, .05, q).mul(smoothstep(.50, .47, q)), thin = q => line(q.sub(.74), .030); c = mix(c, C(look.plaid[0]), wide(a).add(wide(b)).mul(.45)); c = mix(c, C(look.plaid[1]), thin(a).add(thin(b)).clamp(0, 1).mul(.34)) }
@@ -163,7 +163,7 @@ export function riderMaterials(T, look) {
   const S = new THREE.MeshPhysicalNodeMaterial({ roughness: .55, sheen: .3 }); { const fl = C(look.skin ?? SKIN), stub = smoothstep(1.52, 1.60, pg.y.sub(pg.z.mul(.5))).mul(step(pg.z, .05)); S.colorNode = mix(mix(fl, fl.mul(vec3(1.0, .76, .70)), mx_noise_float(pg.mul(38)).mul(.5).add(.15).clamp(0, 1)).mul(mix(vec3(1), vec3(.72, .74, .78), stub.mul(mx_noise_float(pg.mul(1500)).mul(.35).add(.65)))).mul(mx_noise_float(pg.mul(300)).mul(.06).add(1)), vec3(.022), smoothstep(1.495, 1.505, pg.y)); S.roughnessNode = mix(float(.55), float(.9), smoothstep(1.495, 1.505, pg.y)) }   // above the collar a black neck tube
   if (look.mx?.glasses) { S.alphaTestNode = float(.5); S.opacityNode = float(1).sub(step(1.60, pg.y).mul(step(pg.z, -.02))) }      // room for a face
   const plates = metal(band(pg.y, 1.262, 1.300).mul(step(pg.z, 0)).add(band(ax, 0, .008).mul(step(0, pg.z)))), bracers = metal(band(along, .455, .485)), K = metal(band(pg.y, .572, .60), look.guard)
-  return { stick: look.stick && selfieStick(), mx: look.mx && motocross(look.mx), air: { wind, blow, gust, mid }, dusty, soil, noLeft, jacket: J, pants: P, base: U, boots: B, gloves: G, helmet: look.mx ? null : H, visor: look.mx ? null : VI, guards: K, neck: S, plates: look.soft ? null : plates, bracers: look.soft ? null : bracers }
+  return { elbow, stick: look.stick && selfieStick(), mx: look.mx && motocross(look.mx), air: { wind, blow, gust, mid }, dusty, soil, noLeft, jacket: J, pants: P, base: U, boots: B, gloves: G, helmet: look.mx ? null : H, visor: look.mx ? null : VI, guards: K, neck: S, plates: look.soft ? null : plates, bracers: look.soft ? null : bracers }
 }
 
 /** the right hand closed round something as thick as a handle: the fingers bend once more at the knuckles */
@@ -179,11 +179,11 @@ export class RiderMesh {
     this.bones = PARTS.map(p => { const b = new THREE.Bone(); b.position.set(...p.a); this.group.add(b); return b })
     for (const i of [...TWIST, ...WRIST]) { const b = new THREE.Bone(); this.group.add(b); this.bones.push(b) }
     const inv = [...PARTS, ...TWIST.map(e => PARTS[e[0]]), ...WRIST.map(a => ({ a }))].map(p => new THREE.Matrix4().makeTranslation(-p.a[0], -p.a[1], -p.a[2])), sk = new THREE.Skeleton(this.bones, inv), G = GEO
-    this.noLeft = mats.noLeft; this.air = mats.air; this.soil = mats.soil; this.dusty = mats.dusty; this.at = new THREE.Vector3(NaN, 0, 0); this.meshes = Object.keys(G).filter(k => mats[k]).map(k => { const m = new THREE.SkinnedMesh(k === 'gloves' && mats.stick ? fist(G[k]) : G[k], mats[k]); m.name = k; m.bind(sk, new THREE.Matrix4()); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; this.group.add(m); return m }); if (mats.mx) this.bones[2].add(...mats.mx)
+    this.noLeft = mats.noLeft; this.elbow = mats.elbow; this.air = mats.air; this.soil = mats.soil; this.dusty = mats.dusty; this.at = new THREE.Vector3(NaN, 0, 0); this.meshes = Object.keys(G).filter(k => mats[k]).map(k => { const m = new THREE.SkinnedMesh(k === 'gloves' && mats.stick ? fist(G[k]) : G[k], mats[k]); m.name = k; m.bind(sk, new THREE.Matrix4()); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; this.group.add(m); return m }); if (mats.mx) this.bones[2].add(...mats.mx)
     if (mats.stick) { const o = mats.stick, palm = V(sa, -ca, 0), across = V(ca, sa, 0); o.position.copy(palm).multiplyScalar(.083).addScaledVector(across, -.031).add(V(0, 0, -.006)); o.quaternion.setFromUnitVectors(V(0, 1, 0), V(0, 0, -.94).addScaledVector(palm, .34).normalize()); this.bones[17].add(o) }        // through the right fist, out at the thumb
   }
-  /** both hands closed round something thin, or open again */
-  grip(on) { const open = this.meshes.find(m => m.name === 'gloves'); if (!open) return; if (on && !this.fist) { const m = this.fist = new THREE.SkinnedMesh(fist(GEO.gloves), open.material); m.name = 'fist'; m.bind(open.skeleton, new THREE.Matrix4()); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; this.group.add(m) } open.visible = !on; if (this.fist) this.fist.visible = on }
+  /** without the simple hands, when the detailed ones are there, and without the piping round the elbow, which a deep bend tears */
+  bare(on) { this.elbow.value = on ? 0 : 1; const g = this.meshes.find(m => m.name === 'gloves'); if (g) g.visible = !on }
   /** part i rubbed along something for d metres; n points from that thing to the body */
   dirty(i, n, d) { const s = this.soil[i], k = Math.min(1, d * .9); t1.copy(n).negate().applyQuaternion(qr.copy(this.bones[i].quaternion).invert()); s.x += (t1.x - s.x) * k; s.y += (t1.y - s.y) * k; s.z += (t1.z - s.z) * k; s.w = Math.min(.45, s.w + d * .07) }
   wash(k = 0) { for (let i = 0; i < N13; i++) this.soil[i].w *= k }
@@ -285,12 +285,16 @@ export class Poser {
     return P
   }
 }
-/** squatting behind something on the ground, both hands at work. Local space: metres, the thing at 0, the rider at +z. R, L: where the hands are, bow: 0 upright, 1 deep over it */
-export function squat(P, { R, L: LH, bow = .4, t = 0 }) {
-  const L = (x, y, z) => V(x, y, z), breath = Math.sin(t * 2.2) * .004, tor = lerp(.72, 1.18, bow), hip = L(.0, lerp(.52, .50, bow) + breath, lerp(.80, .70, bow)), twist = clamp((R.x + LH.x) * .5, -.3, .3) * .8
+/** squatting behind something on the ground, both hands at work. Local space: metres, the thing at 0, the rider at +z. R, L: where the wrists are, bow: 0 upright, 1 deep over it, lean: further still. rim: { x, y, z } half the opening the arms go through and its height; P.room is what is left between sleeve and edge */
+export function squat(P, { R, L: LH, bow = .4, lean = 0, t = 0, rim }) {
+  const L = (x, y, z) => V(x, y, z), breath = Math.sin(t * 2.2) * .004, tor = lerp(.72, 1.18, bow) + lean * .06, hip = L(.0, lerp(.52, .50, bow) + breath - lean * .01, lerp(.80, .70, bow) - lean * .27), twist = clamp((R.x + LH.x) * .5, -.4, .4)
   const qp = Q(P.q[0], -tor * .45, -twist * .4, 0), qc = Q(P.q[1], -tor, -twist, 0), on = (q, i, o) => L(PARTS[i].a[0] - o[0], PARTS[i].a[1] - o[1], PARTS[i].a[2] - o[2]).applyQuaternion(q), ca0 = PARTS[1].a
-  P.p[0].copy(hip); const waist = L(0, .13, .008).applyQuaternion(qp).add(hip); P.p[1].copy(waist); P.p[2].copy(on(qc, 2, ca0).add(waist)); Q(P.q[2], -Math.min(1.25, tor + .22), -twist * 1.3, 0)
+  P.p[0].copy(hip); const waist = L(0, .13, .008).applyQuaternion(qp).add(hip); P.p[1].copy(waist); P.p[2].copy(on(qc, 2, ca0).add(waist)); Q(P.q[2], -Math.min(1.25, tor + .22) + lean * .45, -twist * 1.3, 0)
   for (const [i, sd] of [[7, 1], [10, -1]]) { const a = P.p[i].copy(L(PARTS[i].a[0], PARTS[i].a[1] - PARTS[0].a[1], 0).applyQuaternion(qp).add(hip)), an = L(sd * .20, .095, sd > 0 ? .58 : .66), knee = L(0, 0, 0); reach(a, an, LEN.th, LEN.sh, L(sd * .85, .55, -1), knee); P.p[i + 1].copy(knee); P.p[i + 2].copy(an); const f = L(sd * .6, .2, -1); aim(P.q[i], i, L(0, 0, 0).subVectors(knee, a).normalize(), f); aim(P.q[i + 1], i + 1, L(0, 0, 0).subVectors(an, knee).normalize(), f); Q(P.q[i + 2], 0, -sd * .42, 0) }
-  for (const [i, sd, h] of [[3, 1, R], [5, -1, LH]]) { const a = P.p[i].copy(on(qc, i, ca0).add(waist)), w = h.clone().sub(a), d = w.length(), hand = a.clone().addScaledVector(w, Math.max(.2, d - .075) / d), po = L(sd * .75, -.25, .6), elb = L(0, 0, 0); reach(a, hand, LEN.ua, LEN.fa, po, elb); P.p[i + 1].copy(elb); aim(P.q[i], i, L(0, 0, 0).subVectors(elb, a).normalize(), po); aim(P.q[i + 1], i + 1, L(0, 0, 0).subVectors(hand, elb).normalize(), po); P.w[sd > 0 ? 0 : 1].identity() }
+  for (const [i, sd, h] of [[3, 1, R], [5, -1, LH]]) { const a = P.p[i].copy(on(qc, i, ca0).add(waist)), hand = h.clone(), k = sd > 0 ? 0 : 1, deep = rim ? smooth(rim.y + .14, rim.y, h.y) : 0, po = L(sd * .75, -.25, .6), elb = L(0, 0, 0)
+    if (deep > 0) { // of all the ways the elbow can point, the one that keeps the sleeve off the edge
+      let best = -1, at = 0; const was = P.turn?.[k] ?? .8; for (let u = -.6; u <= 2.21; u += .2) { const q = L(sd * Math.cos(u), .25, Math.sin(u)), e = L(0, 0, 0), w = h.clone(); reach(a, w, LEN.ua, LEN.fa, q, e); let room = .1; for (const [f, g] of [[a, e], [e, w]]) if ((f.y - rim.y) * (g.y - rim.y) < 0) { const v = (f.y - rim.y) / (f.y - g.y); room = Math.min(room, rim.x - Math.abs(lerp(f.x, g.x, v)), rim.z - Math.abs(lerp(f.z, g.z, v))) } room = Math.min(room, .02) - Math.abs(u - was) * .004; if (room > best) { best = room; at = u } }
+      (P.turn ||= [.8, .8])[k] = at; (P.room ||= [0, 0])[k] = best; po.lerp(L(sd * Math.cos(at), .25, Math.sin(at)), deep) } else if (P.room) P.room[k] = .02
+    reach(a, hand, LEN.ua, LEN.fa, po, elb); P.p[i + 1].copy(elb); aim(P.q[i], i, L(0, 0, 0).subVectors(elb, a).normalize(), po); aim(P.q[i + 1], i + 1, L(0, 0, 0).subVectors(hand, elb).normalize(), po); P.w[sd > 0 ? 0 : 1].identity() }
   return P
 }
