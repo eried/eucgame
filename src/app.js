@@ -158,10 +158,10 @@ export class App {
     g.restore()
   }
   help() {
-    const g = this.g; this.bar('How to ride'); const { phone: ph, steer } = this.get()
-    const L = ph ? [['Roll', 'Touch and hold anywhere'], ['Punch', 'Slide up'], ['Brake', 'Slide down'], ['Carve', steer === 'tilt' ? 'Tilt the phone' : 'Slide sideways']] : [['Punch', 'Up or W'], ['Brake', 'Down, S or Space'], ['Carve', 'Left and Right'], ['Restart', 'R'], ['Frame rate', 'F']]
+    const g = this.g; this.bar('How to ride'); const { phone: ph, steer, foot } = this.get()
+    const L = ph ? [['Roll', 'Touch and hold anywhere'], ['Punch', 'Slide up'], ['Brake', 'Slide down'], ['Carve', steer === 'tilt' ? 'Tilt the phone' : 'Slide sideways']] : [['Punch', 'Up or W'], ['Brake', 'Down, S or Space'], ['Carve', 'Left and Right'], ['Restart', 'R']]; L.push(['Foot down', foot + ', tap to change'])
     const M = [['Beeps', 'PWM over 85%. Ease off.'], ['Tiltback', 'Over 94%. The wheel pushes back.'], ['Cutout', '100%. No torque left. You fall.'], ['Wobble', 'Fast and straight builds it. Carve or brake.'], ['Bends', 'The white mark is the safe speed. Brake first.'], ['Cars', 'A close pass shakes the wheel.']]
-    let y = 130; for (const [h, l] of [['Controls', L], ['Limits', M]]) { text(g, h, 16, y, 21, C.dim, { w: 700 }); y += 24; for (const [a, b] of l) { rect(g, 16, y, 373, 50, 12, C.tile); text(g, a, 32, y + 26, 16, C.text, { w: 500 }); text(g, b, 374, y + 26, 13, C.dim, { a: 'right' }); y += 57 } y += 22 }
+    let y = 130; for (const [h, l] of [['Controls', L], ['Limits', M]]) { text(g, h, 16, y, 21, C.dim, { w: 700 }); y += 24; for (const [a, b] of l) { const f = a === 'Foot down'; rect(g, 16, y, 373, 50, 12, C.tile); if (f) { if (this.over === 'foot' || this.focused === 'foot') rect(g, 16, y, 373, 50, 12, '#fff', .08); this.hits.push({ id: 'foot', label: `Foot down when you stop: ${foot}. Change`, x: 16, y, w: 373, h: 50, f: () => this.on.foot() }) } text(g, a, 32, y + 26, 16, C.text, { w: 500 }); text(g, b, 374, y + 26, 13, f ? C.teal : C.dim, { a: 'right' }); y += 57 } y += 22 }
   }
 }
 

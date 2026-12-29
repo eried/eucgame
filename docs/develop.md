@@ -47,6 +47,10 @@ A gamepad works too. Esc or the phone's back key opens the small menu: ride on, 
 
 A release: run all checks (`npm test`, `npm run check`), then bring `main` up to the working branch. The site is built from both branches on every push, see `.github/workflows/pages.yml`.
 
+## Standing still
+
+Under 2 km/h without a push the wheel stops by itself and one foot goes to the ground (`STAND` in `src/euc.js`). Pushing puts the foot back on the pedal first, then the wheel tilts and goes. Steering at a standstill turns you in steps: the foot goes ahead, wheel and body follow. `FOOT_DOWN` in `src/settings.js` is the start value, players change it under How to ride.
+
 ## Career
 
 The food courier, a first version: one order at a time on the Warsaw loop. `CAREER` in `src/settings.js` opens it (nightly and development only). `src/career.js` has the rules (offers, pay, tips, stars), `src/stops.js` the places to eat and the doors, `src/courier.js` the bag and the ring of light, `errand()` in `src/main.js` the order on the way. Saved in the browser as `career`. `node tools/career-test.mjs` plays 200 orders on paper and rides ten.

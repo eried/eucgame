@@ -82,6 +82,8 @@ export class Sound {
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.7 * k, t + .05); g.gain.setTargetAtTime(0, t + .07, .12); s.connect(f).connect(g).connect(this.mix.wind); s.start(t, Math.random() * 1.5); s.stop(t + .8)
   }
   /** v: m/s into the surface. extra: { part: body part, tyre: true if the wheel's tyre struck, surf, why: how the crash began } */
+  /** a shoe on the ground */
+  step(soft) { if (this.c) this.play(soft ? 'limb' : 'tyre', soft ? .10 : .07, rnd(1.25, 1.45), soft ? 700 : 1500, 0, 0) }
   hit(v, metal, extra = {}) {
     if (!this.c) return
     const t = this.c.currentTime, { part, tyre, surf = 'road', why, car } = extra, soft = surf !== 'road', name = part?.replace(/[RL]$/, ''); if (why) { this.snaps = 0; if (why === 'car') return this.smash(v) } if (part && !metal && v > 8.5) this.snap(name, v)

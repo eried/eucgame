@@ -19,7 +19,7 @@ import { Voice } from './voice.js'
 import { joke } from './jokes.js'
 import { Board, clock } from './board.js'
 import { Fx, Rush, Debris, Track } from './fx.js'
-import { CRASH_SLOWMO, SLOWMO, WHEEL_CAMERA, WHEELCAM, WHEELFILM, BOUNCE_DUST, NIGHTLY, CAREER, STORE } from './settings.js'
+import { CRASH_SLOWMO, SLOWMO, WHEEL_CAMERA, WHEELCAM, WHEELFILM, BOUNCE_DUST, NIGHTLY, CAREER, STORE, FOOT_DOWN } from './settings.js'
 import { Sound } from './audio.js'
 import { Input } from './input.js'
 import { Post, tag } from './post.js'
@@ -88,7 +88,7 @@ async function boot() {
   wheel(S.wheel); $('gio').firstElementChild.textContent = HIM.toUpperCase(); foe.w = makeWheel(HE.wheel, { ...specs[HE.wheel], livery: HE.livery, paint: HE.paint }); scene.add(foe.w.root)   // Gio always rides his own P6
   await step('Charging the phone', .87, 1.2); await Promise.all([400, 500, 700].map(w => document.fonts.load(w + ' 20px Roboto'))).catch(() => {})
   if (phone && saved('steer') === 'tilt') input.mode = 'tilt'
-  app = new App(specs, { play: () => app.go('modes'), mode: k => { S.practice = k === 'practice'; S.career = k === 'career'; if (S.career) return R.TRACK === JOBS ? jobs() : travel(JOBS); app.list() }, order: o => { app.o = o; app.go('order') }, take: o => { if (input.mode === 'tilt') input.tiltOn(); sound.start(); voice.wake(); sound.mute(S.mute); sound.score(S.music); full(); launch(o) }, track: (id, scores) => { if (id !== R.TRACK) return travel(id, scores); if (scores) return records(); app.go('scan'); if (saved('wheel')) app.show(saved('wheel')) }, connect, best: () => { app.list(true); board.places().then(() => { app.dirty = true }) }, sound: () => { hear(); tune() }, legal: () => { keep({ legal: !saved('legal') }); app.dirty = true }, units: () => { units = units === 'mph' ? 'km/h' : 'mph'; keep({ units }) }, quality: () => { const o = Object.keys(TIERS), u = new URL(location.href); keep({ q: o[(o.indexOf(tier) + 1) % o.length] }); u.searchParams.delete('q'); u.href === location.href ? location.reload() : location.assign(u) }, steer: async () => { const t = input.mode === 'touch' && await input.tiltOn(); if (!t) input.tiltOff(); keep({ steer: input.mode }); app.dirty = true } }, stats)
+  app = new App(specs, { play: () => app.go('modes'), mode: k => { S.practice = k === 'practice'; S.career = k === 'career'; if (S.career) return R.TRACK === JOBS ? jobs() : travel(JOBS); app.list() }, order: o => { app.o = o; app.go('order') }, take: o => { if (input.mode === 'tilt') input.tiltOn(); sound.start(); voice.wake(); sound.mute(S.mute); sound.score(S.music); full(); launch(o) }, track: (id, scores) => { if (id !== R.TRACK) return travel(id, scores); if (scores) return records(); app.go('scan'); if (saved('wheel')) app.show(saved('wheel')) }, connect, best: () => { app.list(true); board.places().then(() => { app.dirty = true }) }, sound: () => { hear(); tune() }, legal: () => { keep({ legal: !saved('legal') }); app.dirty = true }, foot: () => { keep({ foot: footSide() > 0 ? 'left' : 'right' }); S.side2 = footSide(); app.dirty = true }, units: () => { units = units === 'mph' ? 'km/h' : 'mph'; keep({ units }) }, quality: () => { const o = Object.keys(TIERS), u = new URL(location.href); keep({ q: o[(o.indexOf(tier) + 1) % o.length] }); u.searchParams.delete('q'); u.href === location.href ? location.reload() : location.assign(u) }, steer: async () => { const t = input.mode === 'touch' && await input.tiltOn(); if (!t) input.tiltOff(); keep({ steer: input.mode }); app.dirty = true } }, stats)
   board = new Board($('board'), road, { name: k => short(specs[k]?.name || k), track: R.TRACK, rival: RIVALS[HOST], phone, chime: () => sound.chime() })
   held3 = await makePhone(cloth, app.c, renderer); scene.add(held3.root)
   traffic = new Traffic(scene, phone ? Math.min(5, R.PLACE.cars) : R.PLACE.cars); traffic.park(scene, phone ? PARKED.filter((p, i) => i % 2) : PARKED); fx = new Fx(scene, T, camera); for (const w of [me, foe]) w.mark = new Track(scene, T); bits = new Debris(scene, phone ? 90 : 220); shards = new Shards(scene, SUN, phone ? 80 : 160); glare = new Glare(scene, traffic.cars.length || 1); rush = new Rush(scene, phone ? 70 : 130); post = new Post(renderer, scene, camera, { wet: R.WET, ...TIER.post }); meter = new Meter(renderer, $('stats'), post, tier); fit()
@@ -137,7 +137,7 @@ addEventListener('pageshow', e => { if (e.persisted && S.going) { S.going = fals
 function arrive() { let go; try { go = sessionStorage.getItem('euc-go'); sessionStorage.removeItem('euc-go') } catch { /* no memory */ } if (!go) return; if (go === 'scores') { app.list(true); return records() } if (go === 'career') return CAREER && R.TRACK === JOBS ? jobs() : undefined; S.practice = go === 'practice'; app.list(); app.go('scan'); if (saved('wheel')) app.show(S.wheel) }
 /** the rows of the track list */
 function list() { const b = Object.fromEntries(bests(saved).map(l => [l.track, l])); return TRACKS.map(t => ({ ...t, rival: RIVALS[t.rival]?.name, best: b[t.id] && clock(b[t.id].t), place: board?.place[t.id] })) }
-function stats() { const o = saved('st') || {}, n = v => v ? clock(v) : '--'; return { units, phone, legal: !!saved('legal'), practice: S.practice, nightly: NIGHTLY, career: CAREER, courier: courier(), far: dist, lap: R.N, rival: HE.name, tracks: list(), steer: input.mode, sound: heard(), quality: tier[0].toUpperCase() + tier.slice(1), best: n(Object.values(road.get('best') || {}).sort((a, b) => a - b)[0]), last: n(road.get('last')), top: o.top ? Math.round(show(o.top)) + ' ' + units : '--', rides: String(o.rides || 0), falls: String(o.falls || 0), trip: dist(o.trip || 0), odo: dist(o.odo || 0) } }
+function stats() { const o = saved('st') || {}, n = v => v ? clock(v) : '--'; return { units, phone, legal: !!saved('legal'), foot: footSide() > 0 ? 'Right' : 'Left', practice: S.practice, nightly: NIGHTLY, career: CAREER, courier: courier(), far: dist, lap: R.N, rival: HE.name, tracks: list(), steer: input.mode, sound: heard(), quality: tier[0].toUpperCase() + tier.slice(1), best: n(Object.values(road.get('best') || {}).sort((a, b) => a - b)[0]), last: n(road.get('last')), top: o.top ? Math.round(show(o.top)) + ' ' + units : '--', rides: String(o.rides || 0), falls: String(o.falls || 0), trip: dist(o.trip || 0), odo: dist(o.odo || 0) } }
 /** add what was ridden since the last call; tests do not count */
 function bank() { const d = me.ride.dist - S.bank; if (d < 1 || S.auto || S.script || S.empty) return; S.bank = me.ride.dist; log(p => ({ odo: (p.odo || 0) + d, trip: me.ride.dist, top: Math.max(p.top || 0, S.topV) })) }
 /** the card has been up for a moment: a tap meant for the ride does not press its button */
@@ -180,7 +180,7 @@ function aim(p) {
 }
 /** an order on the way: ride to the ring, stand still in it for a moment, and again at the door */
 function errand(dt, r) {
-  const j = S.job, o = j.o; let d = ring.s - r.s; if (d > R.N / 2) d -= R.N; if (d < -R.N / 2) d += R.N; j.d = d; const off = Math.hypot(ring.x - r.x, ring.z - r.z), stand = off < ring.r && r.v < 1.3; j.hold = clamp(j.hold + dt * (stand ? .8 : -2))
+  const j = S.job, o = j.o; let d = ring.s - r.s; if (d > R.N / 2) d -= R.N; if (d < -R.N / 2) d += R.N; j.d = d; const off = Math.hypot(ring.x - r.x, ring.z - r.z), stand = off < ring.r && r.foot > .95; j.hold = clamp(j.hold + dt * (stand ? .8 : -2))
   if (off < ring.r + 14 && !stand) say(j.leg ? 'Stop in the ring to hand it over' : 'Stop in the ring to pick it up', .3); else if (d < -14 && d > -400) say('You rode past. Turn round', .3)
   if (j.hold < 1) return; j.hold = 0; jolt(.3); if (!j.leg) { j.leg = 1; aim(o.to); sound.chime(); return note('PICKED UP', '#26C6DA', 3) }
   j.r = settle(o, { secs: S.clock, falls: j.falls }); S.meT = S.clock; S.mode = 'done'; S.t = 0; bank(); keep({ career: after(courier(), o, j.r) }); ring.hide(); say(''); summary(); sound.cue(j.r.stars > 3 ? 'won' : 'lost')
@@ -275,8 +275,9 @@ function apart(r, f, dt) {
   const q = R.frame(f.s), dl = r.lat - f.lat, sg = S.apartSide = Math.abs(dl) > .15 || !S.apartSide ? Math.sign(dl) || 1 : S.apartSide, k = smooth(3.2, 1.1, Math.abs(ds)) * smooth(1.45, .75, Math.abs(dl)), e = Math.hypot(dl / .92, ds / 1.45), hard = e < 1 ? .92 * Math.sqrt(1 - Math.min(1, ds / 1.45) ** 2) - Math.abs(dl) : 0
   let move = k * 1.5 * dt + Math.min(Math.max(0, hard), 3.5 * dt); const free = f.lat * -sg < q.half - .5, mine = free ? .22 : 1, go = (o, d) => { o.x -= q.tz * d; o.z += q.tx * d; o.lat += d }; go(r, sg * move * mine); go(f, -sg * move * (1 - mine))
 }
+const footSide = () => (saved('foot') || FOOT_DOWN) === 'left' ? -1 : 1
 function tick(dt) {
-  const r = me.ride, f = foe.ride; S.t += dt
+  const r = me.ride, f = foe.ride; S.t += dt; if (r.foot === 1 || !r.foot) r.side = S.side2 ||= footSide()
   if (S.mode === 'menu') { if (S.link !== null) { S.link += dt; if (S.want && S.link > .06) { setWheel(S.want); S.want = null } if (S.fresh) { S.fresh--; me.w.root.traverse(o => { if (o.isMesh) o.frustumCulled = !S.fresh }) } if (app.screen === 'scan' && S.link > .95) { app.go2('link'); sound.chime() } if (S.link > 1.75) launch() } if (app.update(dt)) held3.tex.needsUpdate = true }
   if (S.intro < 1) { S.intro = Math.min(1, S.intro + dt / (CALM ? .4 : 2.2)); if (S.intro > .8 && document.body.classList.contains('intro')) mode('') }
   const hands = S.mode === 'menu' ? 1 : S.intro < 1 ? 1 - smooth(.04, .55, S.intro) : 0, wait = S.intro < .72
@@ -338,6 +339,7 @@ function tick(dt) {
     }
     if (riding && r.v > 3) trail(r, me, .46); if (!S.solo && !f.crash && f.v > 3 && Math.hypot(f.x - r.x, f.z - r.z) < 120) trail(f, foe, .46)
     if (!S.empty) for (const c of traffic.cars) if (c.v > 6 && c.o.visible && Math.hypot(c.x - r.x, c.z - r.z) < 140) { const l = Math.hypot(c.vx, c.vz) || 1; fx.trail(c.fx ||= {}, c.x - c.vx / l * c.hl * .9, c.y, c.z - c.vz / l * c.hl * .9, c.vx, c.vz, c.v * (phone ? .3 : .6) * (c.sand = R.sandy(c.s) ? 3 : 1), dt, 1.6, c.sand > 1 ? .24 : .045, 1.5) }
+    if (r.event === 'foot') { r.event = null; sound.step(r.surf !== 'road'); if (r.surf !== 'road') { const a = r.heading + r.footA; fx.dust(r.x + Math.cos(a) * r.side * .36, r.y + r.footH + .03, r.z + Math.sin(a) * r.side * .36, 2, .4, .5) } }
     if (r.event === 'bank') { r.event = null; jolt(.4); fx.dust(r.x, r.y + .2, r.z, 3, .8, .7); S.cam.shake = Math.max(S.cam.shake, .35) }
     if (r.event === 'rub') { r.event = null; jolt(.4 + .25 * r.knock); const q = R.frame(r.s), sd = Math.sign(r.lat), l = sd * (R.RAIL_LAT - .09); fx.sparks(me.rub ||= {}, q.x - q.tz * l, q.y + .5, q.z + q.tx * l, Math.sin(r.heading) * r.v, -Math.cos(r.heading) * r.v, 120, dt, -sd, r.y); S.cam.shake = Math.max(S.cam.shake, .5) }
     if (r.landed) { jolt(r.landed / 7); if (r.landed > 1.5) { fx.cloud(r.x, r.y, r.z, r.landed, BOUNCE_DUST * (phone ? .5 : .8), Math.sin(r.heading) * r.v, -Math.cos(r.heading) * r.v); sound.hit(r.landed, false) } r.landed = 0 }

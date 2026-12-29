@@ -243,9 +243,13 @@ export class Poser {
     const fR = foot(1), fL = foot(-1), mid = fR.clone().add(fL).multiplyScalar(.5)
     const up = L(0, 1, 0).applyQuaternion(wl)
     const anR = fR.clone().addScaledVector(up, .087).add(L(0, 0, .055)), anL = fL.clone().addScaledVector(up, .087).add(L(0, 0, .055))
+    // one foot on the ground: it swings out, down beside the wheel, and the hips come over to it
+    const down = smooth(0, 1, r.foot || 0), side = r.side || 1, turn = Q(new THREE.Quaternion(), 0, -(r.footA || 0), 0), arc = Math.sin(Math.PI * clamp(r.foot || 0))
+    if (down) { const an = side > 0 ? anR : anL; an.lerp(L(side * .36, 0, .03 + .045).applyQuaternion(turn).add(L(0, (r.footH || 0) + .087 + (r.lift || 0) * .085, 0)), down); an.x += side * arc * .07; an.y += arc * .05 }
     // hips: over the pedals along the lean, back and low when braking
-    const broll = s.roll * (KR + (form.side || 0) * going) + w2 * shake * .5, h = lerp(.925, .60, clamp(s.crouch)) - s.dip + s.fl * .05 + (r.squash - s.sq) * .8
+    const broll = s.roll * (KR + (form.side || 0) * going) * (1 - down * .75) + w2 * shake * .5, h = lerp(.925, .60, clamp(s.crouch)) - s.dip + s.fl * .05 + (r.squash - s.sq) * .8
     const hip = L(0, h, .015 + s.sit * .30 + s.hero * (form.fold || 0) * .4).applyQuaternion(Q(new THREE.Quaternion(), -s.lean * KH - tip, 0, -broll)).add(mid)
+    if (down) hip.lerp(L(side * .125, (r.footH || 0) * .55 + .895 - (r.lift || 0) * .015, .02).applyQuaternion(Q(new THREE.Quaternion(), 0, -(r.footA || 0) * .35, 0)), down)
     const tor = clamp(.06 + s.lean * KT + s.sit * .62 + k * .10 + s.crouch * .18 + s.hero * (.26 + (form.fold || 0)) * (1 - clamp(s.sit)) + tip, 0, 1.25), twist = s.look * .45 + s.roll * .30 + (noise(this.t * .5, 3) - .5) * .06
     const qp = Q(P.q[0], -(tor * .42), -twist * .4, -broll * .9), qc = Q(P.q[1], -tor, -twist, -(broll * .55 - (s.roll - s.sway) * .6) + w1 * shake * .6)
     P.p[0].copy(hip)
@@ -258,7 +262,7 @@ export class Poser {
       reach(a, an, LEN.th, LEN.sh, L(sd * (.24 + s.sit * .18 + clamp(into, 0, 1) * .30), .1, -1), knee)
       P.p[i + 1].copy(knee); P.p[i + 2].copy(an)
       const fwd = L(sd * .15, 0, -1).applyQuaternion(qp); aim(P.q[i], i, L(0, 0, 0).subVectors(knee, a).normalize(), fwd); aim(P.q[i + 1], i + 1, L(0, 0, 0).subVectors(an, knee).normalize(), fwd)
-      P.q[i + 2].copy(wl).multiply(Q(new THREE.Quaternion(), 0, -sd * .10, 0))
+      P.q[i + 2].copy(wl).multiply(Q(new THREE.Quaternion(), 0, -sd * .10, 0)); if (down && sd === side) P.q[i + 2].slerp(Q(new THREE.Quaternion(), -(arc + (r.lift || 0)) * .28, -(r.footA || 0) - sd * .24, 0), down)
     }
     // arms: joint angles mixed from a few shapes; every joint hangs on its own spring, the far ones slower, so the swing runs out to the hand
     const c = smooth(.10, .50, Math.abs(s.roll)), hard = smooth(.5, .9, acc) * (1 - c * .7), body = Q(new THREE.Quaternion(), -tor * .35, -twist, -broll * .5)

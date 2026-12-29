@@ -5,6 +5,8 @@ import { clamp, lerp, damp, smooth, wrapAngle, noise } from './util.js'
 
 const G = 9.81, RIDER = 80, MPH = .44704, HELP = .55
 export const TILTBACK = .94, BEEP = .85
+/** standing still, one foot on the ground. slow: below this speed the foot comes down and the wheel stops by itself, m/s (.56 = 2 km/h). down, up: seconds for the leg. turn: radians one step turns you, step: seconds a step takes. tip: how far the wheel leans to that foot */
+export const STAND = { slow: .56, down: .42, up: .34, turn: .62, step: .60, tip: .11 }
 
 const BODY = [[.31, .17, 0], [-.31, .17, 0], [.38, .62, .05], [-.38, .62, .05], [.52, 1.15, 0], [-.52, 1.15, 0], [.17, 1.78, .1], [-.17, 1.78, .1], [0, .30, .38]]   // what can touch a bank: right, up, ahead, m
 /** air drag in newtons: a fast rider makes himself small */
@@ -16,12 +18,15 @@ export function feel(sp) {
   const hold = sp.feel?.hold || Math.max(9.2 * sp.peak / (sp.freeSpinMph * MPH), sp.torque / sp.tire.radius / .55), top = Math.min(45.5, sp.topMph * MPH * 1.08), need = air(top) + m * G * .014      // every wheel holds 8 % more than its real top speed on the flat before PWM reaches 100; a hill adds to that
   return { v0: Math.max(sp.freeSpinMph * MPH, top / (1 - need / hold)), top, power: sp.peak * .85, extra: Math.max(0, need * top * 1.35 - sp.peak * .85), wobble: Math.max(sp.wobbleMph, sp.topMph * .62) * MPH, push, brake: 5.6 + (push - 4.1) * .67, turn: clamp((.229 / sp.tire.radius) ** 2.2 * (39 / sp.mass) ** .5, .55, 1.35), spring, damp: 13 * Math.sqrt(spring / 330), hold, grip: sp.tire.knobby ? [1.16, .62, .66] : [1.22, .54, .54], ...sp.feel }
 }
+/** where that foot stands, metres to the side and behind the tyre's contact */
+export const FOOT = { x: .36, z: .03 }
 export class Ride {
   constructor(spec) { this.spec = spec; this.f = feel(spec); this.reset(0, R.LANE) }
   reset(s, lat = R.LANE, v = 0) {
     const f = R.frame(s); Object.assign(this, { x: f.x - f.tz * lat, z: f.z + f.tx * lat, y: f.y, v, vy: 0, heading: Math.atan2(f.tx, -f.tz), s: f.s, lat, dist: 0, odo: 0,
       lean: 0, acc: 0, roll: 0, rollV: 0, rollA: 0, flick: 0, steer: 0, hold: 0, wheelRoll: 0, wheelYaw: 0, pitch: 0, pitchV: 0, was: 0, yawRate: 0, gaze: 0, squash: 0, squashV: 0, bump: 0, spin: 0,
-      load: 0, over: 0, tilt: 0, fight: 0, spike: 0, soft: 0, wobble: 0, wobPhase: 0, scrape: 0, scraping: false, slip: 0, grip: 0, need: 0, rub: 0, knock: 0, airborne: false, air: 0, surf: 'road', soc: this.soc ?? 1, ground: { x: 0, y: 1, z: 0 }, event: null, crash: null })
+      load: 0, over: 0, tilt: 0, fight: 0, spike: 0, soft: 0, wobble: 0, wobPhase: 0, scrape: 0, scraping: false, slip: 0, grip: 0, need: 0, rub: 0, knock: 0, airborne: false, air: 0, surf: 'road', soc: this.soc ?? 1, ground: { x: 0, y: 1, z: 0 }, event: null, crash: null,
+      side: this.side || 1, plant: v < STAND.slow, foot: v < STAND.slow ? 1 : 0, footA: 0, footH: 0, lift: 0, stepT: 0, stepDir: 0 })      // side: the foot that goes down, 1 right, -1 left
     { const n = R.normalAt(this.x, this.z, this.s, this.ground); this.vy = -(Math.sin(this.heading) * n.x - Math.cos(this.heading) * n.z) * v / n.y }
     this.scrapeAt = Math.atan((this.spec.pedal.height - .02) / (this.spec.pedal.x + .062)) / 1.10; return this   // .02: a bend presses the suspension down; 1.10: the wheel leans more than the rider
   }
@@ -36,7 +41,7 @@ export class Ride {
     const fwd = [Math.sin(this.heading), -Math.cos(this.heading)]
 
     // --- lean: what the rider asks for
-    const punch = inp.brake > 0 ? 0 : clamp(inp.punch), brake = clamp(inp.brake)
+    const still = this.stand(dt, inp), punch = inp.brake > 0 || still ? 0 : clamp(inp.punch), brake = still ? 0 : clamp(inp.brake)
     this.soft += (punch - this.soft) * (1 - Math.exp(-5 * dt)); if (punch - this.soft > .45 && !this.spike) this.spike = 1           // a sudden hard lean overshoots
     this.spike = Math.max(0, this.spike - dt / .55)
     const want = punch - brake; this.lean += clamp(want - this.lean, -dt * 4.5, dt * 3.4)
@@ -56,10 +61,11 @@ export class Ride {
     this.over = this.load >= 1 ? this.over + dt : 0; if (this.over > .03) { this.load = 1; return this.fall('cutout') }   // 100 % PWM: nothing left to hold the rider
     this.soc = clamp(this.soc - Math.max(Fr * this.v, Fr * this.v * .5) * dt / (sp.battery * 3600) * 5, .05, 1)   // design: battery drains 5x faster
     a -= G * clamp(grade, -.6, 1.2) * (Math.abs(grade) > .25 ? 1 : .3) * smooth(0, 2, this.v)                       // hills pull, the wheel evens out most of it
+    if (this.plant) a = this.v > 0 ? -1.4 : 0
     this.acc = a; if (!this.airborne) this.v = Math.max(0, this.v + a * dt * (off && a > 0 ? 1 - off * .4 : 1) - off * dt * .05 * this.v - dig * dt * 1.6 * smooth(1, 4, this.v))   // sand: the tyre digs in
 
     // --- turning: lean the wheel, the curve follows
-    const st = clamp(inp.steer, -1, 1); this.steer += clamp(st - this.steer, -dt * 9, dt * 9)
+    const st = still ? 0 : clamp(inp.steer, -1, 1); this.steer += clamp(st - this.steer, -dt * 9, dt * 9)
     this.hold = Math.abs(st) > .9 && Math.sign(st) === Math.sign(this.roll || st) ? this.hold + dt : 0
     const base = this.scrapeAt - .06, need = Math.abs(this.v * this.v * f.curv / G) / Math.tan(base), into = Math.abs(this.lat) < f.half && f.curv * (this.steer || this.roll) > 0   // need > 1: faster than this bend allows
     this.need = need; const deep = Math.max(smooth(2, 3.8, this.hold), into ? smooth(1.02, 1.30, need) : 0) * .24, lim = Math.min(this.scrapeAt - .06 + deep, Math.atan(this.v * this.v / (G * 3.2)) + .10)
@@ -67,7 +73,7 @@ export class Ride {
     // after a carve the wheel straightens itself for two seconds; it never steers a bend for you
     this.after = Math.abs(this.steer) > .12 ? 1 : Math.max(0, (this.after || 0) - dt / 2.2); let back = 0
     if (this.eyes && this.after && Math.abs(this.lat) < f.half + .8) { let rel = wrapAngle(this.heading - Math.atan2(f.tx, -f.tz)); if (Math.abs(rel) > Math.PI / 2) rel = wrapAngle(rel + Math.PI); back = clamp(Math.atan(-rel * 1.5 * this.v / G), -.17, .17) * (1 - smooth(.04, .32, Math.abs(this.steer))) * smooth(3, 6, this.v) * smooth(1.05, .7, Math.abs(rel)) * smooth(0, .4, this.after) }
-    const tgt = clamp(this.steer * lim + track * (1 - Math.abs(this.steer) * .8) + back, -lim, lim)
+    const tgt = lerp(clamp(this.steer * lim + track * (1 - Math.abs(this.steer) * .8) + back, -lim, lim), this.side * STAND.tip, this.foot)
     const stiff = lerp(98, 46, smooth(5, 30, this.v)) * fe.turn; this.rollA = (tgt - this.roll) * stiff - this.rollV * 1.8 * Math.sqrt(stiff); this.rollV += this.rollA * dt; this.flick = damp(this.flick, clamp(this.rollA, -8, 8) * .009, 14, dt)      // the spinning wheel resists more with speed
     this.rollV = clamp(this.rollV, -2.6, 2.6); this.roll += this.rollV * dt
     const ar = Math.abs(this.roll), grip = lerp(off && f.path > .5 && surf === 'gravel' ? lerp(fe.grip[1], fe.grip[0], .75) : fe.grip[off ? surf === 'gravel' ? 1 : 2 : 0], sp.tire.knobby ? .52 : .43, smooth(.08, .45, dig)); if (dig > .1 && !this.airborne) this.rollV += (noise(this.odo * .8, 3) + noise(this.odo * 2.3, 7) - 1) * 26 * dig * smooth(3, 14, this.v) * dt      // sand: the wheel goes its own way
@@ -118,6 +124,19 @@ export class Ride {
           if (into > 0 && !pass) { if (d < .8) this.heading -= Math.sign(ch * ux + sh * uz || 1) * Math.asin(d) * .5; this.v *= d < .8 ? .985 : .90; this.roll *= .9; if (into > .5) { this.wobble = clamp(this.wobble + into * .03, 0, .95); this.event = 'bank' } }
       }
     }
+  }
+  /** the leg at a standstill. Slower than STAND.slow the foot comes down; pushing puts it back on the pedal first, then the wheel tilts and goes. Steering turns you on the spot in steps: the foot goes ahead, wheel and body follow. true: not riding yet */
+  stand(dt, inp) {
+    const go = !(inp.brake > 0) && inp.punch > .1
+    if (this.airborne || this.v > STAND.slow * 2.2) this.plant = false; else if (this.v < STAND.slow && !go && !this.plant && this.foot < .5) this.plant = true; else if (this.plant && go && !this.stepT) this.plant = false
+    const was = this.foot; this.foot = clamp(this.foot + (this.plant ? dt / STAND.down : -dt / STAND.up)); if (!this.foot) { this.footA = this.lift = this.stepT = 0; return false }
+    if (this.foot === 1 && was < 1) this.event = 'foot'
+    if (this.plant && this.foot === 1 && (this.stepT || Math.abs(inp.steer) > .25)) {
+      if (!this.stepT) this.stepDir = Math.sign(inp.steer); const t0 = this.stepT, t = this.stepT = Math.min(1, t0 + dt / STAND.step * (go ? 1.8 : 1)), A = STAND.turn * this.stepDir, body = t => smooth(.40, .98, t)
+      this.lift = t < .42 ? Math.sin(Math.PI * t / .42) : 0; if (t0 < .42 && t >= .42) this.event = 'foot'; this.heading = wrapAngle(this.heading + A * (body(t) - body(t0))); this.footA = A * (smooth(0, .42, t) - body(t)); if (t === 1) { this.stepT = 0; this.footA = 0 }
+    }
+    const h = this.heading + this.footA, x = this.x + Math.cos(h) * this.side * FOOT.x + Math.sin(h) * -FOOT.z, z = this.z + Math.sin(h) * this.side * FOOT.x - Math.cos(h) * -FOOT.z; this.footH = clamp(R.height(x, z) - this.y, -.16, .22)      // a kerb, a slope
+    return this.plant || this.foot > .35
   }
   fall(why, info = {}) { this.crash = { why, v: this.v, load: this.load, roll: this.roll, ...info }; return this.crash }
 }
