@@ -23,9 +23,10 @@ if (!only || only === 'rival') { const { TRACKS } = await import('../src/tracks.
 
 // a person on a keyboard: keys are on or off, and 0.15 s late
 if (!only || only === 'keys') for (const w in specs) {
+  const LATE = Math.max(600, R.LENGTH / (specs[w].topMph * .44704 * .6))   // the first wheels of the career are slow
   const r = new Ride(specs[w]), p = new Pilot({ skill: .5, top: Math.min(55, specs[w].topMph * .8), ahead: 1.25 }), late = []; r.reset(60); let t = 0, off = 0, key = { punch: 0, brake: 0, steer: 0 }
-  for (let i = 0; r.dist < R.LENGTH && t < 600 && !r.crash; i++, t += dt) { const o = p.drive(r, dt), on = (v, was) => Math.abs(v) > (was ? .22 : .42) ? Math.sign(v) : 0; late.push([on(o.punch), on(o.brake), Math.abs(o.steer) < .1 ? 0 : o.steer > 0 ? +(key.steer < o.steer - .05) : -(key.steer > o.steer + .05)]); if (late.length > 18) { const k = late.shift(); key = { punch: k[0], brake: k[1], steer: keySteer(key.steer, k[2], dt) } } r.step(dt, key); if (Math.abs(r.lat) > R.frame(r.s).half + (R.PLACE.wide ? .15 : 0)) off += dt }
-  check(!r.crash && off < 4 && t < 600, 'keys ' + w, `${t.toFixed(1)} s, off road ${off.toFixed(1)} s${r.crash ? ', crash: ' + r.crash.why + ' at ' + (r.dist | 0) + ' m, ' + (r.mph | 0) + ' mph' : ''}`)
+  for (let i = 0; r.dist < R.LENGTH && t < LATE && !r.crash; i++, t += dt) { const o = p.drive(r, dt), on = (v, was) => Math.abs(v) > (was ? .22 : .42) ? Math.sign(v) : 0; late.push([on(o.punch), on(o.brake), Math.abs(o.steer) < .1 ? 0 : o.steer > 0 ? +(key.steer < o.steer - .05) : -(key.steer > o.steer + .05)]); if (late.length > 18) { const k = late.shift(); key = { punch: k[0], brake: k[1], steer: keySteer(key.steer, k[2], dt) } } r.step(dt, key); if (Math.abs(r.lat) > R.frame(r.s).half + (R.PLACE.wide ? .15 : 0)) off += dt }
+  check(!r.crash && off < 4 && t < LATE, 'keys ' + w, `${t.toFixed(1)} s, off road ${off.toFixed(1)} s${r.crash ? ', crash: ' + r.crash.why + ' at ' + (r.dist | 0) + ' m, ' + (r.mph | 0) + ' mph' : ''}`)
 }
 
 if (only !== 'laps' && only !== 'rival' && only !== 'keys') for (const k in CASES) {

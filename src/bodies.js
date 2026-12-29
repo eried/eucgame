@@ -214,4 +214,14 @@ function mten(sp) {
   return { body: k, tire: { rim: .60, hub: .52 }, glow, axle: new Kit(), shocks: [] }
 }
 
-export const BODIES = { v14, p6, extreme, oryx, blitz, panther, lynx, aeon, apex, sherman, s22, mten }
+/** Ninebot One: a closed round shell with a ring of light on both sides, a slim road tyre, a loop to carry it by. The wheel many began on */
+function one(sp) {
+  const { head, tail, glow } = lights(), k = new Kit(), R = sp.tire.radius, C = R + .020, py = sp.pedal.height, disc = (r, n = 56) => Array.from({ length: n }, (_, i) => [Math.cos(i / n * 6.2832) * r, C + Math.sin(i / n * 6.2832) * r]), halo = led('halo', 0x8fdcff, 1.7)
+  k.both(white(), s => plate(disc(.198), s * .034, s * .076, .015, 0)); k.both(dark(), s => bar(C, 0, .127, .004, 56).translate(s * .0765, 0, 0)); k.add(halo, ...[-1, 1].map(s => ring(.139, .0052, 0).rotateY(Math.PI / 2).translate(s * .0765, C, 0)))
+  k.both(white(), s => bar(C, 0, .046, .005, 40).translate(s * .079, 0, 0)); k.both(steel(), s => bolts(s * .0785, [0, 1, 2, 3, 4, 5].map(i => [Math.cos(i * 1.047) * .098, C + Math.sin(i * 1.047) * .098]), .0055))
+  k.add(black(), guard(R + .010, R + .006, -6, 186, .082, .012)); k.add(black(), tube([[0, .418, -.072], [0, .447, -.056], [0, .458, -.020], [0, .458, .020], [0, .447, .056], [0, .418, .072]], .0105)); k.add(grey(), rbox(.040, .010, .17, .004, 0, .427, 0))
+  k.add(head, rbox(.046, .020, .010, .003, 0, .330, -.1925, -.6)); k.add(tail, rbox(.046, .016, .010, .003, 0, .330, .1925, .6)); k.both(dark(), s => rbox(.022, .075, .060, .005, s * .082, py + .025, 0))
+  pedal(k, py - .006, .086, .192, { mt: alu, half: .102, up: .09 }); return { body: k, tire: { rim: .77, hub: .50, line: { color: 0x9aa0a4 } }, glow, axle: new Kit(), shocks: [] }
+}
+
+export const BODIES = { one, onec: one,  v14, p6, extreme, oryx, blitz, panther, lynx, aeon, apex, sherman, s22, mten }

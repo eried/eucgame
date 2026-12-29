@@ -100,5 +100,7 @@
     "mass": 35, "battery": 2220, "torque": 250, "peak": 8500,
     "topMph": 43, "freeSpinMph": 65, "wobbleMph": 34,
     "est": ["wobbleMph", "sag"]
-  }
+  },
+  "one": {"name": "Ninebot One E+", "model": null, "volts": 63, "size": {"length": 0.45, "width": 0.16, "height": 0.46}, "tire": {"radius": 0.203, "width": 0.054, "knobby": false}, "pedal": {"height": 0.125, "x": 0.135}, "travel": 0, "sag": 0, "mass": 14, "battery": 320, "torque": 66, "peak": 1500, "topMph": 13.7, "freeSpinMph": 21, "wobbleMph": 17, "career": true, "est": ["torque", "peak", "freeSpinMph", "wobbleMph"]},
+  "onec": {"name": "Ninebot One C", "model": null, "volts": 63, "size": {"length": 0.45, "width": 0.16, "height": 0.46}, "tire": {"radius": 0.203, "width": 0.054, "knobby": false}, "pedal": {"height": 0.125, "x": 0.135}, "travel": 0, "sag": 0, "mass": 13, "battery": 155, "torque": 60, "peak": 1200, "topMph": 12.4, "freeSpinMph": 19, "wobbleMph": 16, "career": true, "paint": {"white": "#1b1d20"}, "est": ["torque", "peak", "freeSpinMph", "wobbleMph"]}
 }

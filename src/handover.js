@@ -68,8 +68,8 @@ function cups() {
   for (const s of [-1, 1]) { const a = mesh(new THREE.CylinderGeometry(.041, .029, .125, 40).translate(0, .070, 0), paper), b = mesh(mergeGeometries([plain(new THREE.CylinderGeometry(.0425, .0435, .008, 40).translate(0, .135, 0)), plain(new THREE.CylinderGeometry(.034, .037, .010, 40).translate(0, .143, 0))]), lid); a.position.x = b.position.x = s * .052; g.add(a, b) } g.userData = { h: .148, w: .21 }; return g
 }
 
-/** how it is filmed. above: one steady look down into the bag. cuts: lid, food, lid, each from its own side. inside: the camera lies in the bag and looks up */
-export const STYLES = ['above', 'cuts', 'inside']
+/** how it is filmed. short: three clips that begin and end in the middle of a movement, about a second and a half. above: one steady look down into the bag. cuts: lid, food, lid, each from its own side. inside: the camera lies in the bag and looks up */
+export const STYLES = ['short', 'above', 'cuts', 'inside']
 const OPEN = .50, SHUT = .46, UP = new THREE.Vector3(0, 0, 1), path = (a, b, c, u) => { const v = 1 - u; return V(v * v * a.x + 2 * u * v * b.x + u * u * c.x, v * v * a.y + 2 * u * v * b.y + u * u * c.y, v * v * a.z + 2 * u * v * b.z + u * u * c.z) }, turn = a => new THREE.Quaternion().setFromAxisAngle(UP, a), mirror = v => V(-v.x, v.y, v.z)
 // where the hands belong: on the handle of the lid, on the back rim, at the side of a box, on the paper handles, and nowhere special. Left hand; the right one is its mirror image
 const HOOK = [.021, -.088, .003], LID = put('hook', [0, -.45, -.89], [0, -.89, .45], HOOK, V(0, B.h + .0875, 0)), RIM = put('rim', [.10, -.30, -.95], [0, -.95, .30], [.020, -.098, .006], V(-.10, B.h + .009, B.d / 2 - .004)), IDLE = put('loose', [.30, -.70, -.62], [.90, .20, .30], [0, -.05, 0], V(-.25, .60, .26))
@@ -85,14 +85,17 @@ export class Handover {
   /** out: false puts the food in, true takes it out. at: { x, y, z, h } on the ground, h: which way the rider looks */
   play({ food, from, out = false, style = 'cuts', at }) {
     for (const o of this.items) o.visible = false; this.items = this.made(food, from)
-    this.root.position.set(at.x, at.y, at.z); this.root.rotation.set(0, -at.h, 0); this.root.updateMatrixWorld(true); this.out = out; this.style = style; this.t = 0; this.each = this.items.length > 1 ? .66 : 1.12; this.end = OPEN + this.items.length * this.each + SHUT; this.on = this.root.visible = true; this.shot = -1; this.floor = this.items.map((o, i) => B.floor + .002 + this.items.slice(0, i).reduce((s, q) => s + q.userData.h + .001, 0)); this.strap = !!this.items[0].userData.grip; this.step(0); return this.end
+    this.root.position.set(at.x, at.y, at.z); this.root.rotation.set(0, -at.h, 0); this.root.updateMatrixWorld(true); this.out = out; this.style = style; this.t = 0; this.each = this.items.length > 1 ? .66 : 1.12; this.end = OPEN + this.items.length * this.each + SHUT; this.on = this.root.visible = true; this.shot = -1; this.floor = this.items.map((o, i) => B.floor + .002 + this.items.slice(0, i).reduce((s, q) => s + q.userData.h + .001, 0)); this.strap = !!this.items[0].userData.grip; this.clips = style === 'short' ? this.cut() : null; this.c = 0; this.clip = -1; this.step(0); return this.clips ? this.clips.reduce((s, q) => s + q.secs, 0) : this.end
   }
+  /** the clips of the short scene: a to b in the time of the whole one, in secs. Of several boxes you see one */
+  cut() { const n = this.items.length, b = OPEN + (this.out ? 0 : n - 1) * this.each, z = this.end - SHUT; return [{ a: .10, b: .38, secs: .40 }, { a: b + this.each * (this.out ? .20 : .24), b: b + this.each * (this.out ? .84 : .82), secs: .72 }, { a: z + .06, b: z + .42, secs: .44 }] }
   stop() { this.on = this.root.visible = false; for (const o of this.items) o.visible = false }
   /** where thing j is, u: 0 in the bag, 1 away at the rider's side */
   spot(j, u) { const n = this.items.length, rest = V((j % 2 ? 1 : -1) * .006 * (n > 1), this.floor[j], (j % 3 - 1) * .005); return u <= 0 ? rest : this.strap ? path(rest, V(.02, .74, .02), V(.44, .44, .06), u) : path(rest, V(0, .78, .02), V(.47, .66, .12), u) }
   /** true while it runs */
   step(dt) {
-    if (!this.on) return false; const t = this.t += dt, n = this.items.length, k = clamp(Math.floor((t - OPEN) / this.each), 0, n - 1), u = clamp((t - OPEN - k * this.each) / this.each), late = t - (this.end - SHUT), W = B.w / 2, q0 = this.items[0].userData; this.k = k
+    if (!this.on) return false; if (this.clips) { let c = this.c += dt, i = 0; while (i < 2 && c >= this.clips[i].secs) c -= this.clips[i++].secs; const q = this.clips[i], u = c / q.secs; if (u >= 1) { this.stop(); return false } if (i !== this.clip) { this.clip = i; this.lean = this.bow = undefined } this.t = q.a + (q.b - q.a) * u; dt = 0 }
+    const t = this.t += dt, n = this.items.length, k = clamp(Math.floor((t - OPEN) / this.each), 0, n - 1), u = clamp((t - OPEN - k * this.each) / this.each), late = t - (this.end - SHUT), W = B.w / 2, q0 = this.items[0].userData; this.k = k
     const a = Math.min(smooth(.04, OPEN - .04, t), 1 - smooth(.02, SHUT - .10, late)) * 3.55; this.bag.userData.lid.rotation.z = a
     let L = this.strap ? RIM : IDLE, R = IDLE
     for (let i = 0; i < n; i++) { const j = this.out ? n - 1 - i : i, o = this.items[j], q = o.userData; let c = 0, at, seen = true, held = false
@@ -122,7 +125,7 @@ export class Handover {
   look(cam) {
     const t = this.t, late = t > this.end - SHUT, tall = smooth(1.15, .65, cam.aspect), low = [V(.62, .60, -.98), V(-.02, .40, .05), 38], high = [V(.20, 1.10, -.60), V(0, .27, .02), 40], from = [V(-.72, .84, -.72), V(.02, .34, .04), 38]; let s, i
     const u = (t - OPEN - this.k * this.each) / this.each, in1 = this.style === 'inside' && (this.out ? this.k === this.items.length - 1 && t > OPEN + this.k * this.each && u > .30 && !late : this.k === 0 && u < .70)      // until the food lies on the lens
-    if (in1) { s = [V(.03, B.floor + .018, -.02), V(0, 1, .05), 92]; i = 0 } else if (this.style === 'above') { s = high; i = 0 } else if (t < OPEN) { s = low; i = 0 } else if (late) { s = low; i = 9 } else { i = 1 + this.k; s = this.k % 2 ? from : high }
+    if (in1) { s = [V(.03, B.floor + .018, -.02), V(0, 1, .05), 92]; i = 0 } else if (this.clips) { i = this.clip; s = [[V(.46, .72, -.66), V(-.05, .43, .04), 34], this.strap || !(this.items[0].userData.flat) ? [V(.16, .88, -.44), V(.02, .34, .02), 38] : [V(-.30, .96, -.52), V(.01, .33, .03), 40], [V(-.34, .60, -.80), V(.0, .33, .0), 34]][i] } else if (this.style === 'above') { s = high; i = 0 } else if (t < OPEN) { s = low; i = 0 } else if (late) { s = low; i = 9 } else { i = 1 + this.k; s = this.k % 2 ? from : high }
     const jump = i !== this.shot; this.shot = i; const p = s[0].clone(), a = s[1].clone(), sway = .008; p.x += (noise(t * 1.3, 2) - .5) * sway * 2; p.y += (noise(t * 1.1, 5) - .5) * sway; if (!in1) p.sub(a).multiplyScalar(1 - .05 * t / this.end + tall * .46).add(a)
     cam.position.copy(this.root.localToWorld(p)); cam.up.set(0, 1, 0); if (in1) cam.up.set(0, 0, 1).applyQuaternion(this.root.quaternion).negate(); cam.lookAt(this.root.localToWorld(a)); cam.fov = s[2]; cam.near = .012; cam.updateProjectionMatrix(); return jump
   }

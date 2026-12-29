@@ -285,6 +285,14 @@ export class Poser {
     return P
   }
 }
+/** standing with a thing held up over the head, on both hands. Local space: metres, feet at 0, looking to -z. R, L: where the wrists are, k: 0 on the way up, 1 there */
+export function raise(P, { R, L: LH, k = 1, t = 0 }) {
+  const L = (x, y, z) => V(x, y, z), breath = Math.sin(t * 2.4) * .004, hip = L(.012, lerp(.90, .945, k) + breath, .01), back = lerp(-.10, .10, k), qp = Q(P.q[0], back * .4, 0, 0), qc = Q(P.q[1], back, 0, 0), ca0 = PARTS[1].a, on = (i, o) => L(PARTS[i].a[0] - o[0], PARTS[i].a[1] - o[1], PARTS[i].a[2] - o[2])
+  P.p[0].copy(hip); const waist = L(0, .13, .008).applyQuaternion(qp).add(hip); P.p[1].copy(waist); P.p[2].copy(on(2, ca0).applyQuaternion(qc).add(waist)); Q(P.q[2], lerp(-.15, .30, k), Math.sin(t * .9) * .05, 0)
+  for (const [i, sd] of [[7, 1], [10, -1]]) { const a = P.p[i].copy(L(PARTS[i].a[0], PARTS[i].a[1] - PARTS[0].a[1], 0).applyQuaternion(qp).add(hip)), an = L(sd * .19, .095, sd * -.05), knee = L(0, 0, 0), f = L(sd * .25, .1, -1); reach(a, an, LEN.th, LEN.sh, f, knee); P.p[i + 1].copy(knee); P.p[i + 2].copy(an); aim(P.q[i], i, L(0, 0, 0).subVectors(knee, a).normalize(), f); aim(P.q[i + 1], i + 1, L(0, 0, 0).subVectors(an, knee).normalize(), f); Q(P.q[i + 2], 0, -sd * .30, 0) }
+  for (const [i, sd, h] of [[3, 1, R], [5, -1, LH]]) { const a = P.p[i].copy(on(i, ca0).applyQuaternion(qc).add(waist)), hand = h.clone(), po = L(sd * .9, -.1, -.35), elb = L(0, 0, 0); reach(a, hand, LEN.ua, LEN.fa, po, elb); P.p[i + 1].copy(elb); aim(P.q[i], i, L(0, 0, 0).subVectors(elb, a).normalize(), po); aim(P.q[i + 1], i + 1, L(0, 0, 0).subVectors(hand, elb).normalize(), po); P.w[sd > 0 ? 0 : 1].identity() }
+  return P
+}
 /** squatting behind something on the ground, both hands at work. Local space: metres, the thing at 0, the rider at +z. R, L: where the wrists are, bow: 0 upright, 1 deep over it, lean: further still. rim: { x, y, z } half the opening the arms go through and its height; P.room is what is left between sleeve and edge */
 export function squat(P, { R, L: LH, bow = .4, lean = 0, t = 0, rim }) {
   const L = (x, y, z) => V(x, y, z), breath = Math.sin(t * 2.2) * .004, tor = lerp(.72, 1.18, bow) + lean * .06, hip = L(.0, lerp(.52, .50, bow) + breath - lean * .01, lerp(.80, .70, bow) - lean * .27), twist = clamp((R.x + LH.x) * .5, -.4, .4)

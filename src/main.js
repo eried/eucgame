@@ -30,8 +30,9 @@ import { PARKED } from './city.js'
 import { taken } from './setting.js'
 import { STOPS } from './setting.js'
 import { KERB } from './stops.js'
-import { offers, settle, after, fresh, thanks, COMPANY, WHEEL as LOAN } from './career.js'
+import { offers, settle, after, fresh, thanks, buy, paceOf, COMPANY, START as SAVINGS } from './career.js'
 import { makeBag, swingBag, Ring } from './courier.js'
+import { Home, UP as LOFT } from './home.js'
 import { App, drawHud, drawTop, drawTrip, W as AW, H as AH, WAY, FACE, short } from './app.js'
 import { makePhone, SCREEN } from './phone.js'
 
@@ -63,11 +64,11 @@ const report = renderer.onError; renderer.onError = function (i) { report.call(t
 THREE.setConsoleFunction((type, text, ...rest) => { console[type](text, ...rest); if (type === 'error' && /pipeline creation failed|shader/i.test(text)) plainer(text) })
 const stopped = (a, b) => { document.body.classList.remove('ready'); $('load').className = 'bad'; $('lb').hidden = false; $('lb').textContent = a; $('lt').textContent = b }, fail = e => { stopped('Could not start', String(e?.message || e)); console.error(e) }
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, .12, 8000), input = new Input(canvas), sound = new Sound(), voice = new Voice(sound, $('gio'), HE.voice, { get: () => saved('heard'), put: heard => keep({ heard }) })
-let sky, sun, flora, traffic, fx, bits, shards, glare, rush, post, specs, meter, app, held3, board, bag, ring, film, ready = false
+let sky, sun, flora, traffic, fx, bits, shards, glare, rush, post, specs, meter, app, held3, board, bag, ring, film, home, ready = false
 const mats = {}, wheels = {}
 const me = { poser: new Poser() }, foe = { poser: new Poser(), pilot: new Pilot({ skill: .72, lane: R.LANE * .55 }) }
 /** the courier: money, rating, where the last order ended */
-const JOBS = 6, courier = () => ({ ...fresh(), ...saved('career') }), here = () => S.career ? courier().at : START
+const JOBS = 6, courier = () => { const o = saved('career'); return { ...fresh(), ...o, ...o && !o.own && { money: (o.money || 0) + SAVINGS } } }, here = () => S.career ? courier().at : START
 const S = { mode: 'menu', career: false, job: null, wheel: Q.get('wheel') || 'v14', clock: 0, slow: 1, foeT: 0, meT: 0, msg: 0, said: '', cam: { yaw: 0, d: 4, h: 1.5, fov: 60, shake: 0, roll: 0, p: V(), t: V(), hard: true }, crashes: 0, t: 0, best: 0, auto: Q.has('auto'), link: null, intro: 1, trip: [], hudT: 0, hudN: 0, histT: 0, topV: 0, bank: 0, split: [], bestSplit: [], mute: !!saved('mute'), music: saved('tune') ?? true }
 
 async function boot() {
@@ -85,13 +86,14 @@ async function boot() {
   await step('Growing trees', .78, .8); flora = await makeFlora(scene, T, load, { ...TIER, ground: land.ground })
   await step('Dressing riders', .83, 1.2); const cloth = { leatherN: ln, denimN: dn, denimD: dd, linenN: wn }
   me.mesh = new RiderMesh(scene, riderMaterials(cloth, LOOKS.black)); foe.mesh = new RiderMesh(scene, riderMaterials(cloth, LOOKS[RIVAL]), HE.build)
-  if (CAREER && STOPS.eats.length) { const marks = await load('assets/marks.webp', true); marks.anisotropy = 8; bag = makeBag(COMPANY, marks); bag.visible = false; me.mesh.bones[1].add(bag); ring = new Ring(scene); if (HANDOVER) film = new Handover(scene, COMPANY, cloth, marks) }
-  wheel(S.wheel); $('gio').firstElementChild.textContent = HIM.toUpperCase(); foe.w = makeWheel(HE.wheel, { ...specs[HE.wheel], livery: HE.livery, paint: HE.paint }); scene.add(foe.w.root)   // Gio always rides his own P6
+  if (CAREER && STOPS.eats.length) { const marks = await load('assets/marks.webp', true); marks.anisotropy = 8; bag = makeBag(COMPANY, marks); bag.visible = false; me.mesh.bones[1].add(bag); ring = new Ring(scene); if (HANDOVER) film = new Handover(scene, COMPANY, cloth, marks); home = new Home(scene, await load('assets/room.webp')) }
+  wheel(S.wheel); if (CAREER && R.TRACK === JOBS) { const w = courier().wheel; for (const k of w ? [w] : ['onec', 'one']) wheel(k).root.visible = k === S.wheel }
+  $('gio').firstElementChild.textContent = HIM.toUpperCase(); foe.w = makeWheel(HE.wheel, { ...specs[HE.wheel], livery: HE.livery, paint: HE.paint }); scene.add(foe.w.root)   // Gio always rides his own P6
   await step('Charging the phone', .87, 1.2); await Promise.all([400, 500, 700].map(w => document.fonts.load(w + ' 20px Roboto'))).catch(() => {})
   if (phone && saved('steer') === 'tilt') input.mode = 'tilt'
-  app = new App(specs, { play: () => app.go('modes'), mode: k => { S.practice = k === 'practice'; S.career = k === 'career'; if (S.career) return R.TRACK === JOBS ? jobs() : travel(JOBS); app.list() }, order: o => { app.o = o; app.go('order') }, take: o => { if (input.mode === 'tilt') input.tiltOn(); sound.start(); voice.wake(); sound.mute(S.mute); sound.score(S.music); full(); launch(o) }, track: (id, scores) => { if (id !== R.TRACK) return travel(id, scores); if (scores) return records(); app.go('scan'); if (saved('wheel')) app.show(saved('wheel')) }, connect, best: () => { app.list(true); board.places().then(() => { app.dirty = true }) }, sound: () => { hear(); tune() }, legal: () => { keep({ legal: !saved('legal') }); app.dirty = true }, foot: () => { keep({ foot: footSide() > 0 ? 'left' : 'right' }); S.side2 = footSide(); app.dirty = true }, units: () => { units = units === 'mph' ? 'km/h' : 'mph'; keep({ units }) }, quality: () => { const o = Object.keys(TIERS), u = new URL(location.href); keep({ q: o[(o.indexOf(tier) + 1) % o.length] }); u.searchParams.delete('q'); u.href === location.href ? location.reload() : location.assign(u) }, steer: async () => { const t = input.mode === 'touch' && await input.tiltOn(); if (!t) input.tiltOff(); keep({ steer: input.mode }); app.dirty = true } }, stats)
+  app = new App(specs, { play: () => app.go('modes'), mode: k => { S.practice = k === 'practice'; S.career = k === 'career'; if (S.career) return R.TRACK === JOBS ? jobs() : travel(JOBS); app.list() }, order: o => { app.o = o; app.go('order') }, buy: id => { const had = courier().own.includes(id), c = buy(courier(), id); if (!c) return; keep({ career: c }); sound.start(); sound.mute(S.mute); if (had) return jobs(); app.got = id; app.go('bought'); den('ring'); sound.chime() }, home: () => goHome(), leave: () => courier().wheel ? jobs() : toMenu('modes'), take: o => { if (input.mode === 'tilt') input.tiltOn(); sound.start(); voice.wake(); sound.mute(S.mute); sound.score(S.music); full(); launch(o) }, track: (id, scores) => { if (id !== R.TRACK) return travel(id, scores); if (scores) return records(); app.go('scan'); if (saved('wheel')) app.show(saved('wheel')) }, connect, best: () => { app.list(true); board.places().then(() => { app.dirty = true }) }, sound: () => { hear(); tune() }, legal: () => { keep({ legal: !saved('legal') }); app.dirty = true }, foot: () => { keep({ foot: footSide() > 0 ? 'left' : 'right' }); S.side2 = footSide(); app.dirty = true }, units: () => { units = units === 'mph' ? 'km/h' : 'mph'; keep({ units }) }, quality: () => { const o = Object.keys(TIERS), u = new URL(location.href); keep({ q: o[(o.indexOf(tier) + 1) % o.length] }); u.searchParams.delete('q'); u.href === location.href ? location.reload() : location.assign(u) }, steer: async () => { const t = input.mode === 'touch' && await input.tiltOn(); if (!t) input.tiltOff(); keep({ steer: input.mode }); app.dirty = true } }, stats)
   board = new Board($('board'), road, { name: k => short(specs[k]?.name || k), track: R.TRACK, rival: RIVALS[HOST], phone, chime: () => sound.chime() })
-  held3 = await makePhone(cloth, app.c, renderer); scene.add(held3.root); film?.wear(held3.pair())
+  held3 = await makePhone(cloth, app.c, renderer); scene.add(held3.root); { const p = held3.pair(); film?.wear(p); home?.wear(p) }
   traffic = new Traffic(scene, phone ? Math.min(5, R.PLACE.cars) : R.PLACE.cars); traffic.park(scene, phone ? PARKED.filter((p, i) => i % 2) : PARKED); fx = new Fx(scene, T, camera); for (const w of [me, foe]) w.mark = new Track(scene, T); bits = new Debris(scene, phone ? 90 : 220); shards = new Shards(scene, SUN, phone ? 80 : 160); glare = new Glare(scene, traffic.cars.length || 1); rush = new Rush(scene, phone ? 70 : 130); post = new Post(renderer, scene, camera, { wet: R.WET, ...TIER.post }); meter = new Meter(renderer, $('stats'), post, tier); fit()
   $('gpu').textContent = /^intel/i.test(meter.gpu) && !phone ? 'Running on Intel graphics. If this computer has a bigger GPU, set the browser to High performance in the Windows graphics settings.' : meter.gpu.startsWith('WebGL') ? (NOGPU?.on === ENGINE ? 'WebGPU did not start here, so this runs on WebGL: ' + NOGPU.why.slice(0, 120) : 'No WebGPU here, so this runs on WebGL and is slower.') : ''; setWheel(S.wheel); size(); toMenu()
   scene.traverse(o => { if (o.isMesh && o.castShadow && !o.userData.own && o.parent?.name !== 'land' && (tier !== 'low' || !o.layers.isEnabled(STATIC))) o.layers.enable(NEAR) })   // phones: trees keep the big map's softer shadow
@@ -110,7 +112,7 @@ async function brew(pictures) {
 async function warm() {
   const one = async () => { await new Promise(r => { const id = setTimeout(r, 400); requestAnimationFrame(() => { clearTimeout(id); r() }) }); look(1 / 60); draw(1 / 60) }
   const cut = [], vis = []; scene.traverse(o => { if (o.isMesh && o.frustumCulled) { o.frustumCulled = false; cut.push(o) } }); for (const w of [wheels, { p6: foe.w }]) for (const k in w) { vis.push([w[k].root, w[k].root.visible]); w[k].root.visible = true }
-  S.mode = 'ride'; S.intro = 1; mode(''); rush.warm = true; film?.warm(true); me.mesh.bare(true); tick(1 / 60); await one(); film?.warm(false); me.mesh.bare(false); S.intro = .5; tick(1 / 60); await one(); rush.warm = false; for (const o of cut) o.frustumCulled = true; for (const [o, v] of vis) o.visible = v; toMenu(); tick(1 / 60); await one()
+  S.mode = 'ride'; S.intro = 1; mode(''); rush.warm = true; S.career = !!bag; film?.warm(true); home?.warm(true, me.ride); me.mesh.bare(true); tick(1 / 60); await one(); film?.warm(false); home?.warm(false); me.mesh.bare(false); S.intro = .5; tick(1 / 60); await one(); rush.warm = false; for (const o of cut) o.frustumCulled = true; for (const [o, v] of vis) o.visible = v; toMenu(); tick(1 / 60); await one()
 }
 /** phones: the picture is drawn smaller than the canvas and sharpened */
 const fit = () => { if (post && TIER.inner) { post.base = Math.min(1, TIER.inner / renderer.getPixelRatio()); post.scale() } }
@@ -126,7 +128,7 @@ const hear = () => { if (S.mute) S.mute = false; else if (S.music) { S.music = f
 /** numbers for the phone's start screen */
 /** another track is another place: the page loads again with its number and carries on where you were */
 /** the menu's music. Browsers allow sound only after a tap, so every tap on the menu asks for it */
-const tune = () => { if (S.mode !== 'menu' || !S.music || S.mute || navigator.userActivation?.hasBeenActive === false) return; sound.start(); sound.mute(false); sound.score(true); sound.cue('menu') }
+const tune = () => { if (S.den || S.mode !== 'menu' || !S.music || S.mute || navigator.userActivation?.hasBeenActive === false) return; sound.start(); sound.mute(false); sound.score(true); sound.cue('menu') }
 function travel(id, scores) {
   if (S.going) return; S.going = true; const u = new URL(location), t = list().find(t => t.id === id); u.searchParams.set('track', id); try { sessionStorage.setItem('euc-go', scores ? 'scores' : S.career ? 'career' : S.practice ? 'practice' : 'race') } catch { /* starts at home then */ }
   app.to = t; app.go('stage')
@@ -169,12 +171,27 @@ function setWheel(k) {
 }
 function place(s, lat = R.LANE, v = 0, heading) { me.ride.soc = foe.ride.soc = 1; me.ride.reset(s, lat, v); if (heading !== undefined) me.ride.heading = heading; foe.ride.reset(s + 5, R.LANE * .3); foe.ride.dist = 5; me.doll = null; for (const a of [me, foe]) { a.poser = new Poser(); for (let i = 0; i < 60; i++) a.poser.update(a.ride, 1 / 60) } traffic.reset(s); S.cam.hard = true }
 const mode = c => { document.body.className = (document.body.classList.contains('ready') ? 'ready ' : '') + c }
-function toMenu(screen = 'home') { S.career = screen === 'orders'; S.job = null; ring?.hide(); voice.hush(); sound.still(); board.hide(); awake(false); if (history.state?.ride) history.go(-history.state.ride); bank(); S.mode = 'menu'; pause(false); S.note = null; S.link = null; S.slow = S.intro = 1; tune(); mode('menu'); if (S.career) app.offers = offers(courier(), STOPS.eats, STOPS.doors, R.N); app.go(screen); say(''); $('end').hidden = true; place(here()); S.bank = 0; post?.cut() }
+function toMenu(screen = 'home') { if (S.den) den(null); S.career = screen === 'orders' || screen === 'shop'; S.job = null; ring?.hide(); voice.hush(); sound.still(); board.hide(); awake(false); if (history.state?.ride) history.go(-history.state.ride); bank(); S.mode = 'menu'; pause(false); S.note = null; S.link = null; S.slow = S.intro = 1; tune(); mode('menu'); if (screen === 'orders') app.offers = offers(courier(), STOPS.eats, STOPS.doors, R.N, paceOf(specs[S.wheel].topMph * MPH)); app.go(screen); say(''); $('end').hidden = true; place(here()); S.bank = 0; post?.cut() }
 /** from the phone to the road */
 function launch(o) { S.job = o ? { o } : null; S.empty = !!S.practice && !o; S.solo = S.empty || !!o; ridden(); awake(true); start(); S.intro = 0; mode('intro'); S.cam.hard = true }
 function start(s = here(), lat, v, heading) { if (S.job) { Object.assign(S.job, { leg: 0, hold: 0, falls: 0, d: S.job.o.pick, r: null }); aim(S.job.o.from) } board.hide(); me.mark.clear(); foe.mark.clear(); sound.start(); voice.wake(); voice.race(); S.was = undefined; S.apart = true; sound.mute(S.mute); sound.score(S.music); S.close = false; S.auto ? sound.still() : sound.cue('start'); sound.next = 0; bank(); { const st = saved('st') || {}; S.easy = (st.rides || 0) < 3; S.legal = !!saved('legal'); S.told = 0; S.level = Math.min(6, road.get('wins')?.[S.wheel] || 0); S.bestSplit = road.get('split_' + S.wheel) || []; S.best = road.get('best')?.[S.wheel] || 0; S.split = []; S.closest = 9; S.home = false; S.suck = null } S.go = Q.has('manual'); place(s, lat, v, heading); S.bank = 0; log(p => S.auto || S.empty ? p : { rides: (p.rides || 0) + 1 }); S.mode = 'ride'; S.clock = S.t = 0; S.meT = S.foeT = 0; S.crashes = 0; S.slow = S.intro = 1; S.topV = 0; S.trip = []; S.hudN = S.hudT = 0; mode(''); $('end').hidden = true; S.note = null; canvas.focus(); say(''); me.mesh?.wash(); flora.mend(); S.dust = .15 }
+/** at home. at: 'look' round the room, 'shop' on the phone, 'ring' (ordered, the bell), 'box', 'wow'; null: back to the street */
+function den(at) {
+  const was = S.den; S.day ??= sun.sun.intensity; S.den = at ? { at, t: 0, n: was?.n || 0, s: was?.s || 0 } : null; if (at === 'box') { if (S.wheel !== app.got) setWheel(app.got); mode('menu film') } if (at === 'shop' || at === 'ring') mode('menu')
+  if (at) { home.show(me.ride); home.stage(at, film.root) } else { home.stage('', film.root); home.hide(); sound.inside(false); me.mesh.at.x = NaN; S.cam.hard = true; place(here()) } sun.sun.intensity = at ? at === 'wow' ? 2.4 : .5 : S.day; held3.root.traverse(o => { if (o.material?.envMapIntensity !== undefined) o.material.envMapIntensity = at ? o === held3.screen ? .12 : .55 : 1 }); post.indoors = !!at; if (post.bloom) post.bloom.strength.value = at ? at === 'wow' ? .12 : .05 : .17; post.glare.value = at ? .1 : 1
+  const w = $('won'); w.hidden = at !== 'wow'; if (at === 'wow') { mode('menu film'); me.mesh.at.x = NaN; const s = specs[S.wheel]; w.children[1].textContent = s.name + '!'; w.lastElementChild.textContent = `${units === 'mph' ? Math.round(s.topMph) + ' mph' : Math.round(s.topMph * 1.609) + ' km/h'} of freedom. Now it has to earn its money.`; sound.fanfare() } post.cut()
+}
+/** the scenes at home follow each other */
+function athome(dt) {
+  const d = S.den; sound.inside(true); d.t += dt; d.s += dt; if (d.at !== 'wow' && Math.floor(d.s) > d.n) { d.n = Math.floor(d.s); sound.tock(d.n); if (d.n === 2) sound.gong() }
+  if (d.at === 'look' && d.t > 2.9) den('shop'); else if (d.at === 'ring') { if (d.t > .1 && S.wheel !== app.got) setWheel(app.got); if (d.t > 1.6 && !d.rang) { d.rang = true; sound.bell() } if (d.t > 3.0) den('box') } else if (d.at === 'box' && d.t > 1.05) den('wow'); else if (d.at === 'wow' && d.t > 5.6) jobs()
+}
+/** a tap or key at home that is not for the phone. true: it was used */
+const skip = () => { const d = S.den; if (!d || d.at === 'shop') return false; if (d.at === 'look' && d.t > .3) den('shop'); if (d.at === 'wow' && d.t > 1.2) jobs(); return true }
 /** the orders on the phone, where the last one ended */
-function jobs() { if (S.wheel !== LOAN) setWheel(LOAN); toMenu('orders') }
+function jobs() { const w = courier().wheel; if (!w) return goHome(); if (S.wheel !== w) setWheel(w); toMenu('orders') }
+/** home, to buy a wheel. The first time you see the room before the phone */
+function goHome() { toMenu('shop'); sound.start(); sound.mute(S.mute); sound.still(); den(courier().wheel ? 'shop' : 'look') }
 /** the ring of light goes to a stop, on the pavement where nothing is in the way */
 function aim(p) {
   const at = [0, 2, -2, 4, -4, 6, -6, 9, -9, 12, -12].map(d => { const f = R.frame((p.s + d + R.N) % R.N); return { s: f.s, x: f.x - f.tz * KERB, z: f.z + f.tx * KERB } }), free = q => !flora.near(q.x, q.z).some(o => !o.gone && Math.hypot(o.x - q.x, o.z - q.z) < o.r + 1.3), q = at.find(free) || at[0]; ring.put(q.x, q.z, (x, z) => R.height(x, z)); ring.s = q.s
@@ -199,7 +216,7 @@ function clearing(s, lat = R.LANE) {
 function again() { if (S.mode === 'done') { if (S.t < .6) return; return S.job ? jobs() : start() } const d = me.ride.dist, soc = me.ride.soc, at = clearing(me.ride.s), s = at.s; me.ride.reset(s, at.lat, R.frame(s).path > .3 ? 3.5 : 5); me.ride.dist = d - at.back; me.ride.soc = soc; const f = foe.ride; if (f.dist - d > 40 && !f.crash) { const fd = d + 40, fs = f.soc; f.reset((s + 40) % R.N, R.LANE * .5, 9); f.dist = fd; f.soc = fs } me.doll = null; me.mesh.wash(.6); me.poser = new Poser(); for (let i = 0; i < 30; i++) me.poser.update(me.ride, 1 / 60); traffic.reset(s, true); S.suck = null; S.mode = 'ride'; S.slow = 1; S.clock += 3; S.cam.hard = true; mode(''); $('end').hidden = true; canvas.focus(); say(''); note('+3 S', '#FFA726', 1.8) }
 input.on.key = c => {
   if (c === 'KeyF') meter?.toggle(); if (c === 'KeyU') { units = units === 'mph' ? 'km/h' : 'mph'; keep({ units }); if (app) app.dirty = true } if (!ready) return; if (board.sign) return c === 'Escape' && board.back()
-  if (S.mode === 'menu') return $('end').hidden ? app.key(c) : c === 'Escape' && shut()
+  if (S.mode === 'menu') return skip() ? 0 : $('end').hidden ? app.key(c) : c === 'Escape' && shut()
   else if ((S.mode === 'crash' && !$('end').hidden && settled()) || (S.mode === 'done' && S.t > 1.4)) { if (c === 'Enter' || c === 'Space') again() } if (c === 'KeyR' && S.mode !== 'menu') { pause(false); start() } if ((c === 'Escape' || c === 'KeyP') && S.mode === 'ride' && S.intro >= 1) return pause(!S.paused); if (c === 'KeyN' || c === 'Escape') toMenu()
 }
 // taps on the phone's screen
@@ -207,12 +224,12 @@ const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(), look2 = { x: 0, y:
 function onScreen(x, y) { ptr.set(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2); ray.near = 0; ray.setFromCamera(ptr, camera); const h = ray.intersectObject(held3.screen)[0]; return h ? [h.uv.x * AW, (1 - h.uv.y) * AH] : [] }
 addEventListener('pointermove', e => { if (!ready) return; if (S.mode !== 'menu') { canvas.style.cursor = ''; return } if (e.pointerType !== 'mouse') return; look2.x = e.clientX / innerWidth * 2 - 1; look2.y = e.clientY / innerHeight * 2 - 1; canvas.style.cursor = app.hover(...onScreen(e.clientX, e.clientY)) ? 'pointer' : '' })
 /** the list of wheels follows the finger or the mouse and glides on; what was dragged is no tap */
-let pan = null, panned = false; const inList = () => ready && S.mode === 'menu' && app.screen === 'scan'
+let pan = null, panned = false; const inList = () => ready && S.mode === 'menu' && /scan|shop/.test(app.screen)
 canvas.addEventListener('pointerdown', e => { panned = false; const y = inList() ? onScreen(e.clientX, e.clientY)[1] : undefined; pan = y === undefined ? null : { y, v: 0, t: e.timeStamp } })
 addEventListener('pointermove', e => { if (!pan) return; const y = onScreen(e.clientX, e.clientY)[1]; if (y === undefined || (!panned && Math.abs(y - pan.y) < 9)) return; if (panned) { pan.v = lerp(pan.v, (pan.y - y) * 1000 / Math.max(4, e.timeStamp - pan.t), .5); app.drag(pan.y - y) } panned = true; pan.y = y; pan.t = e.timeStamp })
 for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (pan && panned) app.drag(0, e.timeStamp - pan.t > 90 ? 0 : clamp(pan.v, -2600, 2600)); pan = null })
 canvas.addEventListener('wheel', e => { if (inList()) app.drag(e.deltaY * (e.deltaMode ? 26 : .7)) }, { passive: true })
-canvas.addEventListener('click', e => { if (ready && !panned && S.mode === 'menu') press(e.clientX, e.clientY) }); const press = (x, y) => $('end').hidden ? app.tap(...onScreen(x, y)) : board.back() || shut()
+canvas.addEventListener('click', e => { if (ready && !panned && S.mode === 'menu') press(e.clientX, e.clientY) }); const press = (x, y) => skip() ? 0 : $('end').hidden ? app.tap(...onScreen(x, y)) : board.back() || shut()
 input.on.tap = (x, y) => { if (ready && !panned && S.mode === 'menu') press(x, y) }
 /** you feel the ride in your hands, on a phone or a gamepad: hits and bumps (jolt), and what lasts (feel). Not on iPhones: Safari has no vibration */
 let quiet = 0, most = 0, side = false
@@ -282,9 +299,11 @@ function apart(r, f, dt) {
 const footSide = () => (saved('foot') || FOOT_DOWN) === 'left' ? -1 : 1
 function tick(dt) {
   const r = me.ride, f = foe.ride; S.t += dt; if (r.foot === 1 || !r.foot) r.side = S.side2 ||= footSide()
-  if (S.mode === 'menu') { if (S.link !== null) { S.link += dt; if (S.want && S.link > .06) { setWheel(S.want); S.want = null } if (S.fresh) { S.fresh--; me.w.root.traverse(o => { if (o.isMesh) o.frustumCulled = !S.fresh }) } if (app.screen === 'scan' && S.link > .95) { app.go2('link'); sound.chime() } if (S.link > 1.75) launch() } if (app.update(dt)) held3.tex.needsUpdate = true }
+  if (S.den) athome(dt)
+  if (S.fresh && S.mode === 'menu' && (S.link !== null || S.den)) { S.fresh--; me.w.root.traverse(o => { if (o.isMesh) o.frustumCulled = !S.fresh }) }   // a new wheel is drawn once while the phone covers it
+  if (S.mode === 'menu') { if (S.link !== null) { S.link += dt; if (S.want && S.link > .06) { setWheel(S.want); S.want = null } if (app.screen === 'scan' && S.link > .95) { app.go2('link'); sound.chime() } if (S.link > 1.75) launch() } if (app.update(dt)) held3.tex.needsUpdate = true }
   if (S.intro < 1) { S.intro = Math.min(1, S.intro + dt / (CALM ? .4 : 2.2)); if (S.intro > .8 && document.body.classList.contains('intro')) mode('') }
-  const hands = S.mode === 'menu' ? 1 : S.intro < 1 ? 1 - smooth(.04, .55, S.intro) : 0, wait = S.intro < .72
+  const hands = S.den && !/shop|ring/.test(S.den.at) ? 0 : S.mode === 'menu' ? 1 : S.intro < 1 ? 1 - smooth(.04, .55, S.intro) : 0, wait = S.intro < .72
   const riding = S.mode === 'ride' || S.mode === 'done', n = Math.max(1, Math.ceil(dt * 120 - 1e-6)), h = dt / n
   let inp = S.force || input.read(dt, r.v); if (S.auto || S.mode === 'done') { me.pilot ||= new Pilot({ skill: .78 }); inp = me.pilot.drive(r, dt, traffic.cars) }
   if ((S.job && S.mode === 'done') || film?.on) inp = { punch: 0, brake: 1, steer: 0 }
@@ -350,9 +369,10 @@ function tick(dt) {
   }
   if (stick && !me.doll) stick.visible = false; if (S.mode === 'ride' && !r.airborne) S.dust = Math.min(1, (S.dust || .15) + dt * r.v * (r.surf === 'road' ? .00012 : r.dig > .1 ? .012 : .005)); me.mesh.dusty.value = me.w.root.userData.dusty.value = S.dust || .15
   if (film?.on) { if (film.step(dt)) film.pose(me.poser.pose); else { document.body.classList.remove('film'); me.mesh.bare(false); me.mesh.at.x = NaN; S.cam.hard = true } }
+  if (S.den) home.step(S.den.at, S.den.t, me.w, me.poser.pose)
   me.mesh.apply(me.poser.pose, dt); foe.poser.update(f, dt); foe.mesh.apply(foe.poser.pose, dt); foe.w.root.position.set(f.x, f.y, f.z); foe.w.root.quaternion.copy(f.wheelQ); foe.w.set(f.spin, f.squash, f.lean < -.1 ? 1 : .1)
   const gone = S.mode === 'menu' || S.solo || !!f.crash || (S.mode === 'ride' && f.dist - r.dist < -14); foe.mesh.group.visible = foe.w.root.visible = !gone
-  if (bag) { bag.visible = S.career && !film?.on; if (S.career) swingBag(bag, me.doll ? null : r, dt); if (S.job) ring.step(dt, S.job.hold || 0) }
+  if (bag) { bag.visible = S.career && !film?.on && !S.den; if (S.career) swingBag(bag, me.doll ? null : r, dt); if (S.job) ring.step(dt, S.job.hold || 0) }
   fx.step(dt); bits.step(dt); shards.step(dt); hud(dt, r, f); hint(dt, r, inp)
 }
 // the phone in the rider's hand, in rider space (metres, forward is -z)
@@ -363,7 +383,7 @@ function hold(k) { const p = me.poser; p.hold = k; if (k) p.wrist.copy(held3.wri
 function carry(r, k) {
   const on = k > .5; held3.root.visible = on; me.mesh.noLeft.value = on ? 1 : 0; if (!on) return
   const o = held3.root; Yq.setFromAxisAngle(UPV, -r.heading); Tq.copy(READ).slerp(DOWN, 1 - k); o.quaternion.copy(Yq).multiply(Tq)
-  o.position.copy(me.poser.reached).applyQuaternion(Yq).sub(wv.copy(held3.wrist).applyQuaternion(o.quaternion)); o.position.x += r.x; o.position.y += r.y; o.position.z += r.z
+  o.position.copy(me.poser.reached).applyQuaternion(Yq).sub(wv.copy(held3.wrist).applyQuaternion(o.quaternion)); o.position.x += r.x; o.position.y += r.y + (S.den ? LOFT : 0); o.position.z += r.z
 }
 let foeIn = { punch: 0, brake: 0, steer: 0 }
 
@@ -406,10 +426,11 @@ function room(c, x, z, me, dt) {
 }
 function look(dt) {
   const c = S.cam, r = me.ride; c.shake = Math.max(0, c.shake - dt * 1.8)
+  if (S.den && !/shop|ring/.test(S.den.at)) return home.look(camera, S.den.at, S.den.t)
   let near = .12; if (film?.on) { if (film.look(camera)) post?.cut(); return }
   if (S.mode === 'menu' || S.intro < 1) { // a little in front of the rider's eyes, the phone fits the window
     const t = performance.now() * .001, flat = low(), d = flat ? .150 : Math.max(.268, .0830 / (.689 * innerWidth / innerHeight)), q = Yq.setFromAxisAngle(UPV, -r.heading), lx = c.lx = damp(c.lx || 0, look2.x, 3, dt), ly = c.ly = damp(c.ly || 0, look2.y, 3, dt)
-    c.p.set(PH.x + lx * .050 + Math.sin(t * .5) * .003, PH.y + Math.sin(TILT) * d - ly * .03 + Math.sin(t * .7) * .002, PH.z + Math.cos(TILT) * d).applyQuaternion(q); c.q ||= V(); c.q.copy(PH); if (flat) { const s = c.slide = damp(c.slide ?? .034, app.screen === 'home' ? .034 : app.screen === 'help' ? 0 : -.026, 6, dt), k = S.mode === 'menu' ? 1 : 0; wv.set(0, -s * Math.cos(TILT) * k, s * Math.sin(TILT) * k); c.q.add(wv); c.p.add(wv.applyQuaternion(q)) } c.q.applyQuaternion(q); for (const v of [c.p, c.q]) { v.x += r.x; v.y += r.y; v.z += r.z }
+    c.p.set(PH.x + lx * .050 + Math.sin(t * .5) * .003, PH.y + Math.sin(TILT) * d - ly * .03 + Math.sin(t * .7) * .002, PH.z + Math.cos(TILT) * d).applyQuaternion(q); c.q ||= V(); c.q.copy(PH); if (flat) { const s = c.slide = damp(c.slide ?? .034, app.screen === 'home' ? .034 : app.screen === 'help' ? 0 : -.026, 6, dt), k = S.mode === 'menu' ? 1 : 0; wv.set(0, -s * Math.cos(TILT) * k, s * Math.sin(TILT) * k); c.q.add(wv); c.p.add(wv.applyQuaternion(q)) } c.q.applyQuaternion(q); for (const v of [c.p, c.q]) { v.x += r.x; v.y += r.y + (S.den ? LOFT : 0); v.z += r.z }
     if (S.mode === 'menu') { camera.near = .03; camera.position.copy(c.p); camera.up.set(0, 1, 0); camera.lookAt(c.q); camera.fov = 38; camera.updateProjectionMatrix(); c.mode = 'menu'; return }
   }
   if (me.doll) {
@@ -462,13 +483,13 @@ const expo = (() => { let t = null; const n = Math.floor(R.LENGTH / 6), hit = (x
   return s => { if (!t) { t = new Float32Array(n); for (let i = 0; i < n; i++) { const f = { ...R.frame(i * 6) }; for (const l of [-3, 3]) t[i] += hit(f.x - f.tz * l, f.y + .3, f.z + f.tx * l) / 2 } }
     let a = 0, w = 0; for (let k = 0; k < 9; k++) { const q = 1 - k / 12; a += t[(((Math.floor(s / 6) + k) % n) + n) % n] * q; w += q } return a / w } })()
 function draw(dt) {
-  const r = me.ride, f = foe.ride, p = me.doll ? me.doll.b[0].p : r; const A = me.doll ? 10 : 24; sun.follow(tmp2.set(p.x + Math.sin(r.heading) * A, p.y, p.z - Math.cos(r.heading) * A)); const bake = sun.F.shadow.needsUpdate; flora.cull(camera.position, bake ? 1e6 : TIER.reach, r.heading); flora.see(camera, sun, bake)   // the big shadow map is drawn once and needs every tree
+  const r = me.ride, f = foe.ride, p = me.doll ? me.doll.b[0].p : r; const A = me.doll ? 10 : 24; sun.follow(tmp2.set(p.x + Math.sin(r.heading) * A, p.y + (S.den ? LOFT : 0), p.z - Math.cos(r.heading) * A)); const bake = sun.F.shadow.needsUpdate; flora.cull(camera.position, bake ? 1e6 : TIER.reach, r.heading); flora.see(camera, sun, bake)   // the big shadow map is drawn once and needs every tree
   sky.dome.position.copy(camera.position)
   const vel = (q, h, r = .72) => ({ x: q.x, y: q.y, z: q.z, r, h, vx: Math.sin(q.heading) * q.v, vy: q.vy || 0, vz: -Math.cos(q.heading) * q.v }); mv.length = 0
   if (me.doll) { const b = me.doll.b[0]; mv.push({ x: b.p.x, y: Math.max(b.p.y - .9, R.height(b.p.x, b.p.z)), z: b.p.z, r: 1.15, h: 1.2, vx: b.v.x, vy: b.v.y, vz: b.v.z }); const w = me.doll.wheel; mv.push({ x: w.p.x, y: Math.max(w.p.y - .3, R.height(w.p.x, w.p.z)), z: w.p.z, r: .42, h: .3, vx: w.v.x, vy: w.v.y, vz: w.v.z }) } else mv.push(vel(r, 1.6, .98)); mv.push(vel(f, 1.7)); for (const c of [...traffic.cars].sort((a, b) => Math.hypot(a.x - r.x, a.z - r.z) - Math.hypot(b.x - r.x, b.z - r.z)).slice(0, 3)) mv.push({ x: c.x, y: c.y, z: c.z, r: 2.5, h: .5, vx: c.vx, vy: 0, vz: c.vz }); if (S.slow !== 1) for (const m of mv) { m.vx *= S.slow; m.vy *= S.slow; m.vz *= S.slow }
-  post.dof.value = S.mode === 'menu' ? 1 : 1 - smooth(0, .35, S.intro)   // soft hills behind the phone; a ride is sharp, or the softness undoes the blur of speed
+  post.dof.value = S.den ? home.lens.dof : S.mode === 'menu' ? 1 : 1 - smooth(0, .35, S.intro)   // soft hills behind the phone; a ride is sharp, or the softness undoes the blur of speed
   { const d = me.doll, w = d ? d.wheel.p : r; traffic.cars.slice(0, 7).forEach((c, i) => { const on = c.o.visible ? 1 : 0; shades.set(i, c.x, c.z, c.h, c.hw - .04, c.hl - .12, c.hh * .9 * on, .92 * on) }); shades.set(7, w.x, w.z, r.heading, .04, .13, 0, d ? .35 : r.airborne ? .2 : .6); shades.set(8, f.x, f.z, f.heading, .2, .2, 1.7, foe.mesh.group.visible ? .45 : 0); d ? shades.set(9, d.b[0].p.x, d.b[0].p.z, 0, .25, .25, 0, .5) : shades.b[9].set(.1, .1, 0, 0)
-    const lit = expo(r.s), ev = .55 * (1 - lit) - .22 * post.sun.value.z * lit, to = R.WINTER ? 1.35 : .95 * 2 ** ev * (film?.on ? 1.3 : 1); post.expo.value = S.mode === 'menu' || S.clock < .1 ? to : damp(post.expo.value, to, to > post.expo.value ? 1.1 : 2.2, dt) }   // the lens opens slowly in the shade of a hill and closes quicker into the sun
+    const lit = expo(r.s), ev = .55 * (1 - lit) - .22 * post.sun.value.z * lit, to = R.WINTER ? 1.35 : .95 * 2 ** ev * (film?.on ? 1.3 : 1); post.expo.value = S.den ? home.lens.expo : S.mode === 'menu' || S.clock < .1 ? to : damp(post.expo.value, to, to > post.expo.value ? 1.1 : 2.2, dt) }   // the lens opens slowly in the shade of a hill and closes quicker into the sun
   post.hurt.value = damp(post.hurt.value, S.mode === 'crash' ? 1 : 0, 3, dt); { // speed: a longer shutter, and edges that stream away from where the road goes
     const v = S.mode === 'menu' || S.intro < 1 || me.doll || CALM ? 0 : r.v, d = 24 + v * 1.2, q = R.frame(r.s + d), m = tmp2.set(q.x - q.tz * r.lat, q.y + 1, q.z + q.tx * r.lat).project(camera); if (Math.abs(m.z) < 1) { post.eye.value.x = damp(post.eye.value.x, clamp(m.x * .5 + .5, .15, .85), 4, dt); post.eye.value.y = damp(post.eye.value.y, clamp(.5 - m.y * .5, .25, .7), 4, dt) }
     const e = camera.matrixWorld.elements, ahead = smooth(.84, .95, -(e[8] * Math.sin(r.heading) - e[10] * Math.cos(r.heading)) / (Math.hypot(e[8], e[10]) || 1));   // only while the camera looks where you go: seen from the side the world runs across, and lines from the middle would be wrong
@@ -488,5 +509,5 @@ function loop(t) {
 }
 
 /** hooks for tools/ride-test.mjs and for screenshots */
-window.game = { clearing, S, input, sound, voice, under, me, foe, get traffic() { return traffic }, get flora() { return flora }, get tour() { return tour }, R, start, again, toMenu, pause, setWheel, camera, frame, tick, look, draw, renderer, get post() { return post }, get app() { return app }, get board() { return board }, get phone() { return held3 }, get film() { return film }, serve, onScreen, run(sec, inp, dt = 1 / 60) { S.force = inp || null; for (let t = 0; t < sec; t += dt) { tick(dt * S.slow); look(dt) } S.force = null }, async shot(n = 2) { for (let i = 0; i < n; i++) { await new Promise(requestAnimationFrame); frame(1 / 60) } await renderer.backend.device?.queue.onSubmittedWorkDone() } }
+window.game = { clearing, S, input, sound, voice, under, me, foe, get traffic() { return traffic }, get flora() { return flora }, get tour() { return tour }, R, start, again, toMenu, pause, setWheel, camera, frame, tick, look, draw, renderer, get post() { return post }, get app() { return app }, get board() { return board }, get phone() { return held3 }, get film() { return film }, get home() { return home }, den, serve, onScreen, run(sec, inp, dt = 1 / 60) { S.force = inp || null; for (let t = 0; t < sec; t += dt) { tick(dt * S.slow); look(dt) } S.force = null }, async shot(n = 2) { for (let i = 0; i < n; i++) { await new Promise(requestAnimationFrame); frame(1 / 60) } await renderer.backend.device?.queue.onSubmittedWorkDone() } }
 boot().catch(e => { if (!(e instanceof Event) && plainer(String(e?.message || e))) return; fail(e instanceof Event ? Error('A file did not arrive. Tap to try again') : e); $('load').onclick = () => location.reload() })

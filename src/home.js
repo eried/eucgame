@@ -1,0 +1,106 @@
+// At home, before the first day: a photographed living room all round the phone, with a bike and a Onewheel standing in it. It floats high above the track, so nothing of the street shows.
+// The room is one picture (tools/bake-room.mjs), taken 1.5 m above the carpet. What stands in it is built here, lit by that same picture.
+import * as THREE from 'three/webgpu'
+import { positionLocal, positionGeometry as pg, texture, vec2, vec3, atan, asin, normalize, uniform, uv, length, smoothstep, mx_noise_float, float, mix, attribute, sin, cos, fract, abs } from 'three/tsl'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { smooth, lerp, clamp } from './util.js'
+import { put, wristOf } from './hands.js'
+import { SUN } from './sky.js'
+import { raise } from './rider.js'
+
+const V = (x, y, z) => new THREE.Vector3(x, y, z), plain = g => { const q = g.index ? g.toNonIndexed() : g; q.deleteAttribute('uv'); return q }
+export const UP = 300, EYE = 1.5
+/** light that is added to the picture; the fourth channel, which post.js reads, stays as it was */
+const GLOW = { transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }
+const VIEW = .538      // the part of the picture you look at, 0 to 1 from its left edge
+/** a place on the carpet: at this part of the picture, d metres away. Local space, you look to -z */
+const spot = (u, d) => { const a = (u - VIEW) * Math.PI * 2; return V(Math.sin(a) * d, 0, -Math.cos(a) * d) }
+
+/** the light of the room for the things in it: the picture, tiny, with its lamps and windows as bright as they were */
+function glow(img) {
+  const w = 128, h = 64, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, w, h); const p = g.getImageData(0, 0, w, h).data, out = new Float32Array(w * h * 4)
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4, o = ((h - 1 - y) * w + x) * 4; for (let k = 0; k < 3; k++) { const v = Math.min(.97, (p[i + k] / 255) ** 2.2); out[o + k] = v / (1 - v) } out[o + 3] = 1 }
+  const t = new THREE.DataTexture(out, w, h, THREE.RGBAFormat, THREE.FloatType); t.mapping = THREE.EquirectangularReflectionMapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.colorSpace = THREE.LinearSRGBColorSpace; t.needsUpdate = true; return t
+}
+
+export class Home {
+  constructor(scene, pic) {
+    this.root = new THREE.Group(); this.root.visible = false; scene.add(this.root); this.dim = uniform(1); this.env = glow(pic.image); this.mats = []
+    pic.wrapS = THREE.RepeatWrapping; pic.generateMipmaps = false; pic.minFilter = THREE.LinearFilter; pic.colorSpace = THREE.NoColorSpace; pic.needsUpdate = true
+    const m = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, fog: false }), d = normalize(positionLocal), c = texture(pic, vec2(atan(d.x, d.z.negate()).div(Math.PI * 2).add(VIEW), asin(d.y).div(Math.PI).add(.5))).rgb.pow(2.2); m.colorNode = c.div(float(1).sub(c.min(.62))).mul(this.dim)
+    const room = new THREE.Mesh(new THREE.SphereGeometry(7, 48, 32), m); room.position.y = EYE; room.renderOrder = -4; room.frustumCulled = false; this.ball = room; this.root.add(room)
+    this.stuff = new THREE.Group(); this.root.add(this.stuff); this.bike(); this.board(); this.parcel(); this.wonder(); this.lens = { expo: 1.12, dof: .42 }
+  }
+  /** a paint of this room */
+  mat(color, roughness, metalness = 0, o = {}) { const m = new THREE.MeshStandardNodeMaterial({ color, roughness, metalness, fog: false, ...o }); m.envMap = this.env; this.mats.push(m); return m }
+  put(o, geos, m) { const q = new THREE.Mesh(mergeGeometries(geos.map(plain)), m); q.castShadow = q.receiveShadow = true; o.add(q); return q }
+  /** the soft dark under a thing: w wide, l long */
+  shade(o, w, l, k = .62, x = 0, z = 0) { const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false }); m.colorNode = vec3(.018, .014, .010); m.opacityNode = smoothstep(.5, .06, length(uv().sub(.5))).pow(1.5).mul(k); const q = new THREE.Mesh(new THREE.PlaneGeometry(w, l).rotateX(-Math.PI / 2).translate(x, .004, z), m); o.add(q) }
+  /** a town bike on its stand, front to -x */
+  bike() {
+    const o = new THREE.Group(), R = .335, A = V(-.53, R, 0), Bk = V(.52, R, 0), BB = V(.09, .285, 0), seat = V(.235, .80, 0), head = V(-.335, .82, 0), low = V(-.375, .70, 0), bar = V(-.30, 1.02, 0)
+    const tube = (r, ...p) => new THREE.TubeGeometry(p.length > 2 ? new THREE.CatmullRomCurve3(p) : new THREE.LineCurve3(...p), p.length > 2 ? 28 : 1, r, 12), tor = (r, t, c) => new THREE.TorusGeometry(r, t, 12, 72).translate(c.x, c.y, c.z), cyl = (r, l, c) => new THREE.CylinderGeometry(r, r, l, 20).rotateX(Math.PI / 2).translate(c.x, c.y, c.z)
+    const paint = this.mat(0x2b5f6e, .30, .15), rubber = this.mat(0x141414, .85), steel = this.mat(0xb9bdc0, .38, .9), skin = this.mat(0x6a3c1f, .55), dark = this.mat(0x1c1d1f, .5, .3)
+    this.put(o, [tube(.0165, low, BB), tube(.015, head, V(.20, .705, 0)), tube(.0155, BB, seat), tube(.018, V(-.325, .86, 0), V(-.39, .655, 0)), ...[-1, 1].flatMap(s => [tube(.0085, V(.10, .285, s * .02), V(.52, R, s * .062)), tube(.0075, V(.225, .75, s * .012), V(.52, R, s * .062)), tube(.0105, V(-.39, .66, s * .035), V(-.43, .54, s * .052), A.clone().add(V(0, 0, s * .055)))])], paint)
+    this.put(o, [A, Bk].flatMap(c => [tor(R - .014, .0155, c)]), rubber); this.put(o, [A, Bk].flatMap(c => [tor(R - .036, .008, c), cyl(.022, .07, c), ...Array.from({ length: 28 }, (_, i) => { const a = i / 28 * 6.283, s = i % 2 ? .022 : -.022, k = a + (i % 4 < 2 ? .5 : -.5); return tube(.0011, V(c.x + Math.cos(k) * .02, c.y + Math.sin(k) * .02, s), V(c.x + Math.cos(a) * (R - .038), c.y + Math.sin(a) * (R - .038), 0)) })]), steel)
+    this.put(o, [tube(.0105, seat, V(.262, .92, 0)), tube(.011, V(-.325, .85, 0), bar), tube(.0105, V(-.16, 1.035, .30), V(-.24, 1.05, .27), V(-.315, 1.035, .14), V(-.325, 1.02, 0), V(-.315, 1.035, -.14), V(-.24, 1.05, -.27), V(-.16, 1.035, -.30)), tor(.088, .003, V(.09, .285, .045)), cyl(.03, .06, BB), new THREE.BoxGeometry(.018, .17, .012).rotateZ(.5).translate(.05, .215, .062), new THREE.BoxGeometry(.018, .17, .012).rotateZ(.5).translate(.13, .355, -.062), tube(.007, V(.12, .27, -.04), V(.20, .015, -.15))], steel)
+    for (const c of [A, Bk]) this.put(o, [new THREE.TorusGeometry(R + .018, .010, 8, 40, c === A ? 2.0 : 2.5).scale(1, 1, 2.6).rotateZ(c === A ? .75 : .15).translate(c.x, c.y, 0)], paint)
+    this.put(o, [new THREE.SphereGeometry(1, 24, 14).scale(.135, .032, .085).translate(.285, .945, 0), new THREE.SphereGeometry(1, 18, 10).scale(.09, .026, .03).translate(.17, .945, 0), ...[-1, 1].map(s => tube(.0155, V(-.225, 1.049, s * .275), V(-.145, 1.032, s * .305)))], skin)
+    this.put(o, [new THREE.BoxGeometry(.09, .018, .085).translate(.012, .14, .115), new THREE.BoxGeometry(.09, .018, .085).translate(.168, .43, -.115), tor(.084, .0055, V(.09, .285, .045)), new THREE.SphereGeometry(.045, 16, 12).scale(1.1, 1, 1).translate(-.41, .86, 0)], dark)
+    const wire = []; for (let i = 0; i <= 9; i++) { const x = -.42 - i * .034; wire.push(tube(.0018, V(x, .985, -.165), V(x + .02, .775, -.13), V(x + .02, .775, .13), V(x, .985, .165))) } for (let i = 0; i < 6; i++) { const y = .80 + i * .037, k = .13 + i * .007; wire.push(tube(.0018, V(-.41, y, -k), V(-.715, y, -k)), tube(.0018, V(-.41, y, k), V(-.715, y, k)), tube(.0018, V(-.41, y, -k), V(-.41, y, k)), tube(.0018, V(-.715, y, -k), V(-.715, y, k))) } this.put(o, wire, dark)
+    this.shade(o, .75, 2.1, .85); o.children.at(-1).rotation.y = Math.PI / 2; const p = spot(.478, 2.3); o.position.copy(p); o.rotation.set(0, .30, 0); this.stuff.add(o); this.velo = o
+  }
+  /** a Onewheel, resting on its tail as they do */
+  board() {
+    const o = new THREE.Group(), b = new THREE.Group(), R = .143, black = this.mat(0x17181a, .55, .1), rubber = this.mat(0x26272a, .78), grip = this.mat(0x1f2022, .97), alu = this.mat(0x8d9296, .32, .9)
+    const pts = []; for (let i = 0; i <= 72; i++) { const y = (i / 72 * 2 - 1) * .080, e = Math.abs(y) / .080, cut = [.016, .044].some(g => Math.abs(Math.abs(y) - g) < .0021) ? .0045 : 0; pts.push(new THREE.Vector2(.075 + (R - .075) * (1 - e ** 7) ** .42 - .004 * e * e - (e < .9 ? cut : 0), y)) } this.put(b, [new THREE.LatheGeometry(pts, 72).rotateZ(Math.PI / 2)], rubber); this.put(b, [new THREE.CylinderGeometry(.074, .074, .150, 40).rotateZ(Math.PI / 2)], alu)
+    this.put(b, [-1, 1].map(s => new RoundedBoxGeometry(.017, .046, .70, 3, .006).translate(s * .1115, -.012, 0)), alu); this.put(b, [-1, 1].flatMap(s => [new RoundedBoxGeometry(.216, .052, .205, 3, .012).translate(0, -.014, s * .258), new RoundedBoxGeometry(.244, .042, .10, 3, .016).rotateX(s * -.42).translate(0, .004, s * .385)]), black)
+    this.put(b, [-1, 1].map(s => new RoundedBoxGeometry(.226, .008, .215, 2, .003).translate(0, .018, s * .252)), grip); const lamp = new THREE.MeshBasicNodeMaterial({ fog: false }); lamp.colorNode = vec3(2.4, 2.5, 2.7); this.put(b, [new THREE.BoxGeometry(.13, .006, .004).rotateX(-.42).translate(0, .010, -.4345)], lamp)
+    b.position.y = R; b.rotation.x = -.30; o.add(b); this.shade(o, .75, 1.25, .95); o.position.copy(spot(.584, 2.2)); o.rotation.y = -.72; this.stuff.add(o); this.one = o
+  }
+  /** the parcel: a carton the size of the wheel, its flaps opened by two hands, and a golden light inside */
+  parcel() {
+    this.limbs = new THREE.Group(); this.root.add(this.limbs); const o = this.box = new THREE.Group(), T = .006, card = this.mat(0xb98a57, .92), flute = pg.x.add(pg.z).mul(420); card.side = THREE.DoubleSide; card.colorNode = vec3(.46, .285, .145).mul(mx_noise_float(pg.mul(vec3(60, 9, 60))).mul(.10).add(1)).mul(sin(flute).mul(.03).add(1))
+    const wall = (w, h, x, y, z, r) => new THREE.BoxGeometry(w, h, T).rotateY(r).translate(x, y, z); this.put(o, [wall(1, 1, 0, .5, .5, 0), wall(1, 1, 0, .5, -.5, 0), wall(1, 1, .5, .5, 0, Math.PI / 2), wall(1, 1, -.5, .5, 0, Math.PI / 2)], card)
+    this.put(o, [new THREE.BoxGeometry(1, T, .22).rotateX(1.0).translate(0, .905, .565), new THREE.BoxGeometry(1, T, .22).rotateX(-1.0).translate(0, .905, -.565)], card)
+    this.flaps = [-1, 1].map(s => { const g = new THREE.Group(), q = this.put(g, [new THREE.BoxGeometry(.5, T, 1).translate(-s * .25, 0, 0)], card), tape = new THREE.MeshStandardNodeMaterial({ color: 0xd8c9a8, roughness: .35, fog: false }); tape.envMap = this.env; this.mats.push(tape); this.put(g, [new THREE.BoxGeometry(.05, T * 1.3, 1.002).translate(-s * .472, 0, 0)], tape); q.receiveShadow = true; g.position.set(s * .5, 1, 0); o.add(g); return g })
+    const c = document.createElement('canvas'); c.width = 512; c.height = 512; { const g = c.getContext('2d'); g.fillStyle = '#17120c'; g.textAlign = 'center'; g.font = '800 82px Title, Roboto, sans-serif'; g.fillText('VOLTRIDE', 256, 330); g.lineWidth = 14; g.strokeStyle = '#17120c'; for (const x of [90, 160]) { g.beginPath(); g.moveTo(x, 190); g.lineTo(x, 90); g.moveTo(x - 26, 122); g.lineTo(x, 88); g.lineTo(x + 26, 122); g.stroke() } g.font = '500 34px Roboto, sans-serif'; g.fillText('This side up', 340, 150) }
+    const print = new THREE.CanvasTexture(c), ink = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, roughness: .9, fog: false }); ink.colorNode = vec3(.03, .022, .015); ink.opacityNode = texture(print, uv()).a.mul(.85); for (const [x, z, r] of [[0, .506, 0], [.506, 0, Math.PI / 2], [-.506, 0, -Math.PI / 2]]) { const q = new THREE.Mesh(new THREE.PlaneGeometry(.9, .9).rotateY(r).translate(x, .5, z), ink); o.add(q) }
+    this.gold = uniform(0); const light = new THREE.MeshBasicNodeMaterial({ fog: false }); light.colorNode = vec3(1, .68, .25).mul(smoothstep(.75, 0, length(pg.xz)).mul(9).add(1)).mul(this.gold); o.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, .30, 0), light))
+    const beam = this.beam = new THREE.MeshBasicNodeMaterial(GLOW); beam.colorNode = vec3(1, .72, .34).mul(smoothstep(.5, .12, abs(uv().x.sub(.5))).mul(smoothstep(1, .05, uv().y)).mul(this.gold).mul(.30)); for (const r of [0, 1.05, 2.1]) o.add(new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.7).translate(0, 1.55, 0).rotateY(r), beam))
+    const cloth = this.mat(0x15171b, .95); this.arms = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.CylinderGeometry(.062, .046, .56, 20, 1, true), cloth); m.castShadow = true; this.limbs.add(m); return m }); this.shade(o, 1.9, 1.7, .9); o.visible = false; this.root.add(o)
+  }
+  /** beams of light behind the rider, and sparks that float up */
+  wonder() {
+    const o = this.wow = new THREE.Group(); this.time = uniform(0); this.shine = uniform(0); const p = uv().sub(.5).mul(2), r = length(p), a = atan(p.y, p.x), T = this.time
+    const fan = (n, v, w) => smoothstep(w, 1, sin(a.mul(n).add(T.mul(v))).mul(.5).add(.5)), m = new THREE.MeshBasicNodeMaterial(GLOW), rays = fan(9, .55, .35).mul(.55).add(fan(14, -.38, .45).mul(.40)).add(fan(5, .21, .2).mul(.35))
+    m.colorNode = mix(vec3(1, .86, .56), vec3(1, .52, .16), smoothstep(.05, .8, r)).mul(rays.mul(smoothstep(1, .12, r)).mul(smoothstep(.02, .22, r)).add(smoothstep(.55, 0, r).pow(2).mul(1.3)).mul(this.shine)); const q = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 6.4), m); q.position.set(0, 2.05, -.55); o.add(q)
+    const n = 60, geos = Array.from({ length: n }, (_, i) => { const g = new THREE.PlaneGeometry(1, 1), s = new Float32Array(16), R = k => (Math.sin(i * 127.1 + k * 311.7) * 43758.5453 % 1 + 1) % 1; for (let j = 0; j < 4; j++) s.set([R(1), R(2), R(3), R(4)], j * 4); g.setAttribute('seed', new THREE.BufferAttribute(s, 4)); return g }), dots = new THREE.MeshBasicNodeMaterial(GLOW), S = attribute('seed', 'vec4'), life = fract(S.w.add(T.mul(S.z.mul(.16).add(.14))))
+    dots.positionNode = pg.mul(S.z.mul(.022).add(.010)).add(vec3(S.x.sub(.5).mul(2.6).add(sin(T.mul(1.3).add(S.w.mul(30))).mul(.06)), life.mul(2.6).add(.2), S.y.sub(.35).mul(1.1))); dots.colorNode = vec3(1, .80, .42).mul(2.2).mul(smoothstep(.5, .05, length(uv().sub(.5))).mul(sin(life.mul(Math.PI))).mul(sin(T.mul(7).add(S.w.mul(60))).mul(.35).add(.65)).mul(this.shine)); const d = new THREE.Mesh(mergeGeometries(geos), dots); d.frustumCulled = false; o.add(d)
+    o.position.set(0, 0, -2.25); o.visible = false; this.root.add(o)
+  }
+  /** the detailed hands of the food scene help here too */
+  wear(hands) { this.hands = hands }
+  /** at: 'look' round the room, 'shop' and 'ring' with the phone, 'box', 'wow' */
+  stage(at, back) { this.box.visible = this.limbs.visible = at === 'box'; this.wow.visible = at === 'wow'; this.stuff.visible = at !== 'wow'; this.ball.rotation.y = at === 'wow' ? (.815 - VIEW) * Math.PI * 2 : 0; if (at === 'wow') { this.root.rotation.y = Math.atan2(SUN.x, SUN.z); this.root.updateMatrixWorld(true) } this.dim.value = 1; this.lens.dof = at === 'look' ? .16 : at === 'box' ? .2 : at === 'wow' ? 0 : .42; this.lens.expo = 1.12; if (this.hands) (at === 'box' ? this.root : back).add(this.hands.root) }
+  /** the wheel w goes to a place in the room */
+  set(w, p, yaw = 0) { w.root.position.copy(p); this.root.localToWorld(w.root.position); w.root.quaternion.setFromAxisAngle(V(0, 1, 0), yaw).premultiply(this.root.quaternion); w.set(0, 0, 0) }
+  /** the moving things of a short scene. P: the rider's pose */
+  step(at, t, w, P) {
+    if (at === 'box') { const z = w.spec.size, W = .36, H = z.height + .07, D = z.length + .10, a = lerp(1.38, 2.45, smooth(0, .8, t)), at0 = V(0, 0, -.98); this.box.scale.set(W, H, D); this.box.position.copy(at0); this.flaps[0].rotation.z = a; this.flaps[1].rotation.z = -a; this.flaps.forEach(f => f.scale.set(1, 1, 1)); this.gold.value = smooth(.15, .95, t); this.set(w, V(0, .02, at0.z)); this.lens.expo = 1.12 + 5 * smooth(.72, 1.05, t) ** 2
+      const u = .70, edge = V(-W / 2 + Math.cos(a) * W / 2 * u + Math.sin(a) * .006, H + Math.sin(a) * W / 2 * u - Math.cos(a) * .006, at0.z + D * .10), hand = put('flat', [.04, .42, -.90], [-1, 0, 0], [.040, -.130, .010], V(0, 0, 0)), q = new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), a - Math.PI / 2), el = V(-.25, .98, .06); hand.q.premultiply(q); hand.p.applyQuaternion(q).add(edge); const wr = wristOf(hand), way = el.clone().sub(wr).normalize()
+      for (const i of [0, 1]) { this.hands.set(i, hand, el, t); const m = this.arms[i]; m.position.copy(wr).addScaledVector(way, .345); m.quaternion.setFromUnitVectors(V(0, 1, 0), way); if (i) { m.position.x *= -1; m.quaternion.y *= -1; m.quaternion.z *= -1 } } }
+    if (at === 'wow') { const k = 1 - Math.exp(-7 * t) * Math.cos(9 * t), y = lerp(1.35, 1.965, k) + Math.sin(t * 2.4) * .004, half = w.spec.size.length / 2, x = half - .015, o = this.wow.position; this.time.value = t; this.shine.value = smooth(0, .5, t) * .85; this.dim.value = lerp(1, .20, smooth(0, .5, t)); this.lens.expo = lerp(5, 1.25, smooth(0, .38, t))
+      raise(P, { R: V(x, y, -.05), L: V(-x, y, -.05), k: clamp(k), t }); const turn = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), Math.PI), Q = this.root.quaternion; for (let i = 0; i < P.p.length; i++) { P.p[i].applyQuaternion(turn).add(o); this.root.localToWorld(P.p[i]); P.q[i].premultiply(turn).premultiply(Q) } this.set(w, V(o.x, y - w.spec.tire.radius * .62, o.z + .05), Math.PI / 2 + .22 * Math.sin(t * .9 + .6)) }
+  }
+  look(cam, at, t) {
+    const tall = smooth(1.15, .65, cam.aspect); let p, a, f; if (at === 'look') { const u = smooth(.1, 2.7, t); p = V(-.10 + .2 * u, EYE - .02, .12 - .10 * u); a = spot(lerp(.488, .574, u), 2.2); a.y = lerp(.72, .42, u); f = lerp(38, 46, tall) } else if (at === 'box') { p = V(.03, 1.46 - .05 * t, -.24 - .05 * t); a = V(0, .44, -1.0); f = lerp(46, 58, tall) } else { const u = 1 - Math.exp(-t * .5); p = V(.30 - .34 * u, .98 + .10 * u, .32 - .28 * u); a = V(0, 1.56, -2.25); f = lerp(38, 43, tall) }
+    cam.position.copy(this.root.localToWorld(p)); cam.up.set(0, 1, 0); cam.lookAt(this.root.localToWorld(a)); cam.fov = f; cam.near = .03; cam.updateProjectionMatrix()
+  }
+  /** everything in sight once, while loading */
+  warm(on, r) { if (on) this.show(r); else this.hide(); this.box.visible = this.limbs.visible = this.wow.visible = on }
+  /** at: the rider on the track, who stands below */
+  show(r) { this.root.position.set(r.x, r.y + UP, r.z); this.root.rotation.y = -r.heading; this.root.updateMatrixWorld(true); for (const m of this.mats) m.envMapRotation.set(0, r.heading - (VIEW - .5) * Math.PI * 2, 0); this.root.visible = true }
+  hide() { this.root.visible = false }
+}

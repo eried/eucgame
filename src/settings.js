@@ -29,4 +29,4 @@ export const WHEELFILM = { from: 10, often: .65, speed: .28, hold: 3 }
 export const FOOT_DOWN = 'right'
 
 /** The short scene when food goes into the bag or comes out: 'above' (one look down into the bag), 'cuts' (quick pictures from different sides), 'inside' (the camera lies in the bag), or false: none */
-export const HANDOVER = 'cuts'
+export const HANDOVER = 'short'

@@ -9,27 +9,33 @@ export const FOOD = {
 }
 export const COMPANY = { name: 'Wolt', color: '#00a5d6', ink: '#ffffff' }
 /** base and perKm: the fixed part. tip: at most. pace: metres a second a customer finds normal, stop: seconds for each stop. fall: how much of the food one fall costs */
-export const PAY = { base: 9, perKm: 6, tip: 8, pace: 8.6, stop: 18, fall: .35 }
-export const WHEEL = 'mten'      // the company lends you a small one
+export const PAY = { base: 32, perKm: 18, tip: 20, pace: 8.6, stop: 18, fall: .35 }
+/** the shop: zloty, made up. START is what you have on the first day: enough for one of the two slow ones */
+export const START = 900, PRICE = { onec: 590, one: 890, mten: 1490, s22: 2900, v14: 3600, aeon: 3900, extreme: 4400, lynx: 5200, blitz: 5600, apex: 5900, panther: 6200, sherman: 6800, p6: 7900, oryx: 8900 }
+/** the courier with a new wheel, or null: not enough money */
+export const buy = (c, id) => c.own.includes(id) ? { ...c, wheel: id } : c.money < PRICE[id] ? null : { ...c, money: round(c.money - PRICE[id]), own: [...c.own, id], wheel: id }
+/** metres a second a customer may expect from a wheel with this top speed (m/s) */
+export const paceOf = top => Math.min(PAY.pace, top * .9)
 const KEEP = 20, round = x => Math.round(x * 100) / 100
 
 /** metres from a to b in the direction you ride */
 export const ahead = (a, b, n) => ((b - a) % n + n) % n
-export const fresh = () => ({ money: 0, done: 0, at: 60, stars: [], best: 0 })
+export const fresh = () => ({ money: START, done: 0, at: 60, stars: [], best: 0, wheel: null, own: [] })
 export const rating = c => c.stars.length ? c.stars.reduce((a, b) => a + b, 0) / c.stars.length : 5
 
-/** up to three orders for a courier at c.at: from three different places that lie ahead, near ones first. The same courier at the same place gets the same offers */
-export function offers(c, eats, doors, n, many = 3) {
+/** up to three orders for a courier at c.at: from three different places that lie ahead, near ones first. The same courier at the same place gets the same offers. With a slow wheel (pace) the ways are short */
+export function offers(c, eats, doors, n, pace = PAY.pace, many = 3) {
   const r = rng(977 + c.done * 131 + Math.round(c.at)), out = [], near = eats.map(e => ({ e, d: ahead(c.at, e.s, n) })).filter(o => o.d > 70 && o.d < n * .45).sort((a, b) => a.d - b.d), names = new Set()
+  const seen = new Set(), rare = f => f.filter(k => !seen.has(k))
   for (const { e, d } of near) {
-    if (out.length >= many) break; if (names.has(e.name)) continue; const to = doors.filter(q => { const k = ahead(e.s, q.s, n); return k > 260 && k < 1500 }); if (!to.length) continue
-    names.add(e.name); const food = e.food[r() * e.food.length | 0], door = to[r() * to.length | 0]; out.push(order(food, e, door, d, ahead(e.s, door.s, n)))
+    if (out.length >= many) break; if (names.has(e.name)) continue; const to = doors.filter(q => { const k = ahead(e.s, q.s, n); return k > 200 && k < Math.max(420, 1500 * (pace / PAY.pace) ** 1.6) }); if (!to.length) continue
+    names.add(e.name); const some = rare(e.food); if (!some.length && near.filter(o => !names.has(o.e.name) && rare(o.e.food).length).length >= many - out.length) continue; const pick = some.length ? some : e.food, food = pick[r() * pick.length | 0], door = to[r() * to.length | 0]; seen.add(food); out.push(order(food, e, door, d, ahead(e.s, door.s, n), pace))
   }
   return out
 }
 /** pick: metres to the shop, trip: from there to the door */
-export function order(food, from, to, pick, trip) {
-  const m = pick + trip, bulk = FOOD[food].kg > 3 ? 4 : 0; return { food, from, to, pick, trip, fixed: round(PAY.base + PAY.perKm * m / 1000 + bulk), secs: Math.round((m / PAY.pace + 2 * PAY.stop) / 5) * 5 }
+export function order(food, from, to, pick, trip, pace = PAY.pace) {
+  const m = pick + trip, bulk = FOOD[food].kg > 3 ? 12 : 0; return { food, from, to, pick, trip, fixed: round(PAY.base + PAY.perKm * m / 1000 + bulk), secs: Math.round((m / pace + 2 * PAY.stop) / 5) * 5 }
 }
 /** what is left of the food, 0 to 1 */
 export const condition = falls => clamp(1 - PAY.fall * falls)

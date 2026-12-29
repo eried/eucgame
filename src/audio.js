@@ -138,6 +138,27 @@ export class Sound {
   }
   /** the music fades out. k: only if it is this one */
   still(k) { const q = this.song; if (k && q?.k !== k && this.due?.k !== k) return; this.song = this.due = null; if (q) { const t = this.c.currentTime; const f = k ? .5 : .12; q.g.gain.setTargetAtTime(0, t, f); q.s.stop(t + f * 5) } }
+  /** one note: partials [times, loudness, seconds], struck at t */
+  note(f, t, loud, parts, to = this.out) { const c = this.c; for (const [k, l, d] of parts) { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = f * k; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(loud * l, t + .004); g.gain.exponentialRampToValueAtTime(1e-4, t + d); o.connect(g).connect(to); o.start(t); o.stop(t + d + .02) } }
+  /** inside a house you hear nothing of the street */
+  inside(on) { if (this.c && on !== !!this.shut) { this.shut = on; for (const k in this.mix) if (!/ui|hit|echo/.test(k)) this.mix[k].gain.setTargetAtTime(on ? 0 : dB(MIX[k]), this.c.currentTime, on ? .05 : .4) } }
+  /** the clock in the living room. n: which second; tick and tock differ. Wood, then the wall across the room */
+  tock(n) {
+    const c = this.c; if (!c) return; const t = c.currentTime + .01, odd = n % 2; if (!this.wood) { const b = this.wood = c.createBuffer(1, c.sampleRate * .05 | 0, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / c.sampleRate / .0045) }
+    for (const [at, l] of [[0, 1], [.019, .30], [.043, .17], [.071, .08]]) { const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = this.wood; f.type = 'bandpass'; f.frequency.value = odd ? 1450 : 1950; f.Q.value = 2.2; g.gain.value = .85 * l; p.pan.value = .55 - at * 9; s.connect(f).connect(g).connect(p).connect(this.out); s.start(t + at) }
+    this.note(odd ? 172 : 205, t, .11, [[1, 1, .10], [2.6, .4, .05]])
+  }
+  /** it strikes, once, far down in its case */
+  gong() { if (this.c) this.note(155.6, this.c.currentTime + .02, .10, [[1, 1, 4.5], [2.01, .55, 3.2], [2.76, .5, 2.4], [5.4, .22, .9], [8.9, .08, .35]]) }
+  /** the bell at the door */
+  bell() { if (this.c) { const t = this.c.currentTime + .02, P = [[1, 1, 1.5], [2, .35, .9], [3.01, .28, .6], [4.17, .16, .35], [6.8, .06, .15]]; this.note(659.3, t, .20, P); this.note(523.3, t + .52, .22, P) } }
+  /** a small triumph, our own: a run on a harp, three chords of brass, bells on top */
+  fanfare() {
+    const c = this.c; if (!c) return; const t = c.currentTime + .03, bus = c.createGain(), f = c.createBiquadFilter(), hz = n => 440 * 2 ** ((n - 69) / 12); bus.gain.value = .9; bus.connect(this.out); f.type = 'lowpass'; f.Q.value = .6; f.connect(bus); f.frequency.setValueAtTime(700, t); f.frequency.linearRampToValueAtTime(3400, t + 1.05); f.frequency.setTargetAtTime(1300, t + 1.4, .7)
+    ;[62, 66, 69, 71, 74, 76, 78, 81, 83, 86].forEach((n, i) => this.note(hz(n), t + i * .042, .11, [[1, 1, .8], [2, .4, .5], [3, .15, .25]], bus))
+    for (const [at, len, l, ns] of [[.44, .20, .050, [43, 55, 59, 62, 67]], [.68, .20, .056, [45, 57, 61, 64, 69]], [.94, 1.9, .060, [38, 50, 57, 62, 66, 69, 74]]]) for (const n of ns) for (const d of [-5, 6]) { const o = c.createOscillator(), g = c.createGain(); o.type = 'sawtooth'; o.frequency.value = hz(n); o.detune.setValueAtTime(d - 40, t + at); o.detune.linearRampToValueAtTime(d, t + at + .05); g.gain.setValueAtTime(0, t + at); g.gain.linearRampToValueAtTime(l, t + at + .035); g.gain.setTargetAtTime(l * .7, t + at + .06, .12); g.gain.setTargetAtTime(0, t + at + len, len > 1 ? .35 : .03); o.connect(g).connect(f); o.start(t + at); o.stop(t + at + len + 1.8) }
+    this.note(73.4, t + .94, .42, [[1, 1, 1.0], [1.5, .5, .6], [2, .3, .3]], bus); [86, 90, 93, 98].forEach((n, i) => this.note(hz(n), t + .98 + i * .085, .055, [[1, 1, 1.6], [2.76, .35, .7]], bus)); setTimeout(() => bus.disconnect(), 6000)
+  }
   /** a recorded line, heard through a helmet */
   clip(buffer, gain, pan = 0) { const c = this.c; if (!c) return; const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = buffer; f.type = 'lowpass'; f.frequency.value = 5200; g.gain.value = gain; p.pan.value = pan; s.connect(f).connect(g).connect(p).connect(this.out); s.start(); s.onended = () => p.disconnect(); return s }
   play(kind, gain, rate, cut, pan, at) {
