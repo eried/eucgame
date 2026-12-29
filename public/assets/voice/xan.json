@@ -1,10 +1,53 @@
 {
-  "start": [{ "text": "Try to keep up!" }],
-  "passed": [{ "text": "Okay, I see you!" }],
-  "pass": [{ "text": "On your left!" }],
-  "fall": [{ "text": "You okay back there?" }],
-  "fallahead": [{ "text": "Nice landing!" }],
-  "ouch": [{ "text": "Nobody saw that, right?" }],
-  "won": [{ "text": "My battery was low!" }],
-  "lost": [{ "text": "Better luck next lap!" }]
+  "start": [
+    { "text": "Try to keep up!" },
+    { "text": "Easy lap? Let's see." },
+    { "text": "Nice lake. Don't end up in it." },
+    { "text": "No rush. I'm just faster." }
+  ],
+  "passed": [
+    { "text": "Okay, I see you!" },
+    { "text": "Go on, I'll catch up." },
+    { "text": "Somebody had breakfast." }
+  ],
+  "pass": [
+    { "text": "On your left!" },
+    { "text": "Just passing by." },
+    { "text": "Don't get up." }
+  ],
+  "fall": [
+    { "text": "You okay back there?" },
+    { "text": "The ducks saw that." },
+    { "text": "Gravity: one. You: zero." },
+    { "text": "Did you find something down there?" }
+  ],
+  "fallahead": [
+    { "text": "Nice landing!" },
+    { "text": "Taking a break already?" },
+    { "text": "I'd stop, but I'm winning." }
+  ],
+  "ouch": [
+    { "text": "Nobody saw that, right?" },
+    { "text": "I dropped something. Me." },
+    { "text": "That was a parking move." }
+  ],
+  "won": [
+    { "text": "My battery was low!" },
+    { "text": "Okay, you're buying the coffee. Wait, I am." },
+    { "text": "I was looking at the lake." }
+  ],
+  "lost": [
+    { "text": "Better luck next lap!" },
+    { "text": "I barely turned it on." },
+    { "text": "I'll wait here. Take your time." }
+  ],
+  "near": [
+    { "text": "Oh, hi there." },
+    { "text": "You're close. I can hear you breathing." },
+    { "text": "Riding together? Cute." }
+  ],
+  "home": [
+    { "text": "Almost there. Race you!" },
+    { "text": "Last bit. Wake up!" }
+  ]
 }

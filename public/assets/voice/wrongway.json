@@ -1,46 +1,69 @@
 {
   "start": [
-    { "text": "Okay, this is the wrong way. Follow me!" },
-    { "text": "Camera is on. Look good!" },
-    { "text": "Welcome to Poland! Try to keep up." }
+    { "text": "Okay, this is the wrong way. Follow me!", "file": "wrongway-start1.mp3" },
+    { "text": "Camera is on. Look good!", "file": "wrongway-start2.mp3" },
+    { "text": "Welcome to Poland! Try to keep up.", "file": "wrongway-start3.mp3" },
+    { "text": "The map says left. I go right!", "file": "wrongway-start4.mp3" },
+    { "text": "If you get lost, follow the wrong guy.", "file": "wrongway-start5.mp3" },
+    { "text": "Say hi to the internet!", "file": "wrongway-start6.mp3" }
   ],
   "near": [
-    { "text": "Hey, smile! You are on camera." },
-    { "text": "Come closer, I need you in the shot." },
-    { "text": "Oh, you found me!" }
+    { "text": "Hey, smile! You are on camera.", "file": "wrongway-near1.mp3" },
+    { "text": "Come closer, I need you in the shot.", "file": "wrongway-near2.mp3" },
+    { "text": "Oh, you found me!", "file": "wrongway-near3.mp3" },
+    { "text": "You're in my selfie!", "file": "wrongway-near4.mp3" },
+    { "text": "Nice helmet. Does it record?", "file": "wrongway-near5.mp3" }
   ],
   "passed": [
-    { "text": "Oh, nice one!" },
-    { "text": "Wait, I was filming!" },
-    { "text": "Good, now I film you." }
+    { "text": "Oh, nice one!", "file": "wrongway-passed1.mp3" },
+    { "text": "Wait, I was filming!", "file": "wrongway-passed2.mp3" },
+    { "text": "Good, now I film you.", "file": "wrongway-passed3.mp3" },
+    { "text": "Hey, the camera is back here!", "file": "wrongway-passed4.mp3" },
+    { "text": "Take the wrong turn, please!", "file": "wrongway-passed5.mp3" }
   ],
   "pass": [
-    { "text": "Sorry, coming through!" },
-    { "text": "This goes in the video!" },
-    { "text": "Bye bye!" }
+    { "text": "Sorry, coming through!", "file": "wrongway-pass1.mp3" },
+    { "text": "This goes in the video!", "file": "wrongway-pass2.mp3" },
+    { "text": "Bye bye!", "file": "wrongway-pass3.mp3" },
+    { "text": "Like and subscribe!", "file": "wrongway-pass4.mp3" },
+    { "text": "I know a shortcut. It's longer.", "file": "wrongway-pass5.mp3" }
   ],
   "home": [
-    { "text": "Almost home! Battery is fine, I think." },
-    { "text": "Last part, full power!" }
+    { "text": "Almost home! Battery is fine, I think.", "file": "wrongway-home1.mp3" },
+    { "text": "Last part, full power!", "file": "wrongway-home2.mp3" },
+    { "text": "I can see the palace!", "file": "wrongway-home3.mp3" },
+    { "text": "Pierogi at the finish!", "file": "wrongway-home4.mp3" }
   ],
   "fall": [
-    { "text": "Ouch. Gear check?" },
-    { "text": "I have that on video!" }
+    { "text": "Ouch. Gear check?", "file": "wrongway-fall1.mp3" },
+    { "text": "I have that on video!", "file": "wrongway-fall2.mp3" },
+    { "text": "Slow motion replay, coming up!", "file": "wrongway-fall3.mp3" },
+    { "text": "That was great content!", "file": "wrongway-fall4.mp3" },
+    { "text": "Hold still, I need the thumbnail.", "file": "wrongway-fall5.mp3" }
   ],
   "fallahead": [
-    { "text": "And this is why we wear gear." },
-    { "text": "Do not worry, I will cut that out." }
+    { "text": "And this is why we wear gear.", "file": "wrongway-fallahead1.mp3" },
+    { "text": "Do not worry, I will cut that out.", "file": "wrongway-fallahead2.mp3" },
+    { "text": "Road closed. By you.", "file": "wrongway-fallahead3.mp3" },
+    { "text": "Wrong way up, my friend!", "file": "wrongway-fallahead4.mp3" }
   ],
   "ouch": [
-    { "text": "That was the wrong way." },
-    { "text": "My glasses! Okay, I have them." }
+    { "text": "That was the wrong way.", "file": "wrongway-ouch1.mp3" },
+    { "text": "My glasses! Okay, I have them.", "file": "wrongway-ouch2.mp3" },
+    { "text": "Did the stick survive?", "file": "wrongway-ouch3.mp3" },
+    { "text": "The camera is fine! Also me.", "file": "wrongway-ouch4.mp3" },
+    { "text": "That one goes in the bloopers.", "file": "wrongway-ouch5.mp3" }
   ],
   "won": [
-    { "text": "Good ride! You get an award." },
-    { "text": "You win. I delete the video." }
+    { "text": "Good ride! You get an award.", "file": "wrongway-won1.mp3" },
+    { "text": "You win. I delete the video.", "file": "wrongway-won2.mp3" },
+    { "text": "Wow. Next time I film from behind.", "file": "wrongway-won3.mp3" },
+    { "text": "You found the right way. Boring!", "file": "wrongway-won4.mp3" }
   ],
   "lost": [
-    { "text": "Right way, for once!" },
-    { "text": "Thank you for watching!" }
+    { "text": "Right way, for once!", "file": "wrongway-lost1.mp3" },
+    { "text": "Thank you for watching!", "file": "wrongway-lost2.mp3" },
+    { "text": "The wrong way was faster!", "file": "wrongway-lost3.mp3" },
+    { "text": "Smile! You are second.", "file": "wrongway-lost4.mp3" }
   ]
 }

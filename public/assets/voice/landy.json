@@ -1,48 +1,70 @@
 {
   "start": [
-    { "text": "Watch the splits." },
-    { "text": "Warm tyres, cold nerves. Go!" },
-    { "text": "See you at the first corner." }
+    { "text": "Watch the splits.", "file": "landy-start1.mp3" },
+    { "text": "Warm tyres, cold nerves. Go!", "file": "landy-start2.mp3" },
+    { "text": "See you at the first corner.", "file": "landy-start3.mp3" },
+    { "text": "Tyre pressure checked. Ego checked.", "file": "landy-start4.mp3" },
+    { "text": "Smooth is fast. Watch.", "file": "landy-start5.mp3" }
   ],
   "near": [
-    { "text": "You made it. Nice." },
-    { "text": "You're gaining. I like it." },
-    { "text": "Stay on my line." }
+    { "text": "You made it. Nice.", "file": "landy-near1.mp3" },
+    { "text": "You're gaining. I like it.", "file": "landy-near2.mp3" },
+    { "text": "Stay on my line.", "file": "landy-near3.mp3" },
+    { "text": "Is that your brakes, or you screaming?", "file": "landy-near4.mp3" },
+    { "text": "That's a brave line.", "file": "landy-near5.mp3" }
   ],
   "passed": [
-    { "text": "Clean line!" },
-    { "text": "I'll get you in the turns." },
-    { "text": "Okay, that was fast." }
+    { "text": "Clean line!", "file": "landy-passed1.mp3" },
+    { "text": "I'll get you in the turns.", "file": "landy-passed2.mp3" },
+    { "text": "Okay, that was fast.", "file": "landy-passed3.mp3" },
+    { "text": "Enjoy the view from the front.", "file": "landy-passed4.mp3" },
+    { "text": "Late braking. I respect that.", "file": "landy-passed5.mp3" }
   ],
   "pass": [
-    { "text": "Inside!" },
-    { "text": "Tighter. Like this." },
-    { "text": "Thanks for the gap!" }
+    { "text": "Inside!", "file": "landy-pass1.mp3" },
+    { "text": "Tighter. Like this.", "file": "landy-pass2.mp3" },
+    { "text": "Thanks for the gap!", "file": "landy-pass3.mp3" },
+    { "text": "You left the door open.", "file": "landy-pass4.mp3" },
+    { "text": "That was your racing line. Was.", "file": "landy-pass5.mp3" }
   ],
   "home": [
-    { "text": "Last split!" },
-    { "text": "Final corners. Push!" }
+    { "text": "Last split!", "file": "landy-home1.mp3" },
+    { "text": "Final corners. Push!", "file": "landy-home2.mp3" },
+    { "text": "No mistakes now!", "file": "landy-home3.mp3" },
+    { "text": "This is where laps are won!", "file": "landy-home4.mp3" }
   ],
   "fall": [
-    { "text": "Too tight! You okay?" },
-    { "text": "Brake first, then turn!" }
+    { "text": "Too tight! You okay?", "file": "landy-fall1.mp3" },
+    { "text": "Brake first, then turn!", "file": "landy-fall2.mp3" },
+    { "text": "That's not the racing line.", "file": "landy-fall3.mp3" },
+    { "text": "The corner was there all day.", "file": "landy-fall4.mp3" },
+    { "text": "Zero points for style.", "file": "landy-fall5.mp3" }
   ],
   "fallahead": [
-    { "text": "That one's gonna cost you." },
-    { "text": "Easy! Grip runs out, you know." }
+    { "text": "That one's gonna cost you.", "file": "landy-fallahead1.mp3" },
+    { "text": "Easy! Grip runs out, you know.", "file": "landy-fallahead2.mp3" },
+    { "text": "Yellow flag!", "file": "landy-fallahead3.mp3" },
+    { "text": "You can't outride physics.", "file": "landy-fallahead4.mp3" }
   ],
   "ouch": [
-    { "text": "That was the cone's fault." },
-    { "text": "Too much lean. My bad." }
+    { "text": "That was the cone's fault.", "file": "landy-ouch1.mp3" },
+    { "text": "Too much lean. My bad.", "file": "landy-ouch2.mp3" },
+    { "text": "I was testing the grip. There is none.", "file": "landy-ouch3.mp3" },
+    { "text": "Delete that split.", "file": "landy-ouch4.mp3" },
+    { "text": "Who moved that corner?", "file": "landy-ouch5.mp3" }
   ],
   "won": [
-    { "text": "Good run. Show me the splits." },
-    { "text": "You beat my time? Again!" },
-    { "text": "Alright, you earned that one." }
+    { "text": "Good run. Show me the splits.", "file": "landy-won1.mp3" },
+    { "text": "You beat my time? Again!", "file": "landy-won2.mp3" },
+    { "text": "Alright, you earned that one.", "file": "landy-won3.mp3" },
+    { "text": "I want a rematch. And your tyres.", "file": "landy-won4.mp3" },
+    { "text": "Fine. I'll go practise.", "file": "landy-won5.mp3" }
   ],
   "lost": [
-    { "text": "Tenths. It's all tenths." },
-    { "text": "Work on corner three." },
-    { "text": "Good lap. Mine was better." }
+    { "text": "Tenths. It's all tenths.", "file": "landy-lost1.mp3" },
+    { "text": "Work on corner three.", "file": "landy-lost2.mp3" },
+    { "text": "Good lap. Mine was better.", "file": "landy-lost3.mp3" },
+    { "text": "The clock doesn't lie.", "file": "landy-lost4.mp3" },
+    { "text": "You brake like my grandma. She's fast, though.", "file": "landy-lost5.mp3" }
   ]
 }
