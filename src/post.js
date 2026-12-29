@@ -6,6 +6,7 @@ import { ao } from 'three/addons/tsl/display/GTAONode.js'
 import { denoise } from 'three/addons/tsl/display/DenoiseNode.js'
 import { SUN } from './sky.js'
 import { WINTER } from './road.js'
+import { hazeColor } from './sky.js'
 
 const MOVERS = 5
 /** marks something that moves by itself in the unused fourth channel of the picture, so the blur knows its exact outline. Call it before its first picture */
@@ -37,7 +38,7 @@ export class Post {
     let lit = col
     if (gloom) { const g = this.ao = ao(dep, null, camera); g.resolutionScale = .5; g.radius.value = .55; g.thickness.value = 1; g.scale.value = 1.15; g.samples.value = 8; const a = g.getTextureNode(); this.aoTex = a; lit = rtt(Fn(() => { const q = uv(), t = vec2(1).div(vec2(a.size(0))), s = [[0, 0], [1.2, .4], [-.4, 1.2], [-1.2, -.4], [.4, -1.2]].reduce((n, [x, y]) => n.add(a.sample(q.add(t.mul(vec2(x, y)))).r), float(0)).mul(.2); return vec4(col.sample(q).rgb.mul(mix(float(1), s, .85)), 1) })(), null, null, FLAT); this.lit = lit }
     // a thin film of water: the road writes how wet it is into the fourth channel (1 dry, 2 a puddle). From there a ray runs through the picture until it meets a wall, a lamp or the rider
-    if (wet && gloom) { const from = lit, P4 = uniform(camera.projectionMatrix), base = vec3(.47, .515, .565).mul(.92)
+    if (wet && gloom) { const from = lit, P4 = uniform(camera.projectionMatrix), base = d => WINTER ? vec3(.47, .515, .565).mul(.92) : hazeColor(d).mul(.45)
       this.wet = lit = rtt(Fn(() => { const q = uv(), c = from.sample(q).rgb.toVar(), w = col.sample(q).a.sub(1).toVar()
         If(w.greaterThan(.06).and(w.lessThan(1.2)), () => {
           const vp = getViewPosition(q, dep.sample(q).r, pInv).toVar(), wp = cw.mul(vec4(vp, 1)).xyz.toVar(), axis = k => vec3(cw.element(0).element(k), cw.element(1).element(k), cw.element(2).element(k)), pool = smoothstep(.5, .95, w).toVar(), rough = mix(float(1), float(.12), pool).toVar()
@@ -49,7 +50,7 @@ export class Post {
           If(hit.greaterThan(.5), () => { const lo = last.toVar(), hi = len.toVar(); Loop(5, () => { const m = lo.add(hi).mul(.5), s = see(m).toVar(); If(s.z.greaterThan(V.sample(s.xy).w.add(.02)), () => { hi.assign(m); at.assign(s.xy) }).Else(() => { lo.assign(m) }) })
             const far = len.div(length(vp).add(len)), sp = rough.mul(far).mul(.055), sum = vec3(0).toVar(); for (const [k, x] of [[-1.6, .15], [-.8, -.2], [0, 0], [.8, .2], [1.6, -.15]]) sum.addAssign(from.sample(at.add(vec2(x, k).mul(sp)).add(vec2(0, j.sub(.5).mul(sp)))).rgb.min(vec3(1.6)))
             const F = float(1).sub(dot(eye.negate(), n)).max(0).pow(5).mul(.95).add(.05).mul(mix(mix(float(.62), float(1), smoothstep(10, 50, length(vp))), float(1), pool)), edge = smoothstep(0, .20, at.x).mul(smoothstep(1, .80, at.x)).mul(smoothstep(0, .10, at.y))
-            c.assign(c.add(sum.div(5).sub(base).mul(F).mul(edge).mul(smoothstep(.06, .3, w))).max(c.mul(.22))) }) })
+            c.assign(c.add(sum.div(5).sub(base(cw.mul(vec4(r, 0)).xyz)).mul(F).mul(edge).mul(smoothstep(.06, .3, w))).max(c.mul(.22))) }) })
         return vec4(c, 1) })(), null, null, FLAT) }
     const blur = Fn(() => {
       const q = uv(), v = V.sample(q).toVar(), j = interleavedGradientNoise(screenCoordinate.add(tick.mul(5.588238))).sub(.5), here = lit.sample(q).rgb.toVar(), s = here.toVar(), n = float(1).toVar()

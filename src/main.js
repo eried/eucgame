@@ -26,6 +26,7 @@ import { Post, tag } from './post.js'
 import { Meter, bench } from './meter.js'
 import { Tour } from './tour.js'
 import { PARKED } from './city.js'
+import { taken } from './setting.js'
 import { STOPS } from './setting.js'
 import { KERB } from './stops.js'
 import { offers, settle, after, fresh, thanks, COMPANY, WHEEL as LOAN } from './career.js'
@@ -90,7 +91,7 @@ async function boot() {
   app = new App(specs, { play: () => app.go('modes'), mode: k => { S.practice = k === 'practice'; S.career = k === 'career'; if (S.career) return R.TRACK === JOBS ? jobs() : travel(JOBS); app.list() }, order: o => { app.o = o; app.go('order') }, take: o => { if (input.mode === 'tilt') input.tiltOn(); sound.start(); voice.wake(); sound.mute(S.mute); sound.score(S.music); full(); launch(o) }, track: (id, scores) => { if (id !== R.TRACK) return travel(id, scores); if (scores) return records(); app.go('scan'); if (saved('wheel')) app.show(saved('wheel')) }, connect, best: () => { app.list(true); board.places().then(() => { app.dirty = true }) }, sound: () => { hear(); tune() }, legal: () => { keep({ legal: !saved('legal') }); app.dirty = true }, units: () => { units = units === 'mph' ? 'km/h' : 'mph'; keep({ units }) }, quality: () => { const o = Object.keys(TIERS), u = new URL(location.href); keep({ q: o[(o.indexOf(tier) + 1) % o.length] }); u.searchParams.delete('q'); u.href === location.href ? location.reload() : location.assign(u) }, steer: async () => { const t = input.mode === 'touch' && await input.tiltOn(); if (!t) input.tiltOff(); keep({ steer: input.mode }); app.dirty = true } }, stats)
   board = new Board($('board'), road, { name: k => short(specs[k]?.name || k), track: R.TRACK, rival: RIVALS[HOST], phone, chime: () => sound.chime() })
   held3 = await makePhone(cloth, app.c, renderer); scene.add(held3.root)
-  traffic = new Traffic(scene, phone ? Math.min(5, R.PLACE.cars) : R.PLACE.cars); traffic.park(scene, phone ? PARKED.filter((p, i) => i % 2) : PARKED); fx = new Fx(scene, T, camera); for (const w of [me, foe]) w.mark = new Track(scene, T); bits = new Debris(scene, phone ? 90 : 220); shards = new Shards(scene, SUN, phone ? 80 : 160); glare = new Glare(scene, traffic.cars.length || 1); rush = new Rush(scene, phone ? 70 : 130); post = new Post(renderer, scene, camera, { wet: R.WINTER, ...TIER.post }); meter = new Meter(renderer, $('stats'), post, tier); fit()
+  traffic = new Traffic(scene, phone ? Math.min(5, R.PLACE.cars) : R.PLACE.cars); traffic.park(scene, phone ? PARKED.filter((p, i) => i % 2) : PARKED); fx = new Fx(scene, T, camera); for (const w of [me, foe]) w.mark = new Track(scene, T); bits = new Debris(scene, phone ? 90 : 220); shards = new Shards(scene, SUN, phone ? 80 : 160); glare = new Glare(scene, traffic.cars.length || 1); rush = new Rush(scene, phone ? 70 : 130); post = new Post(renderer, scene, camera, { wet: R.WET, ...TIER.post }); meter = new Meter(renderer, $('stats'), post, tier); fit()
   $('gpu').textContent = /^intel/i.test(meter.gpu) && !phone ? 'Running on Intel graphics. If this computer has a bigger GPU, set the browser to High performance in the Windows graphics settings.' : meter.gpu.startsWith('WebGL') ? (NOGPU?.on === ENGINE ? 'WebGPU did not start here, so this runs on WebGL: ' + NOGPU.why.slice(0, 120) : 'No WebGPU here, so this runs on WebGL and is slower.') : ''; setWheel(S.wheel); size(); toMenu()
   scene.traverse(o => { if (o.isMesh && o.castShadow && !o.userData.own && o.parent?.name !== 'land' && (tier !== 'low' || !o.layers.isEnabled(STATIC))) o.layers.enable(NEAR) })   // phones: trees keep the big map's softer shadow
   for (const o of [me.mesh.group, foe.mesh.group, foe.w.root, held3.root]) first(o); for (const c of traffic.cars) first(c.o, false)
@@ -332,7 +333,7 @@ function tick(dt) {
       k.mark.under(q.x, q.z, q.heading, q.y - R.height(q.x, q.z)); if (q.airborne) { k.mark.a = null; return }
       k.mark.put(q.x, q.z, sx, sz, road ? .034 + .022 * work : .06, road ? .36 + .50 * work : .7, road ? 0 : 1)
       fx.trail(k.tr ||= {}, q.x - sx * .12, q.y, q.z - sz * .12, sx * q.v, sz * q.v, q.v * (road ? 1.5 + 2 * work : 6.5), dt, road ? .5 + .5 * work : 1.05, road ? .13 + .17 * work : o, .8, road ? .62 : .5)
-      if (R.WINTER) { fx.drops(k.dr ||= {}, q.x - sx * .16, q.y, q.z - sz * .16, sx * q.v, sz * q.v, q.v * (phone ? 2.5 : 6) * (1 + work), dt, q.y, q.roll); return }                                   // a wet street: the tyre throws water, not stones
+      if (R.WET) { fx.drops(k.dr ||= {}, q.x - sx * .16, q.y, q.z - sz * .16, sx * q.v, sz * q.v, q.v * (phone ? 2.5 : 6) * (1 + work), dt, q.y, q.roll); return }                                   // a wet street: the tyre throws water, not stones
       k.gr = (k.gr || 0) + dt * q.v * (road ? .22 + 1.5 * work : 1.4); for (; k.gr >= 1; k.gr--) bits.burst('stone', 1, q.x - sx * .12, q.y + .03, q.z - sz * .12, tmp2.set(sx * q.v * .30 - sz * q.roll * 3, .7 + q.v * .06, sz * q.v * .30 + sx * q.roll * 3), .9, road ? [.002, .008] : [.002, .012], [.06, .01, .06])
     }
     if (riding && r.v > 3) trail(r, me, .46); if (!S.solo && !f.crash && f.v > 3 && Math.hypot(f.x - r.x, f.z - r.z) < 120) trail(f, foe, .46)
@@ -449,8 +450,8 @@ function look(dt) {
 }
 
 const mv = []
-/** share of sun on the road ahead, from hills alone, measured once every 6 m */
-const expo = (() => { let t = null; const n = Math.floor(R.LENGTH / 6), hit = (x, y, z) => { for (let d = 2.5; d < 420; d *= 1.32) if (R.height(x + SUN.x * d, z + SUN.z * d) > y + SUN.y * d) return 0; return 1 }
+/** share of sun on the road ahead, from hills and a city's houses, measured once every 6 m */
+const expo = (() => { let t = null; const n = Math.floor(R.LENGTH / 6), hit = (x, y, z) => { for (let d = 2.5; d < 420; d *= 1.32) if (R.height(x + SUN.x * d, z + SUN.z * d) > y + SUN.y * d || (R.CITY && SUN.y * d < 17 && taken(x + SUN.x * d, z + SUN.z * d))) return 0; return 1 }
   return s => { if (!t) { t = new Float32Array(n); for (let i = 0; i < n; i++) { const f = { ...R.frame(i * 6) }; for (const l of [-3, 3]) t[i] += hit(f.x - f.tz * l, f.y + .3, f.z + f.tx * l) / 2 } }
     let a = 0, w = 0; for (let k = 0; k < 9; k++) { const q = 1 - k / 12; a += t[(((Math.floor(s / 6) + k) % n) + n) % n] * q; w += q } return a / w } })()
 function draw(dt) {

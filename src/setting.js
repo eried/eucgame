@@ -28,20 +28,20 @@ if (KIND === 'circuit') { for (let s = 40; s < 330; s += 58) B('stand', s + 20, 
 /** the pavement of a city, where nothing grows */
 export const paved = (x, z) => R.CITY && Math.abs(R.project(x, z).lat) < R.HALF + 9.6
 /** true where a building stands, with room m around it: nothing grows there */
-export const taken = (x, z, m = 0) => plan.some(p => { const dx = x - p.x, dz = z - p.z, c = Math.cos(p.r), n = Math.sin(p.r); return Math.abs(dx * c - dz * n) < p.w / 2 + m && Math.abs(dx * n + dz * c) < p.d / 2 + m })
+export const taken = (x, z, m = 0) => plan.some(p => { const dx = x - p.x, dz = z - p.z; if (dx * dx + dz * dz > (40 + m) ** 2) return false; const c = Math.cos(p.r), n = Math.sin(p.r); return Math.abs(dx * c - dz * n) < p.w / 2 + m && Math.abs(dx * n + dz * c) < p.d / 2 + m })
 
 const box = (w, h, d, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z).toNonIndexed()
 const join = l => mergeGeometries(l.map(g => { const q = g.index ? g.toNonIndexed() : g; for (const k in q.attributes) if (!['position', 'normal', 'uv'].includes(k)) q.deleteAttribute(k); return q }))
 const std = (color, roughness = .8, metalness = 0) => new THREE.MeshStandardNodeMaterial({ color, roughness, metalness })
 
 /** a wall with windows, worked out from the place on the wall: bay and storey in metres, glass share of the bay */
-function facade({ bay = 3.1, storey = 2.8, wide = .52, tall = .5, sill = .32, tones, ground = 0, lit = 0 }) {
+function facade({ bay = 3.1, storey = 2.8, wide = .52, tall = .5, sill = .32, tones, ground = 0, lit = 0, plain = false }) {      // plain: a house has one colour, else the third tone comes in stripes
   const m = new THREE.MeshStandardNodeMaterial(), p = positionGeometry, n = abs(normalGeometry), side = step(.5, n.x), wall = step(n.y, .5), u = mix(p.x, p.z, side).add(400), v = p.y.sub(ground), own = varying(hash(instanceIndex.add(17)))
   const a = fract(u.div(bay)), b = fract(v.div(storey)), cell = floor(u.div(bay)).add(floor(v.div(storey)).mul(37)).add(own.mul(911)), px = length(positionWorld.sub(cameraPosition)).mul(.0012).add(.004)
   const slot = (t, mid, half, w) => smoothstep(half.add ? half.add(w) : float(half).add(w), float(half).sub(w), abs(t.sub(mid))), on = step(0, v).mul(wall)
   const glass = slot(a, .5, wide / 2, px.div(bay)).mul(slot(b, sill + tall / 2, tall / 2, px.div(storey))).mul(on), frame = slot(a, .5, wide / 2 + .03, px.div(bay)).mul(slot(b, sill + tall / 2, tall / 2 + .03, px.div(storey))).mul(on).sub(glass).max(0), cross = smoothstep(float(.012).add(px.div(bay)), .006, abs(a.sub(.5))).mul(glass)
   const seam = max(smoothstep(px.add(.02).div(storey), 0, abs(b.sub(.02))), smoothstep(px.add(.02).div(bay), 0, abs(a.sub(.01)))).mul(on).mul(.16), rnd = hash(cell), lace = step(.45, rnd)
-  const c = tones.map(t => new THREE.Color(t)), T = i => vec3(c[i].r, c[i].g, c[i].b), stripe = step(.62, hash(floor(u.div(bay * 3)).add(own.mul(57)))), paint = mix(mix(T(0), T(1), step(.5, own)), T(2), stripe), dirt = mx_noise_float(vec3(u.mul(.35), v.mul(.09), own.mul(9))).mul(.5).add(.5), streak = mx_noise_float(vec3(u.mul(2.4), v.mul(.16), 4)).mul(.5).add(.5)
+  const c = tones.map(t => new THREE.Color(t)), T = i => vec3(c[i].r, c[i].g, c[i].b), stripe = step(.62, hash(floor(u.div(bay * 3)).add(own.mul(57)))), paint = plain ? c.slice(1).reduce((a, _, i) => mix(a, T(i + 1), step((i + 1) / c.length, own)), T(0)) : mix(mix(T(0), T(1), step(.5, own)), T(2), stripe), dirt = mx_noise_float(vec3(u.mul(.35), v.mul(.09), own.mul(9))).mul(.5).add(.5), streak = mx_noise_float(vec3(u.mul(2.4), v.mul(.16), 4)).mul(.5).add(.5)
   const plaster = paint.mul(mix(.80, 1.06, dirt)).mul(mix(.90, 1, streak)).mul(float(1).sub(seam)).mul(mix(.72, 1, smoothstep(0, 1.6, p.y)))
   const pane = mix(vec3(.030, .036, .042), vec3(.34, .32, .28), lace.mul(smoothstep(sill, sill + tall, b).mul(.6).add(.25)).mul(hash(cell.add(3))))
   m.colorNode = mix(mix(mix(plaster, vec3(.66, .65, .62), frame), pane, glass), vec3(.62, .61, .58), cross); m.roughnessNode = mix(float(.88), float(.12), glass.mul(cross.oneMinus())); m.emissiveNode = m.colorNode.mul(vec3(.055, .068, .085)); if (lit) m.emissiveNode = m.emissiveNode.add(mix(vec3(1, .62, .30), vec3(.85, .80, .66), hash(cell.add(5))).mul(step(float(1).sub(lit), hash(cell.add(9)))).mul(lace.mul(.4).add(.35)).mul(glass).mul(cross.oneMinus()).mul(.8)); return m
@@ -51,7 +51,7 @@ function facade({ bay = 3.1, storey = 2.8, wide = .52, tall = .5, sill = .32, to
 function sheet(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t }
 const sign = (words, bg, ink, size = 150, w = 1024, h = 256) => { const m = std(0xffffff, .5); m.colorNode = texture(sheet(w, h, (g) => { g.fillStyle = bg; g.fillRect(0, 0, w, h); g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `800 ${size}px Roboto, Arial, sans-serif`; g.fillText(words, w / 2, h / 2 + 6, w - 50) }), uv()).rgb.mul(.86); return m }
 
-export function makeSetting(scene, cells, solid, all) {
+export function makeSetting(scene, cells, solid, all, signs) {
   if (KIND === 'desert') return
   const r = rng(5), by = k => plan.filter(p => p.kind === k).map(p => ({ ...p, y: p.y - .25 })), put = (list, parts, o) => { if (list.length) all.push(...cells(scene, list, 260, parts, o)) }
   const spot = (s, l, turn = 0) => { const f = R.frame(s), x = f.x - f.tz * l, z = f.z + f.tx * l; return { x, z, y: R.height(x, z), r: Math.atan2(f.tz * Math.sign(l || 1), -f.tx * Math.sign(l || 1)) + turn, s: 1 } }     // +z looks at the road
@@ -60,10 +60,10 @@ export function makeSetting(scene, cells, solid, all) {
 
   if (KIND === 'poland') {
     const balcony = (w, storeys, d, step0) => { const l = []; for (let x = -w / 2 + step0 * 1.5; x < w / 2 - 2; x += step0 * 3) for (let k = 1; k < storeys; k++) { const y = k * 2.8 + .1; l.push(box(3.0, .14, 1.15, x, y, d / 2 + .57), box(3.0, .92, .06, x, y + .14, d / 2 + 1.12), box(.06, .92, 1.1, x - 1.47, y + .14, d / 2 + .57), box(.06, .92, 1.1, x + 1.47, y + .14, d / 2 + .57)) } return join(l) }
-    const flats = facade({ tones: [0xc9bfa6, 0xbfc4c0, 0xb88f62], lit: .14 }), rails = std(0xa9a69c, .8), roof = std(0x4c4a47, .95)
+    const flats = facade({ tones: [0xebe8e0, 0xd3d8d8, 0x9c6b45], wide: .66, tall: .62, sill: .2, lit: .14 }), rails = std(0x8fa9ae, .10, .1), roof = std(0x4c4a47, .95)
     put(by('tower'), [{ geo: join([box(22, 31, 13)]), mat: flats }, { geo: balcony(22, 11, 13, 3.1), mat: rails, reach: 420 }, { geo: join([box(22.5, .7, 13.5, 0, 31), box(6, 2.6, 5, 2, 31.6), box(.12, 5, .12, -5, 31.6)]), mat: roof }], { reach: 1500 })
     put(by('slab'), [{ geo: join([box(52, 14.2, 11.5)]), mat: flats }, { geo: balcony(52, 5, 11.5, 3.1), mat: rails, reach: 420 }, { geo: join([box(52.5, .6, 12, 0, 14.2), ...[-17, 0, 17].map(x => box(2.2, 1.3, 1.4, x, 14.8)), ...[-19, -6, 7, 20].map(x => box(2.6, .2, 1.7, x, 2.55, 6.5))]), mat: roof }], { reach: 1500 })
-    makeCity({ scene, put, by, spot, facing, facade, sheet, std, box, join, solid, r, paint: PAINT, eats: STOPS.eats })
+    makeCity({ scene, put, by, spot, facing, facade, sheet, std, box, join, solid, r, paint: PAINT, eats: STOPS.eats, signs })
     // the Palace of Culture, 237 m high, seen over the roofs
     const stone = facade({ bay: 3.4, storey: 3.9, wide: .40, tall: .62, sill: .2, tones: [0xb6aa92, 0xb6aa92, 0xaea188], lit: .05 }), P = [box(118, 34, 84), box(58, 62, 58), box(42, 140, 42), box(34, 162, 34), box(24, 178, 24), box(14, 190, 14)]; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) P.push(box(12, 48, 12, a * 53, 0, b * 36), box(6, 58, 6, a * 53, 0, b * 36), box(9, 150, 9, a * 18.5, 0, b * 18.5))
     const x = 60, z = 118, far = { x, z, y: R.height(x, z) - 1.5, r: Math.PI / 2, s: .7 }; put([far], [{ geo: join(P), mat: stone }, { geo: join([new THREE.ConeGeometry(5, 26, 8).translate(0, 203, 0), new THREE.CylinderGeometry(.5, 1.2, 26, 6).translate(0, 224, 0)]), mat: grey }], { reach: 4000 })

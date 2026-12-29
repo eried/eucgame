@@ -8,7 +8,7 @@ const asked = +(globalThis.location ? new URLSearchParams(location.search).get('
 export const TRACK = PLACES[asked] ? asked : 2
 /** what kind of place this is */
 export const PLACE = PLACES[TRACK], DESERT = TRACK === 2
-export const CITY = PLACE.kind === 'poland', WINTER = !!PLACE.winter
+export const CITY = PLACE.kind === 'poland', WINTER = !!PLACE.winter, WET = WINTER || !!PLACE.wet
 export const HALF = PLACE.half   // paved half width, m
 export const LANE = PLACE.lane         // lane centre from the middle line
 export const SHOULDER = 1.7

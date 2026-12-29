@@ -67,7 +67,7 @@ const gravelLook = (T, p, on) => {
   return { col: all.element(0), n: all.element(1).xy, h: all.element(1).z }
 }
 
-const CITY = R.CITY, WINTER = R.WINTER
+const CITY = R.CITY, WINTER = R.WINTER, WET = R.WET
 /** what is left of the last snow, 0 to 1 */
 const snowAt = (T, p) => { const a = texture(T.noise, p.mul(1 / 23)), b = texture(T.noise, p.mul(1 / 3.1)); return smoothstep(.50, .60, a.r.mul(.6).add(a.b.mul(.15)).add(b.g.mul(.25))) }
 /** a laid city pavement. at: metres along the street and across it, dir: the way of the street. Square concrete slabs with bevelled edges, none quite level; bands of small dark setts divide them; bricks: the strip of narrow pavers along the kerb */
@@ -252,13 +252,13 @@ export function makeRoad(scene, T) {
     }); return mat3(C, D, vec3(tilt, 0, 0)) })().toVar(), sand = sandy.element(1).z
   m.colorNode = mix(mix(mix(painted, vec3(.024, .023, .022), seal.mul(.85)), gr.col.mul(mix(.40, 1, smoothstep(-.004, .085, edge).max(spill.mul(.8)).max(woody))), gw), sandy.element(0), sand)
   // winter: the whole road is damp, and water stands in the ruts, along the kerb and in every hollow, a millimetre or two deep
-  const low = texture(T.noise, vec2(lat.mul(.085).add(.4), s.mul(.028))), pool = WINTER ? smoothstep(.545, .60, low.r.mul(.55).add(low.g.mul(.25)).add(n2.r.mul(.12)).add(polish.mul(.055)).add(smoothstep(R.HALF - 1.1, R.HALF, al).mul(.10))).mul(smoothstep(.02, -.02, edge)).mul(mix(float(1), float(.3), smoothstep(14, 50, length(positionWorld.sub(cameraPosition))))).toVar() : null, film = WINTER ? smoothstep(.02, -.02, edge).mul(n1.g.mul(.25).add(.36)).max(pool).toVar() : null
-  if (WINTER) { m.colorNode = m.colorNode.mul(film.mul(-.36).add(1)); m.outputNode = vec4(output.rgb, film.add(1)) }
-  const tn = mix(nrm(T.roadN, pr, CITY ? 1.25 : .75), crk.element(1).xy, crackW).mul(near.mul(.6).add(1)).mul(seal.mul(-.8).add(1)).mul(WINTER ? pool.mul(-.97).add(1) : 1).add(fall).add(WINTER ? wave.mul(pool.mul(-.97).add(1)) : wave), gn = gr.n, side = normalize(tan.cross(N))
+  const low = texture(T.noise, vec2(lat.mul(.085).add(.4), s.mul(.028))), pool = WET ? smoothstep(.545, .60, low.r.mul(.55).add(low.g.mul(.25)).add(n2.r.mul(.12)).add(polish.mul(.055)).add(smoothstep(R.HALF - 1.1, R.HALF, al).mul(.10))).mul(smoothstep(.02, -.02, edge)).mul(mix(float(1), float(.3), smoothstep(14, 50, length(positionWorld.sub(cameraPosition))))).toVar() : null, film = WET ? smoothstep(.02, -.02, edge).mul(n1.g.mul(.25).add(.36)).max(pool).toVar() : null
+  if (WET) { m.colorNode = m.colorNode.mul(film.mul(-.36).add(1)); m.outputNode = vec4(output.rgb, film.add(1)) }
+  const tn = mix(nrm(T.roadN, pr, CITY ? 1.25 : .75), crk.element(1).xy, crackW).mul(near.mul(.6).add(1)).mul(seal.mul(-.8).add(1)).mul(WET ? pool.mul(-.97).add(1) : 1).add(fall).add(WET ? wave.mul(pool.mul(-.97).add(1)) : wave), gn = gr.n, side = normalize(tan.cross(N))
   const sh = under(true); m.aoNode = sh.x; m.receivedShadowNode = Fn(([lit]) => lit.mul(sh.y))
   m.normalNode = toView(normalize(N.add(mix(mix(side.mul(tn.x).add(tan.mul(tn.y)), vec3(gn.x, 0, gn.y), gw), vec3(sandy.element(1).x, 0, sandy.element(1).y).add(side.mul(sandy.element(2).x)), sand))))
   m.roughnessNode = mix(float(.80).sub(polish.mul(smoothstep(.3, .7, n1.a).mul(.18).add(.04))).sub(n1.g.mul(.1)).add(n2.g.sub(.48).mul(.10)).add(n3.a.sub(.49).mul(.12)).sub(yellow.add(white).mul(.12)).sub(seal.mul(.13)).clamp(.55, .95), float(1), max(gw, sand))
-  if (WINTER) m.roughnessNode = mix(mix(m.roughnessNode, float(.34), film.mul(.9)), float(.05), pool).mul(gw.oneMinus()).add(gw.mul(CITY ? mix(float(.58), float(.36), gr.damp) : 1))
+  if (WET) m.roughnessNode = mix(mix(m.roughnessNode, float(.34), film.mul(.9)), float(.05), pool).mul(gw.oneMinus()).add(gw.mul(CITY ? mix(float(.58), float(.36), gr.damp) : 1))
 
   const L = 60, count = Math.ceil(R.N / L), o = {}, group = new THREE.Group(); group.name = 'road'
   for (let c = 0; c < count; c++) {
