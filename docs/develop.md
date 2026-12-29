@@ -17,7 +17,7 @@ Opens http://localhost:5173 in the browser. The menu is the EUC Planet app on th
 | Brake | Down, S, Space | slide down |
 | Carve | Left, Right (A, D) | slide sideways, or tilt |
 
-A gamepad works too. Esc or the phone's back key opens the small menu: ride on, start over, sound (on, with music, off), change wheel. R restart, N back to the phone, U mph or km/h, F frame rate.
+A gamepad works too. Esc or the phone's back key opens the small menu: ride on, start over, sound (on, with music, off), main menu. R restart, N back to the phone, U mph or km/h, F frame rate.
 
 - Phone: `npm run phone`, open the `https://` network address, accept the certificate, tap Play and a wheel. The steering tile switches touch and tilt; tilt asks for motion access.
 - Benchmark: http://localhost:5173/?bench rides alone for 40 s and shows the result.
@@ -49,4 +49,4 @@ A release: run all checks (`npm test`, `npm run check`), then bring `main` up to
 
 ## Tracks
 
-`src/tracks.js` is the list, `src/places.js` the shape and look of every place, `src/setting.js` what people built there. `?track=3` opens one directly; the tests take `TRACK=3 node tools/ride-test.mjs laps`. A road that changes shape needs a new number, because the scoreboard goes by it.
+`src/tracks.js` is the list, `src/places.js` the shape and look of every place, `src/setting.js` what people built there, `src/racepaint.js` what is painted on the race circuit. `?track=3` opens one directly; the tests take `TRACK=3 node tools/ride-test.mjs laps`. A road that changes shape needs a new number, because the scoreboard goes by it.

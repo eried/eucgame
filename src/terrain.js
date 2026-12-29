@@ -6,6 +6,7 @@ import { clamp, smooth, noise, fbm } from './util.js'
 import { STATIC, sunDir, hazeColor } from './sky.js'
 import { BENDS } from './roadside.js'
 import { LandMaterial } from './leaf.js'
+import { paintAt, paintSheet, COLS, ROWS, WIDE, LONG } from './racepaint.js'
 
 /** what stands on the ground right now: p = x, z, sin and cos of its heading; b = half width, half length, height, how dark the ground under it gets */
 export const shades = { n: 10, p: Array.from({ length: 10 }, () => new THREE.Vector4(0, 1e6, 0, 1)), b: Array.from({ length: 10 }, () => new THREE.Vector4(.1, .1, 0, 0)), set(i, x, z, h, hw, hl, high, dark) { this.p[i].set(x, z, Math.sin(h), Math.cos(h)); this.b[i].set(hw, hl, high, dark) } }
@@ -213,7 +214,10 @@ export function makeRoad(scene, T) {
     .add(smoothstep(.10, .05, abs(abs(al.sub(R.LANE).add(wv.y.sub(.5).mul(1.8)).add(.22)).sub(.70))).mul(.6)).mul(smoothstep(.34, .52, mix(wv.z, wv.w, step(0, lat)))).mul(mix(.6, 1, n2.r)).mul(kk).clamp(0, 1)
   const base = tar.mul(mix(.86, 1.16, n1.r)).mul(polish.mul(-.13).add(1)).mul(patch.mul(-.28).add(1)).mul(skid.mul(-.74).add(1)).mul(smoothstep(-.10, -.01, edge).mul(-.35).add(1))
   const finish = step(abs(s.sub(60)), .5).mul(step(al, R.HALF - .22)).mul(lat.mul(2).floor().add(s.sub(59.5).mul(2).floor()).mod(2)).mul(wear.mul(.45).add(.5))   // start and finish: two rows of checks
-  const painted0 = mix(mix(mix(base, vec3(.70, .42, .06).mul(grain), yellow), vec3(.72, .70, .66).mul(grain), white), vec3(.74, .72, .68), finish), painted = RACE ? mix(painted0, kerbs, kerb) : painted0
+  // words and pictures on a race track (racepaint.js): attribute d holds how far past the middle of one we are, and which
+  const art = RACE ? Fn(() => { const d = varying(attribute('d', 'vec3')), u = vec2(lat.div(WIDE).add(.5), d.x.div(LONG).add(.5)).toVar(), k = d.y.add(.5).floor().toVar(), gx = dFdx(u).toVar(), gy = dFdy(u).toVar(), c = vec4(0).toVar(), cell = vec2(1 / COLS, 1 / ROWS)
+    If(d.z.greaterThan(.999).and(u.x.greaterThan(.01)).and(u.x.lessThan(.99)).and(u.y.greaterThan(.01)).and(u.y.lessThan(.99)), () => { const at = vec2(k.mod(COLS), float(ROWS - 1).sub(k.div(COLS).floor())).add(u).mul(cell); c.assign(texture(paintSheet(), at).grad(gx.mul(cell), gy.mul(cell))) }); return c })().toVar() : null
+  const painted0 = mix(mix(mix(base, vec3(.70, .42, .06).mul(grain), yellow), vec3(.72, .70, .66).mul(grain), white), vec3(.74, .72, .68), finish), painted = RACE ? mix(mix(painted0, kerbs, kerb), art.rgb.div(art.a.max(.02)).mul(.80).mul(grain), art.a.mul(keep.mul(.55).add(.42))) : painted0
   // cracks sealed with black tar, as road crews do it: some run along the road, others straight across a lane, over the paint too
   const wig = (x, k) => texture(T.noise, vec2(x, k)), l2 = wig(s.mul(.055), .37), run = (c, k, o) => cover(abs(lat.sub(c).add(k.sub(.5).mul(1.5)).add(l2.g.sub(.5).mul(.24))), .023, wide).mul(smoothstep(.50, .53, o))
   const cell = s.div(9).floor(), pick = wig(cell.mul(.317), cell.mul(.173).add(.05)), at = s.sub(cell.add(.5).mul(9)).add(pick.r.sub(.5).mul(5)).add(wig(lat.mul(.16), cell.mul(.391)).g.sub(.5).mul(.9))
@@ -234,20 +238,20 @@ export function makeRoad(scene, T) {
 
   const L = 60, count = Math.ceil(R.N / L), o = {}, group = new THREE.Group(); group.name = 'road'
   for (let c = 0; c < count; c++) {
-    const P = [], N = [], Q = [], Tn = [], K = [], Bd = [], I = [], a = c * L, b = Math.min(R.N, a + L), heap = R.SAND.some(q => q.s + q.l * 1.6 > a && q.s - q.l * 1.6 < b), cols = heap ? [...across, ...Array.from({ length: 40 }, (_, i) => -5.5 + i * .282)].sort((x, y) => x - y) : across, W = cols.length
+    const P = [], N = [], Q = [], Tn = [], K = [], Bd = [], Pd = [], I = [], a = c * L, b = Math.min(R.N, a + L), heap = R.SAND.some(q => q.s + q.l * 1.6 > a && q.s - q.l * 1.6 < b), cols = heap ? [...across, ...Array.from({ length: 40 }, (_, i) => -5.5 + i * .282)].sort((x, y) => x - y) : across, W = cols.length
     for (let st = a; ; st = Math.min(b, st + (heap ? .4 : 1.5))) {
       R.frame(st, o); const rx = -o.tz, rz = o.tx
-      const row = cols.map(l => { const x = o.x + rx * l, z = o.z + rz * l; return [x, R.height(x, z, { s: o.s, lat: l, f: o }) - (Math.abs(l) > R.HALF + R.SHOULDER ? .28 : 0), z] })
+      const art = RACE && paintAt(st), row = cols.map(l => { const x = o.x + rx * l, z = o.z + rz * l; return [x, R.height(x, z, { s: o.s, lat: l, f: o }) - (Math.abs(l) > R.HALF + R.SHOULDER ? .28 : 0), z] })
       row.forEach((v, k) => {
         const u = row[Math.max(0, k - 1)], w = row[Math.min(W - 1, k + 1)], ax = [w[0] - u[0], w[1] - u[1], w[2] - u[2]], t = [o.tx, o.grade, o.tz], up = heap ? o.grade + (R.sand(st + .2, cols[k]) - R.sand(st - .2, cols[k])) * .15 : o.grade
         const n = [ax[1] * t[2] - ax[2] * up, ax[2] * t[0] - ax[0] * t[2], ax[0] * up - ax[1] * t[0]], l = Math.hypot(...n)
-        P.push(...v); N.push(n[0] / l, n[1] / l, n[2] / l); Q.push(cols[k], st, heap ? R.sand(st, cols[k]) : 0); Tn.push(...t); K.push(...brakes(st)); Bd.push(Math.max(...[-14, -7, 0, 7, 14].map(d => Math.abs(R.CURV[Math.floor(st + d + R.N) % R.N]))))
+        P.push(...v); N.push(n[0] / l, n[1] / l, n[2] / l); Q.push(cols[k], st, heap ? R.sand(st, cols[k]) : 0); Tn.push(...t); K.push(...brakes(st)); if (RACE) Pd.push(...art); Bd.push(Math.max(...[-14, -7, 0, 7, 14].map(d => Math.abs(R.CURV[Math.floor(st + d + R.N) % R.N]))))
       })
       if (st === b) break
     }
     const rows = P.length / 3 / W
     for (let j = 0; j < rows - 1; j++) for (let k = 0; k < W - 1; k++) { const v = j * W + k; I.push(v, v + 1, v + W, v + 1, v + W + 1, v + W) }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('q', new THREE.Float32BufferAttribute(Q, 3)); g.setAttribute('t', new THREE.Float32BufferAttribute(Tn, 3)); g.setAttribute('k', new THREE.Float32BufferAttribute(K, 2)); if (RACE) g.setAttribute('b', new THREE.Float32BufferAttribute(Bd, 1)); g.setIndex(I)
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('q', new THREE.Float32BufferAttribute(Q, 3)); g.setAttribute('t', new THREE.Float32BufferAttribute(Tn, 3)); g.setAttribute('k', new THREE.Float32BufferAttribute(K, 2)); if (RACE) { g.setAttribute('b', new THREE.Float32BufferAttribute(Bd, 1)); g.setAttribute('d', new THREE.Float32BufferAttribute(Pd, 3)) } g.setIndex(I)
     const mesh = new THREE.Mesh(g, m); mesh.renderOrder = -1; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; group.add(mesh)
   }
   scene.add(group); return group
