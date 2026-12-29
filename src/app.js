@@ -27,8 +27,10 @@ export function tile(g, x, y, w, h, label, value, color, spark, ink) {
 }
 
 export const W = 405, H = 900
-/** the circle with the rider while a track loads, in the phone's units */
-export const THUMB = { x: 67.5, y: 120, w: 270, h: 270, r: 135 }, FACE = id => `assets/tracks/rider-${id}.jpg`
+/** the rider on a track, upright, for the loading screen */
+export const FACE = id => `assets/tracks/rider-${id}.jpg`
+/** the way round a track over that picture, in the phone's units, from the start line on. It keeps clear of the thumb on the left edge: the painted part lies on top of everything */
+export const WAY = id => { const m = MAPS[id], k = Math.min(300 / m.w, 340 / m.h); return m.p.map(q => [+(W / 2 + (q[0] - m.w / 2) * k).toFixed(1), +(300 + (q[1] - m.h / 2) * k).toFixed(1)]) }
 const AIR = id => `assets/tracks/air-${id}.jpg`
 const LIST = { y: 244, h: 634, row: 78 }   // where the wheels are listed: from y, h high, one every row units
 /** on: play(), mode(id), track(id, scores), connect(id), best(), sound(), units(), quality(), steer(); get: what the tiles show */
@@ -69,9 +71,12 @@ export class App {
     const ink = own || (on ? color : off ? C.faint : C.dim); icon(g, ic, x + w / 2, y + h * .42, on ? 38 : 27, ink); text(g, label, x + w / 2, y + h * (on ? .74 : .66), on ? 17 : 11.5, ink, { w: 500, a: 'center' }); if (this.focused === id) { g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.roundRect(x + 2, y + 2, w - 4, h - 4, 11); g.stroke() } if (f) this.hits.push({ id, label, x, y, w, h, f })
   }
   draw() {
-    const g = this.g; g.setTransform(this.s, 0, 0, this.s, 0, 0); g.fillStyle = C.bg; g.fillRect(0, 0, W, H); this.hits = []
-    const d = new Date(); text(g, `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`, 30, 25, 14, C.dim, { w: 500 }); icon(g, 'battery_full', 374, 24, 17, C.dim); for (let i = 0; i < 4; i++) rect(g, 338 + i * 5, 29 - i * 3.2, 3.4, 3 + i * 3.2, 1, C.dim)
+    const g = this.g; g.setTransform(this.s, 0, 0, this.s, 0, 0); g.fillStyle = C.bg; g.fillRect(0, 0, W, H); this.hits = []; this.clock()
     rect(g, W / 2 - 53, 886, 106, 4, 2, '#fff', .9); this[this.screen === 'link' ? 'home' : this.screen]()
+  }
+  /** the top line of the phone */
+  clock(ink = C.dim) {
+    const g = this.g, d = new Date(); text(g, `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`, 30, 25, 14, ink, { w: 500 }); icon(g, 'battery_full', 374, 24, 17, ink); for (let i = 0; i < 4; i++) rect(g, 338 + i * 5, 29 - i * 3.2, 3.4, 3 + i * 3.2, 1, ink)
   }
   home() {
     const g = this.g, q = this.get(), link = this.screen === 'link' ? this.specs[this.sel] : null
@@ -117,13 +122,12 @@ export class App {
     const row = (y, ic, color, a, b, c) => { rect(g, 16, y, 373, 62, 12, C.tile); icon(g, ic, 44, y + 31, 24, color); text(g, a, 70, y + 21, 13, C.dim); text(g, b, 70, y + 42, 18, C.text, { w: 700 }); text(g, c, 373, y + 32, 16, C.text, { w: 500, a: 'right' }) }; row(497, 'restaurant', C.orange, 'Pick up', o.from.name, q.far(o.pick)); row(567, 'home', C.teal, 'Hand over', o.to.name, q.far(o.trip))
     const t = `${Math.floor(o.secs / 60)}:${String(o.secs % 60).padStart(2, '0')}`; [['Time', t, C.text], ['Pay', o.fixed.toFixed(2) + ' zł', C.green], ['On your back', f.kg + ' kg', f.kg > 3 ? C.orange : C.text]].forEach(([a, b, c], i) => tile(g, 16 + i * 127, 637, 119, 62, a, b, c)); text(g, 'A tip on top if it is quick and in one piece', W / 2, 722, 13.5, C.dim, { a: 'center' }); this.btn('take', 16, 744, 373, 104, 'play_arrow', 'Take the order', () => this.on.take(o), { on: true })
   }
-  /** on the way to another track: the rider in a circle, the name, a few words, and very faint below them the shape of the track. The page loads anew meanwhile: index.html keeps this picture on the screen and the colours rise in the circle (THUMB), like the logo at the start */
+  /** on the way to another track: the rider fills the phone, and the shape of the track lies faint over the picture. The page loads anew meanwhile: index.html keeps this picture on the screen and paints the track, so far as it has loaded (WAY) */
   stage() {
-    const g = this.g, { x, y, w, h, r } = THUMB, t = this.to, m = MAPS[t.id], p = this.pic(FACE(t.id))
-    if (m) { const k = Math.min(350 / m.w, 292 / m.h), at = 872 - m.h * k / 2; g.save(); g.globalAlpha = .09; g.strokeStyle = '#fff'; g.lineWidth = 13; g.lineCap = g.lineJoin = 'round'; g.beginPath(); m.p.forEach((q, i) => g[i ? 'lineTo' : 'moveTo'](W / 2 + (q[0] - m.w / 2) * k, at + (q[1] - m.h / 2) * k)); g.closePath(); g.stroke(); g.restore() }
-    g.save(); g.beginPath(); g.roundRect(x, y, w, h, r); g.clip(); g.fillStyle = C.tile; g.fillRect(x, y, w, h)
-    if (p) { g.drawImage(p, x, y, w, h); g.globalCompositeOperation = 'saturation'; g.globalAlpha = .85; g.fillStyle = '#808080'; g.fillRect(x, y, w, h); g.globalCompositeOperation = 'source-over'; g.globalAlpha = .5; g.fillStyle = C.bg; g.fillRect(x, y, w, h) } g.restore()
-    text(g, t.name, W / 2, 440, 30, C.text, { w: 700, a: 'center' }); g.font = '400 16px ' + FONT; const L = ['']; for (const word of (t.where || '').split(' ')) { const l = L[L.length - 1], n = l ? l + ' ' + word : word; if (g.measureText(n).width > 310) L.push(word); else L[L.length - 1] = n } L.forEach((l, i) => text(g, l, W / 2, 480 + i * 23, 16, C.dim, { a: 'center' }))
+    const g = this.g, t = this.to, m = MAPS[t.id], p = this.pic(FACE(t.id)), high = 640, shade = (y0, y1, c0, c1) => { const f = g.createLinearGradient(0, y0, 0, y1); f.addColorStop(0, C.bg + c0); f.addColorStop(1, C.bg + c1); g.fillStyle = f; g.fillRect(0, y0, W, y1 - y0) }
+    if (p) { g.drawImage(p, 0, 0, W, high); shade(0, 110, 'b0', '00'); shade(470, high + 1, '00', 'ff'); this.clock(C.text) }
+    if (m) { g.save(); g.globalAlpha = .27; g.strokeStyle = '#fff'; g.lineWidth = 6; g.lineCap = g.lineJoin = 'round'; g.beginPath(); WAY(t.id).forEach((q, i) => g[i ? 'lineTo' : 'moveTo'](...q)); g.closePath(); g.stroke(); g.restore() }
+    text(g, t.name, W / 2, 676, 31, C.text, { w: 700, a: 'center' }); g.font = '400 16px ' + FONT; const L = ['']; for (const word of (t.where || '').split(' ')) { const l = L[L.length - 1], n = l ? l + ' ' + word : word; if (g.measureText(n).width > 316) L.push(word); else L[L.length - 1] = n } L.forEach((l, i) => text(g, l, W / 2, 716 + i * 23, 16, C.dim, { a: 'center' }))
   }
   /** a small picture, drawn as soon as it is here */
   pic(url) { const p = (this.pics ||= {})[url] ||= Object.assign(new Image(), { src: url, onload: () => { this.dirty = true } }); return p.complete && p.naturalWidth ? p : null }

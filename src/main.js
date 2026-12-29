@@ -31,7 +31,7 @@ import { STOPS } from './setting.js'
 import { KERB } from './stops.js'
 import { offers, settle, after, fresh, thanks, COMPANY, WHEEL as LOAN } from './career.js'
 import { makeBag, swingBag, Ring } from './courier.js'
-import { App, drawHud, drawTop, drawTrip, W as AW, H as AH, THUMB, FACE, short } from './app.js'
+import { App, drawHud, drawTop, drawTrip, W as AW, H as AH, WAY, FACE, short } from './app.js'
 import { makePhone, SCREEN } from './phone.js'
 
 const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
@@ -95,7 +95,7 @@ async function boot() {
   $('gpu').textContent = /^intel/i.test(meter.gpu) && !phone ? 'Running on Intel graphics. If this computer has a bigger GPU, set the browser to High performance in the Windows graphics settings.' : meter.gpu.startsWith('WebGL') ? (NOGPU?.on === ENGINE ? 'WebGPU did not start here, so this runs on WebGL: ' + NOGPU.why.slice(0, 120) : 'No WebGPU here, so this runs on WebGL and is slower.') : ''; setWheel(S.wheel); size(); toMenu()
   scene.traverse(o => { if (o.isMesh && o.castShadow && !o.userData.own && o.parent?.name !== 'land' && (tier !== 'low' || !o.layers.isEnabled(STATIC))) o.layers.enable(NEAR) })   // phones: trees keep the big map's softer shadow
   for (const o of [me.mesh.group, foe.mesh.group, foe.w.root, held3.root]) first(o); for (const c of traffic.cars) first(c.o, false)
-  await step('Warming up', .97, .45); await brew(async () => { if (!Q.has('manual') || Q.has('warm')) await warm(); else { look(1 / 60); draw(1 / 60) } }); ready = true; frame(1 / 60); await renderer.backend.device?.queue.onSubmittedWorkDone(); if (leaving) return; shown = true; await step('Ready', 1, 9); document.body.classList.add('ready')
+  await step('Warming up', .97, .45); await brew(async () => { if (!Q.has('manual') || Q.has('warm')) await warm(); else { look(1 / 60); draw(1 / 60) } }); ready = true; frame(1 / 60); await renderer.backend.device?.queue.onSubmittedWorkDone(); if (leaving) return; shown = true; await step('Ready', 1, 9); document.body.classList.add('ready'); window.filled?.()
   arrive(); window.ready = true; if (!Q.has('manual')) renderer.setAnimationLoop(loop)
   if (Q.has('tour')) tour = new Tour({ S, me, start, setWheel, want: S.wheel, solids: (x, z) => flora.near(x, z), report: t => { meter.toggle(false); $('stats').hidden = false; $('stats').textContent = t } }, Q.get('tour'))
   if (Q.has('bench')) bench({ S, start, post, renderer, meter, tier, el: $('stats'), seconds: +(Q.get('bench') || 40) })
@@ -131,7 +131,7 @@ function travel(id, scores) {
   app.to = t; app.go('stage')
   // the loading goes on inside the phone: the next page starts with this very picture and knows where the phone's screen is in it
   const go = () => { clearTimeout(late); if (S.going === 2) return; S.going = 2; location.assign(u) }, late = setTimeout(go, 1500)
-  S.snap = { n: 4, f: () => { try { const c = renderer.domElement, k = Math.min(1, 1600 / Math.max(c.width, c.height)), o = Object.assign(document.createElement('canvas'), { width: Math.round(c.width * k), height: Math.round(c.height * k) }); o.getContext('2d').drawImage(c, 0, 0, o.width, o.height); held3.root.updateWorldMatrix(true, true); const at = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([x, y]) => { const p = held3.screen.localToWorld(V(x * SCREEN.w / 2, y * SCREEN.h / 2)).project(camera); return [p.x / 2 + .5, .5 - p.y / 2] }); sessionStorage.setItem('euc-stage', JSON.stringify({ id, name: t.name, pic: o.toDataURL('image/jpeg', .86), at, thumb: { ...THUMB, pic: FACE(id) }, size: [AW, AH] })) } catch { /* no room for it: the plain start */ } go() } }
+  const face = app.pic(FACE(id)) || app.pics[FACE(id)], snap = () => { if (S.going !== 2) S.snap = { n: 4, f: () => { try { const c = renderer.domElement, k = Math.min(1, 1600 / Math.max(c.width, c.height)), o = Object.assign(document.createElement('canvas'), { width: Math.round(c.width * k), height: Math.round(c.height * k) }); o.getContext('2d').drawImage(c, 0, 0, o.width, o.height); held3.root.updateWorldMatrix(true, true); const at = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([x, y]) => { const p = held3.screen.localToWorld(V(x * SCREEN.w / 2, y * SCREEN.h / 2)).project(camera); return [p.x / 2 + .5, .5 - p.y / 2] }); sessionStorage.setItem('euc-stage', JSON.stringify({ id, name: t.name, pic: o.toDataURL('image/jpeg', .86), at, way: WAY(id), size: [AW, AH] })) } catch { /* no room for it: the plain start */ } go() } } }; if (face.complete) snap(); else face.addEventListener('load', snap)   // with the photo in it
 }
 addEventListener('pageshow', e => { if (e.persisted && S.going) { S.going = false; app?.list() } })   // back again, and the page was only asleep
 function arrive() { let go; try { go = sessionStorage.getItem('euc-go'); sessionStorage.removeItem('euc-go') } catch { /* no memory */ } if (!go) return; if (go === 'scores') { app.list(true); return records() } if (go === 'career') return CAREER && R.TRACK === JOBS ? jobs() : undefined; S.practice = go === 'practice'; app.list(); app.go('scan'); if (saved('wheel')) app.show(S.wheel) }
