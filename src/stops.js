@@ -6,7 +6,7 @@ import { BENDS } from './roadside.js'
 /** the places that cook. food: what they send out, see FOOD in career.js. */
 const KITCHENS = [
   { name: 'Pasibus', food: ['burger', 'burgers'] },
-  { name: 'Pizza Hut', food: ['pizza', 'pizzas'] },
+  { name: 'Pizza Hytta', food: ['pizza', 'pizzas'] },
   { name: '77 Sushi', food: ['sushi'] },
   { name: 'Bar Bambino', food: ['soups'] }
 ], ZABKA = { name: 'Żabka', food: ['hotdogs'] }, CAFE = { name: 'Orlen Stop Cafe', food: ['hotdogs', 'coffee'] }

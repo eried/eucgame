@@ -7,7 +7,7 @@ export const FOOD = {
   coffee: { name: '2 coffees', kg: .8, ride: 'Light, but it spills' }, burger: { name: '1 burger', kg: .4, ride: 'You hardly notice it' }, hotdogs: { name: '3 hot dogs', kg: .7, ride: 'Light' }, burgers: { name: '3 burgers and fries', kg: 1.6, ride: 'Easy' },
   sushi: { name: 'Sushi for two', kg: .9, ride: 'Calm hands, please' }, soups: { name: '2 soups', kg: 1.6, ride: 'They slop' }, pizza: { name: '1 pizza', kg: 1.2, ride: 'Flat and wide' }, pizzas: { name: '3 pizzas', kg: 3.6, ride: 'High and unsteady' }
 }
-export const COMPANY = { name: 'Wolt', color: '#00a5d6', ink: '#ffffff' }
+export const COMPANY = { name: 'Wolfy', color: '#0a93d8', ink: '#ffffff' }
 /** base and perKm: the fixed part. tip: at most. pace: metres a second a customer finds normal, stop: seconds for each stop. fall: how much of the food one fall costs */
 export const PAY = { base: 32, perKm: 18, tip: 20, pace: 8.6, stop: 18, fall: .35 }
 /** the shop: zloty, made up. START is what you have on the first day: enough for one of the two slow ones */

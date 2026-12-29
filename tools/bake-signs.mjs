@@ -9,6 +9,7 @@ const css = Object.entries(FILES).map(([k, f]) => `@font-face{font-family:${k};s
 
 const browser = await chromium.launch({ channel: 'chrome' }), page = await browser.newPage(); page.on('pageerror', e => console.log(e.message))
 await page.setContent(`<style>${css}</style><canvas></canvas>`)
+await page.addScriptTag({ content: fs.readFileSync('src/logos.js', 'utf8').replace(/export /g, '') })
 const { url, map, marks } = await page.evaluate(async names => {
   await Promise.all(names.map(n => document.fonts.load('40px ' + n, 'AaĘżł'))); const W = 2048, c = document.querySelector('canvas'), g = c.getContext('2d'); c.width = W; c.height = 4096
   const map = {}, todo = [], full = []
@@ -71,11 +72,14 @@ const { url, map, marks } = await page.evaluate(async names => {
     const cols = 9, cw = (w - 16) / cols; for (let c = 0; c < cols; c++) { const x = 8 + c * cw; if (c === 4) { g.fillStyle = '#ffcb05'; g.fillRect(x + 3, 86, cw - 6, h - 94); g.fillStyle = '#0c2233'; g.fillRect(x + 18, 150, cw - 36, 78); g.fillStyle = '#7fd0ff'; g.fillRect(x + 24, 156, cw - 48, 40); g.fillStyle = '#26282b'; g.fillRect(x + 28, 250, cw - 56, 60); continue } let y = 86; for (const k of c % 2 ? [1, 1, 2, 1, 1, 2] : [2, 1, 1, 1, 2, 1]) { const dh = k * (h - 94) / 8, l = g.createLinearGradient(0, y, 0, y + dh); l.addColorStop(0, '#e6e8e9'); l.addColorStop(1, '#c6cacc'); g.fillStyle = l; g.fillRect(x + 2, y + 2, cw - 4, dh - 4); g.fillStyle = '#8f9497'; g.fillRect(x + cw - 16, y + dh / 2 - 6, 6, 12); y += dh } } })
 
   /** a roof with a wide brim */
-  const roof = (x, y, w, h, c) => { g.fillStyle = c; g.beginPath(); [[-.20, 0], [.20, 0], [.25, .50], [.50, .94], [.50, 1], [-.50, 1], [-.50, .94], [-.25, .50]].forEach(([a, b], i) => g[i ? 'lineTo' : 'moveTo'](x + a * w, y + b * h)); g.fill() }
+  /** a log cabin, h high from y down: crossed gable boards, a smoking chimney, and a pizza for a window */
+  const cabin = (x, y, h, c) => { g.save(); g.translate(x, y); g.scale(h / 100, h / 100); g.strokeStyle = g.fillStyle = c; g.lineCap = 'butt'; g.lineJoin = 'miter'; g.lineWidth = 10; for (const s of [1, -1]) { g.beginPath(); g.moveTo(-72 * s, 66); g.lineTo(11 * s, 2); g.stroke() }
+    g.beginPath(); g.moveTo(30, 25); g.lineTo(30, 4); g.lineTo(44, 4); g.lineTo(44, 36); g.fill(); g.save(); g.beginPath(); g.rect(-99, 0, 198, 120); g.arc(0, 62, 25, 0, 7); g.clip('evenodd'); for (const [a, b] of [[57, 9], [68, 9], [79, 9], [90, 10]]) { const w = a < 60 ? 40 : 50; g.beginPath(); g.roundRect(-w, a, w * 2, b, 3); g.fill() } g.restore()
+    for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + .52, m = a + Math.PI / 6; g.beginPath(); g.moveTo(Math.cos(m) * 2.6, 62 + Math.sin(m) * 2.6); g.arc(Math.cos(m) * 2.6, 62 + Math.sin(m) * 2.6, 17.5, a, a + Math.PI / 3); g.closePath(); g.fill() } g.restore() }
   // ---- where the couriers pick up: over the door (long) and across the pavement (short)
   const eat = (name, f) => { add(name, 1016, 126, f); add(name + '2', 256, 136, (w, h) => { f(w, h, true) }) }
   eat('Pasibus', (w, h, s) => { board(w, h, '#1b1c1f', '#101113'); word('PASIBUS', w / 2, h / 2, s ? 56 : 100, 'RockwellX', '#ffd200', { most: w - 30, deep: .06 }) })
-  eat('Pizza Hut', (w, h, s) => { board(w, h, '#e01a26', '#b80f1c'); if (s) { roof(w / 2, 10, 190, 48, '#fff'); word('Pizza Hut', w / 2, h * .68, 50, 'Cooper', '#fff', { deep: .03, most: w - 24 }) } else { roof(w * .25, h * .20, 270, h * .58, '#fff'); word('Pizza Hut', w * .63, h * .48, 104, 'Cooper', '#fff', { deep: .04, gap: -.02 }) } })
+  eat('Pizza Hytta', (w, h, s) => { board(w, h, '#c8321f', '#8f1d12'); if (s) { cabin(w / 2, 7, 62, '#fff'); word('Pizza Hytta', w / 2, h * .72, 46, 'Cooper', '#fff', { deep: .03, most: w - 24 }) } else { cabin(w * .17, h * .12, h * .74, '#fff'); word('Pizza Hytta', w * .60, h * .48, 100, 'Cooper', '#fff', { deep: .04, gap: -.02 }) } })
   eat('77 Sushi', (w, h, s) => { board(w, h, '#16171a', '#0b0c0d'); const r = h * .33, x = s ? w * .22 : w * .30; g.fillStyle = '#d3202b'; g.beginPath(); g.arc(x, h / 2, r, 0, 7); g.fill(); word('77', x, h / 2, r * 1.15, 'Impact', '#fff', { deep: 0 }); word('SUSHI', s ? w * .67 : w * .56, h / 2, s ? 46 : 84, 'TwCen', '#f4f2ec', { gap: s ? .06 : .22, most: s ? w * .55 : w }) })
   eat('Bar Bambino', (w, h, s) => { board(w, h, '#e9e1cb', '#d3c8ab'); word('Bambino', w / 2, h * .47, s ? 58 : 100, 'Cooper', '#c2281f', { side: '#7a120c66', most: w - 30 }) })
 
@@ -84,17 +88,11 @@ const { url, map, marks } = await page.evaluate(async names => {
   add('bus', 128, 128, (w, h) => { g.fillStyle = '#ffd100'; g.fillRect(-9, -9, 146, 146); g.fillStyle = '#c4141c'; g.fillRect(-9, -9, 146, 49); word('BUS', 64, 84, 46, 'Bahn', '#111', { deep: 0, fat: .03 }) })
   add('planet', 256, 400, (w, h) => { const a = g.createLinearGradient(0, 0, 0, h); a.addColorStop(0, '#0288d1'); a.addColorStop(1, '#0d1f30'); g.fillStyle = a; g.fillRect(-9, -9, w + 18, h + 18); line('#8fe3ff', 9, () => { g.arc(w / 2, 116, 66, 0, 7) }); word('EUC', w / 2, 116, 56, 'WideB', '#fff', { deep: 0, most: 110 }); word('PLANET', w / 2, 236, 44, 'WideB', '#8fe3ff', { deep: 0, most: w - 40 }); word('ride further', w / 2, 320, 34, 'Gothic0', '#dff5ff', { deep: 0 }) })
   todo.sort((a, b) => b[2] - a[2]).forEach(a => place(...a)); const tall = Math.max(...full.map(r => r[1] + r[3])), out = document.createElement('canvas'); out.width = W; out.height = Math.ceil(tall / 4) * 4; out.getContext('2d').drawImage(c, 0, 0); for (const k in map) { const [x, y, w, h] = map[k]; map[k] = [x / W, 1 - (y + h) / out.height, w / W, h / out.height].map(v => +v.toFixed(5)) } map.shops = shops
-  // ---- what is printed on the courier's bag and on the pizza boxes: assets/marks.webp, left the bag's word in white, right the lid of a box
+  // ---- what is printed on the courier's bag and on the pizza boxes: assets/marks.webp, left the bag's wolf and word in white, right the lid of a box
   c.width = 1536; c.height = 768; g.clearRect(0, 0, 1536, 768)
-  /** a brush: points with a width each, one round dab after the other */
-  const brush = (pts, X, Y, S) => { const at = (i, k) => pts[Math.max(0, Math.min(pts.length - 1, i))][k]; for (let i = 0; i < pts.length - 1; i++) for (let u = 0; u < 1; u += .012) { const q = k => { const a = at(i - 1, k), b = at(i, k), c = at(i + 1, k), d = at(i + 2, k); return .5 * (2 * b + (c - a) * u + (2 * a - 5 * b + 4 * c - d) * u * u + (3 * b - a - 3 * c + d) * u * u * u) }; g.beginPath(); g.ellipse(X + q(0) * S, Y + q(1) * S, q(2) * S * .56, q(2) * S * .49, -.5, 0, 7); g.fill() } }
-  g.fillStyle = '#fff'; for (const s of [
-    [[98, 128, 74], [72, 230, 78], [60, 340, 76], [62, 440, 68], [78, 500, 52], [100, 470, 34], [140, 385, 32], [190, 280, 40], [236, 208, 62], [247, 260, 70], [256, 350, 70], [276, 432, 62], [312, 458, 42], [352, 398, 46], [388, 290, 58], [407, 170, 68], [400, 50, 70]],
-    [[585, 176, 44], [540, 176, 52], [505, 228, 66], [492, 310, 70], [505, 378, 62], [545, 410, 42], [590, 372, 38], [614, 300, 34], [616, 230, 34], [592, 184, 36], [600, 214, 34], [640, 212, 24], [690, 182, 22], [716, 158, 20]],
-    [[764, 42, 70], [752, 110, 72], [734, 200, 70], [724, 300, 68], [732, 366, 56], [764, 390, 36], [808, 350, 30], [850, 292, 28], [884, 240, 24]],
-    [[942, 76, 64], [926, 150, 66], [908, 240, 66], [902, 312, 64], [918, 358, 52], [956, 368, 40], [1008, 326, 38], [1068, 258, 34], [1112, 202, 18]], [[866, 152, 52], [920, 144, 50], [1000, 132, 40], [1090, 116, 22], [1158, 106, 9]]]) brush(s, 38, 250, .60)
-  g.save(); g.translate(768, 0); g.fillStyle = '#e6ddca'; g.fillRect(0, 0, 768, 768); g.strokeStyle = '#d9141f'; g.lineWidth = 9; g.strokeRect(30, 30, 708, 708); roof(384, 118, 560, 146, '#d9141f'); word('Pizza', 384, 372, 226, 'Cooper', '#17130f', { deep: 0, gap: -.03, fat: .012 }); word('Hut', 384, 562, 226, 'Cooper', '#17130f', { deep: 0, gap: -.02, fat: .012 })
-  g.fillStyle = '#17130f'; g.font = '30px Bahn'; g.textAlign = 'center'; g.fillText('hot from the oven', 384, 708); g.restore()
+  wolf(g, 384, 258, 460, '#fff'); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.font = '236px Berlin'; g.fillText('wolfy', 384, 692)
+  g.save(); g.beginPath(); g.rect(768, 0, 768, 768); g.clip(); g.translate(768, 0); cabin(384, 62, 212, '#c8321f'); g.globalCompositeOperation = 'destination-over'; g.fillStyle = '#e6ddca'; g.fillRect(0, 0, 768, 768); g.globalCompositeOperation = 'source-over'; g.strokeStyle = '#c8321f'; g.lineWidth = 9; g.strokeRect(30, 30, 708, 708); word('Pizza', 384, 384, 216, 'Cooper', '#17130f', { deep: 0, gap: -.03, fat: .012 }); word('Hytta', 384, 568, 216, 'Cooper', '#17130f', { deep: 0, gap: -.02, fat: .012 })
+  g.fillStyle = '#17130f'; g.font = '30px Bahn'; g.textAlign = 'center'; g.fillText('hot from the oven', 384, 716); g.restore()
   return { url: out.toDataURL('image/png'), map, marks: c.toDataURL('image/png') }
 }, Object.keys(FILES))
 await browser.close(); const png = sharp(Buffer.from(url.split(',')[1], 'base64')).removeAlpha(), m = await png.metadata()

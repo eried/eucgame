@@ -2,6 +2,7 @@
 import { ICON } from './icons.js'
 import { clamp } from './util.js'
 import MAPS from './trackmaps.json'
+import { wolf, wheelBolt } from './logos.js'
 import { FOOD, COMPANY, PRICE, PARTS, level, costOf, worth, tuned, rating } from './career.js'
 
 export const short = n => n.replace(/^(InMotion|Begode|LeaperKim|KingSong|Nosfet) /, '')   // the maker's name left out
@@ -12,6 +13,7 @@ export function icon(g, name, x, y, size, color, alpha = 1) { const p = paths[na
 export function text(g, s, x, y, size, color, { w = 400, a = 'left', alpha = 1 } = {}) { g.font = `${w} ${size}px ${FONT}`; g.textAlign = a; g.textBaseline = 'middle'; g.globalAlpha = alpha; g.fillStyle = color; g.fillText(s, x, y); g.globalAlpha = 1 }
 export function rect(g, x, y, w, h, r, color, alpha = 1) { g.globalAlpha = alpha; g.fillStyle = color; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); g.globalAlpha = 1 }
 
+const CALM = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 /** the dial: 140 to 400 degrees, like SpeedGauge in the app */
 export function dial(g, cx, cy, dim, { v = 0, max = 80, color = C.green, ink = C.dim, track = C.tile }) {
   const th = dim * .07, r = dim / 2 - th - dim * .06, A = Math.PI / 180, a0 = 140 * A, sw = 260 * A, f = clamp(v / max)
@@ -31,17 +33,23 @@ export const W = 405, H = 900
 export const FACE = id => `assets/tracks/rider-${id}.jpg`
 /** the way round a track over that picture, in the phone's units, from the start line on. It keeps clear of the thumb on the left edge: the painted part lies on top of everything */
 export const WAY = id => { const m = MAPS[id], k = Math.min(300 / m.w, 340 / m.h); return m.p.map(q => [+(W / 2 + (q[0] - m.w / 2) * k).toFixed(1), +(300 + (q[1] - m.h / 2) * k).toFixed(1)]) }
-/** the way into the career has pictures of its own: home, and the street when you have a wheel. In place of the track, a house or the pin of an address fills up */
-export const JOB = wheel => ({ name: 'Career', where: wheel ? 'Somebody is hungry. Take an order.' : 'No wheel yet, a little money, and a phone.', face: `assets/tracks/career-${wheel ? 'street' : 'home'}.jpg`, way: wheel ? [...Array(41)].map((_, i) => { const a = Math.PI * (.80 + 1.40 * i / 40); return [+(W / 2 + Math.cos(a) * 98).toFixed(1), +(262 + Math.sin(a) * 98).toFixed(1)] }).concat([[W / 2, 440]]) : [[112, 425], [112, 292], [76, 292], [W / 2, 178], [W - 76, 292], [W - 112, 292], [W - 112, 425]] })
+/** the way into the career has pictures of its own: home, and the street when you have a wheel. In place of a track, a round one */
+export const JOB = wheel => ({ name: 'Career', where: wheel ? 'Somebody is hungry. Take an order.' : 'No wheel yet, a little money, and a phone.', face: `assets/tracks/career-${wheel ? 'street' : 'home'}.jpg`, way: [...Array(72)].map((_, i) => { const a = i / 36 * Math.PI; return [+(W / 2 + 4 + Math.sin(a) * 112).toFixed(1), +(300 - Math.cos(a) * 112).toFixed(1)] }) })
 const AIR = id => `assets/tracks/air-${id}.jpg`
-const LIST = { y: 244, h: 634, row: 78 }, SHOP = { y: 196, h: 684, row: 132 }   // where the wheels are listed: from y, h high, one every row units
+const LIST = { y: 244, h: 610, row: 78 }, SHOP = { y: 196, h: 660, row: 132 }   // where the wheels are listed: from y, h high, one every row units
 const SHEET4 = 208, zl = n => n.toLocaleString('en').replace(/,/g, ' ') + ' zł'      // assets/shop.webp: four pictures in a row, in the order of wheels.json
 /** on: play(), mode(id), track(id, scores), connect(id), best(), sound(), units(), quality(), steer(); get: what the tiles show */
 export class App {
   constructor(specs, on, get) { this.specs = specs; this.ids = Object.keys(specs).filter(k => !specs[k].career); this.wares = Object.keys(specs).sort((a, b) => PRICE[a] - PRICE[b]); this.on = on; this.get = get; this.c = document.createElement('canvas'); this.s = 2; this.c.width = W * this.s; this.c.height = H * this.s; this.g = this.c.getContext('2d'); this.go('home') }
   /** the list of tracks. scores: to look at the laps, not to ride */
   list(scores) { this.scores = !!scores; this.go('tracks'); for (const id in MAPS) this.pic(FACE(id)) }
-  go(screen) { this.sale = null; this.screen = screen; this.t = 0; this.hits = []; this.sel = null; this.over = null; this.focus = 0; this.scroll = this.glide = 0; this.dirty = true; this.last = -1 }
+  go(screen) {
+    const was = this.screen, from = this.from, kind = screen === 'desk' ? 'shut' : was === 'desk' && this.way !== 'back' ? this.way || 'open' : this.way || 'page'; if (screen === 'help' && was !== 'help') this.asked = was; if (screen === 'desk' && was !== 'desk') this.recent = /^(home|modes|tracks|orders|shop|garage|help|career)$/.test(was) ? was : null
+    if (this.tapped && !CALM && was !== screen && !/stage|bought|link/.test(screen + was)) { const [a, b] = this.spare ||= [0, 1].map(() => Object.assign(document.createElement('canvas'), { width: this.c.width, height: this.c.height })); a.getContext('2d').drawImage(this.c, 0, 0); if (kind === 'open' && this.hot) this.from = { x: this.hot[0], y: this.hot[1] }; const o = (kind === 'shut' ? from : this.from) || { x: W / 2, y: 652 }; this.anim = { kind, a, b, x: o.x, y: o.y, t: 0, T: /open|shut/.test(kind) ? .30 : .20 } } else this.anim = null; this.way = null
+    this.sale = null; this.screen = screen; this.t = 0; this.hits = []; this.sel = null; this.over = null; this.focus = 0; this.scroll = this.glide = 0; this.dirty = true; this.last = -1
+  }
+  /** at once, without a move: the picture was cut */
+  still() { this.anim = null; this.recent = null }
   /** change screen, keep the wheel */
   go2(screen) { const s = this.sel; this.go(screen); this.sel = s }
   /** move the list of wheels; v: it glides on at this speed */
@@ -51,10 +59,11 @@ export class App {
   hit(x, y) { return this.hits.find(h => !h.out && x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) }
   hover(x, y) { const h = x === undefined ? null : this.hit(x, y); if (h?.id !== this.over) { this.over = h?.id ?? null; this.dirty = true } return !!h }
   tap(x, y) { return this.run(this.hit(x, y)) }
-  run(h) { if (h) { this.press = h.id; this.pressT = 0; h.f(); this.dirty = true } return !!h }
+  run(h) { if (h) { this.press = h.id; this.pressT = 0; this.tapped = true; this.hot = h.at; try { h.f() } finally { this.tapped = false } this.dirty = true } return !!h }
   key(c) {
-    if (this.screen === 'help' && /Enter|Space|Escape/.test(c)) return this.go('home')
-    if (/^(orders|order|desk|garage)$/.test(this.screen)) { const l = this.hits.filter(h => h.id !== 'back'); if (/^Arrow/.test(c) && l.length) { this.focus = (this.focus + (/Left|Up/.test(c) ? l.length - 1 : 1)) % l.length; this.over = null; this.dirty = true } if (c === 'Enter' || c === 'Space') this.run(l[this.focus]); if (c === 'Escape') this.back(); return }
+    if (this.screen === 'help' && /Enter|Space|Escape/.test(c)) return this.back()
+    if (c === 'Home' && !/^(bought|stage|link|desk)$/.test(this.screen) && !this.sel) return this.go('desk')
+    if (/^(orders|order|desk|garage)$/.test(this.screen)) { const l = this.hits.filter(h => h.id !== 'back' && !h.nav); if (/^Arrow/.test(c) && l.length) { this.focus = (this.focus + (/Left|Up/.test(c) ? l.length - 1 : 1)) % l.length; this.over = null; this.dirty = true } if (c === 'Enter' || c === 'Space') this.run(l[this.focus]); if (c === 'Escape') this.back(); return }
     if (this.screen === 'shop') { if (/^Arrow/.test(c)) { this.focus = clamp(this.focus + (/Left|Up/.test(c) ? -1 : 1), 0, this.wares.length - 1); this.show(this.wares[this.focus]); this.over = null; this.dirty = true } if (c === 'Enter' || c === 'Space') this.trade(this.wares[this.focus]); if (c === 'Escape') this.back(); return }
     if (this.screen === 'bought') return
     if (this.screen === 'home') { if (c === 'Enter' || c === 'Space') this.on.play(); return }
@@ -64,7 +73,7 @@ export class App {
   }
   pick(id) { if (this.sel) return; this.sel = id; this.selT = this.t; this.dirty = true; this.on.connect(id) }
   /** true when the picture changed */
-  update(dt) { this.t += dt; if (this.glide) { this.drag(this.glide * dt, Math.abs(this.glide) < 12 ? 0 : this.glide * Math.exp(-dt * 3.5)) } if (this.press) { this.pressT += dt; this.dirty = true; if (this.pressT > .18) this.press = null } const live = this.screen === 'scan' || this.screen === 'link', tick = Math.floor(this.t * 30); if (live && tick !== this.last) { this.last = tick; this.dirty = true } if (!this.dirty) return false; this.dirty = false; this.draw(); this.keys(); return true }
+  update(dt) { this.t += dt; if (this.anim) { this.anim.t += dt; this.dirty = true } if (this.glide) { this.drag(this.glide * dt, Math.abs(this.glide) < 12 ? 0 : this.glide * Math.exp(-dt * 3.5)) } if (this.press) { this.pressT += dt; this.dirty = true; if (this.pressT > .18) this.press = null } const live = this.screen === 'scan' || this.screen === 'link', tick = Math.floor(this.t * 30); if (live && tick !== this.last) { this.last = tick; this.dirty = true } if (!this.dirty) return false; this.dirty = false; if (this.anim?.t >= this.anim?.T) this.anim = null; this.draw(); this.keys(); return true }
   /** real buttons behind the drawn ones, for Tab, Enter and screen readers */
   keys() {
     const box = document.getElementById('keys'), sig = this.hits.map(h => h.id + h.label).join(); if (!box || sig === this.sig) return; this.sig = sig; const keep = box.contains(document.activeElement) && document.activeElement.dataset.id
@@ -77,11 +86,28 @@ export class App {
   }
   draw() {
     const g = this.g; g.setTransform(this.s, 0, 0, this.s, 0, 0); g.fillStyle = C.bg; g.fillRect(0, 0, W, H); this.hits = []; this.clock()
-    rect(g, W / 2 - 53, 886, 106, 4, 2, '#fff', .9); this[this.screen === 'link' ? 'home' : this.screen]()
+    this[this.screen === 'link' ? 'home' : this.screen](); this.nav(); if (this.anim) this.blend()
   }
   /** the top line of the phone */
   clock(ink = C.dim) {
-    const g = this.g, d = new Date(); text(g, `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`, 30, 25, 14, ink, { w: 500 }); icon(g, 'battery_full', 374, 24, 17, ink); for (let i = 0; i < 4; i++) rect(g, 338 + i * 5, 29 - i * 3.2, 3.4, 3 + i * 3.2, 1, ink)
+    const g = this.g, d = new Date(); text(g, `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`, 30, 25, 14, ink, { w: 600 }); icon(g, 'bluetooth', 78, 24.5, 13, ink, .8); icon(g, 'music_note', 94, 24.5, 13, ink, .8)
+    g.strokeStyle = ink; g.lineCap = 'round'; g.lineWidth = 2; for (const r of [4.5, 8.5, 12.5]) { g.beginPath(); g.arc(299, 30, r, -Math.PI * .74, -Math.PI * .26); g.stroke() } g.fillStyle = ink; g.beginPath(); g.arc(299, 29.6, 1.7, 0, 7); g.fill()
+    for (let i = 0; i < 4; i++) rect(g, 317 + i * 4.8, 27.6 - i * 3.1, 3.4, 3.4 + i * 3.1, 1, ink); g.lineWidth = 1.3; g.globalAlpha = .75; g.beginPath(); g.roundRect(343.5, 18.5, 23, 12, 3.6); g.stroke(); g.globalAlpha = 1; rect(g, 345.4, 20.4, 15.6, 8.2, 2, ink); rect(g, 368, 22.4, 1.8, 4.4, .9, ink, .75); text(g, '78', 373, 25, 11.5, ink, { w: 600 })
+  }
+  /** the bar at the bottom of the phone: back, home, the app you had before */
+  nav() {
+    const s = this.screen; if (/^(bought|stage|link)$/.test(s) || this.sel) return; const g = this.g, light = s === 'shop', ink = light ? '#30343a' : '#fff', y = 877, N = [['back', 101, 'Back', s === 'desk' ? null : () => { this.way = 'back'; this.back() }], ['home', W / 2, 'Phone home', s === 'desk' ? null : () => this.go('desk')], ['last', 304, 'Last app', s !== 'desk' ? () => this.go('desk') : this.recent ? () => { this.way = 'page'; this.go(this.recent) } : null]]
+    if (s !== 'desk') { g.fillStyle = light ? '#f1f2f4' : C.bg; g.fillRect(0, 856, W, H - 856) }
+    for (const [k, x, label, f] of N) {
+      const id = 'nav-' + k; if (f && (this.over === id || this.press === id || this.focused === id)) rect(g, x - 38, y - 19, 76, 38, 19, light ? '#000' : '#fff', .14); g.globalAlpha = f ? .85 : .3; g.strokeStyle = g.fillStyle = ink; g.lineWidth = 2.4; g.lineJoin = 'round'; g.beginPath()
+      if (k === 'back') { g.moveTo(x + 6, y - 8.5); g.lineTo(x - 8, y); g.lineTo(x + 6, y + 8.5); g.closePath(); g.stroke() } else if (k === 'home') { g.arc(x, y, 8.5, 0, 7); g.stroke() } else { g.roundRect(x - 7.5, y - 7.5, 15, 15, 2.5); g.stroke() } g.globalAlpha = 1
+      if (f) this.hits.push({ id, nav: true, label, x: x - 50, y: 855, w: 100, h: 45, f })
+    }
+  }
+  /** a screen that opens out of its icon, falls back into it, or slides over the last one */
+  blend() {
+    const a = this.anim, g = this.g, k = 1 - (1 - clamp(a.t / a.T)) ** 3, B = a.b, C2 = this.c; B.getContext('2d').drawImage(C2, 0, 0); g.setTransform(this.s, 0, 0, this.s, 0, 0); const at = (pic, k, alpha) => { const w = a.x === undefined ? W : 84 + (W - 84) * k, h = 84 + (H - 84) * k, x = (a.x - 42) * (1 - k), y = (a.y - 42) * (1 - k); g.save(); g.globalAlpha = alpha; g.beginPath(); g.roundRect(x, y, w, h, 21 + 14 * k); g.clip(); g.drawImage(pic, x, y, w, w * H / W); g.restore() }, all = (pic, x, alpha) => { g.globalAlpha = alpha; g.drawImage(pic, x, 0, W, H); g.globalAlpha = 1 }
+    if (a.kind === 'open') { all(a.a, 0, 1); rect(g, 0, 0, W, H, 0, '#000', .45 * k); at(B, k, clamp(k * 3)) } else if (a.kind === 'shut') { all(B, 0, 1); rect(g, 0, 0, W, H, 0, '#000', .45 * (1 - k)); at(a.a, 1 - k, clamp((1 - k) * 3)) } else if (a.kind === 'page') { all(a.a, -40 * k, 1); all(B, 70 * (1 - k), k) } else { all(B, -40 * (1 - k), 1); all(a.a, 70 * k, 1 - k) }
   }
   home() {
     const g = this.g, q = this.get(), link = this.screen === 'link' ? this.specs[this.sel] : null
@@ -95,7 +121,7 @@ export class App {
     if (link) { for (const [i, a, b] of [[0, 'campaign', 'Horn'], [1, 'flashlight_on', 'Light'], [2, 'record_voice_over', 'Voice'], [3, 'shield', 'Legal Mode'], [4, 'lock_open', 'Lock Wheel'], [5, 'fiber_manual_record', 'Recorder']]) this.btn('x' + i, 16 + (i % 3) * 127, 621 + (i > 2 ? 110 : 0), 119, 102, a, i === 3 ? q.legal ? 'Legal: on' : 'Legal: off' : b, i === 3 ? () => this.on.legal() : null, i === 3 ? q.legal ? { on: true, color: C.orange } : {} : i > 2 ? { off: i < 5, ink: i === 5 && C.red } : {}) }
     else { this.btn('play', 16, 621, 246, 102, 'play_arrow', 'Play', () => this.on.play(), { on: true }); this.btn('sound', 270, 621, 119, 102, ...q.sound, () => this.on.sound()); const row = [['units', 'straighten', q.units, () => this.on.units()], ['quality', 'tune', q.quality + ' quality', () => this.on.quality()], ...q.phone ? [['steer', q.steer === 'tilt' ? 'screen_rotation' : 'touch_app', q.steer === 'tilt' ? 'Tilt steering' : 'Touch steering', () => this.on.steer()]] : [], ['help', 'help', 'How to ride', () => this.go('help')]], w = (381 - row.length * 8) / row.length
       row.forEach(([id, ic, label, f], i) => this.btn(id, 16 + i * (w + 8), 731, w, 102, ic, label, f)) }
-    text(g, 'ODO', 29, 861, 10, C.dim, { w: 500 }); text(g, q.odo, 52, 861, 12.5, C.text, { w: 700 }); text(g, link ? q.legal ? 'Legal Mode holds 28 mph. Tap it to turn it off' : q.practice ? 'Practice: you alone on the road' : 'One lap against a rival' : 'EUC Planet', 202, 861, link ? 13 : 11.5, link ? C.teal : C.dim, { a: 'center', w: link ? 500 : 400 }); text(g, q.nightly ? 'nightly' : 'game 0.1', 375, 861, 11, C.faint, { a: 'right' })
+    text(g, 'ODO', 29, 846, 10, C.dim, { w: 500 }); text(g, q.odo, 52, 846, 12.5, C.text, { w: 700 }); text(g, link ? q.legal ? 'Legal Mode holds 28 mph. Tap it to turn it off' : q.practice ? 'Practice: you alone on the road' : 'One lap against a rival' : 'EUC Planet', 202, 846, link ? 13 : 11.5, link ? C.teal : C.dim, { a: 'center', w: link ? 500 : 400 }); text(g, q.nightly ? 'nightly' : 'game 0.1', 375, 846, 11, C.faint, { a: 'right' })
   }
   /** the tracks: to choose one, or (scores) to see your best on each */
   tracks() {
@@ -110,7 +136,7 @@ export class App {
   }
   /** the courier's orders: up to three, the nearest first */
   orders() {
-    const g = this.g, q = this.get(), c = q.courier, l = this.offers || []; this.bar('Deliveries'); this.pic(AIR(6)); rect(g, 16, 112, 373, 84, 14, COMPANY.color); text(g, COMPANY.name, 34, 142, 27, COMPANY.ink, { w: 700 }); text(g, c.done ? `${c.done} ${c.done === 1 ? 'order' : 'orders'} delivered` : 'Your first day', 34, 173, 14, COMPANY.ink, { alpha: .9 }); text(g, c.money.toFixed(2) + ' zł', 372, 142, 24, COMPANY.ink, { w: 700, a: 'right' }); text(g, '★ ' + rating(c).toFixed(1), 372, 173, 15, COMPANY.ink, { w: 500, a: 'right' })
+    const g = this.g, q = this.get(), c = q.courier, l = this.offers || []; this.bar('Deliveries'); this.pic(AIR(6)); rect(g, 16, 112, 373, 84, 14, COMPANY.color); wolf(g, 56, 154, 56, COMPANY.ink); text(g, COMPANY.name, 94, 142, 27, COMPANY.ink, { w: 700 }); text(g, c.done ? `${c.done} ${c.done === 1 ? 'order' : 'orders'} delivered` : 'Your first day', 94, 173, 14, COMPANY.ink, { alpha: .9 }); text(g, c.money.toFixed(2) + ' zł', 372, 142, 24, COMPANY.ink, { w: 700, a: 'right' }); text(g, '★ ' + rating(c).toFixed(1), 372, 173, 15, COMPANY.ink, { w: 500, a: 'right' })
     l.forEach((o, i) => {
       const id = 'o' + i, y = 212 + i * 168, f = FOOD[o.food], hot = this.over === id || this.press === id || this.focused === id || (!this.over && this.focus === i); rect(g, 16, y, 373, 156, 14, C.tile); if (hot) { g.strokeStyle = C.teal; g.lineWidth = 2; g.beginPath(); g.roundRect(17, y + 1, 371, 154, 13); g.stroke() }
       text(g, f.name, 32, y + 28, 20, C.text, { w: 700 }); text(g, o.fixed.toFixed(2) + ' zł', 373, y + 28, 20, C.green, { w: 700, a: 'right' }); text(g, `${f.kg} kg. ${f.ride}`, 32, y + 54, 14, f.kg > 3 ? C.orange : C.dim); text(g, '+ tip', 373, y + 54, 13, C.dim, { a: 'right' })
@@ -121,7 +147,7 @@ export class App {
   /** a web shop on the sofa at home: every wheel there is, cheap ones first */
   shop() {
     const g = this.g, q = this.get(), c = q.courier, { y: top, h: high, row } = SHOP, ink = '#16181c', dim = '#454a52', sheet = this.pic('assets/shop.webp'), names = Object.keys(this.specs); g.fillStyle = '#f1f2f4'; g.fillRect(0, 0, W, H); g.fillStyle = '#101216'; g.fillRect(0, 0, W, 108); this.clock('#fff')
-    icon(g, 'arrow_back', 28, 78, 24, '#fff'); this.hits.push({ id: 'back', label: 'Back', x: 4, y: 54, w: 50, h: 48, f: () => this.back() }); text(g, 'VOLTRIDE', 58, 79, 23, '#fff', { w: 700 }); text(g, zl(Math.floor(c.money)), 385, 70, 19, '#7dffa8', { w: 700, a: 'right' }); text(g, 'your savings', 385, 90, 11.5, '#aab0b8', { a: 'right' })
+    icon(g, 'arrow_back', 28, 78, 24, '#fff'); this.hits.push({ id: 'back', label: 'Back', x: 4, y: 54, w: 50, h: 48, f: () => this.back() }); wheelBolt(g, 71, 79, 30, '#fff', '#ffd21f'); text(g, 'EUC SHOP', 98, 79, 23, '#fff', { w: 700 }); text(g, zl(Math.floor(c.money)), 385, 70, 19, '#7dffa8', { w: 700, a: 'right' }); text(g, 'your savings', 385, 90, 11.5, '#aab0b8', { a: 'right' })
     text(g, c.wheel ? 'Time for something faster?' : 'Your first wheel', 16, 138, 23, ink, { w: 700 }); text(g, c.wheel ? 'Every order brings you closer.' : 'You need one to earn money. Pick what you can pay.', 16, 168, 14, dim)
     g.save(); g.beginPath(); g.rect(0, top, W, high); g.clip()
     this.wares.forEach((id, i) => {
@@ -135,22 +161,25 @@ export class App {
   }
   /** buy, or sell with a second tap */
   trade(id) { if (!this.get().courier.own.includes(id)) return this.on.buy(id); if (this.sale !== id) { this.sale = id; this.dirty = true; return } this.sale = null; this.on.sell(id) }
-  /** the phone at home: what you have, and the apps */
+  /** the phone's own screen: what you have, and the apps. In the career they are the shop, the workshop and the work; else the way into the game */
   desk() {
-    const g = this.g, q = this.get(), c = q.courier, d = new Date(), sky = g.createLinearGradient(0, 0, 90, H), sheet = this.pic('assets/shop.webp'), k = Object.keys(this.specs).indexOf(c.wheel), sp = this.specs[c.wheel]; sky.addColorStop(0, '#15324a'); sky.addColorStop(.55, '#3a4a63'); sky.addColorStop(1, '#a4624a'); g.fillStyle = sky; g.fillRect(0, 0, W, H)
-    g.fillStyle = '#0d1a26'; g.globalAlpha = .55; for (const [y, a, b] of [[690, 40, .011], [760, 26, .019]]) { g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= W; x += 9) g.lineTo(x, y - a * Math.sin(x * b + y) - a * .4 * Math.sin(x * b * 2.7)); g.lineTo(W, H); g.fill() } g.globalAlpha = 1; this.clock('#fff')
-    text(g, `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`, W / 2, 128, 76, '#fff', { w: 500, a: 'center' }); text(g, d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }), W / 2, 186, 18, '#ffffffd0', { a: 'center' })
-    rect(g, 24, 236, 357, 128, 24, '#0c141d', .62); if (sheet && k >= 0) { rect(g, 36, 248, 104, 104, 18, '#fff'); g.drawImage(sheet, k % 4 * SHEET4, Math.floor(k / 4) * SHEET4, SHEET4, SHEET4, 41, 253, 94, 94) } text(g, sp ? short(sp.name) : 'No wheel yet', 156, 272, 19, '#fff', { w: 700 }); text(g, `${c.done} ${c.done === 1 ? 'order' : 'orders'} · ★ ${rating(c).toFixed(1)}`, 156, 300, 15, '#ffffffb0'); text(g, zl(Math.floor(c.money)), 156, 334, 23, '#7dffa8', { w: 700 })
-    const app = (id, x, name, label, f, draw) => { const y = 470, on = this.over === id || this.press === id || this.focused === id; if (on) rect(g, x - 58, y - 58, 116, 146, 24, '#fff', .16); draw(x, y); text(g, name, x, y + 66, 15, '#fff', { w: 500, a: 'center' }); this.hits.push({ id, label, x: x - 60, y: y - 60, w: 120, h: 150, f }) }
-    app('market', 78, 'Voltride', 'Voltride, buy and sell wheels', () => this.go('shop'), (x, y) => { rect(g, x - 42, y - 42, 84, 84, 21, '#101216'); g.fillStyle = '#ffd21f'; g.beginPath(); for (const [i, [a, b]] of [[8, -29], [-20, 6], [-2, 6], [-9, 29], [20, -7], [2, -7]].entries()) g[i ? 'lineTo' : 'moveTo'](x + a, y + b); g.fill() })
-    app('planet', 202, 'EUC Planet', 'EUC Planet, choose and upgrade your wheel', () => this.go('garage'), (x, y) => { const p = this.pic('icon-180.png'); if (p) { g.save(); g.beginPath(); g.roundRect(x - 42, y - 42, 84, 84, 21); g.clip(); g.drawImage(p, x - 42, y - 42, 84, 84); g.restore() } else rect(g, x - 42, y - 42, 84, 84, 21, '#0b0d10') })
-    app('work', 326, COMPANY.name, COMPANY.name + ', go out and deliver', () => this.on.leave(), (x, y) => { rect(g, x - 42, y - 42, 84, 84, 21, COMPANY.color); text(g, COMPANY.name, x, y + 1, 27, COMPANY.ink, { w: 700, a: 'center' }) })
-    text(g, 'Buy and sell', 78, 562, 12.5, '#ffffffa0', { a: 'center' }); text(g, 'Choose, upgrade', 202, 562, 12.5, '#ffffffa0', { a: 'center' }); text(g, 'Go to work', 326, 562, 12.5, '#ffffffa0', { a: 'center' }); rect(g, W / 2 - 53, 886, 106, 4, 2, '#fff', .9)
+    const g = this.g, q = this.get(), c = q.courier, d = new Date(), job = q.job, wall = this.pic(FACE(7)), glyph = (n, x, y, size, color) => icon(g, n, x, y, size, color); g.fillStyle = '#6b5a48'; g.fillRect(0, 0, W, H); if (wall) { const k = H / wall.naturalHeight, w = wall.naturalWidth * k; g.drawImage(wall, (W - w) / 2 - 34, 0, w, H) }
+    { const f = g.createLinearGradient(0, 0, 0, H); f.addColorStop(0, '#1a1008a8'); f.addColorStop(.2, '#1a100870'); f.addColorStop(.34, '#1a100818'); f.addColorStop(.5, '#1a100820'); f.addColorStop(1, '#120b06c8'); g.fillStyle = f; g.fillRect(0, 0, W, H) } this.clock('#fff')
+    text(g, `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`, W / 2, 112, 78, '#fff', { w: 300, a: 'center' }); text(g, d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }), W / 2, 168, 17, '#ffffffe0', { w: 500, a: 'center' })
+    const glass = (x, y, w, h, r) => { rect(g, x, y, w, h, r, '#140e0a', .58); g.strokeStyle = '#ffffff26'; g.lineWidth = 1; g.beginPath(); g.roundRect(x + .5, y + .5, w - 1, h - 1, r); g.stroke() }; glass(24, 470, 357, 106, 24)
+    if (job) { const sheet = this.pic('assets/shop.webp'), k = Object.keys(this.specs).indexOf(c.wheel), sp = this.specs[c.wheel]; if (sheet && k >= 0) { rect(g, 34, 480, 86, 86, 16, '#fff'); g.drawImage(sheet, k % 4 * SHEET4, Math.floor(k / 4) * SHEET4, SHEET4, SHEET4, 38, 484, 78, 78) } text(g, sp ? short(sp.name) : 'No wheel yet', 136, 497, 18, '#fff', { w: 700 }); text(g, `${c.done} ${c.done === 1 ? 'job' : 'jobs'} · ★ ${rating(c).toFixed(1)}`, 136, 522, 14, '#ffffffc0'); text(g, zl(Math.floor(c.money)), 136, 550, 21, '#8dffb2', { w: 700 }) }
+    else for (const [i, [a, b]] of [['Top speed', q.top], ['Best lap', q.best], ['Trip', q.odo]].entries()) { const x = 24 + 59.5 + i * 119; text(g, b, x, 514, 20, '#fff', { w: 700, a: 'center' }); text(g, a, x, 542, 13, '#ffffffb8', { a: 'center' }) }
+    const app = (id, x, y, r, name, label, f, draw) => { const on = this.over === id || this.press === id || this.focused === id, z = this.press === id ? .92 : 1; g.save(); g.translate(x, y); g.scale(z * r / 42, z * r / 42); g.shadowColor = '#00000070'; g.shadowBlur = 14; g.shadowOffsetY = 5; draw(); g.restore(); if (on) rect(g, x - r, y - r, r * 2, r * 2, r / 2, '#fff', .18); text(g, name, x, y + r + 17, r > 35 ? 14 : 12.5, '#fff', { w: 500, a: 'center' }); this.hits.push({ id, label, at: [x, y], x: x - r - 14, y: y - r - 6, w: r * 2 + 28, h: r * 2 + 34, f }) }
+    const box = (c0, c1) => { const f = g.createLinearGradient(0, -42, 0, 42); f.addColorStop(0, c0); f.addColorStop(1, c1); g.fillStyle = f; g.beginPath(); g.roundRect(-42, -42, 84, 84, 21); g.fill(); g.shadowColor = '#0000' }, far = s => c.wheel ? q.inside ? this.go(s) : this.on.home(s) : this.go('shop')
+    const planet = ['planet', 'EUC Planet', job ? 'EUC Planet, choose and upgrade your wheel' : 'EUC Planet, ride', () => job ? far('garage') : this.go('home'), () => { box('#141a24', '#07090d'); const p = this.pic('icon-180.png'); if (p) { g.beginPath(); g.roundRect(-42, -42, 84, 84, 21); g.clip(); g.drawImage(p, -42, -42, 84, 84) } }]
+    const market = ['market', 'EUC Shop', 'EUC Shop, buy and sell wheels', () => job ? far('shop') : this.on.mode('career'), () => { box('#2d323b', '#0b0d11'); wheelBolt(g, 0, 0, 58, '#fff', '#ffd21f') }]
+    const work = ['work', COMPANY.name, COMPANY.name + ', go to work', () => !job ? this.on.mode('career') : !c.wheel ? this.go('shop') : q.inside ? this.on.leave() : this.go('orders'), () => { box('#1fb9ee', '#0077bd'); wolf(g, 0, 1, 60, COMPANY.ink) }], L = q.career ? [market, planet, work] : [planet]; L.forEach(([id, name, label, f, draw], i) => app(id, L.length > 1 ? 78 + i * 124.5 : W / 2, 634, 38, name, label, f, draw))
+    glass(24, 728, 357, 118, 30); [['race', 'sports_score', 'Race', 'Race, time trial and practice', '#ff8a3d', '#e2511b', () => job ? this.on.quit() : this.go('modes')], ['scores', 'emoji_events', 'Scores', 'Scores', '#ffd65c', '#e39a12', () => this.on.best()], ['noise', q.sound[0], 'Sound', q.sound[1] + ', change', '#8f7bff', '#5b3fe0', () => this.on.sound()], ['guide', 'help', 'Help', 'How to ride', '#5fd08a', '#239a55', () => this.go('help')]].forEach(([id, ic, name, label, a, b, f], i) => app(id, 72 + i * 87, 774, 28, name, label, f, () => { box(a, b); glyph(ic, 0, 0, 48, '#fff') }))
   }
   /** EUC Planet at home: the wheel you ride, and what can be better on it */
   garage() {
     const g = this.g, q = this.get(), c = q.courier, id = c.wheel, s = this.specs[id], t = this.on.tuned(id), own = this.wares.filter(k => c.own.includes(k)), at = own.indexOf(id), k = Object.keys(this.specs).indexOf(id), sheet = this.pic('assets/shop.webp'), mph = q.units === 'mph', kmh = v => mph ? v.toFixed(1) + ' mph' : (v * 1.609).toFixed(1) + ' km/h'; this.bar('My wheels'); text(g, zl(Math.floor(c.money)), 385, 81, 19, C.green, { w: 700, a: 'right' })
-    rect(g, 16, 112, 373, 226, 16, C.tile); rect(g, 122, 124, 161, 150, 14, '#fff'); if (sheet) g.drawImage(sheet, k % 4 * SHEET4, Math.floor(k / 4) * SHEET4, SHEET4, SHEET4, 131, 128, 142, 142); text(g, s.name, W / 2, 297, 20, C.text, { w: 700, a: 'center' }); text(g, own.length > 1 ? `${at + 1} of ${own.length}. You ride the one you see` : 'Your only wheel. Voltride has more', W / 2, 321, 13, C.dim, { a: 'center' })
+    rect(g, 16, 112, 373, 226, 16, C.tile); rect(g, 122, 124, 161, 150, 14, '#fff'); if (sheet) g.drawImage(sheet, k % 4 * SHEET4, Math.floor(k / 4) * SHEET4, SHEET4, SHEET4, 131, 128, 142, 142); text(g, s.name, W / 2, 297, 20, C.text, { w: 700, a: 'center' }); text(g, own.length > 1 ? `${at + 1} of ${own.length}. You ride the one you see` : 'Your only wheel. The shop has more', W / 2, 321, 13, C.dim, { a: 'center' })
     if (own.length > 1) for (const [n, x, d, w] of [['prev', 24, -1, 'Previous wheel'], ['next', 291, 1, 'Next wheel']]) { const on = this.over === n || this.press === n || this.focused === n; rect(g, x, 160, 90, 80, 14, '#fff', on ? .14 : .06); g.strokeStyle = C.teal; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); g.moveTo(x + 45 - d * 7, 184); g.lineTo(x + 45 + d * 8, 200); g.lineTo(x + 45 - d * 7, 216); g.stroke(); this.hits.push({ id: n, label: w, x, y: 160, w: 90, h: 80, f: () => this.on.choose(own[(at + d + own.length) % own.length]) }) }
     ;[['TOP SPEED', kmh(t.topMph), C.green], ['POWER', Math.round(t.peak) + ' W', C.orange], ['WEIGHT', s.mass + ' kg', C.blue]].forEach(([a, b, d], i) => tile(g, 16 + i * 127, 350, 119, 60, a, b, d))
     text(g, 'Workshop', 20, 442, 18, C.text, { w: 700 }); Object.entries(PARTS).forEach(([p, { name, what }], i) => {
@@ -163,7 +192,7 @@ export class App {
   bought() {
     const g = this.g, s = this.specs[this.got], t = this.t, pop = clamp(t / .28), z = 1 - (1 - pop) ** 3 + .16 * Math.sin(pop * Math.PI), line = clamp((t - .16) / .22); g.fillStyle = '#1fae5a'; g.fillRect(0, 0, W, H); this.clock('#fff'); if (t < 1) this.dirty = true
     g.save(); g.translate(W / 2, 372); g.scale(z, z); g.fillStyle = '#fff'; g.beginPath(); g.arc(0, 0, 74, 0, 7); g.fill(); g.restore(); if (line > 0) { g.strokeStyle = '#1fae5a'; g.lineWidth = 15; g.lineCap = g.lineJoin = 'round'; const P = [[-32, 3], [-9, 26], [34, -23]], k = line * 2; g.beginPath(); g.moveTo(W / 2 + P[0][0], 372 + P[0][1]); const to = (a, b, u) => g.lineTo(W / 2 + a[0] + (b[0] - a[0]) * u, 372 + a[1] + (b[1] - a[1]) * u); to(P[0], P[1], Math.min(1, k)); if (k > 1) to(P[1], P[2], k - 1); g.stroke() }
-    text(g, 'Ordered', W / 2, 510, 40, '#fff', { w: 700, a: 'center' }); text(g, s.name, W / 2, 556, 20, '#ffffffd8', { w: 500, a: 'center' }); rect(g, W / 2 - 53, 886, 106, 4, 2, '#fff', .8)
+    text(g, 'Ordered', W / 2, 510, 40, '#fff', { w: 700, a: 'center' }); text(g, s.name, W / 2, 556, 20, '#ffffffd8', { w: 500, a: 'center' })
   }
   /** one order: the way on the picture from the air */
   order() {
@@ -174,11 +203,10 @@ export class App {
     const row = (y, ic, color, a, b, c) => { rect(g, 16, y, 373, 62, 12, C.tile); icon(g, ic, 44, y + 31, 24, color); text(g, a, 70, y + 21, 13, C.dim); text(g, b, 70, y + 42, 18, C.text, { w: 700 }); text(g, c, 373, y + 32, 16, C.text, { w: 500, a: 'right' }) }; row(497, 'restaurant', C.orange, 'Pick up', o.from.name, q.far(o.pick)); row(567, 'home', C.teal, 'Hand over', o.to.name, q.far(o.trip))
     const t = `${Math.floor(o.secs / 60)}:${String(o.secs % 60).padStart(2, '0')}`; [['Time', t, C.text], ['Pay', o.fixed.toFixed(2) + ' zł', C.green], ['On your back', f.kg + ' kg', f.kg > 3 ? C.orange : C.text]].forEach(([a, b, c], i) => tile(g, 16 + i * 127, 637, 119, 62, a, b, c)); text(g, 'A tip on top if it is quick and in one piece', W / 2, 722, 13.5, C.dim, { a: 'center' }); this.btn('take', 16, 744, 373, 104, 'play_arrow', 'Take the order', () => this.on.take(o), { on: true })
   }
-  /** on the way to another track: the rider fills the phone, and the shape of the track lies faint over the picture. The page loads anew meanwhile: index.html keeps this picture on the screen and paints the track, so far as it has loaded (WAY) */
+  /** on the way to another track: the rider fills the phone, and the page loads anew meanwhile: index.html keeps this picture on the screen and paints the shape of the track over it, so far as it has loaded (WAY) */
   stage() {
-    const g = this.g, t = this.to, m = MAPS[t.id], p = this.pic(t.face || FACE(t.id)), high = 640, shade = (y0, y1, c0, c1) => { const f = g.createLinearGradient(0, y0, 0, y1); f.addColorStop(0, C.bg + c0); f.addColorStop(1, C.bg + c1); g.fillStyle = f; g.fillRect(0, y0, W, y1 - y0) }
+    const g = this.g, t = this.to, p = this.pic(t.face || FACE(t.id)), high = 640, shade = (y0, y1, c0, c1) => { const f = g.createLinearGradient(0, y0, 0, y1); f.addColorStop(0, C.bg + c0); f.addColorStop(1, C.bg + c1); g.fillStyle = f; g.fillRect(0, y0, W, y1 - y0) }
     if (p) { g.drawImage(p, 0, 0, W, high); shade(0, 110, 'b0', '00'); shade(470, high + 1, '00', 'ff'); this.clock(C.text) }
-    if (m) { g.save(); g.globalAlpha = .27; g.strokeStyle = '#fff'; g.lineWidth = 6; g.lineCap = g.lineJoin = 'round'; g.beginPath(); (t.way || WAY(t.id)).forEach((q, i) => g[i ? 'lineTo' : 'moveTo'](...q)); g.closePath(); g.stroke(); g.restore() }
     text(g, t.name, W / 2, 676, 31, C.text, { w: 700, a: 'center' }); g.font = '400 16px ' + FONT; const L = ['']; for (const word of (t.where || '').split(' ')) { const l = L[L.length - 1], n = l ? l + ' ' + word : word; if (g.measureText(n).width > 316) L.push(word); else L[L.length - 1] = n } L.forEach((l, i) => text(g, l, W / 2, 716 + i * 23, 16, C.dim, { a: 'center' }))
   }
   /** a small picture, drawn as soon as it is here */
@@ -202,7 +230,7 @@ export class App {
     })
   }
   bar(title) { const g = this.g; icon(g, 'arrow_back', 28, 80, 24, C.text); text(g, title, 56, 81, 21, C.text); if (!this.sel) this.hits.push({ id: 'back', label: 'Back', x: 4, y: 56, w: 50, h: 48, f: () => this.back() }) }
-  back() { if (this.screen === 'shop' && this.get().courier.wheel || this.screen === 'garage') return this.go('desk'); if (this.screen === 'shop' || this.screen === 'desk') return this.on.leave(); this.go(this.screen === 'order' ? 'orders' : /orders|career/.test(this.screen) ? 'modes' : this.screen === 'scan' ? 'tracks' : this.screen === 'tracks' && !this.scores ? 'modes' : 'home') }
+  back() { if (this.screen === 'home') return this.go('desk'); if (this.screen === 'help') return this.go(this.asked || 'home'); if (this.screen === 'orders') return this.on.quit(); if (this.screen === 'desk' && !this.get().job) return this.go('home'); if (this.screen === 'shop' && this.get().courier.wheel || this.screen === 'garage') return this.go('desk'); if (this.screen === 'shop' || this.screen === 'desk') return this.on.leave(); this.go(this.screen === 'order' ? 'orders' : this.screen === 'career' ? 'modes' : this.screen === 'scan' ? 'tracks' : this.screen === 'tracks' && !this.scores ? 'modes' : 'home') }
   scan() {
     const g = this.g, t = this.t, sel = this.sel, { y: top, h: high, row } = LIST, all = this.ids.map(k => [k, this.specs[k]]); this.bar('Connect to wheel')
     const a = t * 5; g.lineWidth = 4; g.lineCap = 'round'; g.strokeStyle = C.teal; g.beginPath(); g.arc(40, 146, 17, a, a + 1.2 + Math.sin(t * 3) * .9 + 1.2); g.stroke(); text(g, sel ? `Connecting to ${short(this.specs[sel].name)}…` : 'Searching…', 74, 147, 17, C.text)
