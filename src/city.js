@@ -59,6 +59,11 @@ export function makeCity(o) {
 
   Z.forEach(p => { halo(p, -7.6, 3.4, 6.5, GREEN, 2.6); halo(p, -2.5, 3.4, 6.5, GREEN, 2.2); halo(p, 1.1, 4.6, 6.8, GREEN, 1.3) })
 
+  // ---- the places that cook for the couriers (stops.js): their name over the door and on a sign across the pavement
+  for (const e of o.eats || []) { if (!e.sign) continue; const [board, ink] = e.sign, p = { ...e.house, y: e.house.y - .25 }, z = p.d / 2, x = p.w / 2 - 3, c = new THREE.Color(board).lerp(new THREE.Color(ink), .35), k = c.g > .5 ? .55 : 1.7
+    put([p], [{ geo: plane(7.4, .92, 0, 3.44, z + .20), mat: draw(1024, 128, (g, w, h) => { g.fillStyle = board; g.fillRect(0, 0, w, h); word(g, e.name, w / 2, h * .54, 92, ink, '800', w - 80) }, k) }, { geo: join([plane(1.5, .8, 0, 0, .09), plane(1.5, .8, 0, 0, .09).rotateY(Math.PI)]).rotateY(Math.PI / 2).translate(x, 4.5, z + 1.0), mat: draw(256, 136, (g, w, h) => { g.fillStyle = board; g.fillRect(0, 0, w, h); word(g, e.name, w / 2, h * .54, 60, ink, '800', w - 26) }, k) }, { geo: join([box(7.6, 1.06, .16, 0, 2.91, z + .10), box(.15, .88, 1.58, x, 4.06, z + 1.0), box(.05, .05, .5, x, 4.9, z + .2)]), mat: dark }], { reach: mid, cast: false })
+    for (const u of [-2.4, 0, 2.4]) halo(p, u, 3.4, z + .5, [c.r * .8, c.g * .8, c.b * .8], 2.1); halo(p, x, 4.5, z + 1.1, [c.r, c.g, c.b], 1.4) }
+
   // ---- the yellow and red supermarket behind its car park
   const M = by('bied'), park = std(0x2b2c2e, .3), lines = std(0xb9b9b4, .6); park.colorNode = vec3(.050, .051, .054).mul(mx_noise_float(positionGeometry.mul(vec3(1.3, 1, 1.3))).mul(.5).add(1)); park.roughnessNode = mix(float(.24), float(.44), smoothstep(-.4, .3, mx_noise_float(positionWorld.mul(.35))))
   const clad = std(0xb7b9b7, .55); clad.colorNode = mix(vec3(.47, .48, .475), vec3(.36, .37, .365), smoothstep(.06, .02, fract(positionGeometry.y.mul(1.6)))).mul(mx_noise_float(positionGeometry.mul(.4)).mul(.12).add(.95))

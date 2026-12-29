@@ -2,6 +2,7 @@
 import { ICON } from './icons.js'
 import { clamp } from './util.js'
 import MAPS from './trackmaps.json'
+import { FOOD, COMPANY, rating } from './career.js'
 
 export const short = n => n.replace(/^(InMotion|Begode|LeaperKim|KingSong|Nosfet) /, '')   // the maker's name left out
 
@@ -48,8 +49,9 @@ export class App {
   run(h) { if (h) { this.press = h.id; this.pressT = 0; h.f(); this.dirty = true } return !!h }
   key(c) {
     if (this.screen === 'help' && /Enter|Space|Escape/.test(c)) return this.go('home')
+    if (this.screen === 'orders' || this.screen === 'order') { const l = this.hits.filter(h => h.id !== 'back'); if (/^Arrow/.test(c) && l.length) { this.focus = (this.focus + (/Left|Up/.test(c) ? l.length - 1 : 1)) % l.length; this.over = null; this.dirty = true } if (c === 'Enter' || c === 'Space') this.run(l[this.focus]); if (c === 'Escape') this.back(); return }
     if (this.screen === 'home') { if (c === 'Enter' || c === 'Space') this.on.play(); return }
-    if (this.screen === 'modes') { if (/^Arrow/.test(c)) { this.focus++; this.over = null; this.dirty = true } if (c === 'Enter' || c === 'Space') this.on.mode(this.modeIds[this.focus % 2]); if (c === 'Escape') this.go('home'); return }
+    if (this.screen === 'modes') { if (/^Arrow/.test(c)) { this.focus += /Left|Up/.test(c) ? this.modeIds.length - 1 : 1; this.over = null; this.dirty = true } if (c === 'Enter' || c === 'Space') this.on.mode(this.modeIds[this.focus % this.modeIds.length]); if (c === 'Escape') this.go('home'); return }
     if (this.screen === 'tracks') { const l = this.trackIds; if (/^Arrow/.test(c)) { this.focus = (this.focus + (/Left|Up/.test(c) ? l.length - 1 : 1)) % l.length; this.over = null; this.dirty = true } if (c === 'Enter' || c === 'Space') this.run(this.hits.find(h => h.id === l[this.focus % l.length])); if (c === 'Escape') this.back(); return }
     if (this.screen !== 'scan' || this.sel) return; const ids = Object.keys(this.specs); if (/^Arrow/.test(c)) { this.focus = (this.focus + (/Left|Up/.test(c) ? ids.length - 1 : 1)) % ids.length; this.show(ids[this.focus]) } if (c === 'Enter' || c === 'Space') this.pick(ids[this.focus]); if (c === 'Escape') this.back()
   }
@@ -83,18 +85,37 @@ export class App {
     if (link) { for (const [i, a, b] of [[0, 'campaign', 'Horn'], [1, 'flashlight_on', 'Light'], [2, 'record_voice_over', 'Voice'], [3, 'shield', 'Legal Mode'], [4, 'lock_open', 'Lock Wheel'], [5, 'fiber_manual_record', 'Recorder']]) this.btn('x' + i, 16 + (i % 3) * 127, 621 + (i > 2 ? 110 : 0), 119, 102, a, i === 3 ? q.legal ? 'Legal: on' : 'Legal: off' : b, i === 3 ? () => this.on.legal() : null, i === 3 ? q.legal ? { on: true, color: C.orange } : {} : i > 2 ? { off: i < 5, ink: i === 5 && C.red } : {}) }
     else { this.btn('play', 16, 621, 246, 102, 'play_arrow', 'Play', () => this.on.play(), { on: true }); this.btn('sound', 270, 621, 119, 102, ...q.sound, () => this.on.sound()); const row = [['units', 'straighten', q.units, () => this.on.units()], ['quality', 'tune', q.quality + ' quality', () => this.on.quality()], ...q.phone ? [['steer', q.steer === 'tilt' ? 'screen_rotation' : 'touch_app', q.steer === 'tilt' ? 'Tilt steering' : 'Touch steering', () => this.on.steer()]] : [], ['help', 'help', 'How to ride', () => this.go('help')]], w = (381 - row.length * 8) / row.length
       row.forEach(([id, ic, label, f], i) => this.btn(id, 16 + i * (w + 8), 731, w, 102, ic, label, f)) }
-    text(g, 'ODO', 29, 861, 10, C.dim, { w: 500 }); text(g, q.odo, 52, 861, 12.5, C.text, { w: 700 }); text(g, link ? q.legal ? 'Legal Mode holds 28 mph. Tap it to turn it off' : q.practice ? 'Practice: you alone on the road' : 'One lap against ' + q.rival : 'EUC Planet', 202, 861, link ? 13 : 11.5, link ? C.teal : C.dim, { a: 'center', w: link ? 500 : 400 }); text(g, q.nightly ? 'nightly' : 'game 0.1', 375, 861, 11, C.faint, { a: 'right' })
+    text(g, 'ODO', 29, 861, 10, C.dim, { w: 500 }); text(g, q.odo, 52, 861, 12.5, C.text, { w: 700 }); text(g, link ? q.legal ? 'Legal Mode holds 28 mph. Tap it to turn it off' : q.practice ? 'Practice: you alone on the road' : 'One lap against a rival' : 'EUC Planet', 202, 861, link ? 13 : 11.5, link ? C.teal : C.dim, { a: 'center', w: link ? 500 : 400 }); text(g, q.nightly ? 'nightly' : 'game 0.1', 375, 861, 11, C.faint, { a: 'right' })
   }
   /** the tracks: to choose one, or (scores) to see your best on each */
   tracks() {
     const g = this.g, q = this.get(), all = this.scores; this.bar(all ? 'Scores' : 'Choose a track'); this.trackIds = q.tracks.filter(t => t.id).map(t => 't' + t.id)
     q.tracks.forEach((t, i) => {
-      const id = 't' + t.id, y = 122 + i * 104, hot = t.id && (this.over === id || this.press === id || this.focused === id || (!this.over && this.trackIds[this.focus % this.trackIds.length] === id)); rect(g, 16, y, 373, 94, 12, t.id ? C.tile : C.off)
+      const m = MAPS[t.id], id = 't' + t.id, y = 122 + i * 104, hot = t.id && (this.over === id || this.press === id || this.focused === id || (!this.over && this.trackIds[this.focus % this.trackIds.length] === id)); rect(g, 16, y, 373, 94, 12, t.id ? C.tile : C.off)
       g.save(); g.beginPath(); g.roundRect(23, y + 7, 96, 80, 8); g.clip(); g.fillStyle = C.bg; g.fillRect(23, y + 7, 96, 80); const p = t.pic && this.pic(t.pic); if (p) { g.globalAlpha = t.id ? 1 : .45; g.drawImage(p, 23, y + 7, 96, 80) } g.restore(); if (!t.id) icon(g, 'lock', 71, y + 47, 28, p ? C.text : C.faint)
-      const best = t.id && t.best; text(g, t.name, 133, y + 34, 19, t.id ? C.text : C.dim, { w: 700 }); text(g, t.rival ? 'Against ' + t.rival : 'Rival to be decided', 133, y + 62, 14, t.id ? C.dim : C.faint)
+      const best = t.id && t.best; text(g, t.name, 133, y + 34, 19, t.id ? C.text : C.dim, { w: 700 }); text(g, m ? `${q.far(m.km * 1000)}, ${m.corners} corners` : 'From the city to the other shore', 133, y + 62, 14, t.id ? C.dim : C.faint)
       if (!t.id) text(g, 'Coming soon', 375, y + 62, 13, C.orange, { w: 700, a: 'right' }); else { text(g, best || 'Not yet', 375, y + 34, best ? 19 : 14, best ? C.green : C.dim, { w: best ? 700 : 400, a: 'right' }); if (t.place) text(g, t.place, 375, y + 62, 14, C.dim, { a: 'right' }) }
       if (hot) { g.strokeStyle = C.teal; g.lineWidth = 2; g.beginPath(); g.roundRect(17, y + 1, 371, 92, 11); g.stroke() } if (t.id) this.hits.push({ id, label: `${t.name}, ${best || 'no lap yet'}`, x: 16, y, w: 373, h: 94, f: () => this.on.track(t.id, all) })
     })
+  }
+  /** the courier's orders: up to three, the nearest first */
+  orders() {
+    const g = this.g, q = this.get(), c = q.courier, l = this.offers || []; this.bar('Deliveries'); this.pic(AIR(6)); rect(g, 16, 112, 373, 84, 14, COMPANY.color); text(g, COMPANY.name, 34, 142, 27, COMPANY.ink, { w: 700 }); text(g, c.done ? `${c.done} ${c.done === 1 ? 'order' : 'orders'} delivered` : 'Your first day', 34, 173, 14, COMPANY.ink, { alpha: .9 }); text(g, c.money.toFixed(2) + ' zł', 372, 142, 24, COMPANY.ink, { w: 700, a: 'right' }); text(g, '★ ' + rating(c).toFixed(1), 372, 173, 15, COMPANY.ink, { w: 500, a: 'right' })
+    l.forEach((o, i) => {
+      const id = 'o' + i, y = 212 + i * 168, f = FOOD[o.food], hot = this.over === id || this.press === id || this.focused === id || (!this.over && this.focus === i); rect(g, 16, y, 373, 156, 14, C.tile); if (hot) { g.strokeStyle = C.teal; g.lineWidth = 2; g.beginPath(); g.roundRect(17, y + 1, 371, 154, 13); g.stroke() }
+      text(g, f.name, 32, y + 28, 20, C.text, { w: 700 }); text(g, o.fixed.toFixed(2) + ' zł', 373, y + 28, 20, C.green, { w: 700, a: 'right' }); text(g, `${f.kg} kg. ${f.ride}`, 32, y + 54, 14, f.kg > 3 ? C.orange : C.dim); text(g, '+ tip', 373, y + 54, 13, C.dim, { a: 'right' })
+      icon(g, 'restaurant', 42, y + 90, 19, C.orange); text(g, o.from.name, 62, y + 91, 16, C.text, { w: 500 }); text(g, q.far(o.pick), 373, y + 91, 14, C.dim, { a: 'right' }); icon(g, 'home', 42, y + 124, 20, C.teal); text(g, o.to.name, 62, y + 125, 16, C.text, { w: 500 }); text(g, q.far(o.trip), 373, y + 125, 14, C.dim, { a: 'right' }); this.hits.push({ id, label: `${f.name}, from ${o.from.name} to ${o.to.name}, ${o.fixed} zloty`, x: 16, y, w: 373, h: 156, f: () => this.on.order(o) })
+    })
+    if (!l.length) text(g, 'No orders here just now', W / 2, 330, 17, C.dim, { a: 'center' }); text(g, 'You ride a borrowed Begode Mten4', W / 2, 738, 14, C.dim, { a: 'center' }); text(g, 'Real names, made-up pay and rules', W / 2, 760, 12.5, C.faint, { a: 'center' })
+  }
+  /** one order: the way on the picture from the air */
+  order() {
+    const g = this.g, q = this.get(), o = this.o, f = FOOD[o.food], m = MAPS[6], X = 16, Y = 112, Q = 373; this.bar(f.name); g.save(); g.beginPath(); g.roundRect(X, Y, Q, Q, 14); g.clip(); g.fillStyle = C.tile; g.fillRect(X, Y, Q, Q); const air = this.pic(AIR(6)); if (air) g.drawImage(air, X, Y, Q, Q)
+    const n = m.p.length, L = q.lap, P = s => { const u = ((s / L * n) % n + n) % n, i = Math.floor(u), k = u - i, a = m.p[i], b = m.p[(i + 1) % n]; return [X + Q * (.5 + (a[0] + (b[0] - a[0]) * k - m.w / 2) / 1140), Y + Q * (.5 + (a[1] + (b[1] - a[1]) * k - m.h / 2) / 1140)] }, line = (a, d, wide, color) => { g.strokeStyle = color; g.lineWidth = wide; g.beginPath(); for (let t = 0; t <= d; t += 8) g[t ? 'lineTo' : 'moveTo'](...P(a + t)); g.stroke() }, at = o.from.s - o.pick
+    g.lineCap = g.lineJoin = 'round'; line(0, L, 2, '#ffffff50'); line(at, o.pick + o.trip, 9, '#000000b0'); line(at, o.pick, 4.5, C.orange); line(o.from.s, o.trip, 4.5, C.teal); const pin = (s, ic, color) => { const [x, y] = P(s); g.fillStyle = '#000000a0'; g.beginPath(); g.arc(x, y, 17, 0, 7); g.fill(); g.fillStyle = color; g.beginPath(); g.arc(x, y, 14.5, 0, 7); g.fill(); icon(g, ic, x, y, 18, C.bg) }; pin(o.from.s, 'restaurant', C.orange); pin(o.to.s, 'home', C.teal)
+    { const [a, b] = P(at), [c, d] = P(at + 14); g.save(); g.translate(a, b); g.rotate(Math.atan2(d - b, c - a)); g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.moveTo(13, 0); g.lineTo(-9, 10); g.lineTo(-4, 0); g.lineTo(-9, -10); g.closePath(); g.stroke(); g.fill(); g.restore() } g.restore()
+    const row = (y, ic, color, a, b, c) => { rect(g, 16, y, 373, 62, 12, C.tile); icon(g, ic, 44, y + 31, 24, color); text(g, a, 70, y + 21, 13, C.dim); text(g, b, 70, y + 42, 18, C.text, { w: 700 }); text(g, c, 373, y + 32, 16, C.text, { w: 500, a: 'right' }) }; row(497, 'restaurant', C.orange, 'Pick up', o.from.name, q.far(o.pick)); row(567, 'home', C.teal, 'Hand over', o.to.name, q.far(o.trip))
+    const t = `${Math.floor(o.secs / 60)}:${String(o.secs % 60).padStart(2, '0')}`; [['Time', t, C.text], ['Pay', o.fixed.toFixed(2) + ' zł', C.green], ['On your back', f.kg + ' kg', f.kg > 3 ? C.orange : C.text]].forEach(([a, b, c], i) => tile(g, 16 + i * 127, 637, 119, 62, a, b, c)); text(g, 'A tip on top if it is quick and in one piece', W / 2, 722, 13.5, C.dim, { a: 'center' }); this.btn('take', 16, 744, 373, 104, 'play_arrow', 'Take the order', () => this.on.take(o), { on: true })
   }
   /** on the way to another track. The page loads anew meanwhile: index.html keeps this picture on the screen and the colours rise in the thumbnail (THUMB), like the logo at the start */
   stage() {
@@ -110,15 +131,15 @@ export class App {
   pic(url) { const p = (this.pics ||= {})[url] ||= Object.assign(new Image(), { src: url, onload: () => { this.dirty = true } }); return p.complete && p.naturalWidth ? p : null }
   /** what to play: a race, a quiet ride, and what comes later */
   modes() {
-    const g = this.g; this.bar('Play'); this.modeIds = ['trial', 'practice']
-    const L = [['trial', 'emoji_events', 'Time Trial', `One lap against ${this.get().rival}, in traffic.`, 'Your times go on the board.'], ['practice', 'map', 'Practice', 'You alone on the road.', 'No cars, no rival, nothing counts.'], ['career', 'lock', 'Career', 'Buy wheels, win races, earn money.', 'Coming soon']]
+    const g = this.g; this.bar('Play'); const open = this.get().career; this.modeIds = ['trial', 'practice', ...open ? ['career'] : []]
+    const L = [['trial', 'emoji_events', 'Time Trial', 'One lap against a rival, in traffic.', 'Your times go on the board.'], ['practice', 'map', 'Practice', 'You alone on the road.', 'No cars, no rival, nothing counts.'], open ? ['career', 'restaurant', 'Career', 'Deliver food in Warsaw, earn money.', 'First version: one order at a time.'] : ['career', 'lock', 'Career', 'Buy wheels, win races, earn money.', 'Coming soon']]
     L.forEach(([id, ic, a, b, c], i) => {
-      const y = 126 + i * 158, off = id === 'career', hot = !off && (this.over === id || this.press === id || this.focused === id || (!this.over && this.modeIds[this.focus % 2] === id)); g.globalAlpha = 1; rect(g, 16, y, 373, 144, 14, off ? C.off : C.tile); if (hot) { g.strokeStyle = C.teal; g.lineWidth = 2; g.beginPath(); g.roundRect(17, y + 1, 371, 142, 13); g.stroke() }
+      const y = 126 + i * 158, off = id === 'career' && !open, hot = !off && (this.over === id || this.press === id || this.focused === id || (!this.over && this.modeIds[this.focus % this.modeIds.length] === id)); g.globalAlpha = 1; rect(g, 16, y, 373, 144, 14, off ? C.off : C.tile); if (hot) { g.strokeStyle = C.teal; g.lineWidth = 2; g.beginPath(); g.roundRect(17, y + 1, 371, 142, 13); g.stroke() }
       icon(g, ic, 62, y + 72, 44, off ? C.faint : id === 'trial' ? '#ffd24a' : C.teal); text(g, a, 112, y + 42, 25, off ? C.dim : C.text, { w: 700 }); text(g, b, 112, y + 76, 15.5, off ? C.faint : C.text); text(g, c, 112, y + 102, off ? 14 : 14.5, off ? C.orange : C.dim, { w: off ? 700 : 400 }); if (!off) this.hits.push({ id, label: a, x: 16, y, w: 373, h: 144, f: () => this.on.mode(id) })
     })
   }
   bar(title) { const g = this.g; icon(g, 'arrow_back', 28, 80, 24, C.text); text(g, title, 56, 81, 21, C.text); if (!this.sel) this.hits.push({ id: 'back', label: 'Back', x: 4, y: 56, w: 50, h: 48, f: () => this.back() }) }
-  back() { this.go(this.screen === 'scan' ? 'tracks' : this.screen === 'tracks' && !this.scores ? 'modes' : 'home') }
+  back() { this.go(this.screen === 'order' ? 'orders' : this.screen === 'orders' ? 'modes' : this.screen === 'scan' ? 'tracks' : this.screen === 'tracks' && !this.scores ? 'modes' : 'home') }
   scan() {
     const g = this.g, t = this.t, sel = this.sel, { y: top, h: high, row } = LIST, all = Object.entries(this.specs); this.bar('Connect to wheel')
     const a = t * 5; g.lineWidth = 4; g.lineCap = 'round'; g.strokeStyle = C.teal; g.beginPath(); g.arc(40, 146, 17, a, a + 1.2 + Math.sin(t * 3) * .9 + 1.2); g.stroke(); text(g, sel ? `Connecting to ${short(this.specs[sel].name)}…` : 'Searching…', 74, 147, 17, C.text)
@@ -168,9 +189,9 @@ export function drawTop(g, w, h, s) {
   if (b) text(g, String(b.v), 41, 26, 21, col, { w: 700 })
   const m = Math.floor(s.t / 60), t = `${m}:${String(Math.floor(s.t % 60)).padStart(2, '0')}`, n = Math.abs(s.gap | 0), cell = (x, l, v, c1, c2) => { text(g, l, x, 13.5, 10.5, c2 || '#c4c4c4', { w: 500 }); text(g, v, x, 32.5, 21, c1, { w: 700 }) }
   const late = s.split, own = s.note ? [s.note.text, s.note.color] : late === null ? ['TIME'] : [`BEST ${late > 0 ? '+' : '−'}${Math.abs(late).toFixed(1)}`, late > 0 ? C.orange : C.green]
-  cell(mid, own[0], t, '#fff', own[1]); if (s.alone) cell(mid + 92, 'PRACTICE', s.left, C.teal); else cell(mid + 92, s.rival + (s.gap > 0 ? ' AHEAD' : ' BEHIND'), n > 999 ? (n / 1000).toFixed(1) + ' k' : n + ' ' + s.du, s.gap > 0 ? C.orange : C.green)
+  if (s.job) { const j = s.job, l = Math.abs(j.left), late = j.left < 0, far = Math.max(0, Math.round(Math.abs(j.d) / 5) * 5); cell(mid, s.note ? s.note.text : late ? 'LATE' : 'TIME LEFT', `${late ? '+' : ''}${Math.floor(l / 60)}:${String(Math.floor(l % 60)).padStart(2, '0')}`, late ? C.orange : '#fff', s.note?.color); cell(mid + 92, j.name.toUpperCase().slice(0, 15), j.d < -14 ? 'behind you' : far > 999 ? (far / 1000).toFixed(1) + ' k' : far + ' ' + s.du, j.d < -14 ? C.orange : C.teal) } else cell(mid, own[0], t, '#fff', own[1]); if (s.job); else if (s.alone) cell(mid + 92, 'PRACTICE', s.left, C.teal); else cell(mid + 92, s.rival + (s.gap > 0 ? ' AHEAD' : ' BEHIND'), n > 999 ? (n / 1000).toFixed(1) + ' k' : n + ' ' + s.du, s.gap > 0 ? C.orange : C.green)
   let x = w - 100; for (const id of ['tilt', 'wobble', 'slip']) { const on = s.lamps[id]; g.save(); g.translate(x, 12); g.scale(1.05, 1.05); g.lineWidth = 2; g.lineCap = g.lineJoin = 'round'; g.strokeStyle = on ? on > 1 ? C.red : C.orange : '#fff'; g.globalAlpha = on ? .72 + .28 * Math.cos(s.now * 14) : .22; LAMPS[id](g); g.restore(); x += 31 }
-  g.fillStyle = '#ffffff26'; g.fillRect(0, h - 3, w, 3); g.fillStyle = C.teal; g.fillRect(0, h - 3, w * clamp(s.me), 3); if (s.alone) return; g.fillStyle = C.orange; g.fillRect(clamp(w * clamp(s.foe), 2, w - 2) - 2, h - 7, 4, 7)   // the lap along the lower edge; the orange mark is Gio
+  g.fillStyle = '#ffffff26'; g.fillRect(0, h - 3, w, 3); g.fillStyle = C.teal; g.fillRect(0, h - 3, w * clamp(s.job ? s.job.me : s.me), 3); if (s.alone) return; g.fillStyle = C.orange; g.fillRect(clamp(w * clamp(s.foe), 2, w - 2) - 2, h - 7, 4, 7)   // the lap along the lower edge; the orange mark is Gio
 }
 /** speed and PWM of the last seconds, like the app's trip chart */
 export function drawTrip(g, w, h, a, top, end) {

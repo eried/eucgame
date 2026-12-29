@@ -47,6 +47,10 @@ A gamepad works too. Esc or the phone's back key opens the small menu: ride on, 
 
 A release: run all checks (`npm test`, `npm run check`), then bring `main` up to the working branch. The site is built from both branches on every push, see `.github/workflows/pages.yml`.
 
+## Career
+
+The food courier, a first version: one order at a time on the Warsaw loop. `CAREER` in `src/settings.js` opens it (nightly and development only). `src/career.js` has the rules (offers, pay, tips, stars), `src/stops.js` the places to eat and the doors, `src/courier.js` the bag and the ring of light, `errand()` in `src/main.js` the order on the way. Saved in the browser as `career`. `node tools/career-test.mjs` plays 200 orders on paper and rides ten.
+
 ## Tracks
 
 `src/tracks.js` is the list, `src/places.js` the shape and look of every place, `src/setting.js` what people built there, `src/racepaint.js` what is painted on the race circuit, `src/podium.js` its podium, `src/city.js` the streets of Warsaw. `winter: true` in places.js gives fog, a wet road that mirrors the street (post.js) and water instead of dust. `wide` in places.js makes the road change along the way: a gravel path of any width between solid trees (Lake loop). After a road changes, `node tools/track-maps.mjs` writes its map and facts for the loading screen (src/trackmaps.json); `?air` takes the haze away for the photo from above (public/assets/tracks/air-N.jpg). `?track=3` opens one directly; the tests take `TRACK=3 node tools/ride-test.mjs laps`. A road that changes shape needs a new number, because the scoreboard goes by it.

@@ -3,6 +3,9 @@
 /** the test page, eucgame.ried.no/nightly/: its own memory, nothing goes to EUC Stats */
 export const NIGHTLY = import.meta.env?.MODE === 'nightly', STORE = NIGHTLY ? 'euc-nightly' : 'euc'
 
+/** Career, the food courier: open on the nightly page and while developing, a padlock on the public game. true: open everywhere */
+export const CAREER = NIGHTLY || !!import.meta.env?.DEV
+
 /** Slow motion with a whoosh and a deep drone when you crash. false: crashes look and sound as before */
 export const CRASH_SLOWMO = true
 

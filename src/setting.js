@@ -6,6 +6,7 @@ import * as R from './road.js'
 import { BENDS } from './roadside.js'
 import { planCity, makeCity } from './city.js'
 import { podium } from './podium.js'
+import { findStops } from './stops.js'
 import { lap, PAINT } from './racepaint.js'
 import { rng } from './util.js'
 
@@ -21,6 +22,8 @@ const E = (kind, x, z, r, w, d, free = 4.2, o = {}) => {
   q.y = Math.min(...spots.map(p => R.height(...p))); if (q.y < R.WATER + .5) return false; plan.push(q); return true }
 const B = (kind, s, side, off, w, d, o = {}) => { const f = R.frame(s), l = side * (R.HALF + off + d / 2); return E(kind, f.x - f.tz * l, f.z + f.tx * l, Math.atan2(f.tz * side, -f.tx * side), w, d, Math.min(off, 5) - .2, o) }     // beside the road, its front turned to it
 if (R.CITY) planCity(B, E)
+/** where a courier picks up and hands over */
+export const STOPS = R.CITY ? findStops(plan) : { eats: [], doors: [] }
 if (KIND === 'circuit') { for (let s = 40; s < 330; s += 58) B('stand', s + 20, 1, 9, 52, 13); for (let s = 20; s < 330; s += 64) B('pits', s + 26, -1, 10, 62, 13); for (const b of BENDS) if (b.e - b.a < 70) B('stand', (b.a + b.e) / 2, b.c > 0 ? -1 : 1, 24, 52, 13) }
 /** the pavement of a city, where nothing grows */
 export const paved = (x, z) => R.CITY && Math.abs(R.project(x, z).lat) < R.HALF + 9.6
@@ -60,7 +63,7 @@ export function makeSetting(scene, cells, solid, all) {
     const flats = facade({ tones: [0xc9bfa6, 0xbfc4c0, 0xb88f62], lit: .14 }), rails = std(0xa9a69c, .8), roof = std(0x4c4a47, .95)
     put(by('tower'), [{ geo: join([box(22, 31, 13)]), mat: flats }, { geo: balcony(22, 11, 13, 3.1), mat: rails, reach: 420 }, { geo: join([box(22.5, .7, 13.5, 0, 31), box(6, 2.6, 5, 2, 31.6), box(.12, 5, .12, -5, 31.6)]), mat: roof }], { reach: 1500 })
     put(by('slab'), [{ geo: join([box(52, 14.2, 11.5)]), mat: flats }, { geo: balcony(52, 5, 11.5, 3.1), mat: rails, reach: 420 }, { geo: join([box(52.5, .6, 12, 0, 14.2), ...[-17, 0, 17].map(x => box(2.2, 1.3, 1.4, x, 14.8)), ...[-19, -6, 7, 20].map(x => box(2.6, .2, 1.7, x, 2.55, 6.5))]), mat: roof }], { reach: 1500 })
-    makeCity({ scene, put, by, spot, facing, facade, sheet, std, box, join, solid, r, paint: PAINT })
+    makeCity({ scene, put, by, spot, facing, facade, sheet, std, box, join, solid, r, paint: PAINT, eats: STOPS.eats })
     // the Palace of Culture, 237 m high, seen over the roofs
     const stone = facade({ bay: 3.4, storey: 3.9, wide: .40, tall: .62, sill: .2, tones: [0xb6aa92, 0xb6aa92, 0xaea188], lit: .05 }), P = [box(118, 34, 84), box(58, 62, 58), box(42, 140, 42), box(34, 162, 34), box(24, 178, 24), box(14, 190, 14)]; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) P.push(box(12, 48, 12, a * 53, 0, b * 36), box(6, 58, 6, a * 53, 0, b * 36), box(9, 150, 9, a * 18.5, 0, b * 18.5))
     const x = 60, z = 118, far = { x, z, y: R.height(x, z) - 1.5, r: Math.PI / 2, s: .7 }; put([far], [{ geo: join(P), mat: stone }, { geo: join([new THREE.ConeGeometry(5, 26, 8).translate(0, 203, 0), new THREE.CylinderGeometry(.5, 1.2, 26, 6).translate(0, 224, 0)]), mat: grey }], { reach: 4000 })
