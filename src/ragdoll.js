@@ -99,7 +99,7 @@ export class Ragdoll {
       return b
     })
     this.joints = PARTS.map((p, i) => p.p < 0 ? null : { i, p: p.p, n: p.n, a0: V(...p.a).sub(this.b[p.p].com), a1: V(...p.a).sub(this.b[i].com), lim: J[p.n][0], k: J[p.n][1], axis: /farm/.test(p.n) ? V(ca, p.n.endsWith('R') ? sa : -sa, 0) : V(1, 0, 0), dir: V(p.b[0] - p.a[0], p.b[1] - p.a[1], p.b[2] - p.a[2]).normalize() }).filter(Boolean)
-    for (const j of this.joints) { j.hinge = typeof j.lim === 'string'; j.elbow = j.lim === 'e'; j.rest = /thigh/.test(j.n) ? V(0, -.80, -.60) : /uarm/.test(j.n) ? V(j.dir.x * .8, -.35, -.75).normalize() : j.dir; j.tq = new THREE.Quaternion(); if (!j.hinge) j.cos = Math.cos(j.lim); j.tw = TW[j.n]; j.leg = /thigh/.test(j.n) ? (j.n.endsWith('R') ? 1 : -1) : 0; j.wake = j.n === 'chest' ? 1 : .8 }
+    for (const j of this.joints) { j.hinge = typeof j.lim === 'string'; j.elbow = j.lim === 'e'; j.rest = /thigh/.test(j.n) ? V(0, -.80, -.60) : /uarm/.test(j.n) ? V(j.dir.x * .8, -.35, -.75).normalize() : j.dir; j.tq = new THREE.Quaternion(); if (!j.hinge) j.cos = Math.cos(j.lim); j.tw = TW[j.n]; j.leg = /thigh/.test(j.n) ? (j.n.endsWith('R') ? 1 : -1) : 0 }
     // the wheel: a heavy disc with a boxy body
     const r = spec.tire.radius, H = spec.size.height, w = new Body(spec.mass, [spec.mass * .055, spec.mass * .045, spec.mass * .035], V(0, r + .10, 0)); w.wheel = true
     for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; w.c.push({ o: V(0, r + Math.sin(a) * (r - .035), Math.cos(a) * (r - .035)).sub(w.com), r: .035, tyre: true }) }
@@ -115,7 +115,7 @@ export class Ragdoll {
     const w = this.wheel; w.q.copy(ride.wheelQ); w.p.copy(w.com).applyQuaternion(w.q).add(V(ride.x, ride.y, ride.z)); w.v.copy(base); w.w.set(0, 0, 0); this.spin = ride.v / ride.spec.tire.radius; this.roll = ride.spin; this.motor = crash.why !== 'cutout'; this.down = 0   // a cutout means no more power, else the board keeps trying to stand the wheel up
     const all = f => this.b.forEach(f), y0 = ride.y, side = Math.sign(ride.roll) || (Math.random() < .5 ? -1 : 1)
     this.clack = 0; for (const f of this.feet) { f.a = f.v = f.stop = 0; this.hinge(f) } (this.wv ||= V()).copy(w.v)
-    this.kind = crash.why; this.t = 0; this.lay = this.roll0 = undefined; this.struck = HIT.has(crash.why) ? 0 : undefined; this.guard = this.cup = 0; this.sling = null; this.effort = 1; this.still = this.calm = 0; this.hits = []; this.glass = []; this.dents = []; this.prey = null; this.slide = 0; this.stun = 0; this.gr = 0; this.hi = 1; this.v0 = ride.v; this.ph = Math.random() * 9; this.T = {}; for (const j of this.joints) { q1.copy(this.b[j.p].q).conjugate().multiply(this.b[j.i].q); this.T[j.n] = j.hinge ? 2 * Math.atan2(q1.x * j.axis.x + q1.y * j.axis.y, q1.w) : q1.clone() }   // the first tenth of a second he is still riding
+    this.kind = crash.why; this.t = 0; this.lay = this.roll0 = undefined; this.struck = HIT.has(crash.why) ? 0 : undefined; this.guard = this.cup = 0; this.sling = null; this.effort = 1; this.settle = this.lain = 0; this.still = this.calm = 0; this.hits = []; this.glass = []; this.dents = []; this.prey = null; this.slide = 0; this.stun = 0; this.gr = 0; this.hi = 1; this.v0 = ride.v; this.ph = Math.random() * 9; this.T = {}; for (const j of this.joints) { q1.copy(this.b[j.p].q).conjugate().multiply(this.b[j.i].q); this.T[j.n] = j.hinge ? 2 * Math.atan2(q1.x * j.axis.x + q1.y * j.axis.y, q1.w) : q1.clone() }   // the first tenth of a second he is still riding
     for (const b of this.all) b.railSide = -1
     const spinBody = (axis, rate, about) => all(b => { b.w.addScaledVector(axis, rate); b.v.add(V().crossVectors(axis, V().subVectors(b.p, about)).multiplyScalar(rate)) }), foot = V(ride.x, ride.y + .2, ride.z)
     switch (crash.why) {
@@ -146,7 +146,7 @@ export class Ragdoll {
     const n = clamp(Math.round(dt * 720), 1, 24), h = dt / n; this.t += dt; this.hits.length = this.glass.length = this.dents.length = 0; for (const q of cars) if (q.smashT >= 0) q.smashT += dt
     if (this.rest(dt, cars)) return
     if (this.sling && this.t > .1) { this.wheel.v.addScaledVector(this.sling, Math.min(1, dt / .2)); if (this.t > .3) this.sling = null }
-    const sp = this.b[0].v.length(); this.still = sp < .35 ? this.still + dt : 0; this.reflex(dt, sp); for (const j of this.joints) { if (j.hinge) j.tq.setFromAxisAngle(j.axis, this.T[j.n]); else j.tq.copy(this.T[j.n]) }
+    const sp = this.b[0].v.length(); this.still = sp < .35 ? this.still + dt : 0; this.ease(dt, sp); this.reflex(dt, sp); for (const j of this.joints) { if (j.hinge) j.tq.setFromAxisAngle(j.axis, this.T[j.n]); else j.tq.copy(this.T[j.n]) }
     for (const b of this.all) b.contact = Math.max(0, b.contact - dt * 6); if (this.prey) this.lead(dt)
     // only what can be reached in this step
     const at = this.b[0].p, wp = this.wheel.p, by = (q, far) => Math.min((q.x - at.x) ** 2 + (q.z - at.z) ** 2, (q.x - wp.x) ** 2 + (q.z - wp.z) ** 2) < far * far; cars = cars.filter(c => by(c, c.hl + 3)); for (const c of cars) { c.sin = Math.sin(c.h); c.cos = Math.cos(c.h); c.shape = shape(c); c.cv ||= V(); c.cv.set(c.vx, 0, c.vz) } solids = solids.filter(q => by(q, q.r + 2.5))
@@ -167,8 +167,13 @@ export class Ragdoll {
   /** nothing moves any more: no work until a car comes by */
   rest(dt, cars) {
     let q = Math.abs(this.spin) * .1; for (const b of this.all) q = Math.max(q, b.v.length(), b.w.length() * .15); this.calm = q < .06 ? this.calm + dt : 0
-    if (!(this.calm > .5 && this.still > 3 && this.t > 5) || cars.some(c => Math.hypot(c.vx, c.vz) > .3 && this.all.some(b => (c.x - b.p.x) ** 2 + (c.z - b.p.z) ** 2 < 36))) return false
+    if (!(this.calm > .5 && this.still > 1.5 && this.t > 3) || cars.some(c => Math.hypot(c.vx, c.vz) > .3 && this.all.some(b => (c.x - b.p.x) ** 2 + (c.z - b.p.z) ** 2 < 36))) return false
     this.slide = this.scrub = 0; return true
+  }
+  /** once he has come to a stop he lets go, for good: the muscles stop pulling, the joints get stiff and heavy, and what still moves dies away. settle: 0 fighting .. 1 lies there. Only a new knock wakes him */
+  ease(dt, sp) {
+    const down = this.lay !== undefined && this.gr > .3; if (sp > 3) this.settle = Math.max(0, this.settle - dt * 4); else if (down && sp < 1.4) this.settle = Math.min(1, this.settle + dt / .7)
+    this.lain = this.settle === 1 ? this.lain + dt : 0
   }
   /** what the rider tries to do. It depends on how he lies and turns, not on a clock */
   reflex(dt, sp) {
@@ -182,25 +187,23 @@ export class Ragdoll {
     const down = this.lay !== undefined, hurtBy = this.struck !== undefined; if (down && this.roll0 === undefined && (!hurtBy || (this.t - this.struck > .45 && (turn > 4.5 || this.t - this.lay > .7)) || this.t - this.struck > 3)) this.roll0 = this.t
     const quick = 1 - Math.exp(-14 * dt); this.guard += ((this.roll0 !== undefined ? 1 : 0) - this.guard) * quick; this.cup += ((hurtBy && this.roll0 === undefined ? 1 : 0) - this.cup) * quick
     const rx = tv(1, 0, 0).applyQuaternion(c.q), tip = clamp(-rx.y * 1.3, -1, 1), aside = down || hurtBy ? 0 : smooth(.30, .65, Math.abs(tip)) * smooth(1.05, .65, land) * air; W.reach = Math.max(W.reach, aside * (1 - rear))       // tip: over to his right (+) or left (-)
-    const wake = smooth(.5, 1.8, this.still), hurt = clamp(this.v0 / 24)
-    this.effort = lerp(.10, 1, smooth(.4, 4, sp)) * (1 - .92 * this.stun); if (wake) this.effort = Math.max(this.effort, wake * lerp(.55, .28, hurt))
+    const live = 1 - this.settle
+    this.effort = lerp(.10, 1, smooth(.4, 4, sp)) * (1 - .92 * this.stun) * live * live
     if (this.t < .11) return
     this.ph += dt; const ph = this.ph, D = tv(), lo = q => q.copy(c.q).conjugate(), q = q2, sum = q3, go = tv(c.v.x, 0, c.v.z).multiplyScalar(1 / Math.max(1, Math.hypot(c.v.x, c.v.z)))
     for (const j of this.joints) {
-      const n = j.n, R = n.endsWith('R') ? 1 : -1, k = 1 - Math.exp(-RATE[n] * (/arm/.test(n) ? 1 + aside * .8 : 1) * dt), wob = Math.sin(ph * (n.length % 3 + 2.1) + j.i * 1.7) * .10
+      const n = j.n, R = n.endsWith('R') ? 1 : -1, k = 1 - Math.exp(-RATE[n] * (/arm/.test(n) ? 1 + aside * .8 : 1) * dt), wob = Math.sin(ph * (n.length % 3 + 2.1) + j.i * 1.7) * .10 * live
+      if (this.settle > .3) { q1.copy(this.b[j.p].q).conjugate().multiply(this.b[j.i].q); const s = Math.min(1, dt * 20 * this.settle); if (j.hinge) { let a = 2 * Math.atan2(q1.x * j.axis.x + q1.y * j.axis.y, q1.w); if (a > Math.PI) a -= 2 * Math.PI; else if (a < -Math.PI) a += 2 * Math.PI; this.T[n] += (a - this.T[n]) * s } else this.T[n].slerp(q1, s); if (this.settle > .8) continue }      // no wish left but to stay as he lies
       if (j.hinge) { let a = 0, m = 0; for (const p in W) { a += POSES[p][n] * W[p]; m += W[p] } a = a / m + wob * (j.elbow ? 1 : -1)
         if (air > .5 && near < 1 && !W.hug && W.cradle < .5) a = lerp(a, j.elbow ? .7 + .5 * Math.sin(ph * 9 + R) : -.8 - .55 * Math.sin(ph * 8 + R * 1.5), (1 - near) * .7 * (1 - this.stun))
         if (j.elbow) { a = lerp(a, POSES.hug[n], this.cup); a = lerp(a, POSES.cradle[n], this.guard) }
-        if (wake) a = lerp(a, j.elbow ? (front.y < 0 ? 1.55 : R > 0 ? .5 : 2.15) : R > 0 ? -1.65 : -.35, wake * (n === 'shinR' || j.elbow ? 1 : .5))
         this.T[n] += (a - this.T[n]) * k; continue }
       sum.set(0, 0, 0, 0); for (const p in W) { q.copy(POSES[p][n]); const w = W[p] * (q.w < 0 ? -1 : 1); sum.x += q.x * w; sum.y += q.y * w; sum.z += q.z * w; sum.w += q.w * w } sum.normalize()
       if (n.startsWith('uarm')) {
         if (W.reach > .05 && !W.hug) { D.set(go.x * .75, -.8, go.z * .75).multiplyScalar(1 - aside * .6).addScaledVector(rx, R * .35 * (1 - aside)); D.x += rx.x * tip * aside * 1.1; D.z += rx.z * tip * aside * 1.1; D.normalize().applyQuaternion(lo(q)); const most = lerp(.1, R * tip > 0 ? -.15 : -.5, aside); if (D.z > most) D.z = most; D.normalize(); q.setFromUnitVectors(j.dir, D); sum.slerp(q, Math.min(1, W.reach * 1.2) * (1 - this.stun)) }            // hands go where the ground is coming from
         if (air > .5 && near < 1 && !W.hug && W.cradle < .5) { q.copy(turned(1.0 + .75 * Math.sin(ph * 9 + R * .9), 0, R * (.8 + .35 * Math.cos(ph * 9 + R * .9)))); sum.slerp(q, (1 - near) * .8 * (1 - this.stun)) }                   // long in the air: he paddles
         if (this.cup > .01) sum.slerp(POSES.hug[n], this.cup); if (this.guard > .01) sum.slerp(POSES.cradle[n], this.guard)
-        if (wake) { q.copy(front.y < 0 ? turned(1.05, 0, R * .5) : R > 0 ? turned(.35, 0, .55) : turned(1.15, .2, .30)); sum.slerp(q, wake) }
-      } else if (n.startsWith('thigh')) { if (air > .5 && near < 1 && !W.hug && W.cradle < .5) { q.copy(turned(.55 + .45 * Math.sin(ph * 8 + R * 1.5), 0, R * .15)); sum.slerp(q, (1 - near) * .7 * (1 - this.stun)) } if (wake && R > 0) { q.copy(front.y < 0 ? turned(.95, 0, .55) : turned(1.0, 0, .12)); sum.slerp(q, wake) } }
-      else if (wake) { const br = Math.sin(ph * 2.9) * .05, look = Math.sin(ph * .8) * .3; q.copy(n === 'head' ? turned(front.y < 0 ? .45 : -.45 + look * .4, look, 0) : n === 'chest' ? turned((front.y < 0 ? .16 : -.12) + br, 0, 0) : turned(0, 0, 0)); sum.slerp(q, wake * (n === 'chest' ? 1 : .8)) }
+      } else if (n.startsWith('thigh')) { if (air > .5 && near < 1 && !W.hug && W.cradle < .5) { q.copy(turned(.55 + .45 * Math.sin(ph * 8 + R * 1.5), 0, R * .15)); sum.slerp(q, (1 - near) * .7 * (1 - this.stun)) } }
       sum.multiply(turned(wob, wob * .5, 0)); this.T[n].slerp(sum, k)
     }
   }
@@ -213,9 +216,9 @@ export class Ragdoll {
     const L = tv().copy(ax).multiplyScalar(-this.spin * this.It * .55); a2.crossVectors(w.w, L).negate(); q3.copy(w.q).conjugate(); a2.applyQuaternion(q3); a2.multiply(w.ii).applyQuaternion(w.q).multiplyScalar(h); w.w.add(a2).addScaledVector(ax, -a2.dot(ax)); this.roll += this.spin * this.spec.tire.radius * h   // a spinning wheel does not like to fall over
   }
   sub(h, cars, solids) {
-    used = 0; this.drive(h)
+    used = 0; this.drive(h); const ease = this.settle, drag = Math.exp(-h * (ease * 5 + Math.min(400, 25 * this.lain + 90 * this.lain ** 2))), push = lerp(.004, .0004, ease)
     for (const b of this.all) {
-      b.pp.copy(b.p); b.pq.copy(b.q); b.v.y -= 9.81 * h; const l = b.v.length(); if (l > 3) b.v.multiplyScalar(1 - h * .0045 * l); if (l > 60) b.v.multiplyScalar(60 / l); b.w.multiplyScalar(1 - h * .5); if (b.w.length() > 34) b.w.setLength(34)
+      b.pp.copy(b.p); b.pq.copy(b.q); b.v.y -= 9.81 * h; const l = b.v.length(); if (l > 3) b.v.multiplyScalar(1 - h * .0045 * l); if (l > 60) b.v.multiplyScalar(60 / l); b.w.multiplyScalar(1 - h * .5); if (b.w.length() > 34) b.w.setLength(34); if (ease && !b.wheel) { b.v.multiplyScalar(drag); b.w.multiplyScalar(drag) }
       b.p.addScaledVector(b.v, h); b.turn(b.w, h)
     }
     const ef = this.effort
@@ -234,9 +237,9 @@ export class Ragdoll {
     // contacts
     // the body against itself, and against the wheel
     for (const b of this.b) { b.at(b.s0, b.e0); b.ed.copy(b.sd).applyQuaternion(b.q) }
-    for (const [i, k] of TOUCH) { const b0 = this.b[i], b1 = this.b[k], m = b0.half + b1.half; if (b0.p.distanceToSquared(b1.p) > m * m) continue; nearest(b0.e0, b0.ed, b1.e0, b1.ed, e1, e2); g1.subVectors(e1, e2); const l = g1.length(), d = (b0.r + b1.r) * .88 - l; if (d > 0 && l > 1e-4) pair(b0, b1, g1.multiplyScalar(Math.min(d, .004) / l), 0, h, g2.copy(e1), e2) }
+    for (const [i, k] of TOUCH) { const b0 = this.b[i], b1 = this.b[k], m = b0.half + b1.half; if (b0.p.distanceToSquared(b1.p) > m * m) continue; nearest(b0.e0, b0.ed, b1.e0, b1.ed, e1, e2); g1.subVectors(e1, e2); const l = g1.length(), d = (b0.r + b1.r) * .88 - l; if (d > 0 && l > 1e-4) pair(b0, b1, g1.multiplyScalar(Math.min(d, push) / l), 0, h, g2.copy(e1), e2) }
     if (this.t > .15) { const w = this.wheel, hub = w.at(this.hub, tv()), inv = tv(), at = tv(), n = tv(), on = tv(), R0 = this.spec.tire.radius; q2.copy(w.q).conjugate()   // boots stay on this side of the tyre
-      for (const b of this.b) if (b.p.distanceToSquared(hub) < (R0 + b.half) ** 2) for (const c of b.c) { b.at(c.o, at); inv.subVectors(at, hub).applyQuaternion(q2); const k = Math.min(1, (R0 - .05) / Math.max(Math.sqrt(inv.y * inv.y + inv.z * inv.z), 1e-4)), x = clamp(inv.x, -.06, .06), px = inv.x - x, py = inv.y - inv.y * k, pz = inv.z - inv.z * k, l = Math.sqrt(px * px + py * py + pz * pz), d = c.r + .05 - l; if (d > 0 && l > 1e-4) pair(b, w, n.set(px, py, pz).multiplyScalar(Math.min(d, .006) / l).applyQuaternion(w.q), 0, h, at, on.set(x, inv.y * k, inv.z * k).applyQuaternion(w.q).add(hub)) } }
+      for (const b of this.b) if (b.p.distanceToSquared(hub) < (R0 + b.half) ** 2) for (const c of b.c) { b.at(c.o, at); inv.subVectors(at, hub).applyQuaternion(q2); const k = Math.min(1, (R0 - .05) / Math.max(Math.sqrt(inv.y * inv.y + inv.z * inv.z), 1e-4)), x = clamp(inv.x, -.06, .06), px = inv.x - x, py = inv.y - inv.y * k, pz = inv.z - inv.z * k, l = Math.sqrt(px * px + py * py + pz * pz), d = c.r + .05 - l; if (d > 0 && l > 1e-4) pair(b, w, n.set(px, py, pz).multiplyScalar(Math.min(d, push * 1.5) / l).applyQuaternion(w.q), 0, h, at, on.set(x, inv.y * k, inv.z * k).applyQuaternion(w.q).add(hub)) } }
     const list = this.list; list.length = 0
     for (const b of this.all) for (const c of b.c) {
       const w = b.at(c.o, wb), t = corners(w.x, w.z, b.s), s = b.s = GD[t + 2] | 0, gy = mixed(0), lat = mixed(1), hard = Math.abs(lat) < R.HALF + .1
@@ -248,7 +251,7 @@ export class Ragdoll {
     for (const b of this.all) {
       b.v.subVectors(b.p, b.pp).multiplyScalar(1 / h); q1.copy(b.q).multiply(q2.copy(b.pq).conjugate()); const g = q1.w < 0 ? -2 / h : 2 / h; b.w.set(q1.x * g, q1.y * g, q1.z * g)
     }
-    for (const j of this.joints) { const b0 = this.b[j.p], b1 = this.b[j.i]; a4.subVectors(b1.w, b0.w).multiplyScalar(Math.min(1, h * (5 + 10 * ef))); pair(b0, b1, a4, 0, h, null, null, true) }
+    for (const j of this.joints) { const b0 = this.b[j.p], b1 = this.b[j.i]; a4.subVectors(b1.w, b0.w).multiplyScalar(Math.min(1, h * (5 + 10 * ef + 60 * ease))); pair(b0, b1, a4, 0, h, null, null, true) }
     for (const k of list) { // friction and bounce on velocities
       const b = k.b, r = tv().subVectors(k.at, b.p), u = tv().crossVectors(b.w, r).add(b.v); if (k.cv) u.sub(k.cv)
       if (k.grip) { const l = u.length(); if (l > 1e-6) { u.multiplyScalar(1 / l); const w = b.give(u, k.at, r0); b.move(u, r0, l * (Math.exp(-k.grip * h) - 1) / w, k.at, true) } if (b.v.y > 4) b.v.y = 4; continue }   // shredded glass and wire: takes the speed out of what is stuck in it
