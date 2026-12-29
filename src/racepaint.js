@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu'
 import * as R from './road.js'
 import { BENDS } from './roadside.js'
+import { DIGITS, LEAN } from './podium.js'
 
 export const LINE = 60, COLS = 4, ROWS = 3, WIDE = 9, LONG = 9       // the start line (road metre); the sheet's cells; a picture is so many metres wide and long
 /** road metre of a distance into the lap */
@@ -23,7 +24,9 @@ export function paintSheet() {
   NAMES.forEach((n, i) => { g.save(); g.beginPath(); g.rect(i % COLS * S, (i / COLS | 0) * S, S, S); g.clip(); g.translate(i % COLS * S, (i / COLS | 0) * S)
     if (/ K?M$/.test(n)) { words(n, 256, 262, 370, 250); checks(40, 440, 432, 24) }                                              // long letters: they are read from far away and low
     else if (n === 'START' || n === 'FINISH') words(n, 256, 256, 440, 300)
-    else if (n === 'podium') [[256, 60, '#e0a81c', '1'], [116, 150, '#b9bec4', '2'], [396, 205, '#a8622c', '3']].forEach(([x, y, col, t]) => { g.fillStyle = col; g.fillRect(x - 66, y, 132, 470 - y); g.strokeStyle = W; g.lineWidth = 7; g.strokeRect(x - 66, y, 132, 470 - y); words(t, x, y + 50 + (420 - y) / 2, 52, (420 - y) * .72, '#14130f') })
+    else if (n === 'podium') [[256, 92, '#f0b52a', 1], [98, 210, '#d5dade', 2], [414, 290, '#d47a38', 3]].forEach(([x, y, col, t]) => {     // the steps as outlines, the numbers of the real one standing on them, a dark edge behind
+      const h = 200, k = h / 14, w = k * 1.02, path = (dx, dy) => { g.beginPath(); DIGITS[t].forEach(([a, b], q) => g[q ? 'lineTo' : 'moveTo'](x + dx + (a - 5 + (b - 7) * LEAN) * w * .82, y + h - 24 + dy - b * k)); g.closePath() }
+      g.fillStyle = '#101214'; path(9, 9); g.fill(); g.fillStyle = col; path(0, 0); g.fill(); g.strokeStyle = W; g.lineWidth = 4; path(0, 0); g.stroke(); g.fillStyle = col; g.fillRect(x - 74, y + h - 8, 148, 16); for (let q = y + h + 18; q < 500; q += 22) { g.globalAlpha = 1 - (q - y - h) / 330; g.fillRect(x - 74, q, 148, 10) } g.globalAlpha = 1 })
     else if (n === 'grid') [[136, 150, '1'], [376, 240, '2'], [136, 370, '3']].forEach(([x, y, t]) => { g.strokeStyle = W; g.lineWidth = 9; g.beginPath(); g.moveTo(x - 74, y + 46); g.lineTo(x - 74, y - 56); g.lineTo(x + 74, y - 56); g.lineTo(x + 74, y + 46); g.stroke(); words(t, x, y + 6, 34, 72) })
     else { if (n === 'left') { g.translate(S, 0); g.scale(-1, 1) } g.translate(68, 0); g.strokeStyle = g.fillStyle = W; g.lineWidth = 46; g.beginPath(); g.moveTo(120, 470); g.lineTo(120, 270); g.quadraticCurveTo(120, 160, 215, 160); g.stroke(); g.beginPath(); g.moveTo(210, 56); g.lineTo(330, 160); g.lineTo(210, 264); g.fill() }
     g.restore() })

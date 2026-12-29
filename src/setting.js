@@ -4,6 +4,7 @@ import { abs, attribute, cameraPosition, float, floor, fract, hash, instanceInde
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as R from './road.js'
 import { BENDS } from './roadside.js'
+import { podium } from './podium.js'
 import { lap } from './racepaint.js'
 import { rng } from './util.js'
 
@@ -93,9 +94,7 @@ export function makeSetting(scene, cells, solid, all) {
     const blade = new THREE.Shape(); blade.moveTo(.04, .9); blade.lineTo(.04, 4.1); blade.quadraticCurveTo(.12, 4.75, .55, 4.6); blade.quadraticCurveTo(.98, 4.3, .95, 3.4); blade.lineTo(.80, .9); const flags = [[], [], []], room = p => !taken(p.x, p.z, 1.5) && Math.abs(R.project(p.x, p.z).lat) > R.HALF + 2.5; let nf = 0
     for (const [a, b] of [[100, 320], [575, 790], [1330, 1440], [1620, 1725], [2250, 2370], [2500, 2620], [3210, 3330], [3400, 3510]]) for (let s = a; s < b; s += 22) for (const side of [-1, 1]) { const p = facing(s, side * (R.HALF + 4.2), -1); if (room(p)) flags[nf++ % 3].push({ ...p, r: p.r + (r() - .5) * .5 }) }
     flags.forEach((l, i) => { const m = std([0x12a5bd, 0xe2571c, 0xe9e7df][i], .85); m.side = THREE.DoubleSide; m.emissiveNode = vec3(...m.color.toArray()).mul(.10); put(l, [{ geo: join([new THREE.ShapeGeometry(blade, 8)]), mat: m }, { geo: join([new THREE.CylinderGeometry(.018, .03, 4.5, 6).translate(.02, 2.25, 0), box(.5, .05, .5)]), mat: dark }], { reach: 420 }) })
-    // the podium, beside the straight behind the line
-    const Q = spot(92, -(R.HALF + 5.4)), step3 = [[0, 1.05, 0xd9a21b, '1'], [-1.5, .75, 0xaeb4ba, '2'], [1.5, .5, 0xa8622c, '3']]
-    put([Q], [{ geo: join([box(7.4, 3.3, .16, 0, 0, -1.1), box(7.4, .16, 3, 0, 0, 0)]), mat: dark }, { geo: new THREE.PlaneGeometry(7.2, 1.3).translate(0, 2.55, -1.0), mat: sign('EUC GAME', '#07131d', '#35c9dd', 150, 1024, 184) }], { reach: 600 }); for (const [x, h, col, t] of step3) put([Q], [{ geo: join([box(1.46, h, 1.3, x, .16, 0)]), mat: std(col, .5) }, { geo: new THREE.PlaneGeometry(.42, .42).translate(x, .16 + h / 2, .67), mat: sign(t, '#' + col.toString(16).padStart(6, '0'), '#14130f', 220, 256, 256) }], { reach: 600 }); solid.push({ x: Q.x, z: Q.z, r: 1.8, kind: 'tree' })
+    const Q = spot(92, -(R.HALF + 5.6)); put([Q], podium(), { reach: 600 }); for (const x of [-2.6, 0, 2.6]) solid.push({ x: Q.x + Math.cos(Q.r) * x, z: Q.z - Math.sin(Q.r) * x, r: 1.5, kind: 'tree' })          // the podium, beside the straight behind the line
     // tyre walls outside the bends, brake boards before them
     const tyres = [], one = new THREE.TorusGeometry(.24, .10, 6, 14).rotateX(Math.PI / 2), pile = join([0, 1, 2, 3].map(i => one.clone().translate(0, .11 + i * .2, 0))), rubber = std(0, .92); rubber.colorNode = mix(vec3(.020, .020, .021), mix(vec3(.42, .025, .02), vec3(.55, .54, .52), step(.5, varying(hash(floor(instanceIndex.toFloat().div(6)))))), step(.60, positionGeometry.y)).mul(mx_noise_float(positionGeometry.mul(9)).mul(.2).add(.9))
     for (const b of BENDS) { const out = b.c > 0 ? -1 : 1; for (let s = b.a - 6; s < b.e + 22; s += .72) for (const k of [0, .62]) { const p = spot(s, out * (R.HALF + 8.5 + k)); if (Math.abs(R.project(p.x, p.z).lat) < R.HALF + 6) continue; tyres.push(p); if (!k) solid.push({ x: p.x, z: p.z, r: .42, kind: 'tree' }) } }

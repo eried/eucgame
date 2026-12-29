@@ -49,4 +49,4 @@ A release: run all checks (`npm test`, `npm run check`), then bring `main` up to
 
 ## Tracks
 
-`src/tracks.js` is the list, `src/places.js` the shape and look of every place, `src/setting.js` what people built there, `src/racepaint.js` what is painted on the race circuit. `?track=3` opens one directly; the tests take `TRACK=3 node tools/ride-test.mjs laps`. A road that changes shape needs a new number, because the scoreboard goes by it.
+`src/tracks.js` is the list, `src/places.js` the shape and look of every place, `src/setting.js` what people built there, `src/racepaint.js` what is painted on the race circuit, `src/podium.js` its podium. `?track=3` opens one directly; the tests take `TRACK=3 node tools/ride-test.mjs laps`. A road that changes shape needs a new number, because the scoreboard goes by it.
