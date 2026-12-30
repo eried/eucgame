@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as R from './road.js'
 import { BENDS } from './roadside.js'
 import { planCity, makeCity } from './city.js'
+import { onSquare } from './oldtown.js'
 import { podium } from './podium.js'
 import { findStops } from './stops.js'
 import { lap, PAINT } from './racepaint.js'
@@ -26,7 +27,7 @@ if (R.CITY) planCity(B, E)
 export const STOPS = R.CITY ? findStops(plan) : { eats: [], doors: [] }
 if (KIND === 'circuit') { for (let s = 40; s < 330; s += 58) B('stand', s + 20, 1, 9, 52, 13); for (let s = 20; s < 330; s += 64) B('pits', s + 26, -1, 10, 62, 13); for (const b of BENDS) if (b.e - b.a < 70) B('stand', (b.a + b.e) / 2, b.c > 0 ? -1 : 1, 24, 52, 13) }
 /** the pavement of a city, where nothing grows */
-export const paved = (x, z) => R.CITY && Math.abs(R.project(x, z).lat) < R.HALF + 9.6
+export const paved = (x, z) => R.CITY && (Math.abs(R.project(x, z).lat) < R.HALF + 9.6 || onSquare(x, z, 14))
 /** true where a building stands, with room m around it: nothing grows there */
 export const taken = (x, z, m = 0) => plan.some(p => { const dx = x - p.x, dz = z - p.z; if (dx * dx + dz * dz > (40 + m) ** 2) return false; const c = Math.cos(p.r), n = Math.sin(p.r); return Math.abs(dx * c - dz * n) < p.w / 2 + m && Math.abs(dx * n + dz * c) < p.d / 2 + m })
 
@@ -51,7 +52,7 @@ function facade({ bay = 3.1, storey = 2.8, wide = .52, tall = .5, sill = .32, to
 function sheet(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t }
 const sign = (words, bg, ink, size = 150, w = 1024, h = 256) => { const m = std(0xffffff, .5); m.colorNode = texture(sheet(w, h, (g) => { g.fillStyle = bg; g.fillRect(0, 0, w, h); g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `800 ${size}px Roboto, Arial, sans-serif`; g.fillText(words, w / 2, h / 2 + 6, w - 50) }), uv()).rgb.mul(.86); return m }
 
-export function makeSetting(scene, cells, solid, all, signs) {
+export function makeSetting(scene, cells, solid, all, signs, ground) {
   if (KIND === 'desert') return
   const r = rng(5), by = k => plan.filter(p => p.kind === k).map(p => ({ ...p, y: p.y - .25 })), put = (list, parts, o) => { if (list.length) all.push(...cells(scene, list, 260, parts, o)) }
   const spot = (s, l, turn = 0) => { const f = R.frame(s), x = f.x - f.tz * l, z = f.z + f.tx * l; return { x, z, y: R.height(x, z), r: Math.atan2(f.tz * Math.sign(l || 1), -f.tx * Math.sign(l || 1)) + turn, s: 1 } }     // +z looks at the road
@@ -63,7 +64,7 @@ export function makeSetting(scene, cells, solid, all, signs) {
     const flats = facade({ tones: [0xebe8e0, 0xd3d8d8, 0x9c6b45], wide: .66, tall: .62, sill: .2, lit: .14 }), rails = std(0x8fa9ae, .10, .1), roof = std(0x4c4a47, .95)
     put(by('tower'), [{ geo: join([box(22, 31, 13)]), mat: flats }, { geo: balcony(22, 11, 13, 3.1), mat: rails, reach: 420 }, { geo: join([box(22.5, .7, 13.5, 0, 31), box(6, 2.6, 5, 2, 31.6), box(.12, 5, .12, -5, 31.6)]), mat: roof }], { reach: 1500 })
     put(by('slab'), [{ geo: join([box(52, 14.2, 11.5)]), mat: flats }, { geo: balcony(52, 5, 11.5, 3.1), mat: rails, reach: 420 }, { geo: join([box(52.5, .6, 12, 0, 14.2), ...[-17, 0, 17].map(x => box(2.2, 1.3, 1.4, x, 14.8)), ...[-19, -6, 7, 20].map(x => box(2.6, .2, 1.7, x, 2.55, 6.5))]), mat: roof }], { reach: 1500 })
-    makeCity({ scene, put, by, spot, facing, facade, sheet, std, box, join, solid, r, paint: PAINT, eats: STOPS.eats, signs })
+    makeCity({ scene, put, by, spot, facing, facade, sheet, std, box, join, solid, r, paint: PAINT, eats: STOPS.eats, signs, plan, ground })
     // the Palace of Culture, 237 m high, seen over the roofs
     const stone = facade({ bay: 3.4, storey: 3.9, wide: .40, tall: .62, sill: .2, tones: [0xb6aa92, 0xb6aa92, 0xaea188], lit: .05 }), P = [box(118, 34, 84), box(58, 62, 58), box(42, 140, 42), box(34, 162, 34), box(24, 178, 24), box(14, 190, 14)]; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) P.push(box(12, 48, 12, a * 53, 0, b * 36), box(6, 58, 6, a * 53, 0, b * 36), box(9, 150, 9, a * 18.5, 0, b * 18.5))
     const x = 60, z = 118, far = { x, z, y: R.height(x, z) - 1.5, r: Math.PI / 2, s: .7 }; put([far], [{ geo: join(P), mat: stone }, { geo: join([new THREE.ConeGeometry(5, 26, 8).translate(0, 203, 0), new THREE.CylinderGeometry(.5, 1.2, 26, 6).translate(0, 224, 0)]), mat: grey }], { reach: 4000 })

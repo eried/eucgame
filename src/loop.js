@@ -131,7 +131,8 @@ export function height(x, z, pr = project(x, z)) {
   const a = Math.abs(pr.lat), f = pr.f, e = a - f.half
   const heap = e <= SHOULDER ? .06 * sand(pr.s, pr.lat) : 0; if (e <= 0) return f.y + f.bank * pr.lat + heap - (f.path ? f.path * .10 * f.half * (1 - (a / f.half) ** 2) : 0)          // a path is worn hollow by everyone who took it
   const edge = f.y + f.bank * Math.sign(pr.lat) * f.half + (f.path ? f.path * .16 * smooth(0, 1.3, e) : 0)          // and its banks stand a little higher
-  if (CITY) return lerp(edge + .07 * smooth(0, .07, e) + .012 * Math.min(6, e), land(x, z), smooth(44, 66, e))          // the kerb, then level ground under the houses and car parks
+  if (CITY) { const kerb = edge + .07 * smooth(0, .07, e) + .012 * Math.min(6, e); if (pr.lat > 0 && pr.s > 3640 && pr.s < 3940) return lerp(kerb, 37.56, smooth(6, 26, e))      // the square of the Old Town (oldtown.js) is level, whichever street is nearer
+    return lerp(kerb, land(x, z), smooth(44, 66, e)) }          // the kerb, then level ground under the houses and car parks
   const sh = edge - .05 * Math.min(e, SHOULDER) - .055 * smooth(1.2, SHOULDER, e) * (1 - smooth(SHOULDER, 3.6, e))
   if (e <= SHOULDER) return sh + heap
   const o = e - SHOULDER, B = land(x, z)
