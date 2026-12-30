@@ -35,6 +35,16 @@ export class Sound {
   clack(v) { if (this.c && !(this.c.currentTime < this.clackAt)) { this.clackAt = this.c.currentTime + .09; this.play('pedal', .10 + .20 * clamp(v / 20), 1.1, 3600, 0, 0) } }
   /** the wheel's hello when the app links to it */
   chime() { if (this.c) { this.beep(1400, .07); setTimeout(() => this.beep(2100, .10), 130) } }
+  /** the Play menu: open: a strip folds out, a swish and a soft stop. on, off: the Practice switch, two clicks. go: off you go */
+  menu(k) {
+    const c = this.c; if (!c) return; const t = c.currentTime + .01, out = this.menuOut ||= c.createGain(); if (!out.wired) { out.gain.value = .5; out.connect(this.out); out.wired = true }
+    if (!this.hiss) { const b = this.hiss = c.createBuffer(1, c.sampleRate * .5 | 0, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1 }
+    const fade = (g, at, len, vol, rise) => { g.gain.setValueAtTime(.0004, at); g.gain.linearRampToValueAtTime(vol, at + rise); g.gain.exponentialRampToValueAtTime(.0004, at + len) }
+    const air = (at, f0, f1, len, vol, q, rise = .003) => { const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.hiss; f.type = 'bandpass'; f.Q.value = q; f.frequency.setValueAtTime(f0, at); f.frequency.exponentialRampToValueAtTime(f1, at + len); fade(g, at, len, vol, rise); s.connect(f).connect(g).connect(out); s.start(at); s.stop(at + len) }
+    const tone = (at, f0, f1, len, vol, type = 'sine') => { const o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(f0, at); o.frequency.exponentialRampToValueAtTime(f1, at + len); fade(g, at, len, vol, .004); o.connect(g).connect(out); o.start(at); o.stop(at + len + .02) }
+    const click = (at, f, v = 1) => { air(at, f, f * .7, .022, 1.1 * v, 2.5); tone(at, f * .28, f * .12, .035, .35 * v, 'triangle') }
+    if (k === 'open') { air(t, 500, 2600, .24, .5, .9, .09); tone(t + .19, 150, 70, .10, .35) } else if (k === 'on') { click(t, 2600); click(t + .045, 3300, .6) } else if (k === 'off') { click(t, 2300); click(t + .045, 1500, .6) } else if (k === 'go') { air(t, 700, 4200, .40, .6, .8, .22); tone(t + .02, 90, 190, .32, .4) }
+  }
   /** a change nobody can hear is not sent */
   set(p, v, t = .06) { if (p.to === undefined || (v ? Math.abs(p.to - v) > Math.abs(v) * .004 : p.to !== v)) { p.to = v; p.setTargetAtTime(v, this.c.currentTime, t) } }
   put(l, g, rate, cut, t) { this.set(l.g, g, t); if (g) { this.set(l.r, rate); this.set(l.f, cut) } }
