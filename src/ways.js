@@ -1,5 +1,5 @@
 // The way through the town, from anywhere to one place, along streets that really meet (KNOTS in streets.js). Worked out once from the goal outward,
-// so the way from wherever you are is only read off: a wrong turn costs nothing but the metres. No graphics: tools/town-test.mjs uses it too.
+// so the way from wherever you are is only read off: a wrong turn costs nothing but the metres. No graphics: tools/career-test.mjs uses it too.
 import { KNOTS, ROAD, ROADS, KIND, frame } from './streets.js'
 import { clamp } from './util.js'
 
