@@ -49,7 +49,7 @@ export const RATE = .005
 export const CANCEL = { fee: 6, stars: 2, lost: 1 }
 const KEEP = 20, round = x => Math.round(x * 100) / 100
 /** money as it is written. d: digits after the point */
-export const usd = (n, d = 2) => (n < 0 ? '−' : '') + '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })
+export const usd = (n, d = 2) => (n < 0 ? '−' : '') + '$' + Math.abs(n).toFixed(d).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
 
 /** reg: the wheel is registered with the company. Before that there is no work. due: tips and stars on their way to you. cur: the money of this account */
 export const fresh = () => ({ money: START, done: 0, at: null, home: null, soc: {}, stars: [], best: 0, wheel: null, own: [], reg: false, day: 1, due: [], cur: '$', log: [{ d: 1, k: 'start', a: START }] })
@@ -78,8 +78,8 @@ export function offers(c, eats, doors, guide, pace = PAY.pace, turn = 0) {
 }
 /** nothing on your back, only home */
 export const homeward = (c, guide) => ({ home: true, food: null, from: null, to: { ...c.home, name: 'Home' }, pick: 0, trip: guide(c.home.s).metres(c.at), fixed: 0, secs: 0 })
-/** out of battery, m metres from home: what the driver gets, never more than you have */
-export function stranded(c, m) { const cost = round(TAXI.base + TAXI.perM * m), paid = Math.min(cost, c.money); return { cost, paid, courier: { ...pay(c, -paid, 'taxi'), at: c.home.s } } }
+/** out of battery, m metres from home: what the driver gets, never more than you have. order: 1 the kitchen waits for you, 2 the food is on your back; either way somebody goes hungry and says so */
+export function stranded(c, m, order = 0) { const cost = round(TAXI.base + TAXI.perM * m), paid = Math.min(cost, c.money), n = { ...pay(c, -paid, 'taxi'), at: c.home.s }; return { cost, paid, courier: order ? { ...n, stars: [...n.stars, order > 1 ? CANCEL.lost : CANCEL.stars].slice(-KEEP) } : n } }
 /** a day with work in it */
 export const worked = c => (c.log || []).some(e => e.k === 'job' && e.d === c.day)
 /** a night at the socket: the wheels are full, late tips are in, and the bank has thought of you if you did anything for it */

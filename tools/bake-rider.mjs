@@ -1,5 +1,5 @@
 // Bakes the rider: a man from the MakeHuman base mesh (CC0), dressed in clothes and armour cut from the distance to his body. Writes public/assets/rider/rider.bin
-// node tools/bake-rider.mjs <folder of a clone of github.com/makehumancommunity/makehuman>
+// node tools/bake-rider.mjs <folder of a clone of github.com/makehumancommunity/makehuman>   then: node tools/bake-lod.mjs
 globalThis.self ??= globalThis
 import fs from 'node:fs'
 const THREE = await import('three/webgpu'), { PARTS, LEN, arm, leg, SH, HU, sa, ca, Poser, TWIST, twistBone, shareTwist } = await import('../src/rider.js'), { cone, ball, box, smin, smax, surfaceNets } = await import('../src/sdf.js'), { human } = await import('./human.mjs'), { makeRig, skin: bonesOf, smoothMesh } = await import('../src/hand.js'), { trim, borders, normals, reach, drape } = await import('./drape.mjs')

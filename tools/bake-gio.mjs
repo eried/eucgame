@@ -1,5 +1,5 @@
 // Bakes Gio's helmet: motocross shell with a long chin bar, sun peak, goggles and strap, shaped after pictures of his own. No brand marks. Writes public/assets/rider/gio.bin
-// node tools/bake-gio.mjs
+// node tools/bake-gio.mjs   then: node tools/bake-lod.mjs
 globalThis.self ??= globalThis
 import fs from 'node:fs'
 import { MeshoptSimplifier } from 'meshoptimizer'

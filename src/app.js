@@ -59,7 +59,8 @@ export function bendTo(g, x, y, size, a, color) { const z = size / 46, b = a ===
 const SHEET4 = 208      // assets/shop.webp: four pictures in a row, in the order of wheels.json
 /** on: play(), mode(id), track(id, scores), connect(id), best(), sound(), units(), quality(), steer(); get: what the tiles show */
 export class App {
-  constructor(specs, on, get) { this.specs = specs; this.ids = Object.keys(specs).filter(k => !specs[k].career); this.wares = Object.keys(specs).sort((a, b) => PRICE[a] - PRICE[b]); this.on = on; this.get = get; this.c = document.createElement('canvas'); this.s = 2; this.c.width = W * this.s; this.c.height = H * this.s; this.g = this.c.getContext('2d'); this.laid = {}; this.lies = {}; this.go('home') }
+  /** fine: pixels of the picture per point of the screen */
+  constructor(specs, on, get, fine = 2) { this.specs = specs; this.ids = Object.keys(specs).filter(k => !specs[k].career); this.wares = Object.keys(specs).sort((a, b) => PRICE[a] - PRICE[b]); this.on = on; this.get = get; this.c = document.createElement('canvas'); this.s = fine; this.c.width = Math.round(W * fine); this.c.height = Math.round(H * fine); this.g = this.c.getContext('2d'); this.laid = {}; this.lies = {}; this.go('home') }
   /** the list of tracks. scores: to look at the laps, not to ride */
   list(scores) { this.quick = false; this.scores = !!scores; this.go('tracks'); for (const id in MAPS) this.pic(FACE(id)) }
   go(screen) {
@@ -176,7 +177,7 @@ export class App {
   choose(o) { this.o = o; this.selT = this.t; this.pull = null; this.over = null; this.focus = 0; this.dirty = true }
   /** the work there is: what each order pays on the map, where the food waits. One of them chosen: the whole way, and what is known about it */
   orders() {
-    const g = this.g, q = this.get(), c = q.courier, l = this.offers || [], o = l.includes(this.o) ? this.o : null, st = standing(c), top = 104, foot = o ? 498 : 530, M = this.on.chart(l, o, 7), V = M.view; if (M.job) this.dirty = true
+    const g = this.g, q = this.get(), c = q.courier, l = this.offers || [], o = l.includes(this.o) ? this.o : null, st = standing(c), top = 104, foot = o ? 498 : 530, M = this.on.chart(l, o, 7), V = M.view; if (M.job) this.stir = true
     const E = this.eye ||= { ...V, t: this.t }, k = CALM ? 1 : 1 - Math.exp(-(this.t - E.t) * 5.5); E.t = this.t; for (const n of ['x', 'z', 'view']) E[n] += (V[n] - E[n]) * k; if (Math.abs(E.view - V.view) + Math.hypot(E.x - V.x, E.z - V.z) > V.view * .004) this.stir = true
     const z = W / 2 / E.view, mid = (top + foot) / 2 + 6, P = (x, y) => [W / 2 + (x - E.x) * z, mid + (y - E.z) * z]; g.save(); g.beginPath(); g.rect(0, top, W, foot - top + 26); g.clip(); g.fillStyle = '#1d2126'; g.fillRect(0, top, W, foot - top + 26)
     for (const p of M.pics) { const [x, y] = P(p.x - p.half, p.z - p.half); g.imageSmoothingQuality = 'high'; g.drawImage(p.g.canvas, x, y, 2 * p.half * z, 2 * p.half * z) } g.lineCap = g.lineJoin = 'round'
@@ -305,7 +306,7 @@ export class App {
   }
   /** the only way out of the career */
   exit() {
-    const g = this.g, q = this.get(), c = q.courier; if (!q.job) { this.bar('End ride'); rect(g, W / 2 - 62, 170, 124, 124, 62, C.tile); icon(g, 'logout', W / 2 + 4, 232, 62, C.orange); text(g, 'Stop here?', W / 2, 346, 28, C.text, { w: 700, a: 'center' }); text(g, 'This ride will not count.', W / 2, 390, 17, C.dim, { a: 'center' }); this.wide('stay', 480, 'Ride on', () => this.on.stow()); return this.wide('leave', 552, 'End ride', () => this.on.quit(), { color: C.tile, ink: C.red, ic: 'logout' }) } this.bar('Exit career mode'); rect(g, W / 2 - 62, 170, 124, 124, 62, C.tile); icon(g, 'logout', W / 2 + 4, 232, 62, C.orange); text(g, 'Take a break?', W / 2, 346, 28, C.text, { w: 700, a: 'center' }); text(g, c.wheel ? 'Your wheels and money are saved.' : 'Your money is saved.', W / 2, 390, 17, C.dim, { a: 'center' })
+    const g = this.g, q = this.get(), c = q.courier; if (!q.job) { this.bar('End ride'); rect(g, W / 2 - 62, 170, 124, 124, 62, C.tile); icon(g, 'logout', W / 2 + 4, 232, 62, C.orange); text(g, 'Stop here?', W / 2, 346, 28, C.text, { w: 700, a: 'center' }); text(g, 'This ride will not count.', W / 2, 390, 17, C.dim, { a: 'center' }); this.wide('stay', 480, 'Ride on', () => this.on.stow()); return this.wide('leave', 552, 'End ride', () => this.on.quit(), { color: C.tile, ink: C.red, ic: 'logout' }) } this.bar('Exit career mode'); rect(g, W / 2 - 62, 170, 124, 124, 62, C.tile); icon(g, 'logout', W / 2 + 4, 232, 62, C.orange); text(g, 'Take a break?', W / 2, 346, 28, C.text, { w: 700, a: 'center' }); text(g, q.busy ? 'Your order will be cancelled.' : c.wheel ? 'Your wheels and money are saved.' : 'Your money is saved.', W / 2, 390, 17, q.busy ? C.orange : C.dim, { a: 'center' })
     this.wide('stay', 480, 'Stay', () => this.go('desk')); this.wide('leave', 552, 'Exit career mode', () => this.on.quit(), { color: C.tile, ink: C.red, ic: 'logout' })
   }
   /** EUC Planet in the career: your own wheels, found like any other. Away from home only the one under you answers */
@@ -335,7 +336,7 @@ export class App {
   }
   /** what is only at home, asked for in the street */
   away() {
-    const g = this.g, q = this.get(); this.bar('Not here'); rect(g, W / 2 - 62, 170, 124, 124, 62, C.tile); icon(g, 'home', W / 2, 232, 66, C.teal); text(g, 'You are not home', W / 2, 346, 28, C.text, { w: 700, a: 'center' }); text(g, 'Charging, upgrades and your other wheels', W / 2, 390, 17, C.dim, { a: 'center' }); text(g, 'are at home.', W / 2, 414, 17, C.dim, { a: 'center' })
+    const g = this.g, q = this.get(); if (q.busy) { this.bar('Not now'); rect(g, W / 2 - 62, 170, 124, 124, 62, C.tile); icon(g, 'restaurant', W / 2, 232, 60, C.orange); text(g, 'Finish your order first', W / 2, 346, 27, C.text, { w: 700, a: 'center' }); text(g, 'Somebody is hungry.', W / 2, 390, 17, C.dim, { a: 'center' }); return this.wide('order', 480, 'Show the order', () => this.go('live')) } this.bar('Not here'); rect(g, W / 2 - 62, 170, 124, 124, 62, C.tile); icon(g, 'home', W / 2, 232, 66, C.teal); text(g, 'You are not home', W / 2, 346, 28, C.text, { w: 700, a: 'center' }); text(g, 'Charging, upgrades and your other wheels', W / 2, 390, 17, C.dim, { a: 'center' }); text(g, 'are at home.', W / 2, 414, 17, C.dim, { a: 'center' })
     this.slide('gohome', 476, `Slide to go home, ${q.far(q.homeward || 0)}`, () => this.on.away(), { color: C.teal, ink: '#04181b', ic: 'home' }); this.wide('stay', 558, 'Not now', () => this.go('desk'), { color: C.tile, ink: C.text }); text(g, `${this.specs[q.courier.wheel]?.name}, battery ${Math.round(q.soc * 100)}%`, W / 2, 646, 14, C.dim, { a: 'center' })
   }
   /** on the way to another track: the rider fills the phone, and the page loads anew meanwhile: index.html keeps this picture on the screen and paints the shape of the track over it, so far as it has loaded (WAY) */
@@ -346,7 +347,7 @@ export class App {
   }
   /** what a new courier is shown, once: a ring round the thing, and a word about it. true: draw again */
   lesson(dt) {
-    const q = this.get(), was = this.teach, now = this.busy || this.sel || this.held || this.pull?.on ? null : LESSONS.find(l => !q.taught[l.id] && [l.on].flat().includes(this.screen) && l.when(q, this)); if (was && now !== was) { if (this.teachT > .5) this.on.taught(was.id) } this.teachT = now ? now === was ? this.teachT + dt : 0 : 0; this.teach = now || null; const n = Math.floor(this.teachT * 20), old = this.teachN; this.teachN = n; return now !== was || (now && n !== old)
+    const q = this.get(), was = this.teach, now = this.busy || this.sel || this.held || this.pull?.on ? null : LESSONS.find(l => !q.taught[l.id] && [l.on].flat().includes(this.screen) && l.when(q, this)) || null; if (was && now !== was) { if (this.teachT > .5) this.on.taught(was.id) } this.teachT = now ? now === was ? this.teachT + dt : 0 : 0; this.teach = now; const n = Math.floor(this.teachT * 15), old = this.teachN; this.teachN = n; return now !== was || (now && n !== old)
   }
   coach() {
     const g = this.g, L = this.teach, q = this.get(), h = L.at && this.hits.find(h => h.id === (L.at.call ? L.at(q, this) : L.at)), u = clamp(this.teachT / .35), e = u * u * (3 - 2 * u); if (u <= 0 || (L.at && !h)) return; g.save(); g.font = '500 17px ' + FONT; const lines = ['']; for (const w of (L.say.call ? L.say(q) : L.say).split(' ')) { const n = lines.at(-1) ? lines.at(-1) + ' ' + w : w; if (g.measureText(n).width > 296) lines.push(w); else lines[lines.length - 1] = n }
@@ -356,7 +357,8 @@ export class App {
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#15171b'; g.font = '500 17px ' + FONT; lines.forEach((l, i) => g.fillText(l, x + bw / 2, y + 26 + i * 24)); g.restore()
   }
   /** a small picture, drawn as soon as it is here */
-  pic(url) { const p = (this.pics ||= {})[url] ||= Object.assign(new Image(), { src: url, onload: () => { this.dirty = true } }); return p.complete && p.naturalWidth ? p : null }
+  /** a picture, once it is there and unpacked, which happens beside the game */
+  pic(url) { const all = this.pics ||= {}, p = all[url] ||= Object.assign(new Image(), { src: url }); if (p.ok === undefined) { p.ok = false; p.decode().then(() => { p.ok = p.naturalWidth > 0; this.dirty = true }, () => { }) } return p.ok ? p : null }
   /** one track in a list: its picture, how long, your best and your place */
   course(t, y, h, ids, f) {
     const g = this.g, q = this.get(), m = MAPS[t.id], id = 't' + t.id, p = t.pic && this.pic(t.pic), best = t.id && t.best, a = y + h * .36, b = y + h * .68, hot = t.id && (this.over === id || this.press === id || this.focused === id || (!this.over && ids[this.focus % ids.length] === id)); rect(g, 16, y, 373, h, 12, t.id ? C.tile : C.off)

@@ -35,13 +35,17 @@ export function shareTwist(w, x, y) {
 
 // ---------------------------------------------------------------- shapes, baked by tools/bake-rider.mjs
 let GEO, MX = {}
+/** a copy that shares the points but draws its own number of triangles. h.l: the levels tools/bake-lod.mjs added, one after another in the same list */
+const levels = (g, l) => { let at = 0; g.levels = (l || [g.index.count]).map(n => { const o = [at, n]; at += n; return o }); g.setDrawRange(...g.levels[0]); return g }
+const own = g => { const q = new THREE.BufferGeometry(); for (const k in g.attributes) q.setAttribute(k, g.attributes[k]); q.setIndex(g.index); return levels(q, g.levels.map(l => l[1])) }
+const draw = (g, n) => g.setDrawRange(...g.levels[Math.min(n, g.levels.length - 1)])
 export async function loadRider(url = 'assets/rider/rider.bin') {
   const b = await (await get(url)).arrayBuffer(), n = new Uint32Array(b, 0, 1)[0], H = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), o = 4 + n; GEO = {}
   for (const k in H) {
     const h = H[k], g = GEO[k] = new THREE.BufferGeometry(), q = new Uint16Array(b, o + h.p, h.n * 4), m = new Int8Array(b, o + h.m, h.n * 4), P = new Float32Array(h.n * 3), N = new Float32Array(h.n * 3), W = new Float32Array(h.n * 4), w = new Uint8Array(b, o + h.W, h.n * 4)
     for (let i = 0; i < h.n; i++) for (let c = 0; c < 3; c++) { P[i * 3 + c] = h.mn[c] + q[i * 4 + c] / 65535 * h.sc[c]; N[i * 3 + c] = m[i * 4 + c] / 127 } for (let i = 0; i < W.length; i++) W[i] = w[i] / 255
     g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('skinIndex', new THREE.BufferAttribute(Uint16Array.from(new Uint8Array(b, o + h.I, h.n * 4)), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(W, 4)); g.setIndex(new THREE.BufferAttribute(h.big ? new Uint32Array(b, o + h.i, h.t) : new Uint16Array(b, o + h.i, h.t), 1))
-    const extra = () => new THREE.BufferAttribute(Float32Array.from({ length: h.n }, (_, i) => m[i * 4 + 3] / 127), 1); if (k === 'gloves') g.setAttribute('hem', extra())
+    levels(g, h.l); const extra = () => new THREE.BufferAttribute(Float32Array.from({ length: h.n }, (_, i) => m[i * 4 + 3] / 127), 1); if (k === 'gloves') g.setAttribute('hem', extra())
     if (k === 'gloves') { const I = g.attributes.skinIndex.array; for (let i = 0; i < h.n; i++) { const f = smooth(-.015, .030, (Math.abs(P[i * 3]) - aR.c[0]) * sa - (P[i * 3 + 1] - aR.c[1]) * ca); I[i * 4 + 1] = I[i * 4] === 4 ? 17 : 18; W[i * 4] = 1 - f; W[i * 4 + 1] = f } }   // the hand hangs on its own wrist bone
     if (h.pat) { const a = new Uint16Array(b, o + h.pat.p, h.n * 4), c = new Float32Array(h.n * 3); for (let i = 0; i < h.n; i++) for (let j = 0; j < 3; j++) c[i * 3 + j] = h.pat.mn[j] + a[i * 4 + j] / 65535 * h.pat.sc[j]; g.setAttribute('pat', new THREE.BufferAttribute(c, 3)); g.setAttribute('loose', extra()) }   // where the cloth was cut, and how free it hangs
   }
@@ -68,13 +72,13 @@ export async function loadHelmet(url = 'assets/rider/gio.bin') {
   const b = await (await get(url)).arrayBuffer(), n = new Uint32Array(b, 0, 1)[0], H = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), o = 4 + n
   for (const k in H) { const h = H[k], g = MX[k] = new THREE.BufferGeometry(), q = new Uint16Array(b, o + h.p, h.n * 4), m = new Int8Array(b, o + h.m, h.n * 4), P = new Float32Array(h.n * 3), N = new Float32Array(h.n * 3)
     for (let i = 0; i < h.n; i++) for (let c = 0; c < 3; c++) { P[i * 3 + c] = h.mn[c] + q[i * 4 + c] / 65535 * h.sc[c]; N[i * 3 + c] = m[i * 4 + c] / 127 }
-    g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('dark', new THREE.BufferAttribute(Float32Array.from({ length: h.n }, (_, i) => m[i * 4 + 3] / 127), 1)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(b, o + h.i, h.t), 1)) }
+    g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('dark', new THREE.BufferAttribute(Float32Array.from({ length: h.n }, (_, i) => m[i * 4 + 3] / 127), 1)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(b, o + h.i, h.t), 1)); levels(g, h.l) }
 }
 function motocross(k = {}) {
   const C = c => vec3(...new THREE.Color(c).toArray()), blue = C(k.blue ?? 0x0b4db4), navy = C(k.navy ?? 0x0b1433), black = C(0x0e0f12), orange = C(k.orange ?? 0xe9860f), yellow = C(k.yellow ?? 0xf0bd12), a = abs(pg.x), y = pg.y.sub(HU), z = pg.z, dark = attribute('dark', 'float')
   const cut = d => { const w = fwidth(d).max(1e-5); return smoothstep(w.mul(.7), w.mul(-.7), d) }, all = (...d) => cut(d.reduce((p, q) => max(p, q)))      // 1 where every distance is below zero, with a clean edge at any size
   const paint = (o = {}) => new THREE.MeshPhysicalNodeMaterial({ roughness: .30, clearcoat: 1, clearcoatRoughness: .05, ...o }), out = []
-  const add = (k, m) => { const q = new THREE.Mesh(MX[k], m); q.name = k; q.castShadow = q.receiveShadow = true; q.frustumCulled = false; q.position.set(-PARTS[2].a[0], -PARTS[2].a[1], -PARTS[2].a[2]); out.push(q) }
+  const add = (k, m) => { const q = new THREE.Mesh(own(MX[k]), m); q.name = k; q.castShadow = q.receiveShadow = true; q.frustumCulled = false; q.position.set(-PARTS[2].a[0], -PARTS[2].a[1], -PARTS[2].a[2]); out.push(q) }
   { const e = a.div(.1).pow(1.35).mul(.036).add(1.620).sub(y), m = paint(), side = a.sub(.064).add(z.add(.12).mul(.35)); let c = blue                                           // e: how far below the edge of the eye port
     c = mix(c, navy, all(y.sub(1.655), z.negate().add(y.sub(1.60).mul(-.55)).sub(.012)))                                        // the panel low at the back, with a dark line round it
     c = mix(c, yellow, all(y.sub(1.651), z.negate().add(y.sub(1.60).mul(-.55)).add(-.018).add(.012), float(1.560).sub(y)))
@@ -168,7 +172,7 @@ export function riderMaterials(T, look) {
 
 /** the right hand closed round something as thick as a handle: the fingers bend once more at the knuckles */
 function fist(g0) {
-  const g = g0.clone(), p = g.attributes.position, n = g.attributes.normal, T = .080, B = -.002; for (let i = 0; i < p.count; i++) { const x = p.getX(i) - aR.c[0], y = p.getY(i) - aR.c[1]; if (p.getX(i) < 0) continue
+  const g = levels(g0.clone(), g0.levels.map(l => l[1])), p = g.attributes.position, n = g.attributes.normal, T = .080, B = -.002; for (let i = 0; i < p.count; i++) { const x = p.getX(i) - aR.c[0], y = p.getY(i) - aR.c[1]; if (p.getX(i) < 0) continue
     const t = x * sa - y * ca, q = x * ca + y * sa, a = .95 * smooth(.070, .092, t); if (!a) continue; const s = Math.sin(a), c = Math.cos(a), turn = (u, v) => [u * c + v * s, v * c - u * s], back = (u, v) => [u * sa + v * ca, v * sa - u * ca], [u, v] = turn(t - T, q - B), [X, Y] = back(u + T, v + B), nx = n.getX(i), ny = n.getY(i), [NX, NY] = back(...turn(nx * sa - ny * ca, nx * ca + ny * sa)); p.setXY(i, X + aR.c[0], Y + aR.c[1]); n.setXY(i, NX, NY) }
   return g
 }
@@ -179,9 +183,12 @@ export class RiderMesh {
     this.bones = PARTS.map(p => { const b = new THREE.Bone(); b.position.set(...p.a); this.group.add(b); return b })
     for (const i of [...TWIST, ...WRIST]) { const b = new THREE.Bone(); this.group.add(b); this.bones.push(b) }
     const inv = [...PARTS, ...TWIST.map(e => PARTS[e[0]]), ...WRIST.map(a => ({ a }))].map(p => new THREE.Matrix4().makeTranslation(-p.a[0], -p.a[1], -p.a[2])), sk = new THREE.Skeleton(this.bones, inv), G = GEO
-    this.noLeft = mats.noLeft; this.elbow = mats.elbow; this.air = mats.air; this.soil = mats.soil; this.dusty = mats.dusty; this.at = new THREE.Vector3(NaN, 0, 0); this.meshes = Object.keys(G).filter(k => mats[k]).map(k => { const m = new THREE.SkinnedMesh(k === 'gloves' && mats.stick ? fist(G[k]) : G[k], mats[k]); m.name = k; steady(m, sk); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; this.group.add(m); return m }); if (mats.mx) this.bones[2].add(...mats.mx)
+    this.noLeft = mats.noLeft; this.elbow = mats.elbow; this.air = mats.air; this.soil = mats.soil; this.dusty = mats.dusty; this.at = new THREE.Vector3(NaN, 0, 0); this.meshes = Object.keys(G).filter(k => mats[k]).map(k => { const m = new THREE.SkinnedMesh(k === 'gloves' && mats.stick ? fist(G[k]) : own(G[k]), mats[k]); m.name = k; steady(m, sk); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; this.group.add(m); return m }); if (mats.mx) this.bones[2].add(...mats.mx)
+    this.lvl = 0; this.lods = [...this.meshes, ...mats.mx || []].filter(m => m.geometry.levels?.length > 1); for (const m of this.lods) { m.onBeforeShadow = () => draw(m.geometry, 2); m.onAfterShadow = () => draw(m.geometry, this.lvl) }      // a shadow needs no more
     if (mats.stick) { const o = mats.stick, palm = V(sa, -ca, 0), across = V(ca, sa, 0); o.position.copy(palm).multiplyScalar(.083).addScaledVector(across, -.031).add(V(0, 0, -.006)); o.quaternion.setFromUnitVectors(V(0, 1, 0), V(0, 0, -.94).addScaledVector(palm, .34).normalize()); this.bones[17].add(o) }        // through the right fist, out at the thumb
   }
+  /** as many triangles as can be seen from there. wide: 1 for the normal lens, less for a longer one */
+  level(eye, wide = 1) { let d = 1e9; for (let i = 0; i < N13; i++) d = Math.min(d, this.bones[i].position.distanceToSquared(eye)); d = Math.sqrt(d) * wide; const n = d < .9 ? 0 : d < 9 ? 1 : d < 32 ? 2 : 3; if (n !== this.lvl) { this.lvl = n; for (const m of this.lods) draw(m.geometry, n) } }
   /** without the simple hands, when the detailed ones are there, and without the piping round the elbow, which a deep bend tears */
   bare(on) { this.elbow.value = on ? 0 : 1; const g = this.meshes.find(m => m.name === 'gloves'); if (g) g.visible = !on }
   /** part i rubbed along something for d metres; n points from that thing to the body */
