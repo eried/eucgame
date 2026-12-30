@@ -6,7 +6,7 @@ export const LESSONS = [
   { id: 'work', on: 'desk', when: q => q.job && q.courier.wheel && !q.courier.done && !q.run, at: 'work', say: 'Tap here to find your first order.' },
   { id: 'tag', on: 'orders', when: (q, a) => !a.o && a.offers?.length > 0, at: 'o0', say: 'Tap an order to see where it goes.' },
   { id: 'accept', on: 'orders', when: (q, a) => !!a.o, at: 'take', say: 'Slide to take this order.' },
-  { id: 'stow', on: 'live', when: q => q.riding, y: 330, say: 'Tap beside the phone to put it away.' },
+  { id: 'stow', on: ['live', 'trip'], when: q => q.riding, y: 330, say: 'Tap beside the phone to put it away.' },
   { id: 'gohome', on: 'orders', when: (q, a) => !a.o && !q.inside && q.courier.done > 0, at: 'gohome', say: 'Go home to charge, sleep and upgrade.' },
   { id: 'tips', on: 'desk', when: q => q.job && q.courier.unseen > 0, at: 'bank', say: 'You got money. Tap to see it.' },
   { id: 'connect', on: 'wheels', when: (q, a) => a.t > .8, at: q => q.courier.wheel, say: 'Tap a wheel to connect.' }
