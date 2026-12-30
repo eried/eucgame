@@ -26,5 +26,5 @@ export const PLACES = {
   7: { kind: 'lake', half: 4.6, lane: 1.9, base: 34, hills: .55, peaks: .8, woods: 1, green: .9, lake: { x: 0, z: 0, r: 372, wild: 46, deep: .84, shore: 1.12 }, paint: 'eu', signs: '', cars: 0,      // road, then a gravel path that winds through the trees, then road again. It was number 5 with road all the way
     rise: u => 20 + 1.6 * sin(u) + .8 * sin(2 * u + 1), wide: trail,
     line: round(380, a => { const t = a / 2 / PI, k = woods(t), r = 432 + 26 * sin(2 * a + .4) + 14 * sin(3 * a + 2) + k * (22 + 6.4 * sin(t * 226) + 1.3 * sin(t * 371 + 1)); return [r * sin(a), -r * .92 * cos(a)] }) },
-  8: { kind: 'town', half: 3.4, lane: 1.6, base: 0, hills: 0, peaks: 0, woods: 0, green: .5, paint: 'eu', signs: '', cars: 0, modern: true, winter: true, line: round(8, a => [90 * sin(a), 90 * cos(a)]) }      // Tromsø, all its streets: streets.js. The line is only there so that loop.js has something to chew on
+  8: { kind: 'town', half: 3.4, lane: 1.6, base: 0, hills: 0, peaks: 0, woods: 0, green: .5, paint: 'eu', signs: '', cars: 12, modern: true, winter: true, line: round(8, a => [90 * sin(a), 90 * cos(a)]) }      // Tromsø, all its streets: streets.js. The line is only there so that loop.js has something to chew on
 }

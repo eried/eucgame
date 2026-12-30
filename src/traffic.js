@@ -9,6 +9,7 @@ import { KINDS as OLD } from './carkinds.js'
 import { KINDS as NEW } from './carkinds-new.js'
 import { crackGlass, dentPaint } from './smash.js'
 
+const TOWN = R.TOWN ? await import('./towndrive.js') : null
 // who drives past: kind, paint, age. Age 0 is polished, 1 has stood in the salt air for forty years: faded on top, rust along the sills and seams, dust in the glass
 const KINDS = { ...OLD, ...NEW }
 const OLDIES = [['lt80', 0x4a0a10, .35], ['niva', 0xffffff, .8], ['shvan92', 0xc9c4b6, .75], ['kiri86', 0x5c0c0c, .5], ['lifted85', 0x16233f, .95], ['sw84', 0x3d5a60, .85], ['neg80', 0x1c3527, .15]]
@@ -83,10 +84,11 @@ export class Traffic {
       scene.add(o); return { i, o, look, detail, up: 0, sprung, wheels, brake, kind, K, hw: K.hw, hl: K.hl, hh: K.hh, dir: i % 5 < 2 ? 1 : -1, s: 0, lat: 0, v: 14, base: (i % 5 < 2 ? 12 : 17) + r() * 4, nerve: .55 + .5 * ((i * .618) % 1), seen: 0, lock: 0, dodge: 0, dodgeV: 0, light: 0, blow: 0, spin: 0, dive: 0, horn: 0, x: 0, y: 0, z: 0, h: 0, vx: 0, vz: 0 }
     })
   }
-  reset(s, again) { if (!again) this.r = rng(42); let a = 90, b = 60; for (const c of this.cars) { if (c.dir > 0) { c.s = s + a; a += 260 + this.r() * 120 } else { c.s = s + b; b += 120 + this.r() * 140 } c.s = (c.s % R.N + R.N) % R.N; c.v = this.pace(c); c.seen = c.lock = c.dodge = c.dodgeV = c.light = c.blow = 0; clean(c); this.place(c, 0) } }
+  clean(c) { clean(c) }
+  reset(s, again) { if (!again) this.r = rng(42); if (TOWN) { if (again) return; const f = R.frame(s), me = { x: f.x, z: f.z, heading: Math.atan2(f.tx, -f.tz) }; for (const c of this.cars) c.on = false; for (const c of this.cars) { clean(c); if (TOWN.spawn(c, me, this.cars, this.r, 40)) this.place(c, 0); else c.x = c.z = 1e7 } return } let a = 90, b = 60; for (const c of this.cars) { if (c.dir > 0) { c.s = s + a; a += 260 + this.r() * 120 } else { c.s = s + b; b += 120 + this.r() * 140 } c.s = (c.s % R.N + R.N) % R.N; c.v = this.pace(c); c.seen = c.lock = c.dodge = c.dodgeV = c.light = c.blow = 0; clean(c); this.place(c, 0) } }
   place(c, dt) {
-    const f = R.frame(c.s), lat = c.lat = c.dir * (R.LANE * 1.02 - .32 * (1 + Math.sin(c.s * .021 + c.i * 2.4)) + c.dodge);   // real drivers wander toward the middle line
-    c.x = f.x - f.tz * lat; c.z = f.z + f.tx * lat; c.y = f.y + f.bank * lat; c.up = f.grade * c.dir; c.h = Math.atan2(f.tx, -f.tz) + (c.dir < 0 ? Math.PI : 0); const yaw = c.v > 1 ? Math.atan(c.dodgeV / c.v) : 0; c.h += yaw; c.vx = Math.sin(c.h) * c.v; c.vz = -Math.cos(c.h) * c.v; c.g = c.up
+    const f = R.frame(c.s), lat = c.lat = TOWN ? TOWN.side(c) : c.dir * (R.LANE * 1.02 - .32 * (1 + Math.sin(c.s * .021 + c.i * 2.4)) + c.dodge);   // real drivers wander toward the middle line
+    c.x = f.x - f.tz * lat; c.z = f.z + f.tx * lat; c.y = f.y + f.bank * lat; c.up = f.grade * c.dir; c.h = Math.atan2(f.tx, -f.tz) + (c.dir < 0 ? Math.PI : 0); const yaw = c.v > 1 ? Math.atan(c.dodgeV / c.v) : 0; c.h += yaw; if (TOWN && c.off > 0) { const k = c.off * c.off * (3 - 2 * c.off); c.x += c.ox * k; c.z += c.oz * k; c.h += c.oh * k } c.vx = Math.sin(c.h) * c.v; c.vz = -Math.cos(c.h) * c.v; c.g = c.up
     if (c.wheels.length < 4) { c.g = c.up; c.o.position.set(c.x, c.y, c.z); c.o.rotation.set(Math.atan(c.up), -c.h, 0, 'YXZ') } else { // the road under each wheel carries the car; what is left over is taken up by that wheel's own spring
       const sn = Math.sin(c.h), cs = Math.cos(c.h), W = c.wheels, y = W.map(w => { const x = c.x + cs * w.position.x - sn * w.position.z, z = c.z + sn * w.position.x + cs * w.position.z; return R.height(x, z, R.project(x, z, c.s)) }), a = W[0].position.z, b = W[2].position.z, x0 = Math.abs(W[0].position.x), x1 = Math.abs(W[2].position.x)
       const p = ((y[2] + y[3]) - (y[0] + y[1])) / 2 / (b - a), l = ((y[1] - y[0]) / x0 + (y[3] - y[2]) / x1) / 4, y0 = (y[0] + y[1] + y[2] + y[3]) / 4 - p * (a + b) / 2; c.y = y0; c.g = c.up = -p
@@ -105,7 +107,7 @@ export class Traffic {
   }
   /** riders: rides to avoid; crashed: brake to a stop near s */
   step(dt, me, others, crashed) {
-    this.near?.(me.x, me.z)
+    this.near?.(me.x, me.z); if (TOWN) return TOWN.drive(this, dt, me)
     const riders = [me, ...others]; for (const r of riders) { const w = r.latWas ?? r.lat; r.latWas = r.lat; r.latV = dt ? damp(r.latV || 0, clamp((r.lat - w) / dt, -6, 6), 8, dt) : 0 }
     for (const c of this.cars) {
       let want = this.pace(c), ttc = 99, squeeze = 0

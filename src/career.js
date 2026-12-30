@@ -1,5 +1,5 @@
 // The courier's job: what is offered, what it pays, how it went. Rules only, no graphics: tools/career-test.mjs plays it without a screen.
-// A place is { name, s }, s in metres along the road, which is a closed loop of n metres. Money is in zloty.
+// A place is { name, s, side }: s in metres along the streets of the town (streets.js), side 1 is the right hand side. Money is in kroner. Metres are real ones; the phone shows them FAR times as long.
 import { clamp, rng } from './util.js'
 
 /** kg: what is on your back. ride: said on the card */
@@ -10,9 +10,9 @@ export const FOOD = {
 export const COMPANY = { name: 'Matfart', color: '#f4600c', ink: '#ffffff' }, BANK = { name: 'Sparegris', color: '#c42e62', ink: '#ffffff' }
 /** base and perKm: the fixed part. tip: at most. pace: metres a second a customer finds normal, stop: seconds for each stop. fall: how much of the food one fall costs */
 export const PAY = { base: 32, perKm: 18, tip: 20, pace: 8.6, stop: 18, fall: .35 }
-/** the shop: zloty, made up. START is what you have on the first day: enough for one of the two slow ones */
+/** the shop: kroner, made up. START is what you have on the first day: enough for one of the two slow ones */
 export const START = 900, PRICE = { onec: 590, one: 890, mten: 1490, s22: 2900, v14: 3600, aeon: 3900, extreme: 4400, lynx: 5200, blitz: 5600, apex: 5900, panther: 6200, sherman: 6800, p6: 7900, oryx: 8900 }
-/** the only way money moves: it goes on the account and into its list. k: start, buy, sell, part, job. a: zloty, minus is spent */
+/** the only way money moves: it goes on the account and into its list. k: start, buy, sell, part, job, taxi. a: kroner, minus is spent */
 const pay = (c, a, k, more) => ({ ...c, money: round(c.money + a), log: [...c.log || [], { d: c.day || 1, k, a: round(a), ...more }].slice(-60) })
 /** the courier with a new wheel, or null: not enough money */
 export const buy = (c, id) => c.own.includes(id) ? { ...c, wheel: id } : c.money < PRICE[id] ? null : { ...pay(c, -PRICE[id], 'buy', { n: id }), own: [...c.own, id], wheel: id }
@@ -39,29 +39,40 @@ export function tuned(sp, up, feel) {
 }
 /** metres a second a customer may expect from a wheel with this top speed (m/s) */
 export const paceOf = top => Math.min(PAY.pace, top * .9)
+/** the town is small and the day short: a metre you ride counts as FAR metres, on the phone and for the battery */
+export const FAR = 5
+/** the way home when the battery is flat: kroner to begin with, and per metre */
+export const TAXI = { base: 45, perM: .045 }
 const KEEP = 20, round = x => Math.round(x * 100) / 100
 
-/** metres from a to b in the direction you ride */
-export const ahead = (a, b, n) => ((b - a) % n + n) % n
 /** reg: the wheel is registered with the company. Before that there is no work */
-export const fresh = () => ({ money: START, done: 0, at: 60, stars: [], best: 0, wheel: null, own: [], reg: false, day: 1, log: [{ d: 1, k: 'start', a: START }] })
+export const fresh = () => ({ money: START, done: 0, at: null, home: null, soc: {}, stars: [], best: 0, wheel: null, own: [], reg: false, day: 1, log: [{ d: 1, k: 'start', a: START }] })
 /** a courier as the browser kept it, also from before there was a bank */
 export const known = o => { if (!o) return fresh(); const money = (o.money || 0) + (o.own ? 0 : START), c = { ...fresh(), ...o, money }; return { ...c, reg: o.reg ?? c.done > 0, log: o.log || [{ d: 1, k: 'old', a: money }] } }
 export const rating = c => c.stars.length ? c.stars.reduce((a, b) => a + b, 0) / c.stars.length : 5
 
-/** up to three orders for a courier at c.at: from three different places that lie ahead, near ones first. The same courier at the same place gets the same offers. With a slow wheel (pace) the ways are short */
-export function offers(c, eats, doors, n, pace = PAY.pace, many = 3) {
-  const r = rng(977 + c.done * 131 + Math.round(c.at)), out = [], near = eats.map(e => ({ e, d: ahead(c.at, e.s, n) })).filter(o => o.d > 70 && o.d < n * .45).sort((a, b) => a.d - b.d), names = new Set()
-  const seen = new Set(), rare = f => f.filter(k => !seen.has(k))
-  for (const { e, d } of near) {
-    if (out.length >= many) break; if (names.has(e.name)) continue; const to = doors.filter(q => { const k = ahead(e.s, q.s, n); return k > 200 && k < Math.max(420, 1500 * (pace / PAY.pace) ** 1.6) }); if (!to.length) continue
-    names.add(e.name); const some = rare(e.food); if (!some.length && near.filter(o => !names.has(o.e.name) && rare(o.e.food).length).length >= many - out.length) continue; const pick = some.length ? some : e.food, food = pick[r() * pick.length | 0], door = to[r() * to.length | 0]; seen.add(food); out.push(order(food, e, door, d, ahead(e.s, door.s, n), pace))
-  }
-  return out
+/** up to three orders for a courier at c.at: a short way, a longer one and a far one, from different places. The same courier at the same place gets the same offers. With a slow wheel (pace) all ways are shorter.
+ *  eats, doors: the places. guide(s): the way to s, asked with metres(from). Nothing here says whether the battery will do */
+export const BANDS = [[250, 850], [900, 2200], [2300, 6500]]
+export function offers(c, eats, doors, guide, pace = PAY.pace) {
+  const r = rng(977 + c.done * 131 + Math.round(c.at)), k = clamp((pace / PAY.pace) ** 1.5, .3, 1), G = guide(c.at), near = eats.map(e => ({ e, d: G.metres(e.s) })).filter(o => o.d > 60 && o.d < 1e6).sort((a, b) => a.d - b.d), all = near.filter((o, i) => i < 9 || o.d < 1500 * k), out = [], names = new Set(), seen = new Set()
+  for (const [lo, hi] of BANDS) {
+    for (let t = 0; t < 12; t++) {
+      const { e, d } = all[(r() ** 1.5 * all.length) | 0]; if (names.has(e.name) && t < 9) continue; const some = e.food.filter(f => !seen.has(f)); if (!some.length && t < 7) continue
+      const E = guide(e.s), fit = q => { const a = Math.hypot(q.x - e.x, q.z - e.z); return a > lo * k * .4 && a < hi * k }; let to = null, trip = 0; for (let n = 0; n < 400 && !to; n++) { const q = doors[r() * doors.length | 0]; if (!fit(q)) continue; const m = E.metres(q.s); if (m >= lo * k && m <= hi * k) { to = q; trip = m } } if (!to) continue
+      const l = some.length ? some : e.food, food = l[r() * l.length | 0]; names.add(e.name); seen.add(food); out.push(order(food, e, to, d, trip, pace)); break
+    }
+  } return out
 }
+/** nothing on your back, only home */
+export const homeward = (c, guide) => ({ home: true, food: null, from: null, to: { ...c.home, name: 'Home' }, pick: 0, trip: guide(c.home.s).metres(c.at), fixed: 0, secs: 0 })
+/** out of battery, m metres from home: what the driver gets, never more than you have */
+export function stranded(c, m) { const cost = round(TAXI.base + TAXI.perM * m), paid = Math.min(cost, c.money); return { cost, paid, courier: { ...pay(c, -paid, 'taxi'), at: c.home.s } } }
+/** a night at the socket */
+export const rested = c => ({ ...c, day: c.day + 1, soc: {}, at: c.home?.s ?? c.at })
 /** pick: metres to the shop, trip: from there to the door */
 export function order(food, from, to, pick, trip, pace = PAY.pace) {
-  const m = pick + trip, bulk = FOOD[food].kg > 3 ? 12 : 0; return { food, from, to, pick, trip, fixed: round(PAY.base + PAY.perKm * m / 1000 + bulk), secs: Math.round((m / pace + 2 * PAY.stop) / 5) * 5 }
+  const m = pick + trip, bulk = FOOD[food].kg > 3 ? 12 : 0; return { food, from, to, pick, trip, fixed: round(PAY.base + PAY.perKm * m / 1000 + bulk), secs: Math.round((m * 1.15 / pace + 2 * PAY.stop) / 5) * 5 }
 }
 /** what is left of the food, 0 to 1 */
 export const condition = (falls, bag = 0) => clamp(1 - PAY.fall * (1 - .22 * bag) * falls)

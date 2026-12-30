@@ -29,6 +29,8 @@ const eh = part('eh'), ep = part('ep'), P = []; for (let i = 0, q = 0; i < eh.le
   for (const l of at.values()) { const c = []; for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) if (l[i].e !== l[j].e) { const d = l[i].x * l[j].x + l[i].z * l[j].z; if (d < -.72) c.push([d - (l[i].e.n && l[i].e.n === l[j].e.n ? .5 : 0) - (l[i].e.k === l[j].e.k ? .1 : 0), l[i], l[j]]) } c.sort((a, b) => a[0] - b[0]); const used = new Set(); for (const [, a, b] of c) if (!used.has(a) && !used.has(b)) { used.add(a); used.add(b); a.e[a.end ? 'B' : 'A'] = [b.e, b.end]; b.e[b.end ? 'B' : 'A'] = [a.e, a.end] } } }
 /** the streets: first and last real metre on the line */
 export const ROADS = []
+/** the crossings along each street: [number of the crossing, where on the line], first to last. Streets that meet share the number */
+export const KNOTS = []
 const done = new Set(), runs = []
 for (const e0 of P) { if (done.has(e0)) continue; let e = e0, end = 0; for (const seen = new Set([e]); ;) { const n = end ? e.B : e.A; if (!n || seen.has(n[0])) break; seen.add(n[0]); e = n[0]; end = n[1] ? 0 : 1 }       // back to its beginning, then all the way along
   const run = []; let way = end ? 1 : 0; for (; e && !done.has(e);) { done.add(e); run.push([e, way]); const n = way ? e.A : e.B; if (!n) break; e = n[0]; way = n[1] } runs.push(run) }
@@ -43,6 +45,7 @@ export const ROAD = new Uint16Array(N), KIND = new Uint8Array(N), NAME = new Uin
   const soft = (V, n) => { for (let t = 0; t < n; t++) { let was = V[a]; for (let i = a + 1; i < b; i++) { const v = V[i]; V[i] = (was + 2 * v + V[i + 1]) / 4; was = v } } }; soft(X, 9); soft(Z, 9); soft(Y, 45); soft(WIDE, 9)      // the map has sharp corners and steps, a street has not
   for (let i = a; i <= b; i++) { const p = Math.max(a, i - 1), q = Math.min(b, i + 1), l = Math.hypot(X[q] - X[p], Z[q] - Z[p]) || 1; TX[i] = (X[q] - X[p]) / l; TZ[i] = (Z[q] - Z[p]) / l; GRADE[i] = (Y[q] - Y[p]) / l } for (let i = a; i <= b; i++) { const p = Math.max(a, i - 4), q = Math.min(b, i + 4); CURV[i] = q > p ? Math.asin(clamp(TX[p] * TZ[q] - TZ[p] * TX[q], -1, 1)) / (q - p) : 0 }
   for (const [c, from, to] of [[a, o, a], [b, b + 1, b + 1 + POST]]) for (let i = from; i < to; i++) { const d = i - c; X[i] = X[c] + TX[c] * d; Z[i] = Z[c] + TZ[c] * d; Y[i] = Y[c]; TX[i] = TX[c]; TZ[i] = TZ[c]; WIDE[i] = WIDE[c]; KIND[i] = KIND[c]; NAME[i] = NAME[c]; LEVEL[i] = LEVEL[c] }
+  { const k = [], put = (id, l) => k.push([id, a + clamp(l / (r.l || 1)) * (r.n - 1)]); let l = 0; for (const [e, back] of r) { if (!k.length) put(back ? e.b : e.a, 0); for (let i = 1; i < e.p.length; i++) l += Math.hypot(e.p[i][0] - e.p[i - 1][0], e.p[i][1] - e.p[i - 1][1]); put(back ? e.a : e.b, l) } KNOTS.push(k) }
   ROADS.push({ a, b }); ROAD.fill(id, o, b + 1 + POST); o = b + 1 + POST
 } }
 
