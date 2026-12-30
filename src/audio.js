@@ -86,6 +86,8 @@ export class Sound {
     const t = this.c.currentTime; if (on && t > this.next) { if (r.tilt > .25) { this.beep(3100, .06); this.next = t + .11 } else if (r.load > BEEP) { this.beep(2600, .08); this.next = t + .30 - clamp((r.load - BEEP) * 2.1) } }
     this.slow = slow
   }
+  /** the phone: there is an order */
+  order() { if (this.c) for (const [i, f] of [1180, 1570, 1180, 1570].entries()) setTimeout(() => this.beep(f, .08), i * 125 + (i > 1 ? 130 : 0)) }
   beep(f, d) { const c = this.c, o = c.createOscillator(), g = c.createGain(); o.type = 'square'; o.frequency.value = f; o.connect(g).connect(this.mix.ui); o.start(); g.gain.setTargetAtTime(0, c.currentTime + d, .006); o.stop(c.currentTime + d + .05) }
   /** air slapped aside by a car that passes close; k 0..1 */
   pass(k) {

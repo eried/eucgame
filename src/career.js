@@ -59,22 +59,42 @@ export const known = o => {
   return { ...c, reg: o.reg ?? c.done > 0, best: old ? 0 : c.best, log: old || !o.log ? [{ d: c.day || 1, k: 'old', a: money }] : o.log }
 }
 export const rating = c => c.stars.length ? c.stars.reduce((a, b) => a + b, 0) / c.stars.length : 5
-/** what the company thinks of you: how many orders it shows, and what it adds to the pay */
-export const standing = c => { const r = rating(c), n = c.stars.length; return n < 5 ? { orders: 3, more: 0, name: 'New courier' } : r >= 4.7 && n > 9 ? { orders: 3, more: .1, name: 'Top courier +10%' } : r >= 3.8 ? { orders: 3, more: 0, name: 'Good courier' } : r >= 2.8 ? { orders: 2, more: 0, name: 'Low rating' } : { orders: 1, more: -.15, name: 'Very low rating' } }
+/** what the company thinks of you. most: orders you may see at the same time, slow: how much longer you wait for one, more: what it adds to the pay */
+export const standing = c => { const r = rating(c), n = c.stars.length; return n < 5 ? { most: 2, slow: 1, more: 0, name: 'New courier' } : r >= 4.7 && n > 9 ? { most: 2, slow: .7, more: .1, name: 'Top courier +10%' } : r >= 3.8 ? { most: 2, slow: 1, more: 0, name: 'Good courier' } : r >= 2.8 ? { most: 1, slow: 1.5, more: 0, name: 'Low rating' } : { most: 1, slow: 2.2, more: -.15, name: 'Very low rating' } }
 
-/** up to three orders for a courier at c.at: a short way, a longer one and a far one, from different places. turn: the list changes with it, while you wait or ride about. With a slow wheel (pace) all ways are shorter.
+/** one order for a courier at c.at, or null. band: 0 a short way, 1 a longer one, 2 a far one. live: the ones he sees already, this one is another place and other food. turn: any number, the same one gives the same order. With a slow wheel (pace) all ways are shorter.
  *  eats, doors: the places. guide(s): the way to s, asked with metres(from). Nothing here says whether the battery will do */
 export const BANDS = [[250, 800], [900, 1900], [2000, 4500]]
-export function offers(c, eats, doors, guide, pace = PAY.pace, turn = 0) {
-  const r = rng(977 + c.done * 131 + turn * 7919 + Math.round(c.at)), k = clamp((pace / PAY.pace) ** 1.5, .3, 1), G = guide(c.at), near = eats.map(e => ({ e, d: G.metres(e.s) })).filter(o => o.d > 60 && o.d < 1e6).sort((a, b) => a.d - b.d), all = near.filter((o, i) => i < 6 || o.d < near[0].d + 900 * k), out = [], names = new Set(), seen = new Set(), up = standing(c)
+export function offer(c, eats, doors, guide, pace = PAY.pace, turn = 0, band = 0, live = []) {
+  const r = rng(977 + c.done * 131 + turn * 7919 + Math.round(c.at)), k = clamp((pace / PAY.pace) ** 1.5, .3, 1), G = guide(c.at), near = eats.map(e => ({ e, d: G.metres(e.s) })).filter(o => o.d > 60 && o.d < 1e6).sort((a, b) => a.d - b.d), all = near.filter((o, i) => i < 6 || o.d < near[0].d + 900 * k), names = new Set(live.map(o => o.from.name)), seen = new Set(live.map(o => o.food)), up = standing(c)
   const close = q => q.near ??= Math.min(...eats.map(e => Math.hypot(e.x - q.x, e.z - q.z)))      // from a door far out the way to the next kitchen is long: only the far order goes there
-  for (const [n, [lo, hi]] of BANDS.entries()) { if (out.length >= up.orders) break
+  for (const n of [band, ...[0, 1, 2].filter(n => n !== band)]) { const [lo, hi] = BANDS[n]
     for (let t = 0; t < 12; t++) {
       const { e, d } = all[(r() ** 1.5 * all.length) | 0]; if (names.has(e.name) && t < 9) continue; const some = e.food.filter(f => !seen.has(f)); if (!some.length && t < 7) continue
       const E = guide(e.s), fit = q => { const a = Math.hypot(q.x - e.x, q.z - e.z); return a > lo * k * .4 && a < hi * k && close(q) < (n < 2 ? 450 : 1100) }; let to = null, trip = 0; for (let n = 0; n < 500 && !to; n++) { const q = doors[r() * doors.length | 0]; if (!fit(q)) continue; const m = E.metres(q.s); if (m >= lo * k && m <= hi * k) { to = q; trip = m } } if (!to) continue
-      const l = some.length ? some : e.food, food = l[r() * l.length | 0]; names.add(e.name); seen.add(food); out.push(order(food, e, to, d, trip, pace, up.more, r())); break
+      const l = some.length ? some : e.food; return order(l[r() * l.length | 0], e, to, d, trip, pace, up.more, r())
     }
-  } return out
+  } return null
+}
+/** how scarce work is, all in seconds: first: until an order comes when you open the app, stay: how long one waits for you before another courier has it, gap: nothing at all after that, second: until another one comes on top, both: how often that happens, after: a pause when you have delivered */
+export const RUSH = { first: [3, 6], stay: [26, 42], gap: [12, 30], second: [8, 16], both: .35, after: [7, 18] }
+/** the orders as they come and go. make(live) gives a new one or null. list is a new array after every change */
+export class Shift {
+  constructor(make, r = Math.random) { this.make = make; this.r = r; this.list = []; this.on = false; this.next = 0 }
+  some([a, b]) { return a + (b - a) * this.r() }
+  /** the courier looks for work */
+  open() { if (!this.on) { this.on = true; this.list = []; this.next = this.some(RUSH.first) } }
+  close() { if (this.on || this.list.length) { this.on = false; this.list = [] } }
+  /** dt seconds go by. held: the one under your finger does not go away just then. Gives { come } or { gone }: an order, or null */
+  step(dt, up, held) {
+    if (!this.on) return null; for (const o of this.list) o.wait -= dt; const lost = this.list.find(o => o.wait <= (o === held ? -3 : 0)); if (lost) { this.list = this.list.filter(o => o !== lost); return { gone: lost } }
+    if ((this.next -= dt) > 0) return null; const o = this.list.length < up.most ? this.make(this.list) : null; if (o) { o.stay = o.wait = this.some(RUSH.stay); this.list = [...this.list, o] }
+    this.next = o && this.list.length < up.most && this.r() < RUSH.both ? this.some(RUSH.second) : Math.max(0, ...this.list.map(o => o.wait)) + this.some(RUSH.gap) * up.slow; return o && { come: o }
+  }
+  /** not this one. Saying no does not bring the next one sooner */
+  decline(o, up) { this.list = this.list.filter(q => q !== o); if (!this.list.length) this.next = Math.max(6, Math.min(this.next, this.some(RUSH.gap) * up.slow)) }
+  /** this one it is: the others go to somebody else, and after the delivery there is a pause */
+  take() { this.list = []; this.next = this.some(RUSH.after) }
 }
 /** nothing on your back, only home */
 export const homeward = (c, guide) => ({ home: true, food: null, from: null, to: { ...c.home, name: 'Home' }, pick: 0, trip: guide(c.home.s).metres(c.at), fixed: 0, secs: 0 })
