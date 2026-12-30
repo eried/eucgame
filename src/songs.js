@@ -7,7 +7,12 @@ export const SONGS = [
   { id: 'nordlys', name: 'Nordlys', by: 'Mørketid', c: ['#39e6a0', '#10457a'] },
   { id: 'extracheese', name: 'Extra Cheese', by: 'The Delivery Boys', c: ['#ffc53d', '#e0641a'] },
   { id: 'tiltback', name: 'Tiltback', by: 'PWM', c: ['#ff4030', '#2a0a10'] },
-  { id: 'sidewalk', name: 'Sidewalk Surfer', by: 'One Wheel Drive', c: ['#35d0ff', '#1b62d8'] }
+  { id: 'sidewalk', name: 'Sidewalk Surfer', by: 'One Wheel Drive', c: ['#35d0ff', '#1b62d8'] },
+  { id: 'lastorder', name: 'The Last Order', by: 'Nordlandet Orkester', c: ['#c9a45c', '#1c2230'] },
+  { id: 'polarnight', name: 'Polar Night', by: 'Nattskift', c: ['#5a7bd8', '#0b1030'] },
+  { id: 'headwind', name: 'Headwind', by: 'Motvind', c: ['#9fc3cc', '#22404a'] },
+  { id: 'eightmin', name: 'Eight Minutes Left', by: 'Klokka', c: ['#e0452a', '#1b0d10'] },
+  { id: 'homelights', name: 'Home Lights', by: 'Siste Strøm', c: ['#ffb866', '#3a1c3c'] }
 ].filter(s => THERE[s.id]).map(s => ({ ...s, len: THERE[s.id] }))
 
 /** plays them one after the other, off the disk: a decoded song would take 40 MB. sound: for its output, so that mute and pause count here too */
@@ -23,8 +28,6 @@ export class Player {
   }
   stop() { this.on = false; this.el?.pause(); this.say?.() }
   toggle(i = this.i) { this.on && i === this.i ? this.stop() : this.play(i) }
-  /** the next one, also from the small menu: there it begins when the ride goes on */
-  next() { if (this.sound.c?.state === 'running') return this.play(this.i + 1); this.i = (this.i + 1) % SONGS.length; this.el.src = `assets/songs/${this.song.id}.mp3` }
   /** a short piece of the game's own music comes: make room for it */
   duck(s) { if (!this.on) return; const g = this.gain.gain, t = this.sound.c.currentTime; g.cancelScheduledValues(t); g.setTargetAtTime(.1, t, .08); g.setTargetAtTime(.5, t + s, .5) }
 }

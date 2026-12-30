@@ -196,6 +196,8 @@ export class RiderMesh {
   /** as many triangles as can be seen from there. wide: 1 for the normal lens, less for a longer one */
   level(eye, wide = 1) { let d = 1e9; for (let i = 0; i < N13; i++) d = Math.min(d, this.bones[i].position.distanceToSquared(eye)); d = Math.sqrt(d) * wide; const n = d < .9 ? 0 : d < 9 ? 1 : d < 32 ? 2 : 3; if (n !== this.lvl) { this.lvl = n; for (const m of this.lods) draw(m.geometry, n) } }
   /** without the simple hands, when the detailed ones are there, and without the piping round the elbow, which a deep bend tears */
+  /** a phone in his left hand, back against the palm; null: none */
+  phone(o) { if (this.held && this.held !== o) this.held.removeFromParent(); this.held = o || null; if (!o) return; const down = V(-sa, -ca, 0), palm = V(ca, -sa, 0), z = palm.clone(), y = V(0, 0, -.86).addScaledVector(down, .5).normalize(), x = V(0, 0, 0).crossVectors(y, z).normalize(); y.crossVectors(z, x); o.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)); o.position.copy(down).multiplyScalar(.088).addScaledVector(palm, .026); this.bones[18].add(o) }
   bare(on) { this.elbow.value = on ? 0 : 1; const g = this.meshes.find(m => m.name === 'gloves'); if (g) g.visible = !on }
   /** part i rubbed along something for d metres; n points from that thing to the body */
   dirty(i, n, d) { const s = this.soil[i], k = Math.min(1, d * .9); t1.copy(n).negate().applyQuaternion(qr.copy(this.bones[i].quaternion).invert()); s.x += (t1.x - s.x) * k; s.y += (t1.y - s.y) * k; s.z += (t1.z - s.z) * k; s.w = Math.min(.45, s.w + d * .07) }
