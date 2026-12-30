@@ -114,18 +114,14 @@ export const groundLook = (T, w, N) => {
   const nf = mix(ng, gl.n, near); return { rough: CITY ? mix(float(.95), mix(float(.58), float(.36), gl.damp), near) : null, col: mix(soil, rock, rockW), n: normalize(N.add(mix(vec3(nf.x, 0, nf.y), nr, rockW))), rockW, near, sward: float(1).sub(rockW).mul(float(1).sub(near)).mul(float(1).sub(woods.mul(.7))).mul(away).mul(.38) }
 }
 
-export function makeLand(scene, T) {
-  const m = new LandMaterial({ roughness: 1, metalness: 0 })
-  const w = varying(attribute('w', 'vec2')), g = groundLook(T, w, normalize(varying(normalLocal)))
-  m.colorNode = g.col; m.normalNode = toView(g.n); m.roughnessNode = g.rough || float(.96); m.sward = WINTER ? g.sward.mul(.3) : g.sward; m.aoNode = under(false).x
-  m.envMapIntensity = 1
-
-  const SEG = 48, group = new THREE.Group(); group.name = 'land'
+/** the shape of the land in tiles, finer near the road. It needs nothing that is loaded, so it can be worked out while the pictures come down */
+let made = null; const SEG = 48
+export function landShape() {
+  if (made) return made
   const idx = []
   for (let j = 0; j < SEG; j++) for (let i = 0; i < SEG; i++) { const a = j * (SEG + 1) + i, b = a + 1, c = a + SEG + 1, d = c + 1; (i + j) & 1 ? idx.push(a, c, b, b, c, d) : idx.push(a, c, d, a, d, b) }
   const ring = []; for (let i = 0; i <= SEG; i++) ring.push(i); for (let j = 1; j <= SEG; j++) ring.push(j * (SEG + 1) + SEG); for (let i = SEG - 1; i >= 0; i--) ring.push(SEG * (SEG + 1) + i); for (let j = SEG - 1; j > 0; j--) ring.push(j * (SEG + 1))
   const V = (SEG + 1) ** 2; ring.forEach((a, k) => { const b = ring[(k + 1) % ring.length], c = V + k, d = V + (k + 1) % ring.length; idx.push(a, b, c, b, d, c) })
-  const index = new THREE.Uint16BufferAttribute(idx, 1)
 
   const tiles = [], tile = (x0, z0, size) => {
     const st = size / SEG, M = SEG + 3, H = new Float32Array(M * M), D = new Float32Array(M * M)
@@ -146,14 +142,26 @@ export function makeLand(scene, T) {
       Wt[v * 2] = D[k]; Wt[v * 2 + 1] = R.forest(x, z)
     }
     ring.forEach((a, k) => { const v = V + k; for (let c = 0; c < 3; c++) { P[v * 3 + c] = P[a * 3 + c]; N[v * 3 + c] = N[a * 3 + c] } P[v * 3 + 1] -= size * .035; Wt[v * 2] = Wt[a * 2]; Wt[v * 2 + 1] = Wt[a * 2 + 1] })
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3)); geo.setAttribute('w', new THREE.BufferAttribute(Wt, 2)); if (CITY) geo.setAttribute('lay', new THREE.BufferAttribute(new Float32Array(P.length / 3 * 4), 4)); geo.setIndex(index)
-    const mesh = new THREE.Mesh(geo, m); mesh.castShadow = mesh.receiveShadow = true; mesh.layers.enable(STATIC); mesh.matrixAutoUpdate = false; group.add(mesh); tiles.push({ x0, z0, size, P, Wt })
+    tiles.push({ x0, z0, size, P, N, Wt })
   }
   const split = (x, z, size) => {
     const d = Math.abs(R.project(x + size / 2, z + size / 2).lat)
     if (size > 100 && d < size * .71 + (size > 200 ? 60 : 25)) { const h = size / 2; for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) split(x + i * h, z + j * h, h) } else tile(x, z, size)
   }
   for (let i = -3; i < 3; i++) for (let j = -3; j < 3; j++) split(i * 400, j * 400, 400)
+  return made = { idx, tiles }
+}
+
+export function makeLand(scene, T) {
+  const m = new LandMaterial({ roughness: 1, metalness: 0 })
+  const w = varying(attribute('w', 'vec2')), g = groundLook(T, w, normalize(varying(normalLocal)))
+  m.colorNode = g.col; m.normalNode = toView(g.n); m.roughnessNode = g.rough || float(.96); m.sward = WINTER ? g.sward.mul(.3) : g.sward; m.aoNode = under(false).x
+  m.envMapIntensity = 1
+
+  const group = new THREE.Group(); group.name = 'land'; const { idx, tiles } = landShape(), index = new THREE.Uint16BufferAttribute(idx, 1)
+  for (const { P, N, Wt } of tiles) {
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3)); geo.setAttribute('w', new THREE.BufferAttribute(Wt, 2)); if (CITY) geo.setAttribute('lay', new THREE.BufferAttribute(new Float32Array(P.length / 3 * 4), 4)); geo.setIndex(index)
+    const mesh = new THREE.Mesh(geo, m); mesh.castShadow = mesh.receiveShadow = true; mesh.layers.enable(STATIC); mesh.matrixAutoUpdate = false; group.add(mesh);   }
 
   // the verge: the first metres beside the shoulder, cut exactly along the road. The big tiles are too coarse for the foot of a cut, they stood up to 70 cm out of the ground
   const E = [1.5, 1.9, 2.25, 2.6, 3.1, 3.8, 4.8, 6.2, 8, 10, 11.4], CW = E.length, LEN = 94, fr = {}

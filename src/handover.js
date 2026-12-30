@@ -93,6 +93,8 @@ export class Handover {
   /** where thing j is, u: 0 in the bag, 1 away at the rider's side */
   spot(j, u) { const n = this.items.length, rest = V((j % 2 ? 1 : -1) * .006 * (n > 1), this.floor[j], (j % 3 - 1) * .005); return u <= 0 ? rest : this.strap ? path(rest, V(.02, .74, .02), V(.44, .44, .06), u) : path(rest, V(0, .78, .02), V(.47, .66, .12), u) }
   /** true while it runs */
+  /** how much light is let in: each scene comes out of black and goes back into it */
+  get light() { const all = this.clips ? this.clips.reduce((s, q) => s + q.secs, 0) : this.end, t = this.clips ? this.c : this.t; return smooth(0, .3, t) * smooth(all, all - .28, t) }
   step(dt) {
     if (!this.on) return false; if (this.clips) { let c = this.c += dt, i = 0; while (i < 2 && c >= this.clips[i].secs) c -= this.clips[i++].secs; const q = this.clips[i], u = c / q.secs; if (u >= 1) { this.stop(); return false } if (i !== this.clip) { this.clip = i; this.lean = this.bow = undefined } this.t = q.a + (q.b - q.a) * u; dt = 0 }
     const t = this.t += dt, n = this.items.length, k = clamp(Math.floor((t - OPEN) / this.each), 0, n - 1), u = clamp((t - OPEN - k * this.each) / this.each), late = t - (this.end - SHUT), W = B.w / 2, q0 = this.items[0].userData; this.k = k

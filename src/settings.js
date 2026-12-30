@@ -27,6 +27,8 @@ export const WHEELFILM = { from: 10, often: .65, speed: .28, hold: 3 }
 
 /** The light that runs over the glass of the phone when it comes up. 1 is a lot, .3 a little, 0 none */
 export const GLASS_GLARE = 1
+// how hard he brakes by himself while you look at the phone and touch nothing else. 0 = he rolls on
+export const PHONE_BRAKE = .3
 
 /** The foot that goes down when you stop: 'right' or 'left'. This is the start value; players change it on the phone, under How to ride */
 export const FOOT_DOWN = 'right'

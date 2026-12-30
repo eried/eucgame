@@ -58,13 +58,13 @@ async function makeHand(url, rounds) {
   return { geo, fit, marks, skinned }
 }
 
-/** work: 0 washed this morning, 1 a long day of work */
-function handMaterial(T, tone, trim, marks, work = 0) {
+/** work: 0 washed this morning, 1 a long day of work. lite: the net of the skin is worked out once per point, not four times: half the program for a phone's graphics to translate */
+function handMaterial(T, tone, trim, marks, work = 0, lite = false) {
   const m = new THREE.MeshPhysicalNodeMaterial(), P = attribute('rest', 'vec3'), hem = attribute('hem', 'float'), nl = attribute('nail', 'vec3'), kn = attribute('kn', 'vec4'), C = c => vec3(...new THREE.Color(c).toArray()), g2 = (x, w) => exp(x.div(w).pow(2).negate())
   const glove = smoothstep(-.0002, .0002, hem), nail = smoothstep(.35, .65, nl.z), rim = nl.z.mul(float(1).sub(nl.z)).mul(4), back = smoothstep(-.15, .55, kn.z), pad = smoothstep(.1, -.5, kn.z)
   // fine relief: the net of lines on the skin, in two sizes, longer across the finger
   const net = p => { const a = mx_worley_noise_vec2(p.mul(vec3(1, 1.7, 1)).mul(1250)), b = mx_worley_noise_vec2(p.mul(2900)); return smoothstep(0, .28, a.y.sub(a.x)).mul(.000013).add(smoothstep(0, .35, b.y.sub(b.x)).mul(.000009)) }
-  const h0 = net(P).toVar(), e = .00006, g = vec3(net(P.add(vec3(e, 0, 0))), net(P.add(vec3(0, e, 0))), net(P.add(vec3(0, 0, e)))).sub(h0).div(e)
+  const h0 = net(P).toVar(), e = .00006, g = lite ? vec3(0) : vec3(net(P.add(vec3(e, 0, 0))), net(P.add(vec3(0, e, 0))), net(P.add(vec3(0, 0, e)))).sub(h0).div(e)
   // folds over the knuckles, lines in the bends, ridges of the finger print
   const n1 = g2(kn.x, .0062), n2 = g2(kn.y, .0046).mul(.75), wob = mx_noise_float(P.mul(230)).mul(1.9).add(mx_noise_float(P.mul(900)).mul(.5)), rib = x => pow(sin(x.mul(3100).add(wob.mul(1.4))).mul(.5).add(.5), 4), fold = rib(kn.x).mul(n1).add(rib(kn.y).mul(n2)).mul(back)
   const bendAt = (x, o) => g2(x.sub(o).add(wob.mul(.00060)), .00042), bend = bendAt(kn.x, .0004).add(bendAt(kn.x, -.0016).mul(.6)).add(bendAt(kn.y, 0)).mul(pad)
@@ -73,7 +73,7 @@ function handMaterial(T, tone, trim, marks, work = 0) {
   const hurt = Fn(() => { const o = vec4(0).toVar(), j = mx_noise_float(P.mul(1400)), w0 = mx_noise_float(P.mul(260)); for (const q of marks) { const d = P.sub(vec3(...q.c.toArray())), b = V().crossVectors(q.t, q.n), x = dot(d, vec3(...q.t.toArray())).div(q.len / 2), y = abs(dot(d, vec3(...b.toArray())).add(w0.mul(q.kind === 2 ? .0003 : .00032)).add(x.mul(x).mul(q.len * .05))), near = step(abs(dot(d, vec3(...q.n.toArray()))), .0045), thin = float(1).sub(x.mul(x)).max(0).sqrt().mul(q.wide).mul(j.mul(.9).add(1).max(.15)), line = smoothstep(thin.mul(1.35).add(.00004), thin.mul(.55), y).mul(step(abs(x), 1)).mul(near); if (q.kind === 0) o.x.addAssign(line); else if (q.kind === 1) o.y.addAssign(line); else o.z.addAssign(line); if (q.kind) o.w.addAssign(exp(y.div(q.wide * 3 + .0004).pow(2).negate()).mul(smoothstep(1.25, .7, abs(x))).mul(near)) } return o.clamp(0, 1) })().toVar()
   const plate = mx_noise_float(vec3(nl.y.mul(9), 0, 0)).mul(.00001), big = fold.mul(-.00021).sub(bend.mul(.00026)).add(print.mul(.000016)).mul(float(1).sub(nail)).add(nail.mul(plate)).sub(rim.mul(.00012)).add(hurt.x.mul(.00004)).sub(hurt.y.mul(.00009)).add(hurt.z.mul(.00016).mul(mx_noise_float(P.mul(1800)).mul(.4).add(1)))
   const weave = texture(T.leatherN, vec2(P.z, P.y).mul(26)).xy.sub(.5), seam = g2(hem.sub(.0040), .00038), hG = weave.x.add(weave.y).mul(.00020).sub(seam.mul(.00028)).add(step(.5, sin(P.z.mul(2600))).mul(g2(hem.sub(.0040), .00032)).mul(.0002))
-  const H = mix(big, hG, glove), fine = g.mul(float(1).sub(nail)).mul(float(1).sub(glove)), dx = dFdx(positionView), dy = dFdy(positionView), hx = dFdx(H).add(dot(fine, dFdx(P))), hy = dFdy(H).add(dot(fine, dFdy(P))), n = normalView, r1 = cross(dy, n), r2 = cross(n, dx), det = dot(dx, r1)
+  const H = mix(lite ? big.add(h0.mul(float(1).sub(nail))) : big, hG, glove), fine = g.mul(float(1).sub(nail)).mul(float(1).sub(glove)), dx = dFdx(positionView), dy = dFdy(positionView), hx = dFdx(H).add(dot(fine, dFdx(P))), hy = dFdy(H).add(dot(fine, dFdy(P))), n = normalView, r1 = cross(dy, n), r2 = cross(n, dx), det = dot(dx, r1)
   const N = normalize(n.mul(abs(det)).sub(r1.mul(hx).add(r2.mul(hy)).mul(det.sign()))); m.normalNode = N
   // colour: blood under the tips and knuckles, paler lines, blotches in three sizes
   const base = C(tone), tip = smoothstep(-.016, -.002, kn.w), blood = tip.mul(.38).add(n1.add(n2).mul(back).mul(.50)).add(rim.mul(.10)).add(mx_fractal_noise_float(P.mul(110), 3).mul(.45)).add(pad.mul(.15)), blot = mx_noise_float(P.mul(420)).mul(.07).add(mx_noise_float(P.mul(1500)).mul(.05)).add(1)
@@ -98,20 +98,21 @@ function handMaterial(T, tone, trim, marks, work = 0) {
 
 const slab = (w, h, r, d, b) => { const s = new THREE.Shape(), x = w / 2, y = h / 2; s.moveTo(-x + r, -y); s.lineTo(x - r, -y); s.absarc(x - r, -y + r, r, -Math.PI / 2, 0); s.lineTo(x, y - r); s.absarc(x - r, y - r, r, 0, Math.PI / 2); s.lineTo(-x + r, y); s.absarc(-x + r, y - r, r, Math.PI / 2, Math.PI); s.lineTo(-x, -y + r); s.absarc(-x + r, -y + r, r, Math.PI, Math.PI * 1.5); return b === undefined ? new THREE.ShapeGeometry(s, 12) : new THREE.ExtrudeGeometry(s, { depth: d - b * 2, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: 5, curveSegments: 12 }).translate(0, 0, -d / 2 + b) }
 
-export async function makePhone(T, canvas, renderer, { tone = 0xb9917f, trim = 0x2a2c30, rounds = 2 } = {}) {
+export async function makePhone(T, canvas, renderer, { tone = 0xb9917f, trim = 0x2a2c30, rounds = 2, lite = false } = {}) {
   const root = new THREE.Group(), { w, h, d } = SIZE, metal = new THREE.MeshPhysicalNodeMaterial({ color: 0x8b8d92, metalness: 1, roughness: .28 }), glass = new THREE.MeshPhysicalNodeMaterial({ color: 0x050506, roughness: .09, clearcoat: 1, clearcoatRoughness: .02 })
   const frame = new THREE.Mesh(slab(w, h, .0108, d, .0022), metal), front = new THREE.Mesh(slab(w - .0018, h - .0018, .0100, .0008, .0003), glass); front.position.z = d / 2 - .0002; const back = new THREE.Mesh(slab(w - .0018, h - .0018, .0100, .0008, .0003), new THREE.MeshPhysicalNodeMaterial({ color: 0x1b2a33, roughness: .35, clearcoat: .6 })); back.position.z = -d / 2 + .0002
   const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter
   const sg = slab(SCREEN.w, SCREEN.h, .0084), p = sg.attributes.position, U = sg.attributes.uv; for (let i = 0; i < p.count; i++) U.setXY(i, p.getX(i) / SCREEN.w + .5, p.getY(i) / SCREEN.h + .5)
   const lit = uniform(1.35), sm = new THREE.MeshPhysicalNodeMaterial({ color: 0x000000, roughness: .08 }); sm.specularIntensity = .42; { const q = positionLocal, rub = mx_fractal_noise_float(vec3(q.x.mul(95).add(q.y.mul(38)), q.y.mul(60), 3), 3), thumb = smoothstep(.030, .004, length(vec3(q.x.add(.004), q.y.add(.030).mul(.62), 0))); sm.roughnessNode = smoothstep(-.05, .5, rub).mul(thumb.mul(.26).add(.10)).add(.055) } /* a finger has been over it */ sm.emissiveNode = texture(tex, uv()).rgb.mul(lit)
+  const shine = uniform(0); sm.specularIntensityNode = mix(float(.05), float(.42), shine)
   if (GLASS_GLARE) { // a window somewhere above, in the glass: two stripes that run over it while the phone tilts, and lie beyond its edge when it stands upright
     const R = normalView.mul(dot(normalView, positionViewDirection).mul(2)).sub(positionViewDirection), s = R.y.add(R.x.mul(.38)), at = (c, w) => smoothstep(w, w * .55, abs(s.sub(c))), soft = exp(s.sub(.82).div(.20).pow(2).negate())
-    sm.emissiveNode = sm.emissiveNode.add(vec3(.80, .90, 1).mul(at(.80, .085).mul(.62).add(at(.98, .035).mul(.40)).add(soft.mul(.16))).mul(GLASS_GLARE)) }
+    sm.emissiveNode = sm.emissiveNode.add(vec3(.80, .90, 1).mul(at(.80, .085).mul(.62).add(at(.98, .035).mul(.40)).add(soft.mul(.16))).mul(shine).mul(GLASS_GLARE)) }
   const screen = new THREE.Mesh(sg, sm); screen.position.z = d / 2 + .00065
   const hole = new THREE.Mesh(new THREE.CircleGeometry(.0017, 24), new THREE.MeshBasicNodeMaterial({ color: 0x000000 })); hole.position.set(0, SCREEN.h / 2 - .0042, d / 2 + .0008)
   { const y = abs(positionLocal.y), band = smoothstep(.00055, .00035, abs(y.sub(h / 2 - .0135))); metal.colorNode = mix(vec3(.258, .266, .287), vec3(.05, .052, .056), band); metal.roughnessNode = float(.28).add(band.mul(.4)); metal.metalnessNode = float(1).sub(band) }   // the lines of the antenna
   const ear = new THREE.Mesh(new THREE.CapsuleGeometry(.00028, .0085, 3, 8).rotateZ(Math.PI / 2), new THREE.MeshBasicNodeMaterial({ color: 0x010101 })); ear.position.set(0, h / 2 - .0013, d / 2 + .0006)
   const keys = new THREE.Group(); for (const [y, l] of [[.030, .018], [.006, .010]]) { const k = new THREE.Mesh(new THREE.CapsuleGeometry(.0011, l, 4, 10), metal); k.position.set(w / 2 + .0002, y, 0); keys.add(k) }
-  const hand = await makeHand('assets/hand/hand.json', rounds), hm = new THREE.Mesh(hand.geo, handMaterial(T, tone, trim, hand.marks)); let grip = hand.fit(GRIP); root.add(frame, front, back, screen, hole, ear, keys, hm); root.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false } }); screen.castShadow = hole.castShadow = ear.castShadow = false
-  return { root, screen, tex, lit, hand: hm, get wrist() { return grip.wrist }, get dir() { return grip.dir }, fit(g) { grip = hand.fit(g) }, pair: (work = 1) => new Hands(hand.skinned(), handMaterial(T, tone, trim, hand.marks, work)) }
+  const hand = await makeHand('assets/hand/hand.json', rounds), hm = new THREE.Mesh(hand.geo, handMaterial(T, tone, trim, hand.marks, 0, lite)); let grip = hand.fit(GRIP); root.add(frame, front, back, screen, hole, ear, keys, hm); root.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false } }); screen.castShadow = hole.castShadow = ear.castShadow = false
+  return { root, screen, tex, lit, shine, hand: hm, get wrist() { return grip.wrist }, get dir() { return grip.dir }, fit(g) { grip = hand.fit(g) }, pair: (work = 1) => new Hands(hand.skinned(), handMaterial(T, tone, trim, hand.marks, work, lite)) }
 }

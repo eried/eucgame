@@ -370,12 +370,12 @@ export class App {
     if (!t.id) text(g, 'Coming soon', 375, b, 13, C.orange, { w: 700, a: 'right' }); else if (!t.free) { text(g, best || 'Not yet', 375, a, best ? 19 : 14, best ? C.green : C.dim, { w: best ? 700 : 400, a: 'right' }); if (t.place) text(g, t.place, 375, b, 14, C.dim, { a: 'right' }) }
     if (hot) { g.strokeStyle = C.teal; g.lineWidth = 2; g.beginPath(); g.roundRect(17, y + 1, 371, h - 2, 11); g.stroke() } if (t.id) this.hits.push({ id, label: `${t.name}, ${best || 'no lap yet'}`, x: 16, y, w: 373, h, f })
   }
-  /** what to play: the time trials at once, with your best on each, then practice, then the career, with a little more room between them */
+  /** what to play: the career, then the time trials at once, with your best on each, then practice, with a little more room between them */
   modes() {
-    const g = this.g, q = this.get(), c = q.courier, open = q.career, T = q.tracks.filter(t => t.id && !t.free), h = Math.min(84, 340 / T.length), end = 146 + T.length * (h + 8); this.bar('Play'); if (open) this.pic(FACE(6)); this.modeIds = [...T.map(t => 't' + t.id), 'practice', ...open ? ['career'] : []]
-    icon(g, 'emoji_events', 28, 126, 20, '#ffd24a'); text(g, 'Time Trial', 46, 127, 17, C.text, { w: 700 }); text(g, 'Your best lap', 385, 127, 13, C.dim, { a: 'right' }); T.forEach((t, i) => this.course(t, 146 + i * (h + 8), h, this.modeIds, () => { this.quick = true; this.on.race(t.id) }))
+    const g = this.g, q = this.get(), c = q.courier, open = q.career, T = q.tracks.filter(t => t.id && !t.free), h = Math.min(84, 340 / T.length), top = 250, end = top + T.length * (h + 8); this.bar('Play'); if (open) this.pic(FACE(6)); this.modeIds = [...open ? ['career'] : [], ...T.map(t => 't' + t.id), 'practice']
+    text(g, 'Time Trial', 28, 231, 17, C.text, { w: 700 }); text(g, 'Your best lap', 385, 231, 13, C.dim, { a: 'right' }); T.forEach((t, i) => this.course(t, top + i * (h + 8), h, this.modeIds, () => { this.quick = true; this.on.race(t.id) }))
     const row = (id, y, ic, a, b, off) => { const hot = !off && (this.over === id || this.press === id || this.focused === id || (!this.over && this.modeIds[this.focus % this.modeIds.length] === id)); rect(g, 16, y, 373, 88, 12, off ? C.off : C.tile); if (hot) { g.strokeStyle = C.teal; g.lineWidth = 2; g.beginPath(); g.roundRect(17, y + 1, 371, 86, 11); g.stroke() } icon(g, ic, 71, y + 44, 40, off ? C.faint : id === 'career' ? C.orange : C.teal); text(g, a, 133, y + 32, 21, off ? C.dim : C.text, { w: 700 }); text(g, b, 133, y + 60, 14.5, off ? C.orange : C.dim, { w: off ? 700 : 400 }); if (!off) this.hits.push({ id, label: a, x: 16, y, w: 373, h: 88, f: () => this.on.mode(id) }) }
-    row('practice', end + 18, 'map', 'Practice', 'No cars, no rival'); open ? row('career', end + 132, 'whatshot', 'Career', c.wheel ? `Day ${c.day}, ${cash(c.money)} in the bank` : 'Earn your wheel. Own the city.') : row('career', end + 132, 'lock', 'Career', 'Coming soon', true)
+    row('practice', end + 18, 'map', 'Practice', 'No cars, no rival'); open ? row('career', 112, 'whatshot', 'Career', c.wheel ? `Day ${c.day}, ${cash(c.money)} in the bank` : 'Earn your wheel. Own the city.') : row('career', 112, 'lock', 'Career', 'Coming soon', true)
   }
   /** a career has begun: ride on, or back to the empty living room */
   career() {
