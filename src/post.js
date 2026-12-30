@@ -11,6 +11,8 @@ import { hazeColor } from './sky.js'
 const MOVERS = 5
 /** marks something that moves by itself in the unused fourth channel of the picture, so the blur knows its exact outline. Call it before its first picture */
 export const tag = o => o.traverse(n => { for (const m of [n.material].flat()) if (m && !m.transparent && !m.outputNode) m.outputNode = vec4(output.rgb, 64) })
+/** what hangs in front of the lens and moves with it: never blurred */
+export const pin = o => o.traverse(n => { for (const m of [n.material].flat()) if (m) m.outputNode = vec4(output.rgb, 160) })
 const FLAT = { depthBuffer: false }, NEAREST = { ...FLAT, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }, GX = 12, GY = 20
 export class Post {
   constructor(renderer, scene, camera, { samples = 4, taps = 9, rays = true, gloom = true, film: real = true, crisp = 0, wet = false } = {}) {
@@ -23,11 +25,11 @@ export class Post {
 
     // for every pixel: how far it moves while the shutter is open, whether it moves by itself, metres from the camera. The camera follows its rider, so he stays sharp in a bend
     const vel = Fn(() => {
-      const q = uv(), d = dep.sample(q).r, vp = getViewPosition(q, d, pInv).toVar(), w = cw.mul(vec4(vp, 1)).xyz.toVar(), was = w.toVar(), away = vp.z.negate().toVar(), own = step(8, col.sample(q).a).toVar(), me = float(0).toVar(), best = float(2).toVar()
+      const q = uv(), d = dep.sample(q).r, vp = getViewPosition(q, d, pInv).toVar(), w = cw.mul(vec4(vp, 1)).xyz.toVar(), was = w.toVar(), away = vp.z.negate().toVar(), mark = col.sample(q).a.toVar(), own = step(8, mark).toVar(), me = float(0).toVar(), best = float(2).toVar()
       // it belongs to the nearest thing that moves; too far from all of them: a car far away, it counts as still
       If(own.greaterThan(.5), () => { Loop(MOVERS, ({ i }) => { const m = mp.element(i), v = mv.element(i), h = clamp(w.y.sub(m.y), 0, v.w), k = length(vec3(w.x.sub(m.x), w.y.sub(m.y).sub(h), w.z.sub(m.z))).sub(m.w); If(k.lessThan(best), () => { best.assign(k); was.assign(w.sub(v.xyz)); me.assign(step(float(i), .5)) }) }) })
       const c = prev.mul(vec4(was, 1)), pu = c.xy.div(c.w).mul(vec2(.5, -.5)).add(.5), sky = step(7500, away), off = length(q.sub(this.eye).mul(vec2(aspect, 1))), out = smoothstep(.12, .75, off)
-      const v = q.sub(pu).sub(track.mul(me)).mul(shutter).add(q.sub(this.eye).mul(this.rush).mul(out).mul(float(1).sub(max(own, sky)))), l = length(v.mul(vec2(aspect, 1)))   // faster: the edges stream, the next bend stays sharp
+      const v = q.sub(pu).sub(track.mul(me)).mul(shutter).add(q.sub(this.eye).mul(this.rush).mul(out).mul(float(1).sub(max(own, sky)))).mul(step(mark, float(130))).toVar(), l = length(v.mul(vec2(aspect, 1)))   // faster: the edges stream, the next bend stays sharp
       return vec4(v.mul(min(float(1), this.cap.mul(mix(mix(float(1), float(.3), smoothstep(.055, .065, this.cap)), float(1), out)).div(max(l, 1e-5)))), own, mix(away, min(away, front), me))
     })()
     const V = this.V = rtt(vel, null, null, NEAREST), tick = this.tick = uniform(0)

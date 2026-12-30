@@ -35,5 +35,8 @@ export function doors() {
   for (const l of R.HOUSES.values()) for (const h of l) { if (r() > .22) continue; const p = h.p; let a = 0, x = 0, z = 0; for (let i = 0, n = p.length; i < n; i += 2) { a += p[i] * p[(i + 3) % n] - p[(i + 2) % n] * p[i + 1]; x += p[i]; z += p[i + 1] } if (Math.abs(a) < 130) continue; const d = stop(x / p.length * 2, z / p.length * 2, 42); if (d) homes.push(d) }
   return homes
 }
-/** a home for a new courier, in a quiet street not too far from the middle of the town. roll: 0 to 1 */
-export function home(roll) { const g = guide(R.START), l = doors().filter(d => R.KIND[d.s] === 5 && Math.hypot(d.x - R.X[R.START], d.z - R.Z[R.START]) < 3600).filter(d => { const m = g.metres(d.s); return m > 500 && m < 4200 }); const { s, side, name } = l[Math.floor(roll * l.length) % l.length]; return { s, side, name } }
+/** a home for a new courier, in a quiet street with a few kitchens around the corner, not too far from the middle of the town. roll: 0 to 1 */
+export function home(roll) {
+  const g = guide(R.START), E = eats(), far = (e, d) => Math.hypot(e.x - d.x, e.z - d.z), l = doors().filter(d => R.KIND[d.s] === 5 && Math.hypot(d.x - R.X[R.START], d.z - R.Z[R.START]) < 3600 && E.filter(e => far(e, d) < 750).length > 3 && !E.some(e => far(e, d) < 90)).filter(d => { const m = g.metres(d.s); return m > 300 && m < 4200 })
+  const { s, side, name } = l[Math.floor(roll * l.length) % l.length]; return { s, side, name }
+}

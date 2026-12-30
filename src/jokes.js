@@ -15,6 +15,7 @@ const LINES = {
   post: ['You keep that. As a souvenir.', 'Marker posts mark the edge. You found it.', 'New best friend: a stick.', 'They come in pairs. Watch out.'],
   rock: ['Rock beats rider.', 'The rock did not see you either.'],
   landing: ['You flew. Briefly.', 'Frequent flyer. Zero miles.'],
+  phone: ['The map was fine. The road was not in it.', 'One new notification: asphalt.', 'You looked at the phone. The road looked at you.', 'Screen time today: too much.', 'The order can wait. Now it has to.'],
   won: ['{him} wants a recount.', '{him} blames the battery.', 'Screenshot it. Nobody will believe you.', 'Winner. Still no trophy.'],
   lost: ['Second place. Out of two.', '{him} had time for a coffee.', 'You were robbed. By physics.', '{him} waited. Then got bored.']
 }

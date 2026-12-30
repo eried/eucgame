@@ -20,12 +20,17 @@ export class Input {
     })
     addEventListener('keyup', e => e.key === 'Meta' ? this.k.clear() : this.k.delete(e.code))      // macOS sends no keyup while Cmd is down
     addEventListener('blur', () => { this.k.clear(); this.finger = null })
-    for (const n of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) el.addEventListener(n, e => { e.preventDefault(); touchy(true); const p = n === 'touchend' && e.changedTouches[0], q = e.changedTouches[0]; if (n === 'touchstart') this.at = { id: q.identifier, x: q.clientX, y: q.clientY, t: e.timeStamp }; if (p) this.on.tap?.(p.clientX, p.clientY, this.at?.id === p.identifier && e.timeStamp - this.at.t < 280 && Math.hypot(p.clientX - this.at.x, p.clientY - this.at.y) < 12); this.touch(e) }, { passive: false })
+    // every finger has its own beginning; off: those on something else than the road (claim). They tap, the other one rides on
+    this.off = new Set(); const from = new Map(); for (const n of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) el.addEventListener(n, e => {
+      e.preventDefault(); touchy(true); const end = /end|cancel/.test(n)
+      for (const t of e.changedTouches) { const x = t.clientX, y = t.clientY, id = t.identifier; if (n === 'touchstart') { from.set(id, { x, y, t: e.timeStamp }); if (this.on.claim?.(x, y)) this.off.add(id) } else if (n === 'touchend') { const a = from.get(id); this.on.tap?.(x, y, !!a && e.timeStamp - a.t < 280 && Math.hypot(x - a.x, y - a.y) < 12, this.off.has(id)) } }
+      this.touch(e); if (end) for (const t of e.changedTouches) { this.off.delete(t.identifier); from.delete(t.identifier) }
+    }, { passive: false })
   }
   touch(e) {
-    const T = TRAVEL; let t = this.finger, p = [...e.targetTouches].find(p => p.identifier === t?.id)
+    const T = TRAVEL, all = [...e.targetTouches].filter(p => !this.off.has(p.identifier)); let t = this.finger, p = all.find(p => p.identifier === t?.id)     // off: fingers on something else than the road (claim)
     if (!p) { // the first finger, or the next one with its own centre. Near an edge the travel shrinks to the room that is left
-      p = e.targetTouches[0]; if (!p) { this.finger = null; return } const x = p.clientX, y = p.clientY, room = (a, m) => clamp(a, m / 2, m)
+      p = all[0]; if (!p) { this.finger = null; return } const x = p.clientX, y = p.clientY, room = (a, m) => clamp(a, m / 2, m)
       t = this.finger = { id: p.identifier, x0: x, y0: y, l: room(x - 8, T.side), r: room(innerWidth - 8 - x, T.side), d: room(innerHeight - 34 - y, T.down) }; if (this.tilt !== null) this.level = this.tilt; if (e.type === 'touchstart') this.on.down?.()
     }
     const x = p.clientX, y = p.clientY, m = x < t.x0 ? t.l : t.r; t.x0 = clamp(t.x0, x - m, x + m); t.y0 = clamp(t.y0, y - t.d, y + T.up); t.dx = x - t.x0; t.dy = t.y0 - y   // the centre follows, so turning back is instant

@@ -90,8 +90,8 @@ export function project(x, z, hint) {
 /** land with the streets laid into it, worked out anew */
 export function shape(x, z) {
   gather(x, z, 'flat'); let free = 1, w = 0, h = 0, own = -1, most = 1.8, yo = 0
-  // under its own asphalt a street has the say; one that runs by higher up or lower down has none there
-  for (let k = 0; k < F.n; k++) { const i = F.i[k], o = Math.sqrt(F.d[k]) - WIDE[i] + (LEVEL[i] ? .6 : 0); if (o < most) { most = o; own = k; yo = Y[i] } }
+  // under its own asphalt a street has the say; one that runs by higher up or lower down has none there, and the first metres of a tunnel below a street neither
+  for (let k = 0; k < F.n; k++) { const i = F.i[k], e = Math.sqrt(F.d[k]) - WIDE[i], o = LEVEL[i] ? Math.max(-.01, e + .6) : e; if (o < most) { most = o; own = k; yo = Y[i] } }
   for (let k = 0; k < F.n; k++) { const i = F.i[k], dx = x - X[i], dz = z - Z[i], a = clamp(dx * TX[i] + dz * TZ[i], -1.5, 1.5), d = Math.hypot(dx - TX[i] * a, dz - TZ[i] * a), q = 1 - smooth(WIDE[i] + 2.2, WIDE[i] + 9, d); if (q <= 0) continue; free *= 1 - q; const u = q * q / (1 + Math.max(0, d - WIDE[i])) * (own < 0 || k === own ? 1 : 1 - .999 * smooth(.4, 1.2, Math.abs(Y[i] - yo))); w += u; h += u * (Y[i] + GRADE[i] * a) }
   const l = land(x, z); return w ? l * free + h / w * (1 - free) : l
 }
