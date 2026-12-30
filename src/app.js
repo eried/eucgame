@@ -132,12 +132,12 @@ export class App {
     g.strokeStyle = ink; g.lineCap = 'round'; g.lineWidth = 2; for (const r of [4.5, 8.5, 12.5]) { g.beginPath(); g.arc(299, 30, r, -Math.PI * .74, -Math.PI * .26); g.stroke() } g.fillStyle = ink; g.beginPath(); g.arc(299, 29.6, 1.7, 0, 7); g.fill()
     for (let i = 0; i < 4; i++) rect(g, 317 + i * 4.8, 27.6 - i * 3.1, 3.4, 3.4 + i * 3.1, 1, ink); g.lineWidth = 1.3; g.globalAlpha = .75; g.beginPath(); g.roundRect(343.5, 18.5, 23, 12, 3.6); g.stroke(); g.globalAlpha = 1; rect(g, 345.4, 20.4, 15.6, 8.2, 2, ink); rect(g, 368, 22.4, 1.8, 4.4, .9, ink, .75); text(g, '78', 373, 25, 11.5, ink, { w: 600 })
   }
-  /** the one button at the bottom of the phone: home. There, on a ride, it puts the phone away */
+  /** the one button at the bottom of the phone, a line: home. There, on a ride, it puts the phone away */
   nav() {
     const s = this.screen; if (/^(bought|stage|link)$/.test(s) || this.sel) return; const g = this.g, light = /^(shop|bank)$/.test(s), ink = light ? '#30343a' : '#fff', x = W / 2, y = 877, id = 'nav-home', f = s !== 'desk' ? () => this.go('desk') : this.get().riding ? () => this.on.stow() : null
     if (s !== 'desk') { g.fillStyle = light ? '#f1f2f4' : C.bg; g.fillRect(0, 856, W, H - 856) }
-    const hot = f && (this.over === id || this.press === id || this.focused === id); g.globalAlpha = f ? 1 : .35; g.fillStyle = ink; g.globalAlpha *= hot ? .34 : .14; g.beginPath(); g.arc(x, y, 16.5, 0, 7); g.fill(); g.globalAlpha = f ? .9 : .35; g.strokeStyle = ink; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 16.5, 0, 7); g.stroke(); g.beginPath(); g.roundRect(x - 5.5, y - 5.5, 11, 11, 3); g.stroke(); g.globalAlpha = 1
-    if (f) this.hits.push({ id, nav: true, label: s === 'desk' ? 'Put the phone away' : 'Phone home', x: x - 70, y: 855, w: 140, h: 45, f })
+    const hot = f && (this.over === id || this.press === id || this.focused === id); rect(g, x - (hot ? 74 : 68), y - (hot ? 3.5 : 2.5), hot ? 148 : 136, hot ? 7 : 5, 3.5, ink, f ? hot ? 1 : .85 : .3)
+    if (f) this.hits.push({ id, nav: true, label: s === 'desk' ? 'Put the phone away' : 'Phone home', x: x - 100, y: 855, w: 200, h: 45, f })
   }
   /** a screen that opens out of its icon, falls back into it, or slides over the last one */
   blend() {
