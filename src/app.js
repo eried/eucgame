@@ -36,7 +36,7 @@ export const W = 405, H = 900
 export const FACE = id => `assets/tracks/rider-${id}.jpg`
 /** the way round a track over that picture, in the phone's units, from the start line on. It keeps clear of the thumb on the left edge: the painted part lies on top of everything */
 export const WAY = id => { const m = MAPS[id], k = Math.min(300 / m.w, 340 / m.h); return m.p.map(q => [+(W / 2 + (q[0] - m.w / 2) * k).toFixed(1), +(300 + (q[1] - m.h / 2) * k).toFixed(1)]) }
-/** the way into the career with a wheel: the street, and a round track in place of a real one. Without a wheel the screen goes dark instead (main.js, travel): nothing of the room at home is seen before the camera goes there */
+/** the way into the career with a wheel: the street, and a round track in place of a real one. Without a wheel it loads like the start of the game (main.js, travel): nothing of the room at home is seen before the camera goes there */
 export const JOB = { name: 'Career', where: 'Somebody is hungry. Take an order.', face: 'assets/tracks/career-street.jpg', way: [...Array(72)].map((_, i) => { const a = i / 36 * Math.PI; return [+(W / 2 + 4 + Math.sin(a) * 112).toFixed(1), +(300 - Math.cos(a) * 112).toFixed(1)] }) }
 const AIR = id => `assets/tracks/air-${id}.jpg`
 const LIST = { y: 244, h: 610, row: 78 }, SHOP = { y: 162, h: 694, row: 132 }, BOOK = { y: 300, h: 556, row: 64 }   // where the wheels are listed: from y, h high, one every row units
@@ -270,7 +270,7 @@ export class App {
     ;[['Phone', 'This one', 1], ['Food bag', 'On your back', 1], ['Vehicle', s ? s.name : 'None', s ? .5 : 0]].forEach(([a, b, ok], i) => { const y = 212 + i * 70, on = ok === 1; rect(g, 16, y, 373, 60, 12, C.tile); icon(g, on ? 'check_circle' : ok ? 'radio_button_unchecked' : 'cancel', 46, y + 30, 27, on ? C.green : ok ? C.orange : C.red); text(g, a, 74, y + 31, 18, C.text, { w: 700 }); text(g, b, 373, y + 31, 15, ok ? C.dim : C.red, { a: 'right' }) })
     rect(g, 16, 440, 373, 262, 16, C.tile); if (s) { rect(g, 112, 454, 181, 170, 14, '#fff'); if (sheet) g.drawImage(sheet, k % 4 * SHEET4, Math.floor(k / 4) * SHEET4, SHEET4, SHEET4, 121, 458, 162, 162); text(g, s.name, W / 2, 650, 20, C.text, { w: 700, a: 'center' }); text(g, 'Ready to go', W / 2, 677, 14, C.dim, { a: 'center' }) }
     else { g.strokeStyle = C.faint; g.lineWidth = 2; g.setLineDash([7, 7]); g.beginPath(); g.roundRect(112, 456, 181, 140, 14); g.stroke(); g.setLineDash([]); icon(g, 'help', W / 2, 526, 54, C.faint); text(g, 'No vehicle found', W / 2, 628, 20, C.text, { w: 700, a: 'center' }); text(g, 'Buy a wheel first', W / 2, 657, 15, C.dim, { a: 'center' }) }
-    this.wide('register', 722, s ? 'Sign up' : 'Sign up', () => this.on.register(), { off: !s, color: COMPANY.color, ink: '#fff', ic: s ? 'check_circle' : 'lock' }); text(g, 'Prices, pay and rules are made up', W / 2, 816, 12.5, C.faint, { a: 'center' })
+    s ? this.wide('register', 722, 'Sign up', () => this.on.register(), { color: COMPANY.color, ink: '#fff', ic: 'check_circle' }) : this.wide('market', 722, 'Find a wheel', () => this.go('shop'), { color: '#ffd21f', ink: '#15171b' }); text(g, 'Prices, pay and rules are made up', W / 2, 816, 12.5, C.faint, { a: 'center' })
   }
   /** EUC Planet without a wheel: it finds everything in the house that has Bluetooth, only no wheel */
   search() {
@@ -345,9 +345,9 @@ export class App {
     if (p) { g.drawImage(p, 0, 0, W, high); shade(0, 110, 'b0', '00'); shade(470, high + 1, '00', 'ff'); this.clock(C.text) }
     text(g, t.name, W / 2, 676, 31, C.text, { w: 700, a: 'center' }); g.font = '400 16px ' + FONT; const L = ['']; for (const word of (t.where || '').split(' ')) { const l = L[L.length - 1], n = l ? l + ' ' + word : word; if (g.measureText(n).width > 316) L.push(word); else L[L.length - 1] = n } L.forEach((l, i) => text(g, l, W / 2, 716 + i * 23, 16, C.dim, { a: 'center' }))
   }
-  /** what a new courier is shown, once: a ring round the thing, and a word about it. true: draw again */
+  /** what a new courier is shown: a ring round the thing, and a word about it. true: draw again */
   lesson(dt) {
-    const q = this.get(), was = this.teach, now = this.busy || this.sel || this.held || this.pull?.on ? null : LESSONS.find(l => !q.taught[l.id] && [l.on].flat().includes(this.screen) && l.when(q, this)) || null; if (was && now !== was) { if (this.teachT > .5) this.on.taught(was.id) } this.teachT = now ? now === was ? this.teachT + dt : 0 : 0; this.teach = now; const n = Math.floor(this.teachT * 15), old = this.teachN; this.teachN = n; return now !== was || (now && n !== old)
+    const q = this.get(), was = this.teach, now = this.busy || this.sel || this.held || this.pull?.on ? null : LESSONS.find(l => (l.stay || !q.taught[l.id]) && [l.on].flat().includes(this.screen) && l.when(q, this)) || null; if (was && now !== was) { if (this.teachT > .5 && !was.stay) this.on.taught(was.id) } this.teachT = now ? now === was ? this.teachT + dt : 0 : 0; this.teach = now; const n = Math.floor(this.teachT * 15), old = this.teachN; this.teachN = n; return now !== was || (now && n !== old)
   }
   coach() {
     const g = this.g, L = this.teach, q = this.get(), h = L.at && this.hits.find(h => h.id === (L.at.call ? L.at(q, this) : L.at)), u = clamp(this.teachT / .35), e = u * u * (3 - 2 * u); if (u <= 0 || (L.at && !h)) return; g.save(); g.font = '500 17px ' + FONT; const lines = ['']; for (const w of (L.say.call ? L.say(q) : L.say).split(' ')) { const n = lines.at(-1) ? lines.at(-1) + ' ' + w : w; if (g.measureText(n).width > 296) lines.push(w); else lines[lines.length - 1] = n }

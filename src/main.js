@@ -239,7 +239,7 @@ function errand(dt, r) {
   j.r = settle(o, { secs: S.clock - j.t0, falls: j.falls, bag: courier().bag }); bank(); { const c = after(courier(), o, j.r); keep({ career: { ...c, soc: { ...c.soc, [S.wheel]: r.soc } } }) } S.job = null; ring.hide(); say(''); sound.chime(); ping('work', 'Delivered', `You earned ${usd(o.fixed)}`, 'orders'); S.due = 30 + Math.random() * 60; S.next = 2.2      // what the customer gives, and thinks, comes later
 }
 /** an order, or the way home, taken in the street: it begins where you are */
-function assign(o) { S.job = { o, t0: S.clock, leg: o.home ? 1 : 0, hold: 0, falls: 0, d: o.home ? o.trip : o.pick, r: null }; S.next = 0; aim(o.home ? o.to : o.from); errand(0, me.ride); app.go('live'); sound.chime(); if (saved('taught')?.stow) S.drop = 1.7 }
+function assign(o) { S.job = { o, t0: S.clock, leg: o.home ? 1 : 0, hold: 0, falls: 0, d: o.home ? o.trip : o.pick, r: null }; S.next = 0; aim(o.home ? o.to : o.from); errand(0, me.ride); app.go('live'); sound.chime(); S.drop = 1.7 }
 /** the order on the way is off. Says what it cost */
 function giveUp() { const j = S.job; spend(); S.job = null; ring.hide(); say(''); const x = cancelled(courier(), j.o, !!j.leg); keep({ career: x.courier }); return x.paid }
 /** an order given back costs money and stars; the way home costs nothing */
@@ -511,7 +511,7 @@ function hud(dt, r, f) {
 /** shows a new rider the one-finger moves, one after the other. Later rides show only the first one, if nobody touches */
 const touch = () => document.documentElement.classList.contains('touch'), TIPS = [['up', 'Touch and slide up to go'], ['side', 'Slide sideways to carve'], ['down', 'Slide down to brake']]
 function hint(dt, r, inp) {
-  { const h = $('coach'), on = S.tip > 2 && S.career && S.mode === 'ride' && S.clock > 5 && !S.up && !film?.on && !r.crash && !(S.known ||= saved('taught')?.phone); if (on !== !!h.className) { if (on) h.textContent = `${touch() ? 'Tap here' : 'Press M'} for your phone and the map`; h.className = on ? 'on' : '' } }
+  { const h = $('coach'), on = (S.tip > 2 || !touch()) && S.career && S.mode === 'ride' && S.clock > 5 && !S.up && !film?.on && !r.crash && !(S.known ||= saved('taught')?.phone); if (on !== !!h.className) { if (on) h.textContent = `${touch() ? 'Tap here' : 'Press M'} to see your phone`; h.className = on ? 'on' : '' } }
   const h = $('hint'); if (S.tip === undefined) S.tip = saved('tips') ? 9 : 0; const live = S.tip < 3 && touch() && S.mode === 'ride' && S.intro > .8 && !S.auto && !r.crash; if (S.tip > 2 && touch() && S.mode === 'ride' && !S.go && S.t > 3.4 && !input.finger) { if (!h.className) { h.className = 'on up'; h.lastElementChild.textContent = TIPS[0][1] } return } if (!live) { if (h.className) h.className = ''; return }
   const did = [r.v > 4, Math.abs(inp.steer) > .35, inp.brake > .2][S.tip]; S.tipT = (S.tipT || 0) + (did ? dt : 0); const tilt = S.tip === 1 && input.tilt !== null
   if (S.tipT > (S.tip === 1 ? .7 : .25) || (S.tip === 2 && r.v < 6)) { S.tip++; S.tipT = 0; S.tipOff = .5; if (S.tip === 3) keep({ tips: 1 }) }

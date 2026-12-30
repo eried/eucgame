@@ -1,13 +1,7 @@
-// What a new courier is told, each thing once: a yellow word next to what it is about (App.coach). on: the screen, when: is it the moment, at: which button, say: the word.
+// All a new courier is told: where the work is, that it takes a wheel, and (main.js, hint) where the phone is on the first ride. A yellow word next to what it is about (App.coach).
+// on: the screen, when: is it the moment, at: which button, say: the word. Shown once; stay: for as long as it is true
 export const LESSONS = [
-  { id: 'market', on: 'desk', when: q => q.job && !q.courier.wheel, at: 'market', say: 'You need a wheel. Tap here to buy one.' },
-  { id: 'first', on: 'shop', when: q => !q.courier.wheel, at: 'one', say: 'This one is a good start. Tap to buy it.' },
-  { id: 'register', on: 'register', when: q => !!q.courier.wheel, at: 'register', say: 'Sign up to deliver food and get paid.' },
-  { id: 'work', on: 'desk', when: q => q.job && q.courier.wheel && !q.courier.done && !q.run, at: 'work', say: 'Tap here to find your first order.' },
-  { id: 'tag', on: 'orders', when: (q, a) => !a.o && a.offers?.length > 0, at: 'o0', say: 'Tap an order to see where it goes.' },
-  { id: 'accept', on: 'orders', when: (q, a) => !!a.o, at: 'take', say: 'Slide to take this order.' },
-  { id: 'stow', on: ['live', 'trip'], when: q => q.riding, y: 330, say: 'Tap beside the phone to put it away.' },
-  { id: 'gohome', on: 'orders', when: (q, a) => !a.o && !q.inside && q.courier.done > 0, at: 'gohome', say: 'Go home to charge, sleep and upgrade.' },
-  { id: 'tips', on: 'desk', when: q => q.job && q.courier.unseen > 0, at: 'bank', say: 'You got money. Tap to see it.' },
-  { id: 'connect', on: 'wheels', when: (q, a) => a.t > .8, at: q => q.courier.wheel, say: 'Tap a wheel to connect.' }
+  { id: 'sign', on: 'desk', when: q => q.job && !q.courier.wheel, at: 'work', say: 'Sign up here to do some work.' },
+  { id: 'buy', on: 'register', stay: true, when: q => !q.courier.wheel, at: 'market', say: 'You need a wheel first. Here you can find wheels to buy.' },
+  { id: 'find', on: 'desk', stay: true, when: q => q.job && !q.courier.wheel, at: 'market', say: 'Here you can find wheels to buy.' }
 ]
