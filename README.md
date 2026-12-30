@@ -38,6 +38,13 @@ The rider to beat is Gio, of [Wheel In Motion](https://www.youtube.com/@RealWhee
 Cars: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) models from Sketchfab.
 * [Daniel Zhabotinsky](https://sketchfab.com/DanielZhabotinsky): [Fairheaven LT '80](https://sketchfab.com/3d-models/e2678da920cc4be68dbc193727919ffb), [Negotiator '80](https://sketchfab.com/3d-models/892b2684fb37442299bfad9222cf331c), [Kiri '86](https://sketchfab.com/3d-models/5c17c582ef9549798f694b660feea42a), [Fairheaven SW '84](https://sketchfab.com/3d-models/aa0becb6e854422596cac6b21bf79787), [Shvan '92](https://sketchfab.com/3d-models/09d718c9cf72401b8534d265a06a803f), [Lightbody Lifted '85](https://sketchfab.com/3d-models/67beae18c3d24be68f9c8f0ec382d8e3)
 * [Greg McKechnie](https://sketchfab.com/mckechniegreg6): [Lada Niva](https://sketchfab.com/3d-models/26ebf5872bce4ff4ad2baee41882d6b2)
+* [wintrez](https://sketchfab.com/wintrez): [Tesla M3 model](https://sketchfab.com/3d-models/3a602469d7874d1397efa67182198705)
+* [LagzDesign](https://sketchfab.com/LagzDesign): [Volvo EX30](https://sketchfab.com/3d-models/5e87758ab84646629ada4f7516f70b95)
+* [JakobOlbracht](https://sketchfab.com/JakobOlbracht): [KIA Ceed](https://sketchfab.com/3d-models/2874517681bc475e904f81ecf5dcb1db) (on the wheels of the Volvo)
+* [Rosemary](https://sketchfab.com/rosemarinch): [BMW M4 G82](https://sketchfab.com/3d-models/5a9007d569a846548dbf352877550c4e)
+* [andikapratamaw](https://sketchfab.com/andikapratamaw): [Hyundai Ioniq 5](https://sketchfab.com/3d-models/675e78311e8440d88714bd212cb7a8fb)
+* [Danut_Stanciu](https://sketchfab.com/solidmodelsproject): [Dacia Duster](https://sketchfab.com/3d-models/ea275644cd634593b6a97eacf0ede405)
+* [Lexyc16](https://sketchfab.com/Lexyc16): [Mercedes Benz G-class](https://sketchfab.com/3d-models/1a2a52b16cad4e618af347461817895c)
 
 Changed for the game: new paint, rust, glass and drivers, badges and plates left out, fewer triangles, packed by `tools/bake-cars.mjs`. The makers of the models and the car brands have no part in this game.
 

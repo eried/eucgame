@@ -5,21 +5,27 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as R from './road.js'
 import { clamp, damp, glide, rng, get } from './util.js'
 import { SUN } from './sky.js'
-import { KINDS } from './carkinds.js'
+import { KINDS as OLD } from './carkinds.js'
+import { KINDS as NEW } from './carkinds-new.js'
 import { crackGlass, dentPaint } from './smash.js'
 
 // who drives past: kind, paint, age. Age 0 is polished, 1 has stood in the salt air for forty years: faded on top, rust along the sills and seams, dust in the glass
-const FLEET = [['lt80', 0x4a0a10, .35], ['niva', 0xffffff, .8], ['shvan92', 0xc9c4b6, .75], ['kiri86', 0x5c0c0c, .5], ['lifted85', 0x16233f, .95], ['sw84', 0x3d5a60, .85], ['neg80', 0x1c3527, .15]]
+const KINDS = { ...OLD, ...NEW }
+const OLDIES = [['lt80', 0x4a0a10, .35], ['niva', 0xffffff, .8], ['shvan92', 0xc9c4b6, .75], ['kiri86', 0x5c0c0c, .5], ['lifted85', 0x16233f, .95], ['sw84', 0x3d5a60, .85], ['neg80', 0x1c3527, .15]]
+// towns of today: cars of today, washed now and then. Age -1: no rust, no faded paint
+const TODAY = [['tesla3', 0xe8e9ea, -1], ['ceed', 0x16305c, -1], ['ex30', 0x8d9488, -1], ['duster', 0x9a4a16, -1], ['m4', 0x2a2d31, -1], ['ioniq5', 0xb9b4aa, -1], ['gclass', 0x08090a, -1], ['ceed', 0xd9dadb, -1], ['tesla3', 0x101216, -1], ['ex30', 0x5b6f7d, -1], ['duster', 0x3a4148, -1], ['ioniq5', 0x232f35, -1]]
+const fleet = () => R.PLACE.modern ? TODAY : OLDIES
 
 // ---------------------------------------------------------------- models
 let GEO, SKINS
 /** small: a phone gets pictures of half the size and no bump map */
-export async function loadCars(base = 'assets/cars/', small = false) {
+export async function loadCars(base, small = false) {
+  base ||= R.PLACE.modern ? 'assets/cars-new/' : 'assets/cars/'
   const { MeshoptDecoder: D } = await import('three/addons/libs/meshopt_decoder.module.js'), D1 = small ? 512 : 1024, M1 = small ? 256 : 512
   const pic = async (n, size) => { const r = await get(base + n + '.webp'), b = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none' }), c = new OffscreenCanvas(size, size).getContext('2d', { willReadFrequently: true }); c.imageSmoothingEnabled = b.width >= size; c.imageSmoothingQuality = 'high'; c.drawImage(b, 0, 0, size, size); b.close(); return c.getImageData(0, 0, size, size).data }
   const b = new Uint8Array(await (await get(base + 'cars.bin')).arrayBuffer()), n = new Uint32Array(b.buffer, 0, 1)[0], H = JSON.parse(new TextDecoder().decode(b.subarray(4, 4 + n))), o = 4 + n
   const stack = async (kind, size, names) => { const d = new Uint8Array(size * size * 4 * names.length); await Promise.all(names.map(async (k, i) => { if (k) d.set(await pic(k + kind, size), i * size * size * 4); else for (let p = i * size * size * 4, e = p + size * size * 4; p < e; p += 4) { d[p + 1] = 26; d[p + 3] = 255 } })); const t = new THREE.DataArrayTexture(d, size, size, names.length); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; if (kind === '_d') t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t }
-  const mine = H.layers.slice(H.first, H.first + H.own), [d, m, nm] = await Promise.all([stack('_d', D1, H.layers), stack('_m', M1, H.layers.map(k => k === 'lights' ? null : k)), !small && H.own ? stack('_n', 1024, mine) : null, D.ready]); SKINS = { d, m, n: nm, first: H.first, own: H.own }
+  const mine = H.layers.slice(H.first, H.first + H.own), [d, m, nm] = await Promise.all([stack('_d', D1, H.layers), stack('_m', M1, H.layers.map(k => k === 'lights' ? null : k)), !small && H.own ? stack('_n', 1024, mine) : null, D.ready]); SKINS = { d, m, n: nm, first: H.first, own: H.own, tint: H.tint }
   /** one set of corners, three lists of triangles: near, from 45 m, from 130 m */
   const geo = h => {
     const V = new Uint8Array(h.n * 20), v = new DataView(V.buffer), I = new Uint32Array(h.t[0] + h.t[1] + h.t[2]), P = new Float32Array(h.n * 3), N = new Float32Array(h.n * 3), U = new Float32Array(h.n * 2), K = new Float32Array(h.n * 3); D.decodeVertexBuffer(V, h.n, 20, b.subarray(o + h.v[0], o + h.v[0] + h.v[1])); D.decodeIndexBuffer(new Uint8Array(I.buffer), I.length, 4, b.subarray(o + h.i[0], o + h.i[0] + h.i[1]))
@@ -36,19 +42,19 @@ let skin
 function skins() {
   if (skin) return skin
   const part = varying(attribute('part', 'vec3')), layer = part.x.add(.5).floor(), glow = part.y.add(.5).floor(), open = part.z, isPaint = float(1).sub(step(.5, layer)), slot = int(layer.sub(1).max(0)), is = n => float(1).sub(step(.5, glow.sub(n).abs()))
-  const real = step(SKINS.first + .5, layer).mul(float(1).sub(step(SKINS.first + SKINS.own + .5, layer))), shell = isPaint.add(real), tyre = own(0, 'tyre'), age = own(0, 'age'), body = float(1).sub(step(4.5, glow))      // real: a body with a picture of its own
-  const pic = texture(SKINS.d, uv()).depth(slot).rgb, mr = texture(SKINS.m, uv()).depth(slot).rgb, brake = own(0, 'brake'), lamp = own(0, 'lamp'), beam = own(0, 'beam'), hazard = own(0, 'hazard'), low = mix(float(.10), float(1), step(own(0, 'inner'), pg.x.abs())), color = own(new THREE.Color(), 'color')
+  const real = step(SKINS.first + .5, layer).mul(float(1).sub(step(SKINS.first + SKINS.own + .5, layer))), shell = isPaint.add(real), tyre = own(0, 'tyre'), raw = own(0, 'age'), age = raw.max(0), body = float(1).sub(step(4.5, glow))      // real: a body with a picture of its own
+  const pic0 = texture(SKINS.d, uv()).depth(slot).rgb, mr = texture(SKINS.m, uv()).depth(slot).rgb, brake = own(0, 'brake'), lamp = own(0, 'lamp'), beam = own(0, 'beam'), hazard = own(0, 'hazard'), low = mix(float(.10), float(1), step(own(0, 'inner'), pg.x.abs())), color = own(new THREE.Color(), 'color'), pic = SKINS.tint ? mix(pic0, color, mr.r.mul(real)) : pic0             // the modern pictures say in red where the colour of the car goes
   const m = new THREE.MeshPhysicalNodeMaterial({ clearcoatRoughness: .035 }); m.specularIntensity = .5
   // forty years by the sea: the sun bleaches roof and bonnet, rust starts where water stands (sills, arches, seams) and eats outward, dust sticks to the lower half
   const patch = mx_noise_float(pg.mul(vec3(2.6, 3.4, 2.6))).mul(.5).add(.5).toVar(), fine = mx_noise_float(pg.mul(19)).mul(.5).add(.5).toVar(), up = smoothstep(.35, .95, ng.y)
-  const wet = smoothstep(.62, .22, pg.y).mul(.62).add(smoothstep(.62, .20, open).mul(.42)).add(up.mul(.10)), eat = wet.add(patch.sub(.5).mul(.75)).add(fine.sub(.5).mul(.42)).add(age.mul(.62)).sub(.98).toVar(), rust = smoothstep(0, .07, eat).mul(isPaint).toVar(), blister = smoothstep(-.09, 0, eat).mul(isPaint).mul(float(1).sub(rust))
+  const wet = smoothstep(.62, .22, pg.y).mul(.62).add(smoothstep(.62, .20, open).mul(.42)).add(up.mul(.10)), eat = wet.add(patch.sub(.5).mul(.75)).add(fine.sub(.5).mul(.42)).add(raw.mul(.62)).sub(.98).toVar(), rust = smoothstep(0, .07, eat).mul(isPaint).toVar(), blister = smoothstep(-.09, 0, eat).mul(isPaint).mul(float(1).sub(rust))
   const bleach = age.mul(up.mul(.75).add(.15)).mul(patch.mul(.6).add(.5)).mul(isPaint), faded = mix(color, mix(vec3(luminance(color)), vec3(.62, .58, .52), .22).mul(1.25), bleach.mul(.55)), sheet = mix(mix(faded, vec3(.24, .11, .045), blister.mul(.55)), mix(vec3(.045, .017, .008), vec3(.26, .095, .032), fine.mul(.75).add(patch.mul(.25))), rust)
   const grime = smoothstep(.95, .10, pg.y.add(patch.sub(.5).mul(.35))).mul(age.mul(.36).add(.12)).add(smoothstep(.6, 1, ng.y).mul(patch).mul(age.mul(.14).add(.02))), dust = mix(grime.mul(mix(float(1), float(.35), real)), float(.12), tyre).mul(body).toVar()
   const some = mix(mix(own(new THREE.Color(), 'skin'), own(new THREE.Color(), 'shirt'), step(5.5, glow)), vec3(.018, .014, .012), step(6.5, glow))
   m.colorNode = mix(mix(some, mix(pic, sheet, isPaint), body), vec3(.29, .235, .175), dust).mul(mix(float(.22), float(1), smoothstep(.08, .5, open)))     // gaps and corners stay dark, in the sun too
   m.roughnessNode = mix(mix(mix(float(.7), mr.g, body), mix(float(.42).add(bleach.mul(.25)), float(.93), rust), isPaint), float(.9), dust).max(.06); m.metalnessNode = mix(mr.b.mul(body), 0, isPaint).mul(float(1).sub(dust.mul(1.5)).max(0))
   m.clearcoatNode = mix(real.mul(smoothstep(.62, .34, mr.g)).mul(.8), float(1).sub(bleach.mul(.6)), isPaint).mul(float(1).sub(rust.max(blister))).mul(float(1).sub(dust.mul(1.7)).max(0)).mul(shell); m.clearcoatRoughnessNode = float(.035).add(bleach.mul(.22)); m.aoNode = open
-  m.emissiveNode = vec3(1, .84, .62).mul(is(1)).mul(pic.r.mul(.5).add(.09)).mul(lamp.mul(low).mul(55).add(beam.mul(130))).add(vec3(1, .035, .012).mul(is(2)).mul(pic.r.mul(6).add(.3)).mul(brake.mul(8).add(lamp.mul(.9)))).add(vec3(1, .30, .02).mul(is(4)).mul(hazard).mul(5))
+  m.emissiveNode = vec3(1, .84, .62).mul(is(1)).mul((SKINS.tint ? pic.r.min(.3) : pic.r).mul(.5).add(.09)).mul(lamp.mul(low).mul(55).add(beam.mul(130))).add(vec3(1, .035, .012).mul(is(2)).mul(pic.r.mul(6).add(.3)).mul(brake.mul(8).add(lamp.mul(.9)))).add(vec3(1, .30, .02).mul(is(4)).mul(hazard).mul(5))
   dentPaint(m, shell, SKINS.n ? mix(normalViewGeometry, normalMap(texture(SKINS.n, uv()).depth(int(layer.sub(SKINS.first + 1).clamp(0, SKINS.own - 1)))), real) : normalViewGeometry)
   // glass: what it mirrors is added in full, what is behind it is dimmed. Dust on it is thin from the side and lights up when you look through it toward the sun; the wipers keep two arcs clear
   const g = new THREE.MeshPhysicalNodeMaterial({ transparent: true, depthWrite: false, roughness: .03, metalness: 0, side: THREE.FrontSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }), lens = step(.5, glow), edge = float(1).sub(saturate(dot(normalView, positionViewDirection))).pow(4)
@@ -68,7 +74,7 @@ export class Traffic {
   constructor(scene, n = 7) {
     const r = this.r = rng(42)
     this.cars = Array.from({ length: n }, (_, i) => {
-      const [kind, paint, age] = FLEET[i % FLEET.length], K = KINDS[kind], o = new THREE.Group(), sprung = new THREE.Group(), wheels = [], look = { color: new THREE.Color(paint), brake: 0, lamp: i % 3 ? 1 : 0, beam: 0, hazard: 0, inner: K.inner, belt: K.belt, age, tyre: 0, c0: z4(), c1: z4(), c2: z4(), d0: z4(), d1: z4(), skin: new THREE.Color([0xa58a7b, 0x684a3c, 0x937563][i % 3]), shirt: new THREE.Color([0x2f3d4c, 0x8a8578, 0x5a2a22, 0x39433a][i % 4]) }, brake = { get value() { return look.brake }, set value(v) { look.brake = v } }; o.add(sprung)
+      const F = fleet(), [kind, paint, age] = F[i % F.length], K = KINDS[kind], o = new THREE.Group(), sprung = new THREE.Group(), wheels = [], look = { color: new THREE.Color(paint), brake: 0, lamp: i % 3 ? 1 : 0, beam: 0, hazard: 0, inner: K.inner, belt: K.belt, age, tyre: 0, c0: z4(), c1: z4(), c2: z4(), d0: z4(), d1: z4(), skin: new THREE.Color([0xa58a7b, 0x684a3c, 0x937563][i % 3]), shirt: new THREE.Color([0x2f3d4c, 0x8a8578, 0x5a2a22, 0x39433a][i % 4]) }, brake = { get value() { return look.brake }, set value(v) { look.brake = v } }; o.add(sprung)
       if (GEO) {
         const G = GEO[kind], { m, g, u, flat } = skins(), under = new THREE.Mesh(flat, u), body = new THREE.Mesh(G.body[0], m), glass = new THREE.Mesh(G.glass[0], g); body.userData = glass.userData = look; body.castShadow = body.receiveShadow = true; glass.renderOrder = 2; sprung.add(body, glass); under.scale.set(K.hw * 2 + .34, 1, K.hl * 2 + .2); under.position.y = .012; under.renderOrder = 1; o.add(under)
         const tread = { ...look, tyre: 1, d0: z4(), d1: z4() }; for (const [a, z] of G.hubs.z.entries()) for (const s of [-1, 1]) { const w = new THREE.Mesh(G.wheel[s < 0 ? 0 : 1][0], m); w.userData = tread; w.castShadow = w.receiveShadow = true; w.rotation.order = 'YXZ'; w.position.set(s * G.hubs.x[a], K.wr, z); o.add(w); wheels.push(w) }
@@ -127,9 +133,9 @@ export class Traffic {
   hit(r) { for (const c of this.cars) { const dx = r.x - c.x, dz = r.z - c.z; if (dx * dx + dz * dz > 16) continue; const s = Math.sin(c.h), k = Math.cos(c.h), lx = dx * k + dz * s, lz = -dx * s + dz * k; if (Math.abs(lx) < c.hw + .26 && lz < c.hl + .28 && -lz < c.hl + .28 + (c.K.nose || 0)) { c.hurt = true; return c } } return null }
   /** cars that only stand there: no drivers' tricks, one mesh for all four wheels, drawn only when you are close */
   park(scene, spots) {
-    if (!GEO || !spots.length) return; const { m, g, u, flat } = skins(), PAINT = [0x8c9196, 0x1b1d20, 0xd8d8d4, 0x5c0c0c, 0x16233f, 0x3d5a60, 0x6b6f72], KIND = ['sw84', 'kiri86', 'shvan92', 'neg80', 'niva'], tyres = {}
+    if (!GEO || !spots.length) return; const { m, g, u, flat } = skins(), PAINT = [0x8c9196, 0x1b1d20, 0xd8d8d4, 0x5c0c0c, 0x16233f, 0x3d5a60, 0x6b6f72], KIND = R.PLACE.modern ? ['ceed', 'tesla3', 'duster', 'ex30', 'ioniq5', 'gclass', 'm4'] : ['sw84', 'kiri86', 'shvan92', 'neg80', 'niva'], tyres = {}
     const four = (kind, n) => tyres[kind + n] ||= (() => { const H = GEO[kind].hubs, l = []; for (const [a, z] of H.z.entries()) for (const s of [-1, 1]) l.push(GEO[kind].wheel[s < 0 ? 0 : 1][n].clone().toNonIndexed().translate(s * H.x[a], KINDS[kind].wr, z)); return mergeGeometries(l) })()
-    this.parked = spots.map((p, i) => { const kind = KIND[i * 7 % KIND.length], K = KINDS[kind], G = GEO[kind], o = new THREE.Group(), look = { color: new THREE.Color(PAINT[i * 5 % PAINT.length]), brake: 0, lamp: 0, beam: 0, hazard: 0, inner: K.inner, belt: K.belt, age: .15 + (i * .37 % 1) * .45, tyre: 0, c0: z4(), c1: z4(), c2: z4(), d0: z4(), d1: z4(), skin: new THREE.Color(0x14110f), shirt: new THREE.Color(0x14110f) }
+    this.parked = spots.map((p, i) => { const kind = KIND[i * 3 % KIND.length], K = KINDS[kind], G = GEO[kind], o = new THREE.Group(), look = { color: new THREE.Color(PAINT[i * 5 % PAINT.length]), brake: 0, lamp: 0, beam: 0, hazard: 0, inner: K.inner, belt: K.belt, age: R.PLACE.modern ? -1 : .15 + (i * .37 % 1) * .45, tyre: 0, c0: z4(), c1: z4(), c2: z4(), d0: z4(), d1: z4(), skin: new THREE.Color(0x14110f), shirt: new THREE.Color(0x14110f) }
       const body = new THREE.Mesh(G.body[1], m), glass = new THREE.Mesh(G.glass[1], g), feet = new THREE.Mesh(four(kind, 1), m), under = new THREE.Mesh(flat, u); body.userData = glass.userData = look; feet.userData = { ...look, tyre: 1, d0: z4(), d1: z4() }; body.castShadow = body.receiveShadow = feet.receiveShadow = true; glass.renderOrder = 2; under.scale.set(K.hw * 2 + .34, 1, K.hl * 2 + .2); under.position.y = .015; under.renderOrder = 1
       o.add(under, body, glass, feet); o.position.set(p.x, p.y, p.z); o.rotation.y = p.r; o.visible = false; scene.add(o); return { x: p.x, z: p.z, o, body, glass, feet, G, kind, n: 1 } })
     this.near = (x, z) => { for (const c of this.parked) { const d = Math.hypot(c.x - x, c.z - z); c.o.visible = d < 170; const n = d > 60 ? 2 : d > 14 ? 1 : 0; if (d < 170 && n !== c.n) { c.n = n; c.body.geometry = c.G.body[n]; c.glass.geometry = c.G.glass[n]; c.feet.geometry = four(c.kind, n) } } }
