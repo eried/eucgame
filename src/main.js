@@ -87,7 +87,7 @@ async function boot() {
   const skyP = makeSky(scene, renderer, load)
   THREE.DefaultLoadingManager.onProgress = (u, a, b) => { fill(.08 + .26 * Math.min(1, a / Math.max(b, 42))) }
   const step = (s, to, pace, secs) => { $('load').dataset.step = s; return Promise.race([fill(to, pace, secs), new Promise(r => setTimeout(r, 160))]) }   // the logo must be on its way before the heavy part
-  const [T, sp, ln, dn, dd, , wn] = await Promise.all([loadGround(load, tier === 'low' ? .5 : 1), loadSpecs(), load('assets/tex/leather_n.jpg'), load('assets/tex/denim_n.jpg'), load('assets/tex/denim_d.jpg', true), loadRider(), load('assets/tex/linen_n.jpg'), loadHelmet(), loadCars(undefined, tier === 'low')])
+  const [T, sp, ln, dn, dd, , wn] = await Promise.all([loadGround(load, tier === 'low' ? .5 : 1), loadSpecs(), load('assets/tex/leather_n.jpg'), load('assets/tex/denim_n.jpg'), load('assets/tex/denim_d.jpg', true), loadRider(), load('assets/tex/linen_n.jpg'), loadHelmet(), loadCars(tier === 'low')])
   for (const t of [ln, dn, dd, wn]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4 } specs = sp; if (!Q.has('wheel')) S.wheel = saved('wheel'); if (!Object.hasOwn(specs, S.wheel)) S.wheel = 'v14'
   sky = await skyP; sun = makeSun(scene, TIER, T.noise)
   await step('Shaping the land', .41, .8); if (R.TOWN) flora = await (await import('./town.js')).makeTown(scene, T, TIER); else { const land = makeLand(scene, T); makeRoad(scene, T); makeLake(scene, T, sky.tex); await step('Growing trees', .47, .8); flora = await makeFlora(scene, T, load, { ...TIER, ground: land.ground }) }
