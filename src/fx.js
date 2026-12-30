@@ -1,7 +1,7 @@
 // Dust, sparks and solid bits.
 import * as THREE from 'three/webgpu'
 import * as R from './road.js'
-import { SUN, sunDir } from './sky.js'
+import { SUN, sunDir, DIM } from './sky.js'
 import { attribute, cameraPosition, cameraWorldMatrix, cameraProjectionMatrix, screenSize, cross, normalize, uniform, fract, positionGeometry, positionWorld, Fn, vec2, vec3, float, uv, length, dot, pow, sin, cos, max, min, texture, smoothstep, step, saturate, mix, varying } from 'three/tsl'
 const N = 560, FAR = [3, 7, 13, 22, 36, 58, 90, 140]
 /** is this spot in the sun, or behind a hill? 13 microseconds */
@@ -17,7 +17,7 @@ export class Fx {
     const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }), look = a.xyz.sub(cameraPosition), far = length(look), run = c.xyz.sub(eye).mul(1 / 60).mul(spark), len = length(run), t = b.w.mul(6.283)
     m.positionNode = Fn(() => { const d = normalize(mix(cameraWorldMatrix.element(0).xyz.mul(cos(t)).add(cameraWorldMatrix.element(1).xyz.mul(sin(t))), run.div(len.max(1e-4)), spark)), w = normalize(cross(d, look)); return a.xyz.add(d.mul(positionGeometry.x.mul(a.w.add(len))).add(w.mul(positionGeometry.y.mul(a.w))).mul(step(.3, far))) })()   // nothing covers the whole lens
     const p = positionGeometry.xy.mul(2), n = texture(T.noise, uv().mul(.30).add(varying(vec2(b.w.mul(7.3), b.w.mul(13.7))))), puff = smoothstep(1, .1, length(p).add(n.r.mul(.6).add(n.g.mul(.4)).sub(.5).mul(1.1))).mul(smoothstep(0, varying(a.w.mul(.22)), positionWorld.y.sub(varying(c.w))))
-    const line = smoothstep(1, .2, p.y.abs()).mul(smoothstep(1, .5, p.x.abs())), k = varying(spark), life = varying(b.x), dust = varying((R.WET ? vec3(.50, .535, .57) : vec3(.27, .235, .20)).add(vec3(1.05, .62, .30).mul(b.z).mul(glow(look.div(far)).mul(2).add(.28))))
+    const line = smoothstep(1, .2, p.y.abs()).mul(smoothstep(1, .5, p.x.abs())), k = varying(spark), life = varying(b.x), dust = varying((R.WET ? vec3(.50, .535, .57).mul(DIM) : vec3(.27, .235, .20)).add(vec3(1.05, .62, .30).mul(b.z).mul(glow(look.div(far)).mul(2).add(.28))))
     m.colorNode = mix(dust, mix(vec3(9, 2.2, .35), vec3(20, 11, 4), life).mul(varying(step(0, b.z))).add(vec3(.60, .64, .68).mul(varying(step(b.z, -.5)))), k); m.opacityNode = mix(puff.mul(varying(smoothstep(.35, .9, far))), line, k).mul(life); m.fog = false
     const s = this.s = new THREE.Mesh(g, m); s.frustumCulled = false; s.renderOrder = 20; s.visible = false; scene.add(s); this.warm = 2
     // hot metal lights the tarmac under it

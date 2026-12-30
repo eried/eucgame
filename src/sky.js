@@ -1,10 +1,14 @@
 // Sky, sun, haze and the two shadow maps: one big map baked once for the still world, one small map that follows the rider.
 import { tries } from './util.js'
 import { WINTER, TOWN } from './road.js'
+import { AURORA } from './settings.js'
+import { Aurora } from './aurora.js'
 import * as THREE from 'three/webgpu'
-import { Fn, float, vec2, vec3, vec4, color, uniform, texture, positionWorld, cameraPosition, normalize, dot, pow, max, min, mix, exp, smoothstep, saturate, time, varying, fog, equirectUV, positionLocal, shadow, length, clamp, abs } from 'three/tsl'
+import { Fn, float, vec2, vec3, vec4, color, uniform, texture, positionWorld, cameraPosition, normalize, dot, pow, max, min, mix, exp, smoothstep, saturate, time, varying, fog, equirectUV, positionLocal, shadow, length, clamp, abs, screenUV, sin, step } from 'three/tsl'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 
+/** the town has a whole day. night: 0 noon, 1 as dark as it gets. green: the northern lights at this moment, what they throw on the snow */
+export const NIGHT = uniform(0), GREEN = uniform(0), DIM = uniform(1)
 const PHOTO = .672, AZ = PHOTO - .50, EL = 13.5 * Math.PI / 180  // PHOTO: where the sky picture is brightest. The whole sky is turned so the sun stands ahead at the start and again on the long stretches
 const TURN = (PHOTO - AZ) / (Math.PI * 2)   // the pictures turn with it
 export const SUN = new THREE.Vector3(Math.cos(EL) * Math.cos(AZ), Math.sin(EL), Math.cos(EL) * Math.sin(AZ))
@@ -14,7 +18,7 @@ export const NEAR = 3 // layer of what the small, sharp shadow map draws: not th
 
 /** haze colour looking along a direction: warm toward the sun, blue-grey away from it */
 export const hazeColor = Fn(([dir]) => {
-  if (WINTER) return mix(vec3(.205, .275, .405), vec3(.74, .47, .40), pow(dir.z.div(length(dir.xz).max(.01)).mul(.5).add(.5), 6).mul(.85))              // the polar night at noon: blue, and a pink rim in the south where the sun stays below the hills
+  if (WINTER) { const noon = mix(vec3(.205, .275, .405), vec3(.74, .47, .40), pow(dir.z.div(length(dir.xz).max(.01)).mul(.5).add(.5), 6).mul(.85)); return TOWN ? mix(noon, vec3(.030, .038, .062), NIGHT).add(vec3(.004, .030, .018).mul(GREEN)) : noon }              // the polar night at noon: blue, and a pink rim in the south where the sun stays below the hills
   const c = saturate(dot(dir, sunDir))
   return mix(vec3(.50, .60, .72), vec3(.95, .80, .62), pow(c, 2.5).mul(.85)).add(vec3(1.5, .95, .48).mul(pow(c, 14).mul(.55)))
 })
@@ -41,19 +45,23 @@ function fitSky(t, gain = .56, cap = 3) {
 }
 
 /** the visible sky along d: the photo (top 2176 of 4096 rows) and a haze band on the horizon */
-export const look = (t, d) => { if (WINTER) return mix(hazeColor(d), vec3(.050, .095, .215), smoothstep(-.02, .62, d.y)); const u = equirectUV(d).add(vec2(TURN, 0)), v = u.y.oneMinus().mul(4096 / 2176); return mix(pow(texture(t, vec2(u.x, v.clamp(.001, .985).oneMinus())).level(0).rgb, vec3(1.12)).mul(1.35), hazeColor(d), exp(max(d.y, 0).mul(-9)).mul(.72)) }
+export const look = (t, d) => { if (WINTER) return mix(hazeColor(d), TOWN ? mix(vec3(.050, .095, .215), vec3(.0045, .0085, .022), NIGHT) : vec3(.050, .095, .215), smoothstep(-.02, .62, d.y)); const u = equirectUV(d).add(vec2(TURN, 0)), v = u.y.oneMinus().mul(4096 / 2176); return mix(pow(texture(t, vec2(u.x, v.clamp(.001, .985).oneMinus())).level(0).rgb, vec3(1.12)).mul(1.35), hazeColor(d), exp(max(d.y, 0).mul(-9)).mul(.72)) }
 
-export async function makeSky(scene, renderer, load) {
+export async function makeSky(scene, renderer, load, grain, fine) {
   const [tex, hdr] = await Promise.all([load('assets/sky.jpg', true), tries(() => new HDRLoader().loadAsync('assets/sky_1k.hdr'))]); tex.wrapS = THREE.RepeatWrapping; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter
   hdr.mapping = THREE.EquirectangularReflectionMapping
   fitSky(hdr); scene.environment = hdr; scene.environmentRotation.y = AZ - PHOTO; scene.environmentIntensity = .76
-  scene.add(WINTER ? new THREE.HemisphereLight(0x9db6ea, 0x565c70, .62) : new THREE.HemisphereLight(0xa8c2e6, 0x7a6440, .34))         // soft light only, no mirror image
+  const soft0 = WINTER ? new THREE.HemisphereLight(0x9db6ea, 0x565c70, .62) : new THREE.HemisphereLight(0xa8c2e6, 0x7a6440, .34); scene.add(soft0)         // soft light only, no mirror image
 
   const m = new THREE.NodeMaterial(); m.side = THREE.BackSide; m.depthWrite = false; m.fog = false
+  const north = TOWN && AURORA > 0 ? new Aurora(renderer, await grain(), fine ? { steps: 34, part: 3 } : { steps: 26, part: 4 }) : null
   m.colorNode = Fn(() => {
     const d = normalize(positionWorld.sub(cameraPosition))
     const s = saturate(dot(d, sunDir))
     const hot = vec3(1.0, .72, .42).mul(pow(s, 90).mul(.9)).add(vec3(1.0, .82, .58).mul(pow(s, 900).mul(8))).add(vec3(1, .90, .74).mul(pow(s, 9000).mul(9))).add(vec3(1, .9, .72).mul(smoothstep(.99995, .99998, s).mul(160)))
+    if (TOWN) { // stars: one in a few of the little boxes the sky is cut into, and the lights in front of them
+      const g = d.mul(150), c = g.floor(), h = c.dot(vec3(127.1, 311.7, 74.7)).sin().mul(43758.5453).fract(), e = h.mul(91.7).fract(), at = vec3(e, h.mul(57.3).fract(), h.mul(23.9).fract()).mul(.5).add(.25), star = smoothstep(.17, .03, length(g.fract().sub(at))).mul(step(.982, h)).mul(e.mul(e).mul(1.5).add(.12)).mul(sin(time.mul(e.mul(3).add(2)).add(h.mul(900))).mul(.22).add(.78)).mul(smoothstep(.45, 1, NIGHT)).mul(smoothstep(.04, .3, d.y))
+      return vec4(look(tex, d).add(vec3(.80, .88, 1).mul(star)).add(north ? north.at(screenUV) : 0), 1) }
     return vec4(WINTER ? look(tex, d) : look(tex, d).add(hot), 1)
   })()
   const dome = new THREE.Mesh(new THREE.SphereGeometry(7000, 48, 24), m); dome.frustumCulled = false; dome.renderOrder = 10
@@ -63,7 +71,14 @@ export async function makeSky(scene, renderer, load) {
   const soft = new THREE.CanvasTexture(cv); soft.colorSpace = THREE.SRGBColorSpace; soft.wrapS = THREE.RepeatWrapping; soft.generateMipmaps = false; soft.minFilter = THREE.LinearFilter
   const fd = normalize(positionWorld.sub(cameraPosition))
   scene.fogNode = fog(look(soft, normalize(vec3(fd.x, max(fd.y, .012), fd.z))).add(vec3(1, .72, .42).mul(pow(saturate(dot(fd, sunDir)), 90).mul(WINTER ? 0 : .9))), hazeAmount(positionWorld))
-  return { dome, tex }
+  const col = [new THREE.Color(0x9db6ea), new THREE.Color(.10, .17, .36), new THREE.Color(.10, 1, .48)], low = [new THREE.Color(0x565c70), new THREE.Color(.05, .06, .10)]; let was = -1
+  return { dome, tex, soft: soft0, north,
+    /** the light of this moment. el: height of the sun in degrees; null: at home, where the time of day does not count. Returns how dark it is, 0 to 1 */
+    light(el, camera, dt, w, h) {
+      const n = el === null ? 0 : 1 - THREE.MathUtils.smoothstep(el, -11, -3.4), g = north && el !== null ? north.draw(camera, AURORA * THREE.MathUtils.smoothstep(-el, 8.5, 13), dt, w, h) : 0
+      NIGHT.value = n; GREEN.value = g * n; DIM.value = 1 - .80 * n; soft0.intensity = .62 * (1 - .66 * n) + .25 * g * n; soft0.color.lerpColors(col[0], col[1], n).lerp(col[2], Math.min(.72, g * n * .60)); soft0.groundColor.lerpColors(low[0], low[1], n)
+      if (Math.abs(n - was) > .002 || (n !== was && (n === 0 || n === 1))) { was = n; scene.environmentIntensity = .76 * (1 - .80 * n) } return n
+    } }
 }
 
 class Proxy extends THREE.Object3D { constructor() { super(); this.target = new THREE.Object3D() } }

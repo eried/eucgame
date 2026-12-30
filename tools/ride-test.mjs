@@ -32,7 +32,7 @@ if (!only || only === 'keys') for (const w in specs) {
 if (only !== 'laps' && only !== 'rival' && only !== 'keys') for (const k in CASES) {
   if (only && only !== k) continue
   const { wheel: w, s, v, f, lat = R.LANE, cars } = CASES[k], r = new Ride(specs[w]), p = new Pilot({ skill: .8, lane: k === 'scrape' ? R.LANE : lat, calm: false }), po = new Poser(), T = cars ? new Traffic(new THREE.Scene(), 7) : null; r.reset(s, lat, v); T?.reset(s); let t = 0
-  for (; !r.crash && t < 60; t += dt) { r.step(dt, f(r, t, p.drive(r, dt, []))); if (Math.round(t / dt) % 2) { po.update(r, 1 / 60); T?.step(1 / 60, r, [], false) } const c = T?.hit(r); if (c && !r.crash) r.fall('car', { cv: new THREE.Vector3(c.vx, 0, c.vz), c }) }
+  for (; !r.crash && t < 60; t += dt) { r.step(dt, f(r, t, p.drive(r, dt, []))); if (Math.round(t / dt) % 2) { po.update(r, 1 / 60); T?.step(1 / 60, r, [], false) } const c = T?.hit(r); if (c && !r.crash) c.hurt = true, r.fall('car', { cv: new THREE.Vector3(c.vx, 0, c.vz), c }) }
   if (!r.crash) { check(false, k, `no crash, ${r.mph | 0} mph, wobble ${r.wobble.toFixed(2)}, lat ${r.lat.toFixed(1)}`); continue }
   const why = r.crash.why, d = new Ragdoll(r.spec); d.start(po, r, r.crash); const sum = []; let nan = false, gap = 0, t0 = performance.now(), low = 9, lies = 0, was = null, far = 0, long = 0, top = 0
   for (let i = 0; i < 420; i++) { T?.step(1 / 60, r, [], true); d.step(1 / 60, T ? T.cars : [], []); for (const j of d.joints) gap = Math.max(gap, d.b[j.p].at(j.a0, new THREE.Vector3()).distanceTo(d.b[j.i].at(j.a1, new THREE.Vector3()))); for (const b of d.all) { if (!isFinite(b.p.x + b.p.y + b.p.z)) nan = true; low = Math.min(low, b.p.y - R.height(b.p.x, b.p.z)) }

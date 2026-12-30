@@ -128,7 +128,7 @@ export class App {
   }
   /** the top line of the phone */
   clock(ink = C.dim) {
-    const g = this.g, d = new Date(); text(g, `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`, 30, 25, 14, ink, { w: 600 }); icon(g, 'bluetooth', 78, 24.5, 13, ink, .8); icon(g, 'music_note', 94, 24.5, 13, ink, .8)
+    const g = this.g, d = new Date(); text(g, this.get().now || `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`, 30, 25, 14, ink, { w: 600 }); icon(g, 'bluetooth', 78, 24.5, 13, ink, .8); icon(g, 'music_note', 94, 24.5, 13, ink, .8)
     g.strokeStyle = ink; g.lineCap = 'round'; g.lineWidth = 2; for (const r of [4.5, 8.5, 12.5]) { g.beginPath(); g.arc(299, 30, r, -Math.PI * .74, -Math.PI * .26); g.stroke() } g.fillStyle = ink; g.beginPath(); g.arc(299, 29.6, 1.7, 0, 7); g.fill()
     for (let i = 0; i < 4; i++) rect(g, 317 + i * 4.8, 27.6 - i * 3.1, 3.4, 3.4 + i * 3.1, 1, ink); g.lineWidth = 1.3; g.globalAlpha = .75; g.beginPath(); g.roundRect(343.5, 18.5, 23, 12, 3.6); g.stroke(); g.globalAlpha = 1; rect(g, 345.4, 20.4, 15.6, 8.2, 2, ink); rect(g, 368, 22.4, 1.8, 4.4, .9, ink, .75); text(g, '78', 373, 25, 11.5, ink, { w: 600 })
   }
@@ -251,7 +251,7 @@ export class App {
   desk() {
     const g = this.g, q = this.get(), c = q.courier, d = new Date(), job = q.job, glyph = (n, x, y, size, color) => icon(g, n, x, y, size, color), { veil } = wall(g, this.paper, u => this.pic(u))
     { const f = g.createLinearGradient(0, 0, 0, H); f.addColorStop(0, '#1a1008a8'); f.addColorStop(.2, '#1a100870'); f.addColorStop(.34, '#1a100818'); f.addColorStop(.5, '#1a100820'); f.addColorStop(1, '#120b06c8'); g.globalAlpha = veil; g.fillStyle = f; g.fillRect(0, 0, W, H); g.globalAlpha = 1 } this.clock('#fff')
-    text(g, `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`, W / 2, 112, 78, '#fff', { w: 300, a: 'center' }); text(g, d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }), W / 2, 168, 17, '#ffffffe0', { w: 500, a: 'center' })
+    text(g, q.now || `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`, W / 2, 112, 78, '#fff', { w: 300, a: 'center' }); text(g, d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }), W / 2, 168, 17, '#ffffffe0', { w: 500, a: 'center' })
     const glass = (x, y, w, h, r) => { rect(g, x, y, w, h, r, '#140e0a', .58); g.strokeStyle = '#ffffff26'; g.lineWidth = 1; g.beginPath(); g.roundRect(x + .5, y + .5, w - 1, h - 1, r); g.stroke() }; g.save(); g.translate(0, -112); glass(24, 470, 357, 106, 24)
     if (job) { const sheet = this.pic('assets/shop.webp'), k = Object.keys(this.specs).indexOf(c.wheel), sp = this.specs[c.wheel]; if (k < 0) { rect(g, 34, 480, 86, 86, 16, '#ffffff1c'); icon(g, 'help', 77, 523, 40, '#ffffff90') } if (sheet && k >= 0) { rect(g, 34, 480, 86, 86, 16, '#fff'); g.drawImage(sheet, k % 4 * SHEET4, Math.floor(k / 4) * SHEET4, SHEET4, SHEET4, 38, 484, 78, 78) } text(g, sp ? short(sp.name) : 'No vehicle', 136, 497, 18, '#fff', { w: 700 }); text(g, c.reg ? `Day ${c.day} · ${c.done} ${c.done === 1 ? 'job' : 'jobs'} · ★ ${rating(c).toFixed(1)}` : `Day ${c.day} · not registered`, 136, 522, 14, '#ffffffc0'); text(g, cash(c.money), 136, 550, 21, '#8dffb2', { w: 700 }) }
     else for (const [i, [a, b]] of [['Top speed', q.top], ['Best lap', q.best], ['Trip', q.odo]].entries()) { const x = 24 + 59.5 + i * 119; text(g, b, x, 514, 20, '#fff', { w: 700, a: 'center' }); text(g, a, x, 542, 13, '#ffffffb8', { a: 'center' }) }

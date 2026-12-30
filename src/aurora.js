@@ -1,0 +1,37 @@
+// The northern lights: curtains of light that hang in the sky and wave. Drawn small and soft into a picture of its own, only while they are there; the sky lays it over the stars.
+import * as THREE from 'three/webgpu'
+import { Fn, Loop, float, int, vec2, vec3, vec4, uniform, screenUV, screenCoordinate, interleavedGradientNoise, log2, length, texture, normalize, smoothstep, exp, mix, pow } from 'three/tsl'
+
+export class Aurora {
+  /** steps: how many layers of air each ray goes through. part: how much smaller than the screen the picture is */
+  constructor(renderer, noise, { steps = 26, part = 4 } = {}) {
+    this.r = renderer; this.part = part; this.dot = uniform(new THREE.Vector2(.01, .01)); this.t = uniform(0); this.much = uniform(0); this.wild = uniform(0); this.p = uniform(new THREE.Matrix4()); this.w = uniform(new THREE.Matrix4())
+    this.rt = new THREE.RenderTarget(16, 16, { type: THREE.HalfFloatType, depthBuffer: false }); this.rt.texture.generateMipmaps = false; const m = new THREE.NodeMaterial(); m.depthTest = m.depthWrite = false; m.fog = false; m.toneMapped = false
+    const N = (p, f, l = 0) => texture(noise, p.mul(f)).level(l), t = this.t, wild = this.wild
+    m.fragmentNode = Fn(() => {
+      const q = screenUV, v = this.p.mul(vec4(q.x.mul(2).sub(1), float(1).sub(q.y.mul(2)), .5, 1)), d = normalize(this.w.mul(vec4(v.xyz.div(v.w), 0)).xyz).toVar(), sum = vec3(0).toVar(), up = d.y.max(.01), at = d.xz.div(up.add(.13)).toVar()
+      // where it is and where it is not, and slow waves that push the curtains about: the same for all heights, so they stand upright
+      const grain = interleavedGradientNoise(screenCoordinate).mul(.8).add(.1).toVar()
+      // near the horizon the layers lie far apart: there everything is drawn wider, or you would count them
+      const gap = length(at).mul(1.15 / steps).toVar(), w = gap.mul(.36).add(.015).toVar(), thin = float(-.5).div(w.mul(w)).toVar(), full = float(.027).div(w.add(.012)).toVar(), lod = log2(gap.mul(.42 * 256 * .8).max(1)).toVar()
+      Loop({ start: int(0), end: int(steps), type: 'int', condition: '<' }, ({ i }) => {
+        const k = float(i).add(grain).div(steps).toVar(), p = at.mul(k.mul(1.15).add(1)).toVar(), push = N(p.add(vec2(t.mul(.020), t.mul(-.013))), .055, lod.sub(2.6).max(0)).rg.sub(.5), s = p.add(push.mul(wild.mul(2.2).add(3.4))).toVar()
+        const f = N(s.add(vec2(t.mul(-.016), t.mul(.010))), .030, lod.sub(2.9).max(0)).b.sub(.5), curtain = exp(f.mul(f).mul(thin)).mul(full), veil = exp(f.mul(f).mul(-110)).mul(.07)
+        const rays = pow(N(s.add(vec2(t.mul(.05), t.mul(.03))), .42, lod).g.mul(1.45).clamp(0, 1), 2.6).mul(2.1).add(.10), here = smoothstep(.34, .62, N(p.sub(t.mul(.2)), .017).r.add(wild.mul(.10)))
+        const h = k, body = smoothstep(0, .05, h).mul(exp(h.mul(-3.3))), color = mix(mix(vec3(.75, .16, .42), vec3(.10, 1.0, .42), smoothstep(.0, .10, h.add(wild.mul(-.035)))), vec3(.42, .13, .86), smoothstep(.22, .85, h))
+        sum.addAssign(color.mul(curtain.mul(rays).add(veil)).mul(body).mul(here))
+      })
+      return vec4(sum.mul(12.5 / steps).mul(smoothstep(.0, .16, d.y)).mul(this.much), 1)
+    })()
+    this.quad = new THREE.QuadMesh(m); this.on = false
+  }
+  /** the light at this point of the screen, a little smoothed */
+  at(q) { const t = this.rt.texture, s = this.dot; return [[-.8, -1.6], [1.6, -.8], [.8, 1.6], [-1.6, .8]].reduce((c, [x, y]) => c.add(texture(t, q.add(s.mul(vec2(x, y)))).rgb), vec3(0)).mul(.25) }
+  /** much: 0 none .. 1 a night to remember. Returns how bright it is at this moment, for the snow */
+  draw(camera, much, dt, w, h) {
+    this.t.value += dt * (1 + this.wild.value * 1.6); const t = this.t.value, wave = (f, a) => Math.sin(t * f + a) * .5 + .5, burst = Math.max(0, wave(.071, 1.3) * wave(.113, .2) * 1.9 - .55); this.wild.value = Math.min(1, burst); const now = much * (.62 + .22 * wave(.31, 0) + .75 * this.wild.value); this.much.value = now
+    if (much <= 0 && !this.on) return 0; this.on = much > 0
+    const W = Math.max(8, Math.round(w / this.part)), H = Math.max(8, Math.round(h / this.part)); if (this.rt.width !== W || this.rt.height !== H) this.rt.setSize(W, H); this.dot.value.set(1 / W, 1 / H)
+    this.p.value.copy(camera.projectionMatrixInverse); this.w.value.copy(camera.matrixWorld); const was = this.r.getRenderTarget(); this.r.setRenderTarget(this.rt); this.quad.render(this.r); this.r.setRenderTarget(was); return now
+  }
+}
