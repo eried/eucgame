@@ -6,8 +6,9 @@ export const NIGHTLY = import.meta.env?.MODE === 'nightly', STORE = NIGHTLY ? 'e
 /** Career, the food courier: open on the nightly page and while developing, a padlock on the public game. true: open everywhere */
 export const CAREER = NIGHTLY || !!import.meta.env?.DEV
 
-/** Trees, rocks and walls push you aside when you are slow. into: how fast you may ride at one, v: how fast you may go past it when you touch it, m/s. Faster is a fall */
-export const NUDGE = { into: 4, v: 7 }
+/** Trees, walls and cars stop you or push you aside when you are slow. into: how fast you may ride straight at one, m/s (5.5 = 20 km/h), v: how fast you may go past it when you touch it. Faster is a fall.
+ *  full: from this speed a fall is as wild as it gets; slower ones are smaller, he goes down where he stands */
+export const NUDGE = { into: 5.5, v: 8, full: 11 }
 
 /** Slow motion with a whoosh and a deep drone when you crash. false: crashes look and sound as before */
 export const CRASH_SLOWMO = true

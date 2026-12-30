@@ -1,22 +1,28 @@
 // What EUC Planet says while you ride: the way, if you want it, and a report when you tap Voice. Its words are the app's own; the voice is the one your phone reads aloud with, as in the app
 const TURN = a => (Math.abs(a) > 1.95 ? 'Sharp ' : Math.abs(a) < .75 ? 'Bear ' : 'Turn ') + (a < 0 ? 'left' : 'right')
 
-/** turns the way into hints. step gives what to show, and now and then what to say, each thing once */
+/** how long a hint stays, and how long it is quiet before the same one comes again, seconds. moved, wrong: metres ridden before the first hint, and the wrong way before he hears about it */
+const STAY = 4.5, QUIET = { straight: 40, wrong: 16 }, MOVED = 12, WRONG = 14
+
+/** turns the way into hints, each one for a moment and then away again. step gives what to show, or null, and now and then what to say */
 export class Guide {
   constructor() { this.reset() }
-  reset() { this.turn = null; this.stage = 0; this.bad = 0; this.free = 0; this.none = 0; this.there = false; this.show = null }
+  reset() { this.turn = null; this.stage = 0; this.back = this.moved = this.none = this.up = 0; this.wait = 0; this.last = ''; this.there = false; this.show = null }
+  pop(id, show, stay = STAY) { this.show = show; this.last = id; this.up = stay }
   /** turn: { d, a } or null, straight on. left: metres to the goal, near: how close is there, v: m/s, far(m): a distance in words */
   step(dt, { turn, left, near = 5, v, far }) {
-    this.free -= dt; let say = null; const wrong = turn && !turn.d && Math.abs(turn.a) > 3
-    if (left < near) { this.show = { a: null, text: 'You have arrived' }; if (!this.there) { this.there = true; say = 'You have arrived at your destination' } return { ...this, say } } if (left > near + 12) this.there = false
-    this.bad = wrong ? this.bad + dt : 0; if (wrong) { // only when he really rides the wrong way: at a corner the line can point back for a moment
-      if (this.bad > 1.2 || !this.show) { this.show = { a: Math.PI, text: 'Wrong way', bad: true }; if (v > 1 && this.free <= 0) { this.free = 12; say = 'Wrong way. Make a U-turn' } this.turn = null; this.stage = 0; this.none = 0 } return { ...this, say } }
-    if (!turn) { this.none += dt; if (this.none > .5) { if (!this.show || this.show.a !== null || this.there) say = 'Continue straight'; this.turn = null; this.stage = 0; this.show = { a: null, text: 'Continue straight' } } return { ...this, say } }
-    this.none = 0; const was = this.turn; if (!was || Math.sign(was.a) !== Math.sign(turn.a) || turn.d > was.d + 25) this.stage = 0; this.turn = { ...turn }
-    const now = Math.max(12, v * 1.5), soon = Math.max(60, v * 7), t = TURN(turn.a)
-    if (turn.d <= now) { if (this.stage < 2) { this.stage = 2; say = t + ' now' } this.show = { a: turn.a, text: t + ' now' } }
-    else if (turn.d <= soon) { if (!this.stage) { this.stage = 1; if (turn.d > now * 1.5) say = `In ${far(turn.d)}, ${t.toLowerCase()}` } this.show = { a: turn.a, text: t, d: turn.d } }
-    else { if (!this.show || this.show.a !== null) say = 'Continue straight'; this.show = { a: null, text: 'Continue straight', d: turn.d } } return { ...this, say }
+    let say = null; const out = () => ({ show: this.show, say }), go = v * dt; this.moved += go; this.wait -= dt; if (this.show && (this.up -= dt) <= 0) this.show = null
+    if (left < near) { if (!this.there) { this.there = true; this.pop('there', { a: null, text: 'You have arrived' }); say = 'You have arrived at your destination' } return out() } if (left > near + 12) this.there = false; if (this.there) return out()
+    if (turn && !turn.d && Math.abs(turn.a) > 3) { // he has to ride that way for a while: at the start, or while he turns round, it is no news
+      this.back += go; this.turn = null; this.stage = this.none = 0; if (this.last !== 'wrong') this.show = null; if (this.back > WRONG && v > 1 && (this.last !== 'wrong' || this.wait <= 0)) { this.pop('wrong', { a: Math.PI, text: 'Wrong way', bad: true }); this.wait = QUIET.wrong; say = 'Wrong way. Make a U-turn' } return out() }
+    if (this.back) { this.back = 0; if (this.last === 'wrong') { this.show = null; this.last = '' } } if (this.moved < MOVED) return out()
+    const ahead = d => { this.none += dt; if (this.none > 1.2 && this.last !== 'straight' || this.none > 1.2 && this.wait <= 0) { const first = this.last !== 'straight'; this.pop('straight', { a: null, text: 'Continue straight', d }, first ? STAY : 3); this.wait = QUIET.straight; if (first) say = 'Continue straight' } return out() }
+    if (!turn) { this.turn = null; this.stage = 0; return ahead() }
+    const was = this.turn; if (!was || Math.sign(was.a) !== Math.sign(turn.a) || turn.d > was.d + 25) this.stage = 0; this.turn = { ...turn }
+    const now = Math.max(12, v * 1.5), soon = Math.max(60, v * 7), t = TURN(turn.a); if (turn.d > soon) return ahead(turn.d); this.none = 0
+    if (turn.d <= now) { if (this.stage < 2) { this.stage = 2; this.pop('turn', { a: turn.a, text: t + ' now' }); say = t + ' now' } }
+    else if (!this.stage) { this.stage = 1; this.pop('turn', { a: turn.a, text: t, d: turn.d }); if (turn.d > now * 1.5) say = `In ${far(turn.d)}, ${t.toLowerCase()}` } else if (this.show && this.last === 'turn') this.show.d = turn.d
+    return out()
   }
 }
 /** a distance the way it is said. m: metres, mph: yards and miles */

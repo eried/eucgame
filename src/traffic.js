@@ -140,7 +140,7 @@ export class Traffic {
     }
   }
   /** first car that touches the ride */
-  hit(r) { for (const c of this.cars) { const dx = r.x - c.x, dz = r.z - c.z; if (dx * dx + dz * dz > 16) continue; const s = Math.sin(c.h), k = Math.cos(c.h), lx = dx * k + dz * s, lz = -dx * s + dz * k; if (Math.abs(lx) < c.hw + .26 && lz < c.hl + .28 && -lz < c.hl + .28 + (c.K.nose || 0)) { c.hurt = true; return c } } return null }
+  hit(r) { for (const c of this.cars) { const dx = r.x - c.x, dz = r.z - c.z; if (dx * dx + dz * dz > 16) continue; const s = Math.sin(c.h), k = Math.cos(c.h), lx = dx * k + dz * s, lz = -dx * s + dz * k; if (Math.abs(lx) < c.hw + .26 && lz < c.hl + .28 && -lz < c.hl + .28 + (c.K.nose || 0)) return c } return null }
   /** cars that only stand there: no drivers' tricks, one mesh for all four wheels, drawn only when you are close */
   park(scene, spots) {
     if (!GEO || !spots.length) return; const { m, g, u, flat } = skins(), PAINT = [0x8c9196, 0x1b1d20, 0xd8d8d4, 0x5c0c0c, 0x16233f, 0x3d5a60, 0x6b6f72], tyres = {}
