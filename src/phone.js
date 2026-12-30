@@ -2,8 +2,9 @@
 // Phone space: x right, y up, z out of the screen, metres, origin in the middle.
 import { get } from './util.js'
 import * as THREE from 'three/webgpu'
-import { Fn, attribute, normalView, positionLocal, positionView, positionWorld, normalWorld, cameraPosition, vec2, vec3, vec4, float, mix, smoothstep, saturate, abs, dot, pow, max, min, sin, exp, length, normalize, step, texture, uv, uniform, mx_worley_noise_vec2, mx_noise_float, mx_fractal_noise_float, dFdx, dFdy, cross, fwidth, varying } from 'three/tsl'
+import { Fn, attribute, normalView, positionViewDirection, positionLocal, positionView, positionWorld, normalWorld, cameraPosition, vec2, vec3, vec4, float, mix, smoothstep, saturate, abs, dot, pow, max, min, sin, exp, length, normalize, step, texture, uv, uniform, mx_worley_noise_vec2, mx_noise_float, mx_fractal_noise_float, dFdx, dFdy, cross, fwidth, varying } from 'three/tsl'
 import { sunDir } from './sky.js'
+import { GLASS_GLARE } from './settings.js'
 import { makeRig, skin, smoothMesh, FINGERS } from './hand.js'
 import { Hands } from './hands.js'
 
@@ -102,7 +103,11 @@ export async function makePhone(T, canvas, renderer, { tone = 0xb9917f, trim = 0
   const frame = new THREE.Mesh(slab(w, h, .0108, d, .0022), metal), front = new THREE.Mesh(slab(w - .0018, h - .0018, .0100, .0008, .0003), glass); front.position.z = d / 2 - .0002; const back = new THREE.Mesh(slab(w - .0018, h - .0018, .0100, .0008, .0003), new THREE.MeshPhysicalNodeMaterial({ color: 0x1b2a33, roughness: .35, clearcoat: .6 })); back.position.z = -d / 2 + .0002
   const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter
   const sg = slab(SCREEN.w, SCREEN.h, .0084), p = sg.attributes.position, U = sg.attributes.uv; for (let i = 0; i < p.count; i++) U.setXY(i, p.getX(i) / SCREEN.w + .5, p.getY(i) / SCREEN.h + .5)
-  const lit = uniform(1.35), sm = new THREE.MeshPhysicalNodeMaterial({ color: 0x000000, roughness: .08 }); sm.specularIntensity = .42; { const q = positionLocal, rub = mx_fractal_noise_float(vec3(q.x.mul(95).add(q.y.mul(38)), q.y.mul(60), 3), 3), thumb = smoothstep(.030, .004, length(vec3(q.x.add(.004), q.y.add(.030).mul(.62), 0))); sm.roughnessNode = smoothstep(-.05, .5, rub).mul(thumb.mul(.26).add(.10)).add(.055) } /* a finger has been over it */ sm.emissiveNode = texture(tex, uv()).rgb.mul(lit); const screen = new THREE.Mesh(sg, sm); screen.position.z = d / 2 + .00065
+  const lit = uniform(1.35), sm = new THREE.MeshPhysicalNodeMaterial({ color: 0x000000, roughness: .08 }); sm.specularIntensity = .42; { const q = positionLocal, rub = mx_fractal_noise_float(vec3(q.x.mul(95).add(q.y.mul(38)), q.y.mul(60), 3), 3), thumb = smoothstep(.030, .004, length(vec3(q.x.add(.004), q.y.add(.030).mul(.62), 0))); sm.roughnessNode = smoothstep(-.05, .5, rub).mul(thumb.mul(.26).add(.10)).add(.055) } /* a finger has been over it */ sm.emissiveNode = texture(tex, uv()).rgb.mul(lit)
+  if (GLASS_GLARE) { // a window somewhere above, in the glass: two stripes that run over it while the phone tilts, and lie beyond its edge when it stands upright
+    const R = normalView.mul(dot(normalView, positionViewDirection).mul(2)).sub(positionViewDirection), s = R.y.add(R.x.mul(.38)), at = (c, w) => smoothstep(w, w * .55, abs(s.sub(c))), soft = exp(s.sub(.82).div(.20).pow(2).negate())
+    sm.emissiveNode = sm.emissiveNode.add(vec3(.80, .90, 1).mul(at(.80, .085).mul(.62).add(at(.98, .035).mul(.40)).add(soft.mul(.16))).mul(GLASS_GLARE)) }
+  const screen = new THREE.Mesh(sg, sm); screen.position.z = d / 2 + .00065
   const hole = new THREE.Mesh(new THREE.CircleGeometry(.0017, 24), new THREE.MeshBasicNodeMaterial({ color: 0x000000 })); hole.position.set(0, SCREEN.h / 2 - .0042, d / 2 + .0008)
   { const y = abs(positionLocal.y), band = smoothstep(.00055, .00035, abs(y.sub(h / 2 - .0135))); metal.colorNode = mix(vec3(.258, .266, .287), vec3(.05, .052, .056), band); metal.roughnessNode = float(.28).add(band.mul(.4)); metal.metalnessNode = float(1).sub(band) }   // the lines of the antenna
   const ear = new THREE.Mesh(new THREE.CapsuleGeometry(.00028, .0085, 3, 8).rotateZ(Math.PI / 2), new THREE.MeshBasicNodeMaterial({ color: 0x010101 })); ear.position.set(0, h / 2 - .0013, d / 2 + .0006)

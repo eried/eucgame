@@ -25,6 +25,9 @@ export const WHEELCAM = { chance: .2, slow: 9 }
  *  from: only above this speed, m/s (10 = 22 mph). often: how many of these crashes show it, 0 to 1, never two in a row. speed: 1 is real time. hold: real seconds */
 export const WHEELFILM = { from: 10, often: .65, speed: .28, hold: 3 }
 
+/** The light that runs over the glass of the phone when it comes up. 1 is a lot, .3 a little, 0 none */
+export const GLASS_GLARE = 1
+
 /** The foot that goes down when you stop: 'right' or 'left'. This is the start value; players change it on the phone, under How to ride */
 export const FOOT_DOWN = 'right'
 
