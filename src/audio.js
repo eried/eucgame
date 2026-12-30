@@ -35,7 +35,8 @@ export class Sound {
   clack(v) { if (this.c && !(this.c.currentTime < this.clackAt)) { this.clackAt = this.c.currentTime + .09; this.play('pedal', .10 + .20 * clamp(v / 20), 1.1, 3600, 0, 0) } }
   /** the wheel's hello when the app links to it */
   chime() { if (this.c) { this.beep(1400, .07); setTimeout(() => this.beep(2100, .10), 130) } }
-  set(p, v, t = .06) { if (p.to !== v) { p.to = v; p.setTargetAtTime(v, this.c.currentTime, t) } }
+  /** a change nobody can hear is not sent */
+  set(p, v, t = .06) { if (p.to === undefined || (v ? Math.abs(p.to - v) > Math.abs(v) * .004 : p.to !== v)) { p.to = v; p.setTargetAtTime(v, this.c.currentTime, t) } }
   put(l, g, rate, cut, t) { this.set(l.g, g, t); if (g) { this.set(l.r, rate); this.set(l.f, cut) } }
   /** dt: game time. game: { slow: S.slow, doll, surf: body -> 'road' | 'gravel' | 'grass' } */
   frame(r, on, cars, slide, dt = 1 / 60, game = {}) {
@@ -174,7 +175,7 @@ export class Sound {
   /** a recorded line, heard through a helmet */
   clip(buffer, gain, pan = 0) { const c = this.c; if (!c) return; const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = buffer; f.type = 'lowpass'; f.frequency.value = 5200; g.gain.value = gain; p.pan.value = pan; s.connect(f).connect(g).connect(p).connect(this.out); s.start(); s.onended = () => p.disconnect(); return s }
   play(kind, gain, rate, cut, pan, at) {
-    const c = this.c, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = this.hits[kind][Math.random() * 3 | 0]; s.playbackRate.value = rate; f.type = 'lowpass'; f.frequency.value = cut; g.gain.value = gain; p.pan.value = pan
+    const c = this.c, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = this.hits[kind][Math.random() * 3 | 0]; s.playbackRate.value = rate; f.type = 'lowpass'; f.frequency.value = Math.min(cut, 20000); g.gain.value = gain; p.pan.value = pan
     s.connect(f).connect(g).connect(p).connect(this.mix.hit); s.start(c.currentTime + at); this.live++; s.onended = () => { this.live--; p.disconnect() }
   }
 }

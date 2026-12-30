@@ -40,7 +40,7 @@ export function herd(scene, items, parts, shade, small) {
   const mk = (geo, mat, layer) => { const im = new THREE.InstancedMesh(geo, mat, n); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.count = 0; im.frustumCulled = im.matrixAutoUpdate = false; im.receiveShadow = !layer; im.castShadow = !!layer; im.layers.set(layer); im.userData.own = true; scene.add(im); return im }
   const L = parts.map(p => mk(p.geo, p.mat, 0)), N = small ? shade.map(([g, m]) => mk(g, m, NEAR)) : [], B = shade.map(([g, m]) => { const im = mk(g, m, STATIC); im.instanceMatrix.array.set(A); im.count = n; return im }), at = new Int32Array(L.length)
   const copy = (im, i, k) => { const O = im.instanceMatrix.array; for (let j = 0, a = i * 16, b = k * 16; j < 16; j++) O[b + j] = A[a + j] }, sent = (im, k) => { im.count = k; im.visible = k > 0; if (k) { im.instanceMatrix.clearUpdateRanges(); im.instanceMatrix.addUpdateRange(0, k * 16); im.instanceMatrix.needsUpdate = true } }
-  return { L, N, B, fill(eye, planes, box, scale) {
+  return { L, N, B, fill(eye, planes, box, scale, least = 0) {
     at.fill(0); let sh = 0
     for (let i = 0, a = 0; i < n; i++, a += 16) {
       const k = A[a + 5], r = R0 * k, x = A[a + 12], y = A[a + 13] + cy * k, z = A[a + 14], dx = x - eye.x, dz = z - eye.z, d = Math.sqrt(dx * dx + dz * dz); let on = true
@@ -48,7 +48,7 @@ export function herd(scene, items, parts, shade, small) {
       if (on) for (let p = 0; p < L.length; p++) { const o = parts[p]; if (d >= (o.from || 0) * scale && d < o.to * scale) copy(L[p], i, at[p]++) }
       if (small && d < 170) { const { t, right: u, up: w, sun: c, HW, HH } = box, X = x - t.x, Y = y - t.y, Z = z - t.z; if (Math.abs(X * u.x + Y * u.y + Z * u.z) < HW + 1 + r && Math.abs(X * w.x + Y * w.y + Z * w.z) < HH + 1 + r && Math.abs(X * c.x + Y * c.y + Z * c.z) < 70 + r) { for (const m of N) copy(m, i, sh); sh++ } }
     }
-    L.forEach((m, p) => sent(m, at[p])); N.forEach(m => sent(m, sh))
+    L.forEach((m, p) => sent(m, Math.max(at[p], least))); N.forEach(m => sent(m, Math.max(sh, least)))
   } }
 }
 
@@ -239,16 +239,18 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   const cen = new THREE.Vector3(), PM = new THREE.Matrix4(), FR = new THREE.Frustum(), was = { p: new THREE.Vector3(1e9), d: new THREE.Vector3(), t: new THREE.Vector3(), f: 0 }, dir = new THREE.Vector3()
   return {
     all, near, herds, post: { geo: mg, mat: mm },
+    /** while loading: one of everything is drawn, near or not, so no picture has to be unpacked in the middle of a ride */
+    whole: false,
     /** a post breaks off; mend: all stand again */
     snap(q) { const { im, i } = q.mark, m = new THREE.Matrix4(); im.getMatrixAt(i, m); broken.push([q, m]); q.gone = true; im.setMatrixAt(i, none); im.instanceMatrix.needsUpdate = true },
     mend() { for (const [q, m] of broken.splice(0)) { q.gone = false; q.mark.im.setMatrixAt(q.mark.i, m); q.mark.im.instanceMatrix.needsUpdate = true } },
     /** fill the tree lists again when the view has moved: about 13 times a second at speed */
     see(cam, sun, bake) {
-      for (const h of herds) for (const b of h.B) b.visible = bake; cam.updateMatrixWorld(); cam.getWorldDirection(dir); const t = sun.N.target.position; if (!bake && cam.position.distanceToSquared(was.p) < 2 && dir.dot(was.d) > .9997 && t.distanceToSquared(was.t) < 1 && Math.abs(cam.fov - was.f) < 1 && cam.aspect === was.a) return
+      for (const h of herds) for (const b of h.B) b.visible = bake; cam.updateMatrixWorld(); cam.getWorldDirection(dir); const t = sun.N.target.position; if (!bake && !this.whole && cam.position.distanceToSquared(was.p) < 2 && dir.dot(was.d) > .9997 && t.distanceToSquared(was.t) < 1 && Math.abs(cam.fov - was.f) < 1 && cam.aspect === was.a) return
       was.p.copy(cam.position); was.d.copy(dir); was.t.copy(t); was.f = cam.fov; was.a = cam.aspect; FR.setFromProjectionMatrix(PM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), cam.coordinateSystem)
-      for (const h of herds) h.fill(cam.position, FR.planes, { t, right: sun.right, up: sun.up, sun: sun.dir, HW: sun.HW, HH: sun.HH }, reach < .7 ? .67 : 1)
+      for (const h of herds) h.fill(cam.position, FR.planes, { t, right: sun.right, up: sun.up, sun: sun.dir, HW: sun.HW, HH: sun.HH }, reach < .7 ? .67 : 1, this.whole ? 1 : 0)
     }, counts: Object.fromEntries(Object.entries(L).map(([k, v]) => [k, v.length]).concat([['grass', G[0].length + G[1].length]])),
     /** hide cells out of reach */
-    cull(eye, scale = 1, face = 0) { fly(performance.now() * .001, eye, face); for (const m of all) { const b = m.boundingSphere || m.geometry.boundingSphere; const d = cen.copy(b.center).distanceTo(eye) - b.radius; m.visible = d < m.userData.reach * scale && !(m.userData.from && d < m.userData.from * scale) } }
+    cull(eye, scale = 1, face = 0) { fly(performance.now() * .001, eye, face); const one = this.whole && new Set(); for (const m of all) { const b = m.boundingSphere || m.geometry.boundingSphere; const d = cen.copy(b.center).distanceTo(eye) - b.radius; m.visible = d < m.userData.reach * scale && !(m.userData.from && d < m.userData.from * scale); if (one && !one.has(m.material)) { one.add(m.material); m.visible = true } } }
   }
 }

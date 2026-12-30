@@ -56,7 +56,7 @@ export class Kit { // gathers geometry by material, one mesh each
   /** skin: one material for everything that is painted or moulded, see worn.js */
   build(name, skin, paint = {}) { const o = new THREE.Group(), all = new Map(this.m), one = []; o.name = name
     if (skin) for (const [mt, l] of this.m) { const q = mt.userData.coat; if (!q) continue; const col = paint?.[q.k] === undefined ? q.c : new THREE.Color(paint[q.k]); all.delete(mt); for (const g of l) { const n = g.attributes.position.count, t = new Float32Array(n * 3), r = new Float32Array(n * 2); for (let i = 0; i < n; i++) { col.toArray(t, i * 3); r[i * 2] = q.r; r[i * 2 + 1] = q.m } g.setAttribute('tint', new THREE.BufferAttribute(t, 3)); g.setAttribute('rm', new THREE.BufferAttribute(r, 2)); one.push(g) } }
-    if (one.length) all.set(skin, one); for (const [mt, l] of all) { const h = new THREE.Mesh(mergeGeometries(l), mt); h.castShadow = h.receiveShadow = true; o.add(h) } return o }
+    if (one.length) all.set(skin, one); for (const [mt, l] of all) { const h = new THREE.Mesh(mergeGeometries(l), mt); h.geometry.computeBoundingSphere(); h.castShadow = h.geometry.boundingSphere.radius > .06; h.receiveShadow = true; o.add(h) } return o }
 }
 export const lights = () => {
   const head = new THREE.MeshStandardNodeMaterial({ color: 0x222222, roughness: .2 }), tail = new THREE.MeshStandardNodeMaterial({ color: 0x300000, roughness: .3 }), glow = uniform(.5)

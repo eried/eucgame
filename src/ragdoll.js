@@ -112,6 +112,7 @@ export class Ragdoll {
   }
   /** start from the riding pose; dt is the time between the two poses */
   start(poser, ride, crash) {
+    GX.fill(1e9)      // the ground is asked for again: the same spot can lie on a bridge or under it
     const { p, q } = poser.pose, pr = poser.prev, dt = Math.max(poser.dt, 1e-3), base = V(Math.sin(ride.heading) * ride.v, ride.vy, -Math.cos(ride.heading) * ride.v), fw = V(Math.sin(ride.heading), 0, -Math.cos(ride.heading)), rt = V(Math.cos(ride.heading), 0, Math.sin(ride.heading))
     this.b.forEach((b, i) => { const off = V().copy(b.com).sub(V(...PARTS[i].a)); b.q.copy(q[i]); b.p.copy(off).applyQuaternion(b.q).add(p[i]); const old = off.applyQuaternion(pr.q[i]).add(pr.p[i]); b.v.copy(b.p).sub(old).multiplyScalar(1 / dt).clampLength(0, ride.v + 6); if (b.v.distanceTo(base) > 5) b.v.copy(base); b.w.set(0, 0, 0) })
     const w = this.wheel; w.q.copy(ride.wheelQ); w.p.copy(w.com).applyQuaternion(w.q).add(V(ride.x, ride.y, ride.z)); w.v.copy(base); w.w.set(0, 0, 0); this.spin = ride.v / ride.spec.tire.radius; this.roll = ride.spin; this.motor = crash.why !== 'cutout'; this.down = 0   // a cutout means no more power, else the board keeps trying to stand the wheel up
@@ -247,7 +248,7 @@ export class Ragdoll {
       const w = b.at(c.o, wb), t = corners(w.x, w.z, b.s), s = b.s = GD[t + 2] | 0, gy = mixed(0), lat = mixed(1), hard = Math.abs(lat) < R.HALF + .1
       if (w.y - c.r < gy + .3) { const n = slope(s, tv()), d = (gy - w.y) * n.y + c.r; if (d > 0 && c.foot !== undefined) { const f = this.feet[c.foot], a = f.a * 1.35; if (tv(-f.x * Math.sin(a), Math.cos(a), 0).applyQuaternion(b.q).dot(n) > .2) f.push = true } if (d > 0) this.touch(list, b, w, n, d, c.r, hard ? (c.tyre ? .75 : b.mu || .52) : .8, h, null, c.tyre) }
       if (Math.abs(Math.abs(lat) - R.RAIL_LAT) < .22 + c.r && R.railAt(s, lat)) { const tx = GD[t + 3], tz = GD[t + 4], sd = Math.sign(lat), top = GD[t + 5] + GD[t + 6] * sd * R.HALF + .70, e = Math.abs(lat) - R.RAIL_LAT; if (w.y < top) { const from = b.railSide || -1, d = c.r + (from < 0 ? .085 : .06) - e * from; if (d > 0 && d < .4) this.touch(list, b, w, tv(-tz * sd * from, 0, tx * sd * from), d, c.r, .35, h, null) } else if (b.railSide = e < 0 ? -1 : 1, w.y - c.r < top + .02 && Math.abs(e) < .1) this.touch(list, b, w, tv(0, 1, 0), top + .02 - w.y + c.r, c.r, .35, h, null) }
-      for (const q of solids) { if (q.gone) continue; const dx = w.x - q.x, dz = w.z - q.z, d = Math.sqrt(dx * dx + dz * dz); if (d < q.r + c.r && (q.kind === 'tree' || w.y < gy + (q.kind === 'post' ? 1 : q.r * 1.1))) this.touch(list, b, w, tv(dx / d, 0, dz / d), q.r + c.r - d, c.r, .5, h, null) }
+      for (const q of solids) { if (q.gone) continue; const dx = w.x - q.x, dz = w.z - q.z, d = Math.sqrt(dx * dx + dz * dz) || 1e-6; if (d < q.r + c.r && (q.kind === 'tree' || w.y < gy + (q.kind === 'post' ? 1 : q.r * 1.1))) this.touch(list, b, w, tv(dx / d, 0, dz / d), q.r + c.r - d, c.r, .5, h, null) }
       for (const q of cars) this.carTouch(list, b, w, c.r, q, h)
     }
     for (const b of this.all) {
