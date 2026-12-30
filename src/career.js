@@ -7,7 +7,7 @@ export const FOOD = {
   coffee: { name: '2 coffees', kg: .8, cost: 12, ride: 'Spills easily' }, burger: { name: '1 burger', kg: .4, cost: 16, ride: 'Very light' }, hotdogs: { name: '3 hot dogs', kg: .7, cost: 18, ride: 'Light' }, burgers: { name: '3 burgers and fries', kg: 1.6, cost: 44, ride: 'Easy to carry' },
   sushi: { name: 'Sushi for two', kg: .9, cost: 48, ride: 'Handle with care' }, soups: { name: '2 soups', kg: 1.6, cost: 26, ride: 'Spills easily' }, pizza: { name: '1 pizza', kg: 1.2, cost: 22, ride: 'Keep it flat' }, pizzas: { name: '3 pizzas', kg: 3.6, cost: 62, ride: 'Tall and heavy' }
 }
-export const COMPANY = { name: 'Matfart', color: '#f4600c', ink: '#ffffff' }, BANK = { name: 'Sparegris', color: '#c42e62', ink: '#ffffff' }
+export const COMPANY = { name: 'Mat-a-dør', color: '#f4600c', ink: '#ffffff' }, BANK = { name: 'Sparegris', color: '#c42e62', ink: '#ffffff' }
 /** base and perKm: the fixed part; the way to the kitchen counts less (empty). heavy: for the big orders. tip: at most this share of it. pace: metres a second a customer finds normal, stop: seconds for each stop. fall: how much of the food one fall costs */
 export const PAY = { base: 11, perKm: 22, empty: .5, heavy: 6, tip: .45, pace: 8.6, stop: 18, fall: .35 }
 /** the shop: dollars, made up. START is what you have on the first day: enough for one of the two slow ones. All fourteen take a good rider five hours or more (tools/career-test.mjs counts it) */

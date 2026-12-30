@@ -49,7 +49,7 @@ const THINGS = [
 ]
 /** the places on the phone's home screen: three rows of four, all alike. How the apps lie at first, in the career and without; after that wherever you drag them */
 const SPOTS = [...Array(12)].map((_, i) => [62 + i % 4 * 93.67, 540 + (i >> 2) * 110]), LAID = { job: ['work', 'planet', 'market', 'bank', 'songs', 'walls', 'noise', 'guide', 'exit'], free: ['planet', 'career', 'race', 'scores', 'walls', 'noise', 'guide'], ride: ['planet', 'songs', 'walls', 'noise', 'guide', 'exit'] }
-const TUNES = 'Spotifjell'
+const TUNES = 'Musikk'
 /** the music app: a mountain of sound bars with snow on top. t: they move while it plays */
 const peak = (g, x, y, d, t = null) => { const H = [.30, .56, .92, .68, .40], w = d * .13; g.save(); g.translate(x, y + d * .44); for (const [i, h0] of H.entries()) { const h = h0 * d * (t === null ? 1 : .86 + .14 * Math.sin(t * (6 + i) + i * 1.7)), a = (i - 2) * w * 1.45 - w / 2; g.fillStyle = '#5ff0b0'; g.beginPath(); g.roundRect(a, -h, w, h, w * .4); g.fill(); if (h0 > .5) { g.save(); g.clip(); g.fillStyle = '#fff'; g.fillRect(a, -h, w, d * (h0 - .38) * .62); g.restore() } } g.restore() }
 /** whole dollars: prices, and the account where there is little room */

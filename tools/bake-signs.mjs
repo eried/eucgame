@@ -97,7 +97,7 @@ const { url, map, marks } = await page.evaluate(async names => {
   todo.sort((a, b) => b[2] - a[2]).forEach(a => place(...a)); const tall = Math.max(...full.map(r => r[1] + r[3])), out = document.createElement('canvas'); out.width = W; out.height = Math.ceil(tall / 4) * 4; out.getContext('2d').drawImage(c, 0, 0); for (const k in map) { const [x, y, w, h] = map[k]; map[k] = [x / W, 1 - (y + h) / out.height, w / W, h / out.height].map(v => +v.toFixed(5)) } map.shops = shops
   // ---- what is printed on the courier's bag and on the pizza boxes: assets/marks.webp, left the bag's winged fork and word in white, right the lid of a box
   c.width = 1536; c.height = 768; g.clearRect(0, 0, 1536, 768)
-  wingFork(g, 384, 268, 500, '#fff'); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.font = '218px Berlin'; g.fillText('matfart', 384, 702, 740)
+  wingFork(g, 384, 268, 500, '#fff'); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.font = '218px Berlin'; g.fillText('mat-a-dør', 384, 702, 740)
   g.save(); g.beginPath(); g.rect(768, 0, 768, 768); g.clip(); g.translate(768, 0); roof(384, 74, 206, '#d3202b'); g.globalCompositeOperation = 'destination-over'; g.fillStyle = '#efe7d6'; g.fillRect(0, 0, 768, 768); g.globalCompositeOperation = 'source-over'; g.strokeStyle = '#d3202b'; g.lineWidth = 9; g.strokeRect(30, 30, 708, 708); word('Pizza', 384, 384, 216, 'Cooper', '#17130f', { deep: 0, gap: -.03, fat: .012 }); word('Chata', 384, 568, 216, 'Cooper', '#17130f', { deep: 0, gap: -.02, fat: .012 })
   g.fillStyle = '#17130f'; g.font = '30px Bahn'; g.textAlign = 'center'; g.fillText('prosto z pieca', 384, 716); g.restore()
   return { url: out.toDataURL('image/png'), map, marks: c.toDataURL('image/png') }

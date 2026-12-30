@@ -1,4 +1,4 @@
-// Our own three brands: Matfart brings the food (a fork with wings), Hjultema sells the wheels (a wheel in a shopping bag), Sparegris keeps the money (a piggy bank). Drawn, not loaded: the phone, the courier's bag and the box of a new wheel all use these.
+// Our own three brands: Mat-a-dør brings the food (a fork with wings), Hjultema sells the wheels (a wheel in a shopping bag), Sparegris keeps the money (a piggy bank). Drawn, not loaded: the phone, the courier's bag and the box of a new wheel all use these.
 let spare
 /** draws f(q) in one colour on a spare canvas, 100 units round 0,0, and puts it on g. In f, cut(true) makes holes that are really open */
 function stamp(g, x, y, size, color, f) {
