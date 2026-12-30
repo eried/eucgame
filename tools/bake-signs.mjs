@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import sharp from 'sharp'
 const { chromium } = createRequire(import.meta.url)('playwright')
-const FILES = { ArialRound: 'ARLRDBD.TTF', Berlin: 'BRLNSDB.TTF', RockwellX: 'ROCKEB.TTF', GillUltra: 'GILSANUB.TTF', Harlow: 'HARLOWSI.TTF', ScriptMT: 'SCRIPTBL.TTF', TwCen: 'TCCEB.TTF', Eras: 'ERASBD.TTF', Britannic: 'BRITANIC.TTF', Cooper: 'COOPBL.TTF', Forte: 'FORTE.TTF', Bauhaus: 'BAUHS93.TTF', Broadway: 'BROADW.TTF', Magneto: 'MAGNETOB.TTF', Snap: 'SNAP____.TTF', Brush: 'BRUSHSCI.TTF', Bodoni: 'BOD_BLAR.TTF', Impact: 'impact.ttf', SegoeB: 'seguibl.ttf', Bahn: 'bahnschrift.ttf', Georgia: 'georgiab.ttf', Gothic: 'GOTHICB.TTF', Gothic0: 'GOTHIC.TTF', Ink: 'segoescb.ttf', Wide: 'swisse.ttf', WideB: 'swissek.ttf', Corsiva: 'MTCORSVA.TTF', Franklin: 'FRAHV.TTF' }
+const FILES = { ArialRound: 'ARLRDBD.TTF', Berlin: 'BRLNSDB.TTF', RockwellX: 'ROCKEB.TTF', GillUltra: 'GILSANUB.TTF', Harlow: 'HARLOWSI.TTF', ScriptMT: 'SCRIPTBL.TTF', TwCen: 'TCCEB.TTF', Eras: 'ERASBD.TTF', Britannic: 'BRITANIC.TTF', Cooper: 'COOPBL.TTF', Forte: 'FORTE.TTF', Bauhaus: 'BAUHS93.TTF', Broadway: 'BROADW.TTF', Magneto: 'MAGNETOB.TTF', Snap: 'SNAP____.TTF', Brush: 'BRUSHSCI.TTF', Bodoni: 'BOD_BLAR.TTF', Impact: 'impact.ttf', SegoeB: 'seguibl.ttf', Bahn: 'bahnschrift.ttf', Georgia: 'georgiab.ttf', Gothic: 'GOTHICB.TTF', Gothic0: 'GOTHIC.TTF', Ink: 'segoescb.ttf', Wide: 'swisse.ttf', WideB: 'swissek.ttf', Corsiva: 'MTCORSVA.TTF', Franklin: 'FRAHV.TTF', Comic: 'comicbd.ttf', Print: 'segoeprb.ttf', Black: 'ariblk.ttf', Pala: 'palab.ttf', Gabriola: 'Gabriola.ttf' }
 const css = Object.entries(FILES).map(([k, f]) => `@font-face{font-family:${k};src:url(data:font/ttf;base64,${fs.readFileSync('C:/Windows/Fonts/' + f).toString('base64')})}`).join('')
 
 const browser = await chromium.launch({ channel: 'chrome' }), page = await browser.newPage(); page.on('pageerror', e => console.log(e.message))
@@ -28,41 +28,42 @@ const { url, map, marks } = await page.evaluate(async names => {
   const cross = (x, y, r, c) => { g.fillStyle = c; g.fillRect(x - r, y - r / 3, 2 * r, r * 2 / 3); g.fillRect(x - r / 3, y - r, r * 2 / 3, 2 * r) }
   const line = (c, w, f) => { g.strokeStyle = c; g.lineWidth = w; g.lineCap = g.lineJoin = 'round'; g.beginPath(); f(); g.stroke() }
 
-  // ---- shops of no chain: jokes between a few honest Polish ones, each owner had an own sign made
+  // ---- shops of no chain: jokes a Pole gets at once (sayings, school rhymes, what every seller says), each owner had an own sign made.
+  // Letters like ł and ż are only in some of the fonts: GillUltra TwCen Impact SegoeB Bahn Georgia Gothic Ink Corsiva Franklin Comic Print Black Pala Gabriola
   const S = 1016, H = 120, shop = (f) => add('shop' + shops++, S, H, f); let shops = 0
   const dot = (x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill() }, neat = (a, b, f) => shop((w, h) => { board(w, h, a, b); f(w, h) })
-  neat('#f5f8f7', '#dbe5e2', (w, h) => { cross(84, h / 2, 34, '#0c8a49'); word('Placebo', w * .54, h * .49, 92, 'Gothic', '#0c8a49', { side: '#0c8a4940' }) })
-  neat('#5a3418', '#3f2310', (w, h) => { word('Bread Pitt', w * .5, h * .47, 104, 'ScriptMT', '#f7dfab') })
-  neat('#111312', '#060706', (w, h) => { for (const [i, c] of ['#d8201a', '#ffd21a', '#12944a'].entries()) { g.fillStyle = c; g.fillRect(0, h - 27 + i * 9, w, 9) } word('KEBAB MARLEY', w * .5, h * .42, 82, 'GillUltra', '#ffd91a', { deep: .06, most: w - 70 }) })
-  shop((w, h) => { board(w, h, '#f3f0e8', '#ded9cc'); word('Kwiaciarnia', w * .54, h * .46, 104, 'Brush', '#b0266a', { side: '#b0266a55' }); for (const [x, y, r, c] of [[88, 60, 13, '#d9407f'], [150, 44, 10, '#ef9a2a'], [130, 84, 11, '#8d4bb3']]) { g.fillStyle = c; for (let i = 0; i < 6; i++) { g.beginPath(); g.arc(x + Math.cos(i * 1.047) * r * 1.2, y + Math.sin(i * 1.047) * r * 1.2, r * .8, 0, 7); g.fill() } g.fillStyle = '#fff3b0'; g.beginPath(); g.arc(x, y, r * .7, 0, 7); g.fill() } })
-  neat('#17181b', '#0b0c0e', (w, h) => { neon('Hairforce One', w * .5, h * .5, 98, 'Harlow', '#ff4fa3', w - 90) })
-  shop((w, h) => { board(w, h, '#1c3a34', '#122822'); word('KSIĘGARNIA', w * .5, h / 2, 74, 'Georgia', '#ead9a8', { gap: .1, most: w - 90, deep: .03 }); line('#ead9a8', 3, () => { g.rect(16, 16, w - 32, h - 32) }) })
-  neat('#fdfdfb', '#e6e6e2', (w, h) => { word('H&Meh', w * .5, h * .47, 112, 'Brush', '#7a7f86', { side: '#0002', slant: .06 }) })
-  neat('#17191d', '#0a0b0d', (w, h) => { word('NYKE', w * .5, h * .5, 100, 'Impact', '#fff', { slant: .22, deep: .03, gap: .05 }) })
-  neat('#efe8d4', '#d9cfb4', (w, h) => { word('Pierogi Rodeo', w * .5, h * .49, 92, 'RockwellX', '#1f4f86', { side: '#1f4f8655', most: w - 80 }) })
-  neat('#0f5b3a', '#083d26', (w, h) => { word('The Tipsy Moose', w * .5, h * .46, 92, 'Bodoni', '#f1d9a6', { most: w - 70, deep: .03 }) })
-  neat('#23282d', '#15181b', (w, h) => { word('SCREW IT', w * .56, h / 2, 94, 'Eras', '#ffb400', { gap: .04, slant: .10 }); dot(112, 60, 40, '#ffb400'); g.save(); g.translate(112, 60); g.rotate(.5); g.fillStyle = '#1b1f23'; g.fillRect(-27, -6, 54, 12); g.fillRect(-6, -27, 12, 54); g.restore() })
-  neat('#ffd0de', '#f3a3bf', (w, h) => { word('Botched', w * .5, h * .47, 100, 'Bauhaus', '#c23a6b', { side: '#fff9' }) })
-  neat('#0e1b2c', '#091220', (w, h) => { word('BALD STATEMENT', w * .54, h / 2, 80, 'Broadway', '#e9d9b0', { most: w - 170 }); g.save(); g.beginPath(); g.roundRect(48, 14, 34, h - 28, 9); g.clip(); g.fillStyle = '#fff'; g.fillRect(48, 0, 34, h); for (let i = -2; i < 9; i++) { g.fillStyle = i % 2 ? '#c8202a' : '#1d57a6'; g.beginPath(); g.moveTo(48, i * 20 + 14); g.lineTo(82, i * 20 - 6); g.lineTo(82, i * 20 + 3); g.lineTo(48, i * 20 + 23); g.fill() } g.restore() })
-  shop((w, h) => { board(w, h, '#ffdf1b', '#f5c400'); word('KANTOR', w * .34, h / 2, 86, 'Franklin', '#151515', { side: '#0004' }); g.fillStyle = '#101214'; g.fillRect(w * .62, 14, w * .35, h - 28); word('EUR', w * .69, h / 2, 40, 'Bahn', '#fff', { deep: 0 }); seven('4.27', w * .855, h / 2, 62, '#ff4a26', '#ffffff10') })
-  neat('#b9264f', '#8d163a', (w, h) => { word('Glutenberg', w * .5, h * .46, 100, 'Corsiva', '#ffe9ee', { gap: .03 }) })
-  neat('#e8ecef', '#cfd6db', (w, h) => { word('CRACKED', w * .5, h / 2, 92, 'Bahn', '#d0451b', { side: '#0004', gap: .08 }); line('#dce1e5', 5, () => { g.moveTo(w * .47, 0); g.lineTo(w * .49, 40); g.lineTo(w * .465, 62); g.lineTo(w * .50, 90); g.lineTo(w * .485, h); g.moveTo(w * .49, 40); g.lineTo(w * .56, 22); g.moveTo(w * .50, 90); g.lineTo(w * .43, 106) }) })
-  neat('#101114', '#08090a', (w, h) => { neon('Hangover Clinic', w * .5, h * .5, 86, 'Ink', '#35d4ff', w - 90) })
-  neat('#f7b719', '#e59a06', (w, h) => { word('PAWN STAR', w * .5, h / 2, 94, 'RockwellX', '#1b1b1b', { side: '#fff5', most: w - 90 }) })
-  shop((w, h) => { board(w, h, '#173c7a', '#0f2a58'); word('Zegarmistrz', w * .55, h * .48, 84, 'Georgia', '#f4e9c8', { deep: .03, most: w - 220 }); line('#f4e9c8', 7, () => { g.arc(92, 60, 40, 0, 7); g.moveTo(92, 34); g.lineTo(92, 60); g.lineTo(112, 70) }) })
-  neat('#123c8c', '#0b2a66', (w, h) => { word('BANKRUPT', w * .5, h / 2, 90, 'WideB', '#fff', { deep: .03, most: w - 90 }) })
-  neat('#0f9aa8', '#0a7783', (w, h) => { word('Air B&Bye', w * .5, h * .49, 94, 'ArialRound', '#fff', { slant: .14 }) })
-  neat('#43301c', '#2e2011', (w, h) => { word('Rest in Peace Hotel', w * .5, h * .46, 84, 'Georgia', '#e0bd72', { most: w - 80, deep: .03 }) })
-  neat('#3f8f2f', '#2c6d20', (w, h) => { word('Planet Fatness', w * .5, h * .47, 92, 'Berlin', '#fff7c9', { most: w - 90 }) })
-  neat('#1a1a1c', '#0c0c0e', (w, h) => { word('FLEX OFFENDER', w * .5, h / 2, 92, 'Impact', '#e8e21a', { gap: .05, most: w - 80 }) })
-  neat('#c8321f', '#94200f', (w, h) => { word('Crust Issues', w * .5, h * .48, 100, 'Forte', '#ffe7b0') })
-  neat('#1660b8', '#0e4688', (w, h) => { word('DOMINOH\'S', w * .56, h / 2, 92, 'Franklin', '#fff', { gap: .02 }); g.save(); g.translate(118, 60); g.rotate(.5); g.fillStyle = '#e4262c'; g.beginPath(); g.roundRect(-46, -25, 92, 50, 8); g.fill(); g.restore(); for (const [x, y] of [[98, 49], [138, 71], [130, 54]]) dot(x, y, 7, '#fff') })
-  neat('#7a1fa0', '#561273', (w, h) => { word('Spit Happens', w * .5, h * .46, 92, 'Snap', '#ffdd4a', { most: w - 80, deep: .06 }) })
-  neat('#f2efe6', '#e2ddcf', (w, h) => { word('Sofa So Good', w * .5, h * .49, 86, 'TwCen', '#1c1c1c', { side: '#0003', gap: .10, most: w - 90 }) })
-  neat('#ff9a3c', '#ef6f1a', (w, h) => { dot(104, 62, 34, '#fff2b8'); word('Tan Lines', w * .55, h * .47, 100, 'Magneto', '#fff', { side: '#8a3205' }) })
-  neat('#22252a', '#131518', (w, h) => { neon('Beer Pressure', w * .5, h * .5, 96, 'Harlow', '#ffb52e', w - 90) })
-  neat('#2a1552', '#170a33', (w, h) => { word('Abra Kebabra', w * .5, h * .46, 96, 'Forte', '#ffd84d', { most: w - 80 }); for (const [x, y] of [[70, 34], [110, 84], [w - 60, 40], [w - 96, 88]]) dot(x, y, 5, '#fff') })
-  neat('#f6e3c0', '#e6cc9c', (w, h) => { word('Loaf Actually', w * .5, h * .47, 96, 'Cooper', '#7a3d12', { side: '#7a3d1244' }) })
+  neat('#f5f8f7', '#dbe5e2', (w, h) => { cross(74, h / 2, 34, '#0c8a49'); word('Apteka Placebo', w * .54, h * .49, 86, 'Gothic', '#0c8a49', { side: '#0c8a4940', most: w - 190 }) })
+  neat('#5a3418', '#3f2310', (w, h) => { word('Bułka z Masłem', w * .5, h * .46, 100, 'Corsiva', '#f7dfab', { most: w - 80 }) })
+  neat('#111312', '#060706', (w, h) => { for (const [i, c] of ['#d8201a', '#f4f0e6'].entries()) { g.fillStyle = c; g.fillRect(0, h - 22 + i * 11, w, 11) } word('KEBAB SOS MIESZANY', w * .5, h * .43, 78, 'GillUltra', '#ffd91a', { deep: .06, most: w - 70 }) })
+  shop((w, h) => { board(w, h, '#f3f0e8', '#ded9cc'); word('Kwiaty na Przeprosiny', w * .57, h * .46, 88, 'Brush', '#b0266a', { side: '#b0266a55', most: w - 220 }); for (const [x, y, r, c] of [[72, 60, 13, '#d9407f'], [134, 44, 10, '#ef9a2a'], [114, 84, 11, '#8d4bb3']]) { g.fillStyle = c; for (let i = 0; i < 6; i++) { g.beginPath(); g.arc(x + Math.cos(i * 1.047) * r * 1.2, y + Math.sin(i * 1.047) * r * 1.2, r * .8, 0, 7); g.fill() } g.fillStyle = '#fff3b0'; g.beginPath(); g.arc(x, y, r * .7, 0, 7); g.fill() } })
+  neat('#17181b', '#0b0c0e', (w, h) => { neon('Włos się Jeży', w * .5, h * .5, 84, 'Print', '#ff4fa3', w - 90) })
+  shop((w, h) => { board(w, h, '#1c3a34', '#122822'); word('Zakuć, Zdać, Zapomnieć', w * .5, h * .48, 74, 'Georgia', '#ead9a8', { most: w - 80, deep: .03 }); line('#ead9a8', 3, () => { g.rect(14, 14, w - 28, h - 28) }) })
+  neat('#fdfdfb', '#e6e6e2', (w, h) => { word('nie mam się w co ubrać', w * .5, h * .46, 84, 'Gabriola', '#33363b', { side: '#0002', most: w - 80, fat: .012 }) })
+  neat('#17191d', '#0a0b0d', (w, h) => { word('SZEWC BEZ BUTÓW', w * .5, h * .5, 92, 'Impact', '#fff', { slant: .16, deep: .03, gap: .04, most: w - 80 }) })
+  neat('#efe8d4', '#d9cfb4', (w, h) => { word('Święty Jacku z Pierogami!', w * .5, h * .47, 78, 'Pala', '#1f4f86', { side: '#1f4f8655', most: w - 60 }) })
+  neat('#0f5b3a', '#083d26', (w, h) => { word('Pub Tylko po Jednym', w * .5, h * .46, 86, 'Bodoni', '#f1d9a6', { most: w - 70, deep: .03 }) })
+  neat('#23282d', '#15181b', (w, h) => { word('SZWAGIER ZROBI', w * .56, h / 2, 82, 'Eras', '#ffb400', { gap: .02, slant: .10, most: w - 210 }); dot(92, 60, 40, '#ffb400'); g.save(); g.translate(92, 60); g.rotate(.5); g.fillStyle = '#1b1f23'; g.fillRect(-27, -6, 54, 12); g.fillRect(-6, -27, 12, 54); g.restore() })
+  neat('#ffd0de', '#f3a3bf', (w, h) => { word('I Tak Nie Zauważy', w * .5, h * .47, 80, 'Comic', '#c23a6b', { side: '#fff9', most: w - 80 }) })
+  neat('#0e1b2c', '#091220', (w, h) => { word('Goli i Weseli', w * .55, h * .49, 92, 'Broadway', '#e9d9b0', { most: w - 170 }); g.save(); g.beginPath(); g.roundRect(48, 14, 34, h - 28, 9); g.clip(); g.fillStyle = '#fff'; g.fillRect(48, 0, 34, h); for (let i = -2; i < 9; i++) { g.fillStyle = i % 2 ? '#c8202a' : '#1d57a6'; g.beginPath(); g.moveTo(48, i * 20 + 14); g.lineTo(82, i * 20 - 6); g.lineTo(82, i * 20 + 3); g.lineTo(48, i * 20 + 23); g.fill() } g.restore() })
+  shop((w, h) => { board(w, h, '#ffdf1b', '#f5c400'); word('KANTOR BYŁO TANIEJ', w * .31, h / 2, 66, 'Franklin', '#151515', { side: '#0004', most: w * .56 }); g.fillStyle = '#101214'; g.fillRect(w * .62, 14, w * .35, h - 28); word('EUR', w * .69, h / 2, 40, 'Bahn', '#fff', { deep: 0 }); seven('4.27', w * .855, h / 2, 62, '#ff4a26', '#ffffff10') })
+  neat('#b9264f', '#8d163a', (w, h) => { word('Bez Glutenu, Bez Sensu', w * .5, h * .46, 92, 'Corsiva', '#ffe9ee', { gap: .02, most: w - 70 }) })
+  neat('#e8ecef', '#cfd6db', (w, h) => { word('SAMO SPADŁO', w * .5, h / 2, 90, 'Bahn', '#d0451b', { side: '#0004', gap: .06, most: w - 110 }); line('#dce1e5', 5, () => { g.moveTo(w * .47, 0); g.lineTo(w * .49, 40); g.lineTo(w * .465, 62); g.lineTo(w * .50, 90); g.lineTo(w * .485, h); g.moveTo(w * .49, 40); g.lineTo(w * .56, 22); g.moveTo(w * .50, 90); g.lineTo(w * .43, 106) }) })
+  neat('#101114', '#08090a', (w, h) => { neon('Klin Klinem', w * .5, h * .5, 92, 'Ink', '#35d4ff', w - 90) })
+  neat('#f7b719', '#e59a06', (w, h) => { word('LOMBARD Byle do Pierwszego', w * .5, h * .49, 80, 'TwCen', '#1b1b1b', { side: '#fff5', most: w - 70 }) })
+  shop((w, h) => { board(w, h, '#173c7a', '#0f2a58'); word('Szczęśliwi Czasu Nie Liczą', w * .56, h * .47, 70, 'Georgia', '#f4e9c8', { deep: .03, most: w - 190 }); line('#f4e9c8', 7, () => { g.arc(76, 60, 40, 0, 7); g.moveTo(76, 34); g.lineTo(76, 60); g.lineTo(96, 70) }) })
+  neat('#123c8c', '#0b2a66', (w, h) => { word('RATY ZERO ZŁUDZEŃ', w * .5, h / 2, 78, 'Black', '#fff', { deep: .03, most: w - 80 }) })
+  neat('#0f9aa8', '#0a7783', (w, h) => { word('Wszędzie Dobrze', w * .5, h * .49, 86, 'SegoeB', '#fff', { slant: .14, most: w - 90 }) })
+  neat('#43301c', '#2e2011', (w, h) => { word('Hotel Święty Spokój', w * .5, h * .45, 84, 'Georgia', '#e0bd72', { most: w - 80, deep: .03 }) })
+  neat('#3f8f2f', '#2c6d20', (w, h) => { word('Od Poniedziałku', w * .5, h * .48, 90, 'GillUltra', '#fff7c9', { most: w - 90 }) })
+  neat('#1a1a1c', '#0c0c0e', (w, h) => { word('WIECZNIE NA MASIE', w * .5, h / 2, 92, 'Impact', '#e8e21a', { gap: .05, most: w - 80 }) })
+  neat('#c8321f', '#94200f', (w, h) => { word('Pizzeria Bez Ananasa', w * .5, h * .47, 92, 'Forte', '#ffe7b0', { most: w - 80 }) })
+  neat('#1660b8', '#0e4688', (w, h) => { word('Czosnkowy Gratis', w * .57, h * .48, 84, 'Berlin', '#fff', { gap: .02, most: w - 210 }); g.save(); g.translate(98, 62); g.rotate(-.35); g.fillStyle = '#d98a35'; g.beginPath(); g.moveTo(-46, -34); g.quadraticCurveTo(0, -56, 46, -34); g.lineTo(42, -20); g.lineTo(-42, -20); g.fill(); g.fillStyle = '#ffd257'; g.beginPath(); g.moveTo(-42, -22); g.lineTo(42, -22); g.lineTo(0, 48); g.fill(); g.restore(); for (const [x, y] of [[88, 52], [116, 50], [108, 76]]) dot(x, y, 8, '#c8321f') })
+  neat('#7a1fa0', '#561273', (w, h) => { word('Kebab Jakoś się Kręci', w * .5, h * .47, 78, 'Comic', '#ffdd4a', { most: w - 80, deep: .06 }) })
+  neat('#f2efe6', '#e2ddcf', (w, h) => { word('Stół z Powyłamywanymi Nogami', w * .5, h * .49, 80, 'TwCen', '#1c1c1c', { side: '#0003', gap: .03, most: w - 60 }) })
+  neat('#ff9a3c', '#ef6f1a', (w, h) => { dot(84, 62, 34, '#fff2b8'); word('Solarium Na Skwarkę', w * .56, h * .47, 80, 'Print', '#fff', { side: '#8a3205', most: w - 190 }) })
+  neat('#22252a', '#131518', (w, h) => { neon('Piwo Samo się Nie Wypije', w * .5, h * .5, 80, 'Ink', '#ffb52e', w - 80) })
+  neat('#2a1552', '#170a33', (w, h) => { word('Ostry czy Łagodny?', w * .5, h * .46, 84, 'GillUltra', '#ffd84d', { most: w - 180 }); for (const [x, y] of [[40, 34], [66, 84], [w - 44, 40], [w - 70, 88]]) dot(x, y, 5, '#fff') })
+  neat('#f6e3c0', '#e6cc9c', (w, h) => { word('Kto Rano Wstaje', w * .5, h * .47, 92, 'Cooper', '#7a3d12', { side: '#7a3d1244', most: w - 80 }) })
 
   // ---- places everybody knows, in plain letters that come close; no logo files
   const zab = (x, y, s) => { word('zabka', x, y, s, 'ArialRound', '#fff', { side: '#0003', deep: .03, fat: .03 }); g.font = `${s}px ArialRound`; const w = g.measureText('zabka').width; g.fillStyle = '#fff'; g.beginPath(); g.arc(x - w / 2 + g.measureText('z').width * .5, y - s * .38, s * .085, 0, 7); g.fill() }
@@ -83,11 +84,11 @@ const { url, map, marks } = await page.evaluate(async names => {
   /** the roof of a cabin in one flat shape, h high from y down and 2.5 h wide: a steep gable that swings out into wide eaves, and a chimney */
   const roof = (x, y, h, c) => { g.save(); g.translate(x, y); g.scale(h / 100, h / 100); g.fillStyle = c; g.beginPath(); g.moveTo(-125, 100); g.lineTo(-125, 86); g.bezierCurveTo(-94, 84, -76, 72, -62, 56); g.lineTo(-9, 3); g.quadraticCurveTo(0, -5, 9, 3); g.lineTo(62, 56); g.bezierCurveTo(76, 72, 94, 84, 125, 86); g.lineTo(125, 100); g.closePath(); g.fill(); g.fillRect(33, -4, 23, 54); g.restore() }
   // ---- where the couriers pick up: over the door (long) and across the pavement (short)
-  const eat = (name, f) => { add(name, 1016, 126, f); add(name + '2', 256, 136, (w, h) => { f(w, h, true) }) }
+  const eat = (name, f) => { add(name, 1016, 126, f); add(name + '2', 256, 136, (w, h) => { f(w, h, true) }) }, two = (a, b, w, h, font, c, o) => { word(a, w / 2, h * .29, 46, font, c, { most: w - 24, ...o }); word(b, w / 2, h * .70, 46, font, c, { most: w - 24, ...o }) }
   eat('Pasibus', (w, h, s) => { board(w, h, '#1b1c1f', '#101113'); word('PASIBUS', w / 2, h / 2, s ? 56 : 100, 'RockwellX', '#ffd200', { most: w - 30, deep: .06 }) })
-  eat('Pizza Hytta', (w, h, s) => { board(w, h, '#fbf6ea', '#ece3cf'); const R = '#d3202b'; if (s) { roof(w / 2, 13, 52, R); word('Pizza Hytta', w / 2, h * .74, 46, 'Cooper', '#17130f', { deep: 0, most: w - 24, fat: .012 }) } else { roof(w * .17, h * .15, h * .68, R); word('Pizza Hytta', w * .61, h * .48, 102, 'Cooper', '#17130f', { deep: 0, gap: -.02, fat: .012 }) } })
-  eat('Miso Hungry', (w, h, s) => { board(w, h, '#16171a', '#0b0c0d'); const bowl = (x, y, r) => { g.fillStyle = '#d3202b'; g.beginPath(); g.arc(x, y, r, 0, Math.PI); g.fill(); g.fillRect(x - r * .4, y + r * .9, r * .8, r * .2); line('#f4f2ec', r * .13, () => { g.moveTo(x - r * .1, y - r * .16); g.lineTo(x + r * .95, y - r * 1.02); g.moveTo(x + r * .25, y - r * .16); g.lineTo(x + r * 1.2, y - r * .8) }) }; if (s) { bowl(w / 2 - 6, h * .30, 30); word('Miso Hungry', w / 2, h * .74, 46, 'TwCen', '#f4f2ec', { most: w - 24 }) } else { bowl(w * .13, h * .54, 46); word('Miso Hungry', w * .59, h * .49, 98, 'TwCen', '#f4f2ec', { gap: .06, most: w * .72 }) } })
-  eat('Bar Bambi-No', (w, h, s) => { board(w, h, '#e9e1cb', '#d3c8ab'); word('Bar Bambi-No', w / 2, h * .47, s ? 58 : 100, 'Cooper', '#c2281f', { side: '#7a120c66', most: w - 30 }) })
+  eat('Pizza Chata', (w, h, s) => { board(w, h, '#fbf6ea', '#ece3cf'); const R = '#d3202b'; if (s) { roof(w / 2, 13, 52, R); word('Pizza Chata', w / 2, h * .74, 46, 'Cooper', '#17130f', { deep: 0, most: w - 24, fat: .012 }) } else { roof(w * .17, h * .15, h * .68, R); word('Pizza Chata', w * .61, h * .48, 102, 'Cooper', '#17130f', { deep: 0, gap: -.02, fat: .012 }) } })
+  eat('Ryba po Japońsku', (w, h, s) => { board(w, h, '#16171a', '#0b0c0d'); const bowl = (x, y, r) => { g.fillStyle = '#d3202b'; g.beginPath(); g.arc(x, y, r, 0, Math.PI); g.fill(); g.fillRect(x - r * .4, y + r * .9, r * .8, r * .2); line('#f4f2ec', r * .13, () => { g.moveTo(x - r * .1, y - r * .16); g.lineTo(x + r * .95, y - r * 1.02); g.moveTo(x + r * .25, y - r * .16); g.lineTo(x + r * 1.2, y - r * .8) }) }; if (s) { two('Ryba po', 'Japońsku', w, h, 'TwCen', '#f4f2ec') } else { bowl(w * .13, h * .54, 46); word('Ryba po Japońsku', w * .59, h * .49, 98, 'TwCen', '#f4f2ec', { gap: .06, most: w * .72 }) } })
+  eat('Zostaw Ziemniaki', (w, h, s) => { board(w, h, '#e9e1cb', '#d3c8ab'); if (s) two('Zostaw', 'Ziemniaki', w, h, 'Cooper', '#c2281f', { side: '#7a120c66' }); else word('Bar Mleczny Zostaw Ziemniaki', w / 2, h * .47, 84, 'Cooper', '#c2281f', { side: '#7a120c66', most: w - 50 }) })
 
   // ---- the town itself
   add('town', 1016, 332, (w, h) => { board(w, h, '#0b7a41', '#0a6b39', false); g.strokeStyle = '#f4f4ee'; g.lineWidth = 12; g.beginPath(); g.roundRect(14, 14, w - 28, h - 28, 26); g.stroke(); word('Warszawa', w / 2, h / 2, 170, 'Bahn', '#f4f4ee', { deep: 0 }) })
@@ -97,8 +98,8 @@ const { url, map, marks } = await page.evaluate(async names => {
   // ---- what is printed on the courier's bag and on the pizza boxes: assets/marks.webp, left the bag's winged fork and word in white, right the lid of a box
   c.width = 1536; c.height = 768; g.clearRect(0, 0, 1536, 768)
   wingFork(g, 384, 268, 500, '#fff'); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.font = '218px Berlin'; g.fillText('matfart', 384, 702, 740)
-  g.save(); g.beginPath(); g.rect(768, 0, 768, 768); g.clip(); g.translate(768, 0); roof(384, 74, 206, '#d3202b'); g.globalCompositeOperation = 'destination-over'; g.fillStyle = '#efe7d6'; g.fillRect(0, 0, 768, 768); g.globalCompositeOperation = 'source-over'; g.strokeStyle = '#d3202b'; g.lineWidth = 9; g.strokeRect(30, 30, 708, 708); word('Pizza', 384, 384, 216, 'Cooper', '#17130f', { deep: 0, gap: -.03, fat: .012 }); word('Hytta', 384, 568, 216, 'Cooper', '#17130f', { deep: 0, gap: -.02, fat: .012 })
-  g.fillStyle = '#17130f'; g.font = '30px Bahn'; g.textAlign = 'center'; g.fillText('hot from the oven', 384, 716); g.restore()
+  g.save(); g.beginPath(); g.rect(768, 0, 768, 768); g.clip(); g.translate(768, 0); roof(384, 74, 206, '#d3202b'); g.globalCompositeOperation = 'destination-over'; g.fillStyle = '#efe7d6'; g.fillRect(0, 0, 768, 768); g.globalCompositeOperation = 'source-over'; g.strokeStyle = '#d3202b'; g.lineWidth = 9; g.strokeRect(30, 30, 708, 708); word('Pizza', 384, 384, 216, 'Cooper', '#17130f', { deep: 0, gap: -.03, fat: .012 }); word('Chata', 384, 568, 216, 'Cooper', '#17130f', { deep: 0, gap: -.02, fat: .012 })
+  g.fillStyle = '#17130f'; g.font = '30px Bahn'; g.textAlign = 'center'; g.fillText('prosto z pieca', 384, 716); g.restore()
   return { url: out.toDataURL('image/png'), map, marks: c.toDataURL('image/png') }
 }, Object.keys(FILES))
 await browser.close(); const png = sharp(Buffer.from(url.split(',')[1], 'base64')).removeAlpha(), m = await png.metadata()

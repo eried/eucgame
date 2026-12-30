@@ -6,9 +6,9 @@ import { BENDS } from './roadside.js'
 /** the places that cook. food: what they send out, see FOOD in career.js. */
 const KITCHENS = [
   { name: 'Pasibus', food: ['burger', 'burgers'] },
-  { name: 'Pizza Hytta', food: ['pizza', 'pizzas'] },
-  { name: 'Miso Hungry', food: ['sushi'] },
-  { name: 'Bar Bambi-No', food: ['soups'] }
+  { name: 'Pizza Chata', food: ['pizza', 'pizzas'] },
+  { name: 'Ryba po Japońsku', food: ['sushi'] },
+  { name: 'Zostaw Ziemniaki', food: ['soups'] }
 ], ZABKA = { name: 'Żabka', food: ['hotdogs'] }, CAFE = { name: 'Orlen Stop Cafe', food: ['hotdogs', 'coffee'] }
 /** one name a street, from corner to corner */
 const STREETS = ['Marszałkowska', 'Hoża', 'Krucza', 'Wilcza', 'Puławska', 'Żurawia', 'Mokotowska', 'Nowogrodzka', 'Piękna', 'Chmielna', 'Solec', 'Dobra', 'Tamka', 'Złota', 'Browarna', 'Wspólna', 'Koszykowa', 'Polna', 'Lwowska', 'Bracka', 'Górskiego', 'Foksal']

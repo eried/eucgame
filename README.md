@@ -41,7 +41,7 @@ Cars: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) models from Sket
 
 Changed for the game: new paint, rust, glass and drivers, badges and plates left out, fewer triangles, packed by `tools/bake-cars.mjs`. The makers of the models and the car brands have no part in this game.
 
-The shops, parcel lockers and petrol stations on the Warsaw track only show what such a street looks like: the signs are drawn here after the real ones, no logo files are used. Żabka, Biedronka, InPost, ORLEN and Pasibus belong to their owners, who have no part in this game. Matfart, Hjultema, Pizza Hytta and all other shop names are made up; some are jokes about real brands, which have no part in this game either. What an order pays and how the courier's job works is made up.
+The shops, parcel lockers and petrol stations on the Warsaw track only show what such a street looks like: the signs are drawn here after the real ones, no logo files are used. Żabka, Biedronka, InPost, ORLEN and Pasibus belong to their owners, who have no part in this game. Matfart, Hjultema, Pizza Chata and all other shop names are made up; some are jokes about real brands, which have no part in this game either. What an order pays and how the courier's job works is made up.
 
 Tromsø: streets and houses © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [ODbL](https://opendatacommons.org/licenses/odbl/); heights © [Kartverket](https://www.kartverket.no), CC BY 4.0. The file the game loads, public/assets/town/tromso.bin, is made from both and is under the ODbL too.
 
