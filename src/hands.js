@@ -2,7 +2,7 @@
 // Everything is worked out for a left hand (see hand.js: wrist at 0, fingers -y, thumb -z, palm +x). The right hand is the same one in the mirror, so its places are given with x turned round.
 import * as THREE from 'three/webgpu'
 import { MID } from './hand.js'
-import { lerp } from './util.js'
+import { lerp, steady } from './util.js'
 const V = (x, y, z) => new THREE.Vector3(x, y, z), four = (a, ...d) => [0, 1, 2, 3].flatMap(i => a.map((x, k) => x + (d[i]?.[k] || 0)))
 // per finger, index to little one: bend at the knuckle, middle, end, spread | thumb: across the palm, away, roll, two bends
 export const BEND = {
@@ -26,7 +26,7 @@ export class Hands {
   /** made: geometry, joints and rig from phone.js */
   constructor({ geo, h, rig }, mat) {
     this.root = new THREE.Group(); this.h = h; this.rig = rig; this.id = new THREE.Matrix4()
-    this.pair = [1, -1].map(side => { const m = new THREE.SkinnedMesh(geo, mat), b = h.bones.map(() => { const o = new THREE.Bone(); o.matrixAutoUpdate = false; m.add(o); return o }); m.bind(new THREE.Skeleton(b, b.map(() => new THREE.Matrix4())), new THREE.Matrix4()); m.scale.x = side; m.frustumCulled = false; m.castShadow = m.receiveShadow = true; this.root.add(m); return { m, b, side } })
+    this.pair = [1, -1].map(side => { const m = new THREE.SkinnedMesh(geo, mat), b = h.bones.map(() => { const o = new THREE.Bone(); o.matrixAutoUpdate = false; m.add(o); return o }); steady(m, new THREE.Skeleton(b, b.map(() => new THREE.Matrix4()))); m.scale.x = side; m.frustumCulled = false; m.castShadow = m.receiveShadow = true; this.root.add(m); return { m, b, side } })
   }
   /** i: 0 left, 1 right. elbow: where the forearm comes from. t keeps the fingers a little alive */
   set(i, a, elbow, t = 0) {

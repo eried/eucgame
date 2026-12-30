@@ -28,6 +28,7 @@ import { Meter, bench } from './meter.js'
 import { Tour } from './tour.js'
 import { PARKED } from './city.js'
 import { taken } from './setting.js'
+import { WALLS } from './walls.js'
 import { FAR, homeward, stranded, rested, offers, moved, settle, after, paidOut, cancelled, fresh, known, buy, sell, improve, tuned, paceOf, usd, COMPANY, BANK } from './career.js'
 import { wingFork, piggy } from './logos.js'
 import { makeBag, swingBag, Ring, BAGBOX } from './courier.js'
@@ -53,7 +54,7 @@ let units = Q.get('units') || saved('units') || (/^en-(US|GB|LR|MM)/.test(naviga
 // ------------------------------------------------------------------ scene
 /** a browser whose WebGPU could not draw the game (iPhones) gets WebGL from then on; another browser version or another build of the game tries again */
 const ENGINE = THREE.REVISION + ' ' + import.meta.url.split('/').pop() + ' ' + navigator.userAgent, NOGPU = saved('nogpu')
-const canvas = $('c'), renderer = new THREE.WebGPURenderer({ canvas, antialias: false, depth: false, powerPreference: 'high-performance', forceWebGL: Q.has('webgl') || NOGPU?.on === ENGINE })
+const canvas = $('c'), exact = r => { if (R.TOWN) r.highPrecision = true; return r }, renderer = exact(new THREE.WebGPURenderer({ canvas, antialias: false, depth: false, powerPreference: 'high-performance', forceWebGL: Q.has('webgl') || NOGPU?.on === ENGINE }))
 const HOST = TRACKS.find(t => t.id === R.TRACK).rival, TRY = Object.hasOwn(RIVALS, Q.get('rival') || '') && Q.get('rival') !== HOST, RIVAL = TRY ? Q.get('rival') : HOST, HE = RIVALS[RIVAL], HIM = HE.short || HE.name                        // who you race: the track's own rival. ?rival= is only to look at another one, nothing is recorded then
 if (Q.get('webgl') === 'auto' && NOGPU?.on === ENGINE) { const u = new URL(location.href); u.searchParams.delete('webgl'); history.replaceState(history.state, '', u) }   // remembered, so the address stays clean
 let leaving = false, shown = false                                             // shown: the first picture is there
@@ -219,7 +220,7 @@ function athome(dt) {
 const skip = () => { const d = S.den; if (!d || d.at === 'shop') return false; if (d.at === 'look' && d.t > .3) den('shop'); if (d.at === 'wow' ? d.t > 1.2 : d.at === 'charge' && d.t > .5) d.out ??= d.t; return true }
 /** the orders on the phone, where the last one ended */
 /** into the career. anew: from nothing, so it opens at home without a wheel. Until there is a wheel every start is a new one. A page that was loaded for another wheel loads again, with the shop's wheels ready */
-function career(anew) { S.career = true; const had = courier().wheel; if (anew && had) keep({ career: fresh() }); R.TRACK !== JOBS || (anew && had) ? travel(JOBS) : had ? jobs() : dim(jobs) }
+function career(anew) { S.career = true; const had = courier().wheel; if (anew && had) keep({ career: fresh() }); if (anew) { const w = WALLS.filter(w => w.id !== app.paper); app.paper = w[Math.random() * w.length | 0].id; keep({ wall: app.paper }) } R.TRACK !== JOBS || (anew && had) ? travel(JOBS) : had ? jobs() : dim(jobs) }
 function jobs(screen = 'orders') { const c = courier(), w = c.wheel; if (!w) return goHome(); setWheel(w, mine(w)); const s = c.reg ? screen : 'register'; if (c.at === c.home?.s) return goHome(s); toMenu(s) }
 /** home, to buy a wheel. The first time you see the room before the phone */
 function goHome(screen = 'desk') { if (!athomeNow()) return app.go('away'); toMenu(screen); { const c = courier(); if (c.home && c.at !== c.home.s) keep({ career: { ...c, at: c.home.s } }) } sound.start(); sound.mute(S.mute); sound.still(); den(courier().wheel ? 'shop' : 'look') }

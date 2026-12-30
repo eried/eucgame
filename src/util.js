@@ -17,3 +17,9 @@ export function noise(x, y) { // value noise, 0..1, C2
 }
 export function fbm(x, y, o = 4) { let s = 0, a = .5, n = 0; for (let i = 0; i < o; i++) { s += a * noise(x, y); n += a; a *= .5; const t = x * 1.62 + y * 1.18 + 17.3; y = y * 1.62 - x * 1.18 + 9.1; x = t } return s / n }
 export function ridge(x, y, o = 5) { let s = 0, a = .5, n = 0, w = 1; for (let i = 0; i < o; i++) { const r = 1 - Math.abs(noise(x, y) * 2 - 1); s += a * r * r * w; n += a; w = clamp(r * 1.3); a *= .5; const t = x * 1.62 + y * 1.18 + 5.7; y = y * 1.62 - x * 1.18 + 3.3; x = t } return s / n }
+
+/** joins a skinned mesh to its bones with the bones measured from the mesh, not from the middle of the world: kilometres out, 32 bits are a quarter of a millimetre, and a hand near the eye shakes */
+export function steady(mesh, sk) {
+  const one = mesh.matrixWorld.clone().identity(), inv = one.clone(), m = one.clone(); mesh.bindMode = 'detached'; mesh.bind(sk, one)
+  if (sk.from) return; sk.from = mesh; sk.update = function () { inv.copy(this.from.matrixWorld).invert(); for (let i = 0; i < this.bones.length; i++) m.multiplyMatrices(inv, this.bones[i].matrixWorld).multiply(this.boneInverses[i]).toArray(this.boneMatrices, i * 16); if (this.boneTexture) this.boneTexture.needsUpdate = true }
+}
