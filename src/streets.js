@@ -11,7 +11,7 @@ const FILE = 'assets/town/tromso.bin', raw = await (async () => {
   if (globalThis.process?.versions?.node) { const fs = 'node:fs', zlib = 'node:zlib', [f, z] = await Promise.all([import(/* @vite-ignore */ fs), import(/* @vite-ignore */ zlib)]), b = z.gunzipSync(f.readFileSync(new URL('../public/' + FILE, import.meta.url))); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) }
   const r = await fetch(new URL(FILE, globalThis.document ? document.baseURI : self.name)); if (!r.ok) throw Error('The town did not arrive. Tap to try again'); return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
 })(), n0 = new DataView(raw).getUint32(0, true), HEAD = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, n0))), part = k => { const [w, o, l] = HEAD.parts[k]; return new (w === 2 ? Int16Array : Int32Array)(raw, 4 + n0 + o, l) }
-export const NAMES = HEAD.names, KINDS = HEAD.kinds, FOOD = HEAD.food, AREAS = HEAD.place
+export const NAMES = HEAD.names, KINDS = HEAD.kinds, FOOD = HEAD.food, AREAS = HEAD.place, MARKS = HEAD.marks
 
 // ---- the land, one height every 8 m
 const GW = HEAD.gw, GH = HEAD.gh, X0 = HEAD.x0, Z0 = HEAD.z0, G = new Float32Array(GW * GH)
