@@ -3,6 +3,7 @@ import { ICON } from './icons.js'
 import { clamp } from './util.js'
 import MAPS from './trackmaps.json'
 import { wingFork, wheelBag, piggy } from './logos.js'
+import { SONGS } from './songs.js'
 import { FOOD, COMPANY, BANK, PRICE, PARTS, level, costOf, worth, tuned, rating } from './career.js'
 
 export const short = n => n.replace(/^(InMotion|Begode|LeaperKim|KingSong|Nosfet) /, '')   // the maker's name left out
@@ -37,6 +38,16 @@ export const WAY = id => { const m = MAPS[id], k = Math.min(300 / m.w, 340 / m.h
 export const JOB = { name: 'Career', where: 'Somebody is hungry. Take an order.', face: 'assets/tracks/career-street.jpg', way: [...Array(72)].map((_, i) => { const a = i / 36 * Math.PI; return [+(W / 2 + 4 + Math.sin(a) * 112).toFixed(1), +(300 - Math.cos(a) * 112).toFixed(1)] }) }
 const AIR = id => `assets/tracks/air-${id}.jpg`
 const LIST = { y: 244, h: 610, row: 78 }, SHOP = { y: 196, h: 660, row: 132 }, BOOK = { y: 300, h: 556, row: 64 }   // where the wheels are listed: from y, h high, one every row units
+/** what a flat is full of. icon, name, what it says when you try to ride it, signal */
+const THINGS = [
+  ['tv', 'Living room TV', 'Upstairs says: please change it back.', -48], ['brush', 'Toothbrush Pro 3', 'Top speed 0 km/h. Very clean, though.', -55],
+  ['local_laundry_service', 'Washing machine', '1400 rpm, and it still goes nowhere.', -61], ['headphones', 'Headphones, left one', 'The right one is on a bus somewhere.', -63],
+  ['smart_toy', 'Robot vacuum “Kjell”', 'Balances well. Carries crumbs only.', -66], ['kitchen', 'Smart fridge', 'Out of milk. Would like to talk about it.', -70],
+  ['monitor_weight', 'Bathroom scale', 'It has seen things. It will not connect.', -74], ['electric_scooter', 'Somebody’s e-scooter', 'Two wheels. That is one too many.', -88]
+]
+const TUNES = 'Spotifjell'
+/** the music app: a mountain of sound bars with snow on top. t: they move while it plays */
+const peak = (g, x, y, d, t = null) => { const H = [.30, .56, .92, .68, .40], w = d * .13; g.save(); g.translate(x, y + d * .44); for (const [i, h0] of H.entries()) { const h = h0 * d * (t === null ? 1 : .86 + .14 * Math.sin(t * (6 + i) + i * 1.7)), a = (i - 2) * w * 1.45 - w / 2; g.fillStyle = '#5ff0b0'; g.beginPath(); g.roundRect(a, -h, w, h, w * .4); g.fill(); if (h0 > .5) { g.save(); g.clip(); g.fillStyle = '#fff'; g.fillRect(a, -h, w, d * (h0 - .38) * .62); g.restore() } } g.restore() }
 const SHEET4 = 208, zl = n => n.toLocaleString('en').replace(/,/g, ' ') + ' zł'      // assets/shop.webp: four pictures in a row, in the order of wheels.json
 /** on: play(), mode(id), track(id, scores), connect(id), best(), sound(), units(), quality(), steer(); get: what the tiles show */
 export class App {
@@ -44,7 +55,7 @@ export class App {
   /** the list of tracks. scores: to look at the laps, not to ride */
   list(scores) { this.quick = false; this.scores = !!scores; this.go('tracks'); for (const id in MAPS) this.pic(FACE(id)) }
   go(screen) {
-    const was = this.screen, from = this.from, kind = screen === 'desk' ? 'shut' : was === 'desk' && this.way !== 'back' ? this.way || 'open' : this.way || 'page'; if (screen === 'help' && was !== 'help') this.asked = was; if (screen === 'desk' && was !== 'desk') this.recent = /^(home|modes|tracks|orders|shop|garage|help|career|register|bank|search)$/.test(was) ? was : null
+    const was = this.screen, from = this.from, kind = screen === 'desk' ? 'shut' : was === 'desk' && this.way !== 'back' ? this.way || 'open' : this.way || 'page'; if (screen === 'help' && was !== 'help') this.asked = was; if (screen === 'desk' && was !== 'desk') this.recent = /^(home|modes|tracks|orders|shop|garage|help|career|register|bank|search|songs)$/.test(was) ? was : null
     if (this.tapped && !CALM && was !== screen && !/stage|bought|link/.test(screen + was)) { const [a, b] = this.spare ||= [0, 1].map(() => Object.assign(document.createElement('canvas'), { width: this.c.width, height: this.c.height })); a.getContext('2d').drawImage(this.c, 0, 0); if (kind === 'open' && this.hot) this.from = { x: this.hot[0], y: this.hot[1] }; const o = (kind === 'shut' ? from : this.from) || { x: W / 2, y: 652 }; this.anim = { kind, a, b, x: o.x, y: o.y, t: 0, T: /open|shut/.test(kind) ? .30 : .20 } } else this.anim = null; this.way = null
     this.sale = null; this.screen = screen; this.t = 0; this.hits = []; this.sel = null; this.over = null; this.focus = 0; this.scroll = this.glide = 0; this.dirty = true; this.last = -1
   }
@@ -65,7 +76,7 @@ export class App {
     if (this.screen === 'help' && /Enter|Space|Escape/.test(c)) return this.back()
     if (c === 'Home' && !/^(bought|stage|link|desk)$/.test(this.screen) && !this.sel) return this.go('desk')
     if (this.screen === 'bank' && /ArrowUp|ArrowDown/.test(c)) return this.drag(c === 'ArrowUp' ? -BOOK.row : BOOK.row)
-    if (/^(orders|order|desk|garage|register|bank|search|exit)$/.test(this.screen)) { const l = this.hits.filter(h => h.id !== 'back' && !h.nav); if (/^Arrow/.test(c) && l.length) { this.focus = (this.focus + (/Left|Up/.test(c) ? l.length - 1 : 1)) % l.length; this.over = null; this.dirty = true } if (c === 'Enter' || c === 'Space') this.run(l[this.focus]); if (c === 'Escape') this.back(); return }
+    if (/^(orders|order|desk|garage|register|bank|search|exit|songs)$/.test(this.screen)) { const l = this.hits.filter(h => h.id !== 'back' && !h.nav); if (/^Arrow/.test(c) && l.length) { this.focus = (this.focus + (/Left|Up/.test(c) ? l.length - 1 : 1)) % l.length; this.over = null; this.dirty = true } if (c === 'Enter' || c === 'Space') this.run(l[this.focus]); if (c === 'Escape') this.back(); return }
     if (this.screen === 'shop') { if (/^Arrow/.test(c)) { this.focus = clamp(this.focus + (/Left|Up/.test(c) ? -1 : 1), 0, this.wares.length - 1); this.show(this.wares[this.focus]); this.over = null; this.dirty = true } if (c === 'Enter' || c === 'Space') this.trade(this.wares[this.focus]); if (c === 'Escape') this.back(); return }
     if (this.screen === 'bought') return
     if (this.screen === 'home') { if (c === 'Enter' || c === 'Space') this.on.play(); return }
@@ -75,7 +86,7 @@ export class App {
   }
   pick(id) { if (this.sel) return; this.sel = id; this.selT = this.t; this.dirty = true; this.on.connect(id) }
   /** true when the picture changed */
-  update(dt) { this.t += dt; if (this.anim) { this.anim.t += dt; this.dirty = true } if (this.glide) { this.drag(this.glide * dt, Math.abs(this.glide) < 12 ? 0 : this.glide * Math.exp(-dt * 3.5)) } if (this.press) { this.pressT += dt; this.dirty = true; if (this.pressT > .18) this.press = null } const live = /^(scan|link|search)$/.test(this.screen), tick = Math.floor(this.t * 30); if (live && tick !== this.last) { this.last = tick; this.dirty = true } if (!this.dirty) return false; this.dirty = false; if (this.anim?.t >= this.anim?.T) this.anim = null; this.draw(); this.keys(); return true }
+  update(dt) { this.t += dt; if (this.anim) { this.anim.t += dt; this.dirty = true } if (this.glide) { this.drag(this.glide * dt, Math.abs(this.glide) < 12 ? 0 : this.glide * Math.exp(-dt * 3.5)) } if (this.press) { this.pressT += dt; this.dirty = true; if (this.pressT > .18) this.press = null } const live = /^(scan|link|search)$/.test(this.screen) || (this.screen === 'songs' && this.radio?.on), tick = Math.floor(this.t * 30); if (live && tick !== this.last) { this.last = tick; this.dirty = true } if (!this.dirty) return false; this.dirty = false; if (this.anim?.t >= this.anim?.T) this.anim = null; this.draw(); this.keys(); return true }
   /** real buttons behind the drawn ones, for Tab, Enter and screen readers */
   keys() {
     const box = document.getElementById('keys'), sig = this.hits.map(h => h.id + h.label).join(); if (!box || sig === this.sig) return; this.sig = sig; const keep = box.contains(document.activeElement) && document.activeElement.dataset.id
@@ -169,7 +180,8 @@ export class App {
     const box = (c0, c1) => { const f = g.createLinearGradient(0, -42, 0, 42); f.addColorStop(0, c0); f.addColorStop(1, c1); g.fillStyle = f; g.beginPath(); g.roundRect(-42, -42, 84, 84, 21); g.fill(); g.shadowColor = '#0000' }, far = s => q.inside || !c.wheel ? this.go(s) : this.on.home(s)
     const planet = ['planet', 'EUC Planet', job ? 'EUC Planet, connect, choose and upgrade your wheel' : 'EUC Planet, ride', () => !job ? this.go('home') : c.wheel ? far('garage') : this.go('search'), () => { box('#141a24', '#07090d'); const p = this.pic('icon-180.png'); if (p) { g.beginPath(); g.roundRect(-42, -42, 84, 84, 21); g.clip(); g.drawImage(p, -42, -42, 84, 84) } }]
     const market = ['market', 'Hjultema', 'Hjultema, buy and sell wheels', () => far('shop'), () => { box('#ffdb3d', '#ffc400'); wheelBag(g, 0, 0, 52, '#15171b') }]
-    const work = ['work', COMPANY.name, COMPANY.name + ', go to work', () => this.on.work(), () => { box('#ff7d2b', '#f45a00'); wingFork(g, 0, 0, 58, COMPANY.ink) }], way = ['career', 'Career', 'Career', () => this.on.mode('career'), () => { box('#ffb03a', '#d9480f'); glyph('whatshot', 0, 0, 56, '#fff') }], L = job ? [market, planet, work] : q.career ? [planet, way] : [planet]; L.forEach(([id, name, label, f, draw], i) => app(id, W / 2 + (i - (L.length - 1) / 2) * 124.5, 634, 38, name, label, f, draw))
+    const music = ['songs', TUNES, TUNES + ', music', () => this.go('songs'), () => { box('#12805a', '#0a3b3f'); peak(g, 0, 0, 58, this.radio?.on ? this.t : null) }]
+    const work = ['work', COMPANY.name, COMPANY.name + ', go to work', () => this.on.work(), () => { box('#ff7d2b', '#f45a00'); wingFork(g, 0, 0, 58, COMPANY.ink) }], way = ['career', 'Career', 'Career', () => this.on.mode('career'), () => { box('#ffb03a', '#d9480f'); glyph('whatshot', 0, 0, 56, '#fff') }], L = job ? SONGS.length ? [market, planet, music, work] : [market, planet, work] : q.career ? [planet, way] : [planet]; L.forEach(([id, name, label, f, draw], i) => app(id, W / 2 + (i - (L.length - 1) / 2) * (L.length > 3 ? 93 : 124.5), 634, L.length > 3 ? 35.5 : 38, name, label, f, draw))
     glass(24, 728, 357, 118, 30); [...job ? [['bank', piggy, BANK.name, BANK.name + ', your money', '#e0527f', '#a81f4e', () => this.go('bank')]] : [['race', 'sports_score', 'Race', 'Race, time trial and practice', '#ff8a3d', '#e2511b', () => this.go('modes')], ['scores', 'emoji_events', 'Scores', 'Scores', '#ffd65c', '#e39a12', () => this.on.best()]], ['noise', q.sound[0], 'Sound', q.sound[1] + ', change', '#8f7bff', '#5b3fe0', () => this.on.sound()], ['guide', 'help', 'Help', 'How to ride', '#5fd08a', '#239a55', () => this.go('help')], ...job ? [['exit', 'logout', 'Exit career', 'Exit career mode', '#8a8f99', '#4a4e57', () => this.go('exit')]] : []].forEach(([id, ic, name, label, a, b, f], i) => app(id, 72 + i * 87, 774, 28, name, label, f, () => { box(a, b); ic.call ? ic(g, 0, 0, 62, '#fff') : glyph(ic, 0, 0, 48, '#fff') }))
   }
   /** a wide button. off: it cannot be pressed */
@@ -185,10 +197,25 @@ export class App {
     else { g.strokeStyle = C.faint; g.lineWidth = 2; g.setLineDash([7, 7]); g.beginPath(); g.roundRect(112, 456, 181, 140, 14); g.stroke(); g.setLineDash([]); icon(g, 'help', W / 2, 526, 54, C.faint); text(g, 'No vehicle found', W / 2, 628, 20, C.text, { w: 700, a: 'center' }); text(g, 'You cannot deliver on foot. We tried.', W / 2, 657, 15, C.dim, { a: 'center' }) }
     this.wide('register', 722, s ? 'Register this wheel' : 'Register vehicle', () => this.on.register(), { off: !s, color: COMPANY.color, ink: '#fff', ic: s ? 'check_circle' : 'lock' }); text(g, 'Prices, pay and rules are made up', W / 2, 816, 12.5, C.faint, { a: 'center' })
   }
-  /** EUC Planet without a wheel: it looks, and there is nothing */
+  /** EUC Planet without a wheel: it finds everything in the house that has Bluetooth, only no wheel */
   search() {
-    const g = this.g, t = this.t, none = t > 3.2, y = 330; this.bar('Connect to wheel'); g.lineCap = 'round'; g.lineWidth = 3; for (let i = 0; i < 3; i++) { const u = none ? (i + 1) / 3 : (t * .45 + i / 3) % 1; g.strokeStyle = none ? C.faint : C.teal; g.globalAlpha = none ? .3 : (1 - u) * .8; g.beginPath(); g.arc(W / 2, y, 34 + u * 106, 0, 7); g.stroke() } g.globalAlpha = 1
-    rect(g, W / 2 - 34, y - 34, 68, 68, 34, C.tile); icon(g, 'bluetooth', W / 2, y, 36, none ? C.dim : C.teal); text(g, none ? 'No wheel nearby' : 'Searching…', W / 2, 520, 24, C.text, { w: 700, a: 'center' }); if (none) { text(g, 'There is nothing to connect to.', W / 2, 554, 16, C.dim, { a: 'center' }); text(g, 'EUC Planet needs a wheel to ride.', W / 2, 578, 16, C.dim, { a: 'center' }); this.wide('again', 640, 'Search again', () => { this.t = 0; this.dirty = true }, { ic: 'replay' }) }
+    const g = this.g, t = this.t, n = THINGS.length, done = t > 1 + n * .55, y0 = 226, row = 58; this.bar('Connect to wheel'); g.lineCap = 'round'; if (!done || this.told != null) this.dirty = true
+    if (!done) { const a = t * 5; g.lineWidth = 4; g.strokeStyle = C.teal; g.beginPath(); g.arc(40, 130, 17, a, a + 2.4 + Math.sin(t * 3) * .9); g.stroke(); text(g, 'Searching for wheels…', 74, 131, 17, C.text) } else { icon(g, 'cancel', 40, 130, 38, C.orange); text(g, 'No wheel found', 74, 121, 20, C.text, { w: 700 }); text(g, 'You do not have one yet', 74, 144, 14, C.dim) }
+    text(g, 'Show all devices', 16, 184, 17, C.text); text(g, 'Turn on if your wheel does not appear.', 16, 206, 13, C.dim); rect(g, 338, 178, 50, 30, 15, C.teal); g.fillStyle = '#04181b'; g.beginPath(); g.arc(373, 193, 11, 0, 7); g.fill()
+    THINGS.forEach(([ic, name, joke, db], i) => { const at = .6 + i * .55 + (i % 3) * .14; if (t < at) return; const k = Math.min(1, (t - at) / .2), id = 'd' + i, y = y0 + i * row + (1 - k) * 14, open = this.told === i, on = this.over === id || this.focused === id || this.press === id; rect(g, 16, y, 373, 52, 12, open ? C.tile : C.off, k); if (on) rect(g, 16, y, 373, 52, 12, '#fff', .07); icon(g, ic, 44, y + 26, 25, open ? C.orange : C.faint, k); text(g, name, 72, y + 17, 16.5, open ? C.text : C.dim, { w: 500, alpha: k }); text(g, open ? joke : 'Not a wheel', 72, y + 37, 13, open ? C.orange : C.faint, { alpha: k }); text(g, `${db - Math.floor(t * 1.3 + i * 2) % 3} dBm`, 374, y + 17, 12.5, C.faint, { a: 'right', alpha: k }); this.hits.push({ id, label: name + ', ' + joke, x: 16, y, w: 373, h: 52, f: () => { this.told = open ? null : i } }) })
+    if (done) { this.wide('market', 706, 'Get a wheel at Hjultema', () => this.go('shop'), { h: 60, color: '#ffd21f', ink: '#15171b' }); this.wide('again', 776, 'Search again', () => { this.t = 0; this.told = null }, { h: 50, color: C.tile, ink: C.text, ic: 'replay' }) }
+  }
+  /** music for the road: it plays on when the phone is back in the pocket */
+  songs() {
+    const g = this.g, p = this.radio, now = p?.song, mm = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`; const f = g.createLinearGradient(0, 0, 0, 420); f.addColorStop(0, '#0f5d4c'); f.addColorStop(1, '#0b1213'); g.fillStyle = f; g.fillRect(0, 0, W, H); this.clock('#fff')
+    icon(g, 'arrow_back', 28, 78, 24, '#fff'); this.hits.push({ id: 'back', label: 'Back', x: 4, y: 54, w: 50, h: 48, f: () => this.back() }); peak(g, 74, 78, 40); text(g, TUNES, 102, 79, 26, '#fff', { w: 700 }); text(g, 'Songs to deliver to', 16, 138, 23, '#fff', { w: 700 }); text(g, 'They play on while you ride.', 16, 166, 14, '#ffffffb0')
+    const art = (s, x, y, d) => { const q = g.createLinearGradient(x, y, x + d, y + d); q.addColorStop(0, s.c[0]); q.addColorStop(1, s.c[1]); g.fillStyle = q; g.beginPath(); g.roundRect(x, y, d, d, d * .16); g.fill(); g.save(); g.beginPath(); g.roundRect(x, y, d, d, d * .16); g.clip(); g.strokeStyle = '#ffffff48'; g.lineWidth = d * .05; for (const k of [.24, .42, .6]) { g.beginPath(); g.arc(x + d * .72, y + d * .78, d * k, 0, 7); g.stroke() } g.fillStyle = '#ffffffd0'; g.beginPath(); g.arc(x + d * .72, y + d * .78, d * .09, 0, 7); g.fill(); g.restore() }
+    SONGS.forEach((s, i) => {
+      const id = 's' + i, y = 192 + i * 74, on = now === s, hot = this.over === id || this.press === id || this.focused === id; if (on || hot) rect(g, 10, y, 385, 68, 12, '#fff', on ? .12 : .07); art(s, 18, y + 8, 52); if (on && p.on) { rect(g, 18, y + 8, 52, 52, 8, '#000', .45); for (let k = 0; k < 4; k++) { const h = 9 + 9 * (1 + Math.sin(this.t * (7 + k * 2.3) + k * 2)); rect(g, 29 + k * 8, y + 48 - h, 5, h, 1.5, '#fff') } }
+      text(g, s.name, 84, y + 24, 18, on ? '#5ff0b0' : '#fff', { w: 700 }); text(g, s.by, 84, y + 48, 14, '#ffffffa8'); text(g, mm(s.len), 384, y + 35, 14, '#ffffffa8', { a: 'right' }); this.hits.push({ id, label: `${on && p.on ? 'Pause' : 'Play'} ${s.name}, ${s.by}`, x: 10, y, w: 385, h: 68, f: () => p.toggle(i) })
+    })
+    const s = now || SONGS[0], y = 664; rect(g, 10, y, 385, 184, 18, '#000', .42); art(s, 24, y + 16, 58); text(g, s.name, 96, y + 34, 19, '#fff', { w: 700 }); text(g, now ? s.by : 'Tap a song', 96, y + 59, 14.5, '#ffffffb0'); rect(g, 24, y + 92, 357, 5, 2.5, '#ffffff30'); const u = now ? p.left : 0; if (u) rect(g, 24, y + 92, Math.max(5, 357 * u), 5, 2.5, '#5ff0b0'); text(g, mm(now ? p.at : 0), 24, y + 110, 12, '#ffffffa0'); text(g, mm(s.len), 381, y + 110, 12, '#ffffffa0', { a: 'right' })
+    for (const [id, x, r, ic, label, f] of [['prev', W / 2 - 84, 25, 'skip_previous', 'Previous song', () => p.play(p.i - 1)], ['pp', W / 2, 30, p?.on ? 'pause' : 'play_arrow', p?.on ? 'Pause' : 'Play', () => p.on ? p.stop() : p.play()], ['next', W / 2 + 84, 25, 'skip_next', 'Next song', () => p.play(p.i + 1)]]) { const big = id === 'pp', hot = this.over === id || this.press === id || this.focused === id; g.fillStyle = big ? '#fff' : hot ? '#ffffff30' : '#ffffff18'; g.beginPath(); g.arc(x, y + 146, r + (hot && big ? 2 : 0), 0, 7); g.fill(); icon(g, ic, x, y + 146, big ? 38 : 30, big ? '#0b1213' : '#fff'); this.hits.push({ id, label, x: x - 40, y: y + 116, w: 80, h: 62, f }) }
   }
   /** the bank: what came in and what went out, the newest first */
   bank() {
@@ -270,7 +297,7 @@ export class App {
     })
   }
   bar(title) { const g = this.g; icon(g, 'arrow_back', 28, 80, 24, C.text); text(g, title, 56, 81, 21, C.text); if (!this.sel) this.hits.push({ id: 'back', label: 'Back', x: 4, y: 56, w: 50, h: 48, f: () => this.back() }) }
-  back() { if (this.screen === 'home') return this.go('desk'); if (this.screen === 'help') return this.go(this.asked || 'home'); if (this.screen === 'desk') return this.get().job ? 0 : this.go('home'); if (/^(orders|shop|garage|register|bank|search|exit)$/.test(this.screen)) return this.go('desk'); this.go(this.screen === 'order' ? 'orders' : this.screen === 'career' ? 'modes' : this.screen === 'scan' ? this.quick ? 'modes' : 'tracks' : this.screen === 'tracks' && !this.scores ? 'modes' : 'home') }
+  back() { if (this.screen === 'home') return this.go('desk'); if (this.screen === 'help') return this.go(this.asked || 'home'); if (this.screen === 'desk') return this.get().job ? 0 : this.go('home'); if (/^(orders|shop|garage|register|bank|search|exit|songs)$/.test(this.screen)) return this.go('desk'); this.go(this.screen === 'order' ? 'orders' : this.screen === 'career' ? 'modes' : this.screen === 'scan' ? this.quick ? 'modes' : 'tracks' : this.screen === 'tracks' && !this.scores ? 'modes' : 'home') }
   scan() {
     const g = this.g, t = this.t, sel = this.sel, { y: top, h: high, row } = LIST, all = this.ids.map(k => [k, this.specs[k]]); this.bar('Connect to wheel')
     const a = t * 5; g.lineWidth = 4; g.lineCap = 'round'; g.strokeStyle = C.teal; g.beginPath(); g.arc(40, 146, 17, a, a + 1.2 + Math.sin(t * 3) * .9 + 1.2); g.stroke(); text(g, sel ? `Connecting to ${short(this.specs[sel].name)}…` : 'Searching…', 74, 147, 17, C.text)
@@ -302,6 +329,7 @@ export function drawHud(g, w, h, s) {
   g.lineCap = 'round'; g.lineWidth = th; g.strokeStyle = '#ffffff2b'; g.beginPath(); g.arc(c, c, r, a0, a0 + sw); g.stroke(); if (f > .004) { g.strokeStyle = col; g.beginPath(); g.arc(c, c, r, a0, a0 + sw * f); g.stroke() }
   if (s.safe) { const a = a0 + sw * clamp(s.safe / s.max); g.lineCap = 'butt'; g.lineWidth = 4; g.strokeStyle = '#fff'; g.beginPath(); g.moveTo(c + Math.cos(a) * (r - th * .8), c + Math.sin(a) * (r - th * .8)); g.lineTo(c + Math.cos(a) * (r + th * .8), c + Math.sin(a) * (r + th * .8)); g.stroke() } // the next bend's speed
   const n = String(Math.round(s.v)); text(g, n, c, 87, n.length > 2 ? 62 : 74, col, { w: 700, a: 'center' }); text(g, s.units, c, 124, 19, '#fff', { w: 500, a: 'center' })
+  icon(g, 'map', c, 221, 17, '#fff', .62)                                                                                   // a tap turns the dial into the map
   const p = String(Math.round(clamp(s.load, 0, 1) * 100)), pw = W(p, '700 25px'), px = c - (76 + 8 + pw) / 2; rect(g, px, 145, 76, 10, 5, '#ffffff2b'); if (s.load > .02) rect(g, px, 145, Math.max(10, 76 * clamp(s.load)), 10, 5, col); text(g, p, px + 84, 151, 25, col, { w: 700 })
   const b = String(Math.round(s.soc * 100)), bw = W(b, '700 23px'), bx = c - (22 + 6 + bw) / 2; wheelP ||= WHEEL.map(d => new Path2D(d)); g.save(); g.translate(bx, 179); g.scale(22 / 24, 22 / 24); g.fillStyle = '#e0e0e0'; wheelP.forEach((q, i) => g.fill(q, i ? 'nonzero' : 'evenodd')); g.restore(); text(g, b, bx + 28, 191.5, 23, soc, { w: 700 })
 }

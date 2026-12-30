@@ -133,8 +133,9 @@ export class Sound {
   }
   /** menu and close play until something else does or still() ends them, so asking again is harmless. wait: seconds from now. rest: seconds before the same one may play again */
   cue(k, wait = 0, rest = 0) {
+    if (this.radio?.on && LOOP[k]) return void this.still()                                          // a song from the phone is playing (songs.js)
     this.due = null; const c = this.c; if (!c || !this.scored || (LOOP[k] && this.song?.k === k)) return; const t = c.currentTime, b = this.cues?.[k]; if (!b) { this.still(); this.due = { k, t: LOOP[k] ? Infinity : t + 1.5 }; return } if (rest && t < (this.played?.[k] ?? -99) + rest) return; (this.played ||= {})[k] = t; this.still()
-    const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; if (LOOP[k]) { s.loop = true; s.loopStart = .1; s.loopEnd = LOOP[k] } g.gain.value = dB(LOUD[k] ?? -7); s.connect(g).connect(this.out); s.start(t + wait); s.onended = () => g.disconnect(); this.song = { s, g, k }
+    const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; if (LOOP[k]) { s.loop = true; s.loopStart = .1; s.loopEnd = LOOP[k] } g.gain.value = dB(LOUD[k] ?? -7); s.connect(g).connect(this.out); s.start(t + wait); s.onended = () => g.disconnect(); this.song = { s, g, k }; this.radio?.duck(wait + b.duration)
   }
   /** the music fades out. k: only if it is this one */
   still(k) { const q = this.song; if (k && q?.k !== k && this.due?.k !== k) return; this.song = this.due = null; if (q) { const t = this.c.currentTime; const f = k ? .5 : .12; q.g.gain.setTargetAtTime(0, t, f); q.s.stop(t + f * 5) } }

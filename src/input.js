@@ -20,7 +20,7 @@ export class Input {
     })
     addEventListener('keyup', e => e.key === 'Meta' ? this.k.clear() : this.k.delete(e.code))      // macOS sends no keyup while Cmd is down
     addEventListener('blur', () => { this.k.clear(); this.finger = null })
-    for (const n of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) el.addEventListener(n, e => { e.preventDefault(); touchy(true); const p = n === 'touchend' && e.changedTouches[0]; if (p) this.on.tap?.(p.clientX, p.clientY); this.touch(e) }, { passive: false })
+    for (const n of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) el.addEventListener(n, e => { e.preventDefault(); touchy(true); const p = n === 'touchend' && e.changedTouches[0], q = e.changedTouches[0]; if (n === 'touchstart') this.at = { id: q.identifier, x: q.clientX, y: q.clientY, t: e.timeStamp }; if (p) this.on.tap?.(p.clientX, p.clientY, this.at?.id === p.identifier && e.timeStamp - this.at.t < 280 && Math.hypot(p.clientX - this.at.x, p.clientY - this.at.y) < 12); this.touch(e) }, { passive: false })
   }
   touch(e) {
     const T = TRAVEL; let t = this.finger, p = [...e.targetTouches].find(p => p.identifier === t?.id)
