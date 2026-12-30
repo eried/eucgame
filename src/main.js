@@ -98,7 +98,7 @@ async function boot() {
   const [T, sp, ln, dn, dd, , wn] = await coming
   for (const t of [ln, dn, dd, wn]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4 } specs = sp; if (!Q.has('wheel')) S.wheel = saved('wheel'); if (!Object.hasOwn(specs, S.wheel)) S.wheel = 'v14'
   sky = await skyP; sun = makeSun(scene, TIER, T.noise)
-  await step('Shaping the land', .41, .8); if (R.TOWN) flora = await (await import('./town.js')).makeTown(scene, T, TIER); else { const land = makeLand(scene, T); makeRoad(scene, T); makeLake(scene, T, sky.tex); await step('Growing trees', .47, .8); flora = await makeFlora(scene, T, load, { ...TIER, ground: land.ground }) }
+  await step('Shaping the land', .41, .8); if (R.TOWN) { [T.rooms, T.names] = await Promise.all([load('assets/rooms.webp', true), load('assets/names.webp', true)]); T.names.anisotropy = 8 } if (R.TOWN) flora = await (await import('./town.js')).makeTown(scene, T, TIER); else { const land = makeLand(scene, T); makeRoad(scene, T); makeLake(scene, T, sky.tex); await step('Growing trees', .47, .8); flora = await makeFlora(scene, T, load, { ...TIER, ground: land.ground }) }
   await step('Dressing riders', .50, 1.2); const cloth = { leatherN: ln, denimN: dn, denimD: dd, linenN: wn }
   me.mesh = new RiderMesh(scene, riderMaterials(cloth, LOOKS.black)); foe.mesh = new RiderMesh(scene, riderMaterials(cloth, LOOKS[RIVAL]), HE.build)
   if (D) { const marks = await load('assets/marks.webp', true); marks.anisotropy = 8; bag = makeBag(COMPANY, marks); bag.visible = false; me.mesh.bones[1].add(bag); ring = new Ring(scene); if (HANDOVER) film = new Handover(scene, COMPANY, cloth, marks); home = new Home(scene, await load('assets/room.webp')) }
