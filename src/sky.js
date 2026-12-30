@@ -1,6 +1,6 @@
 // Sky, sun, haze and the two shadow maps: one big map baked once for the still world, one small map that follows the rider.
 import { tries } from './util.js'
-import { WINTER } from './road.js'
+import { WINTER, TOWN } from './road.js'
 import * as THREE from 'three/webgpu'
 import { Fn, float, vec2, vec3, vec4, color, uniform, texture, positionWorld, cameraPosition, normalize, dot, pow, max, min, mix, exp, smoothstep, saturate, time, varying, fog, equirectUV, positionLocal, shadow, length, clamp, abs } from 'three/tsl'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
@@ -100,5 +100,5 @@ export function makeSun(scene, { near = 2048, far = 8192 } = {}, noise = null) {
   }
 }
 
-/** three.js compares every object with its last picture as soon as a material has a node, still ones too. With `static` set they are skipped; everything that changes for them (time, camera, sun) belongs to the picture, not to the object */
-const observe = THREE.NodeMaterial.prototype.setupObserver; THREE.NodeMaterial.prototype.setupObserver = function (b) { const o = observe.call(this, b); if (b.object?.static) o.hasNode = false; return o }
+/** three.js compares every object with its last picture as soon as a material has a node, still ones too. With `static` set they are skipped; everything that changes for them (time, camera, sun) belongs to the picture, not to the object. Not in the town: there the place of the camera is part of every object's own numbers (highPrecision) */
+const observe = THREE.NodeMaterial.prototype.setupObserver; THREE.NodeMaterial.prototype.setupObserver = function (b) { const o = observe.call(this, b); if (b.object?.static && !TOWN) o.hasNode = false; return o }
