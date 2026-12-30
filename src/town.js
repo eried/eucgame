@@ -61,5 +61,5 @@ export async function makeTown(scene, tex, { reach = 1 } = {}) {
 
   const s0 = R.START, x0 = R.X[s0], z0 = R.Z[s0]; await up; want(x0, z0)
   await new Promise((ok, no) => { const t0 = performance.now(), go = () => { while (ready.length) put(ready.shift()); want(x0, z0); if (gone) return no(gone); [...tiles.values()].every(t => t.by) || performance.now() - t0 > 12000 ? ok() : setTimeout(go, 8) }; go() })
-  return { all: [], herds: [], near, stats, tiles, post: { geo: new THREE.BoxGeometry(.04, 1, .11), mat: solid }, snap() { }, mend() { }, see() { }, cull(eye) { sea.position.set(eye.x, 0, eye.z); while (ready.length && !put(ready.shift())); want(eye.x, eye.z) } }
+  return { land: group, all: [], herds: [], near, stats, tiles, post: { geo: new THREE.BoxGeometry(.04, 1, .11), mat: solid }, snap() { }, mend() { }, see() { }, cull(eye) { sea.position.set(eye.x, 0, eye.z); while (ready.length && !put(ready.shift())); want(eye.x, eye.z) } }
 }
