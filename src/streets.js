@@ -49,6 +49,9 @@ export const ROAD = new Uint16Array(N), KIND = new Uint8Array(N), NAME = new Uin
   ROADS.push({ a, b }); ROAD.fill(id, o, b + 1 + POST); o = b + 1 + POST
 } }
 
+// a street that runs right over the mouth of a tunnel is a bridge there, also when the map does not say so
+for (const { a, b } of ROADS) for (let s = a + 1; s <= b; s++) if (LEVEL[s] < 0 !== LEVEL[s - 1] < 0) for (const q of ROADS) if (q.a !== a) for (let i = q.a; i <= q.b; i += 6) if (Math.abs(X[i] - X[s]) < 16 && Math.abs(Z[i] - Z[s]) < 16 && Y[i] - Y[s] > 5) for (let k = Math.max(q.a, i - 6); k <= Math.min(q.b, i + 6); k++) if (!LEVEL[k] && Math.hypot(X[k] - X[s], Z[k] - Z[s]) < 13) LEVEL[k] = 1
+
 /** 1 where the land is laid level with the street: on the ground, and the first metres into a bridge or a tunnel, or the wheel meets a step there */
 const FLAT = new Uint8Array(N), MOUTH = new Uint8Array(N); { const M = 5; for (const { a, b } of ROADS) for (let i = a; i <= b; i++) if (!LEVEL[i]) for (let k = Math.max(a, i - M); k <= Math.min(b, i + M); k++) FLAT[k] = 1; for (const { a, b } of ROADS) for (let i = a + 1; i <= b; i++) if (!LEVEL[i] !== !LEVEL[i - 1]) for (let k = 0; k < 7; k++) { const o = LEVEL[i] ? i - 1 - k : i + k; if (o >= a && o <= b) MOUTH[o] = Math.max(MOUTH[o], 7 - k) } }      // MOUTH: 7 beside a bridge or a tunnel, 0 from 7 m on
 
