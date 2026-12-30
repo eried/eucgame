@@ -2,7 +2,7 @@
 // The places stand where the town has places to eat; their names are jokes. A house number is made up: the map's own are not in the file.
 import * as R from './streets.js'
 import { Guide } from './ways.js'
-import { rng } from './util.js'
+import { clamp, rng } from './util.js'
 
 const NAMES = {
   pizza: ['Pizza Hytta', "Dominoh's", 'Crust Issues', 'Pepperphony'], sushi: ['Rice & Shine', 'Soy Sorry', 'Miso Hungry', 'Bad Tempura', 'Fishy Business'],
@@ -29,10 +29,12 @@ export function eats() {
   if (kitchens) return kitchens; const n = {}; kitchens = []
   R.FOOD.forEach(([x, z, real], i) => { const p = stop(x, z, 70); if (!p) return; const kind = KIND.find(([k]) => k.test(real))?.[1] || REST[i % REST.length], l = NAMES[kind]; let j = n[kind] = (n[kind] ?? -1) + 1; const near = kitchens.filter(q => Math.hypot(q.x - x, q.z - z) < 260); for (let t = 0; t < l.length && near.some(q => q.name === l[j % l.length]); t++) j++; kitchens.push({ ...p, street: p.name, name: l[j % l.length], food: FOOD[kind] }) }); return kitchens
 }
+/** a wall so close to the kerb that nobody can stop there */
+const tight = d => { const f = R.frame(d.s), k = d.side * (kerb(d.s) - 1.6), x = f.x - f.tz * k, z = f.z + f.tx * k, I = Math.floor(x / R.TILE), J = Math.floor(z / R.TILE); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const { p } of R.HOUSES.get(R.key(I + a, J + b)) || []) { if (Math.abs(p[0] - x) > 90 || Math.abs(p[1] - z) > 90) continue; for (let i = 0, n = p.length; i < n; i += 2) { const u = p[(i + 2) % n] - p[i], w = p[(i + 3) % n] - p[i + 1], t = clamp(((x - p[i]) * u + (z - p[i + 1]) * w) / (u * u + w * w || 1)); if (Math.hypot(p[i] + u * t - x, p[i + 1] + w * t - z) < .95) return true } } return false }
 /** front doors: about one house in five, the same ones every time */
 export function doors() {
   if (homes) return homes; homes = []; const r = rng(4711)
-  for (const l of R.HOUSES.values()) for (const h of l) { if (r() > .22) continue; const p = h.p; let a = 0, x = 0, z = 0; for (let i = 0, n = p.length; i < n; i += 2) { a += p[i] * p[(i + 3) % n] - p[(i + 2) % n] * p[i + 1]; x += p[i]; z += p[i + 1] } if (Math.abs(a) < 130) continue; const d = stop(x / p.length * 2, z / p.length * 2, 42); if (d) homes.push(d) }
+  for (const l of R.HOUSES.values()) for (const h of l) { if (r() > .22) continue; const p = h.p; let a = 0, x = 0, z = 0; for (let i = 0, n = p.length; i < n; i += 2) { a += p[i] * p[(i + 3) % n] - p[(i + 2) % n] * p[i + 1]; x += p[i]; z += p[i + 1] } if (Math.abs(a) < 130) continue; const d = stop(x / p.length * 2, z / p.length * 2, 42); if (d && !tight(d)) homes.push(d) }
   return homes
 }
 /** a home for a new courier, in a quiet street with a few kitchens around the corner, not too far from the middle of the town. roll: 0 to 1 */
