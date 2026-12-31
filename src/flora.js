@@ -56,8 +56,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   const tex = async (u, s) => { const t = await load(u, s); t.flipY = false; t.anisotropy = 4; return t }
   const P = async (id, bark) => {
     const [g, d, n, bd, bn] = await Promise.all([tries(() => gl.loadAsync(`assets/plants/${id}.glb`)), tex(`assets/plants/${id}_d.webp`, true), tex(`assets/plants/${id}_n.jpg`), bark && tex(`assets/plants/${id}_bd.jpg`, true), bark && tex(`assets/plants/${id}_bn.jpg`)])
-    if (bark) for (const t of [bd, bn]) t.wrapS = t.wrapT = THREE.RepeatWrapping
-    return { cards: mesh(g, 'cards'), trunk: mesh(g, 'trunk'), d, n, bd, bn }
+        return { cards: mesh(g, 'cards'), trunk: mesh(g, 'trunk'), d, n, bd, bn, bark: { fir_a: [.03, .03, .30, .40, .42], fir_b: [.03, .03, .34, .38, .42], oak_a: [.05, .03, .20, .38, .34], oak_b: [.04, .03, .24, .34, .40] }[id] }
   }
   const [firA, firB, oakA, oakB, bushA, bushB, bushC] = await Promise.all([P('fir_a', 1), P('fir_b', 1), P('oak_a', 1), P('oak_b', 1), P('bush_a'), P('bush_b'), P('bush_c')])
   const rocks = await Promise.all(['rock_a', 'rock_b', 'rock_c'].map(async id => { const [g, d, n] = await Promise.all([tries(() => gl.loadAsync(`assets/plants/${id}.glb`)), tex(`assets/plants/${id}_d.jpg`, true), tex(`assets/plants/${id}_n.jpg`)]); return { geo: mesh(g, 'rock'), d, n } }))
@@ -68,17 +67,19 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     const m = new LeafMaterial({ side: THREE.DoubleSide }, through), at = attribute('color', 'vec3'), t = texture(p.d, vec2(uv().x, uv().y.oneMinus())).bias(-.8)
     const spot = referenceAttribute('instanceMatrix', 'mat4').element(3), deep = varying(at.x), rnd = varying(hash(spot.x.add(3000).mul(16).floor().add(spot.z.add(3000).mul(16).floor().mul(7919))))
     m.colorNode = vec4(t.rgb.mul(tint).mul(mix(deepest, 1.12, deep)).mul(mix(vec3(.82, .86, .8), vec3(1.2, 1.1, .92), rnd)), 1)
-    m.opacityNode = saturate(t.a.sub(cut).div(max(fwidth(t.a), .06)).add(.5)); m.alphaTest = .02; m.alphaToCoverage = true
+    m.opacityNode = saturate(t.a.sub(cut).div(max(fwidth(t.a), .06)).add(.5)).mul(smoothstep(1.6, 3.2, length(positionWorld.sub(cameraPosition)))); m.alphaTest = .02; m.alphaToCoverage = true
     m.maskShadowNode = texture(p.d, vec2(uv().x, uv().y.oneMinus())).a.greaterThan(interleavedGradientNoise(uv().mul(2048).floor()).mul(.7).add(.15))   // the shadow pass does not read opacityNode; without this every card casts a full rectangle
     const soft = normalize(varying(normalLocal)), nm = p.n && texture(p.n, vec2(uv().x, uv().y.oneMinus())).xyz.mul(2).sub(1)                 // crown direction, turned by the instance matrix
     m.normalNode = rot(nm ? normalize(mix(soft, nm, .35)) : soft)
-    m.emissiveNode = m.colorNode.rgb.mul(hemi(soft)).mul(mix(.35, 1, deep))
+    m.emissiveNode = m.colorNode.rgb.mul(hemi(soft)).mul(mix(.75, 1, deep))
     const w = sin(time.mul(1.7).add(positionWorld.x.mul(.21)).add(at.z.mul(6.28))).mul(sway).mul(at.y).mul(at.x.add(.2))
     m.positionNode = positionLocal.add(vec3(w, w.mul(.3), w.mul(.6)))
     return m
   }
-  const barkMat = (p, tint) => { const m = new THREE.MeshStandardNodeMaterial({ roughness: .95 }); m.map = p.bd; m.normalMap = p.bn; m.normalScale.set(1.4, 1.4); m.colorNode = texture(p.bd, uv()).rgb.mul(tint).mul(1.75); m.emissiveNode = m.colorNode.mul(hemi(normalize(varying(normalLocal)))).mul(.35); return m }
-  const kind = (p, tint, through, sway, bark, cut = .45) => [{ geo: p.cards, mat: leafMat(p, tint, through, sway, cut, p.trunk ? .5 : .8) }, ...(p.trunk ? [{ geo: p.trunk, mat: barkMat(p, bark), reach: 420 }] : [])]
+  // bark: one clean piece of the scanned trunk, laid round every trunk from the sides and from above and mirrored where it ends. The scan's own places fitted the scan, not these simpler trunks
+  const barkMat = (p, tint) => { const m = new THREE.MeshStandardNodeMaterial({ roughness: .95 }), n0 = varying(normalLocal), W0 = n0.abs().pow(4), W = W0.div(W0.x.add(W0.y).add(W0.z).max(1e-4)), q = positionWorld, [u0, v0, u1, v1, wide] = p.bark, at = c => { const t = abs(fract(c.div(vec2(wide * 2, wide * 2 * (v1 - v0) / (u1 - u0)))).mul(2).sub(1)); return t.mul(vec2(u1 - u0, v1 - v0)).add(vec2(u0, v0)) }, ax = at(q.zy), ay = at(q.xz), az = at(q.xy)
+    const col = texture(p.bd, ax).rgb.mul(W.x).add(texture(p.bd, ay).rgb.mul(W.y)).add(texture(p.bd, az).rgb.mul(W.z)), bx = texture(p.bn, ax).xy.mul(2).sub(1), bz = texture(p.bn, az).xy.mul(2).sub(1); m.normalNode = rot(normalize(normalize(n0).add(vec3(0, bx.y, bx.x).mul(W.x)).add(vec3(bz.x, bz.y, 0).mul(W.z)))); m.colorNode = col.mul(tint).mul(1.75); m.emissiveNode = m.colorNode.mul(hemi(normalize(varying(normalLocal)))).mul(.35); return m }
+  const kind = (p, tint, through, sway, bark, cut = .45) => [{ geo: p.cards, mat: leafMat(p, tint, through, sway, cut, p.trunk ? .66 : .8) }, ...(p.trunk ? [{ geo: p.trunk, mat: barkMat(p, bark), reach: 420 }] : [])]
   const fir = vec3(.80, .92, .52), oak = R.WINTER ? vec3(.62, .40, .22) : vec3(1.02, .92, .44)
   const K = {
     firA: kind(firA, fir, vec3(.9, 1, .35), .05, vec3(.9, .78, .66), .5), firB: kind(firB, fir, vec3(.9, 1, .35), .05, vec3(.9, .78, .66), .5),
@@ -92,19 +93,20 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   const put = (k, x, z, s, o = {}) => { const it = { x, z, y: (o.y ?? R.height(x, z)) - (o.sink || 0), r: o.r ?? r() * 6.283, s, ...o.extra }; L[k].push(it); return it }
   const slope = (x, z) => { const e = 2, a = R.height(x + e, z) - R.height(x - e, z), b = R.height(x, z + e) - R.height(x, z - e); return Math.hypot(a, b) / (2 * e) }
   /** height of what is really drawn here: beside the road the verge, further out the land's coarser triangles */
-  const drawn = (x, z, p) => { return Math.abs(p.lat) - p.f.half < 10.6 ? R.height(x, z, p) : ground(x, z)?.y ?? R.height(x, z, p) }
+  const drawn = (x, z, p) => { return Math.abs(p.lat) - p.f.half < 14.9 ? R.height(x, z, p) : ground(x, z)?.y ?? R.height(x, z, p) }
   // a tree stands on its whole foot: the lowest ground under the flare of its roots counts, so no root hangs in the air on a slope
   const TREE = { firA, firB, oakA, oakB }, foot = Object.fromEntries(Object.entries(TREE).map(([k, t]) => { const g = t.trunk.attributes.position, v = new THREE.Vector3(); let low = 1e9, w = 0; for (let i = 0; i < g.count; i++) low = Math.min(low, g.getY(i)); for (let i = 0; i < g.count; i++) { v.fromBufferAttribute(g, i); if (v.y < low + .12) w = Math.max(w, Math.hypot(v.x, v.z)) } return [k, w] }))
   const near2 = new Map(), cell = (x, z) => Math.floor(x / 4) + ',' + Math.floor(z / 4), clear = (x, z, m) => { const a = Math.floor(x / 4), b = Math.floor(z / 4); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const t of near2.get((a + i) + ',' + (b + j)) || []) if (Math.hypot(t[0] - x, t[1] - z) < Math.max(m, t[2])) return false; return true }
   const plant = (k, x, z, s, p, gap = 1.6) => { const w = foot[k] * s * .7; if (!clear(x, z, gap)) return null; let lo = drawn(x, z, p), hi = lo; for (let i = 0; i < 6; i++) { const X = x + Math.cos(i * 1.047) * w, Z = z + Math.sin(i * 1.047) * w, y = drawn(X, Z, R.project(X, Z, p.s)); lo = Math.min(lo, y); hi = Math.max(hi, y) }
-    if (hi - lo > .45 + w * .8) return null; near2.set(cell(x, z), [...near2.get(cell(x, z)) || [], [x, z, gap]]); return put(k, x, z, s, { y: lo, sink: k[0] === 'f' ? .06 + .30 * s : .10 * s }) }
+    if (hi - lo > .45 + w * .8) return null; near2.set(cell(x, z), [...near2.get(cell(x, z)) || [], [x, z, gap]]); return put(k, x, z, s, { y: lo, sink: (k[0] === 'f' ? .06 + .30 * s : .10 * s) + (hi - lo) * .35 }) }
+  const RACE = R.PLACE.paint === 'race'                       // nothing grows between the track and its tyre walls, or before a stand
   // forest and groves: near the road every tree, further out whole groves instead of single trees far apart; pines keep to the forest, oaks stand in the grass
   const step = 7.2 / Math.sqrt(trees)
   for (let x = -1100; x < 1100; x += step) for (let z = -1000; z < 1000; z += step) {
     const px = x + (r() - .5) * step * .95, pz = z + (r() - .5) * step * .95, roll = r()
     const f = R.forest(px, pz), grove = smooth(.60, .74, noise(px * .013 + 8, pz * .013 + 44)), want = f * .8 + (1 - f) * grove * .075 + .0008; if (roll > want) continue
     const p = R.project(px, pz), d = Math.abs(p.lat) - p.f.half, t = d > 420 ? .74 : d > 150 ? .63 : 0; if (d < 4.6 || (f > .3 && t && roll > want * smooth(t - .06, t + .06, noise(px * .021 + 70, pz * .021 + 12)))) continue
-    if (taken(px, pz, 5) || paved(px, pz)) continue; const y = drawn(px, pz, p); if (y < R.WATER + .8) continue
+    if (taken(px, pz, RACE ? 17 : 5) || paved(px, pz) || (RACE && d < 15)) continue; const y = drawn(px, pz, p); if (y < R.WATER + .8) continue
     const st = slope(px, pz); if (st > .85) continue
     const pine = r() < (f > .3 ? .86 : .05)
     if (pine) { const s = .62 + r() * .5; if (plant(r() < .55 ? 'firA' : 'firB', px, pz, s, p) && d < 40) solid.push({ x: px, z: pz, r: .3 * s, kind: 'tree' }) }
@@ -112,8 +114,9 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   }
   // an old avenue: a tree every few metres on both sides
   for (const [a, b] of AVENUE) for (let s = a; s < b; s += 13) for (const side of [-1, 1]) { const q = R.frame(s + r() * 1.5, {}), l = side * (R.HALF + 3.6 + r() * .5), x = q.x - q.tz * l, z = q.z + q.tx * l; if (r() < .1 || taken(x, z, 3) || Math.abs(q.curv) > .006) continue; const s2 = 1.5 + r() * .8; put(r() < .5 ? 'oakA' : 'oakB', x, z, s2, { sink: .2 }); solid.push({ x, z, r: .3, kind: 'tree' }) }
-  // the wide streets of the city: a row of trees on the lawn
-  if (R.CITY) for (let s = 6; s < R.N; s += 11) for (const side of [-1, 1]) { const b = setback(s, side); if (b < 6) continue; const q = R.frame(s + r() * 2, {}), l = side * (R.HALF + (b > 12 ? 11.5 : 7.2) + r() * .6), x = q.x - q.tz * l, z = q.z + q.tx * l; if (r() < .12 || taken(x, z, 2.2) || Math.abs(R.project(x, z).lat) < R.HALF + 6.4) continue; if (plant(r() < .5 ? 'oakA' : 'oakB', x, z, 1.1 + r() * .7, R.project(x, z), 3)) solid.push({ x, z, r: .25, kind: 'tree' }) }
+  // the wide streets of the city: a row of trees on the lawn; on the pavement each stands in a square of earth with a stone rim
+  const beds = []
+  if (R.CITY) for (let s = 6; s < R.N; s += 11) for (const side of [-1, 1]) { const b = setback(s, side); if (b < 6) continue; const q = R.frame(s + r() * 2, {}), l = side * (R.HALF + (b > 12 ? 11.5 : 7.2) + r() * .6), x = q.x - q.tz * l, z = q.z + q.tx * l; if (r() < .12 || taken(x, z, 2.2) || Math.abs(R.project(x, z).lat) < R.HALF + 6.4) continue; if (plant(r() < .5 ? 'oakA' : 'oakB', x, z, 1.1 + r() * .7, R.project(x, z), 3)) { solid.push({ x, z, r: .25, kind: 'tree' }); if (paved(x, z)) beds.push({ x, z, y: R.height(x, z), r: Math.atan2(-q.tx, -q.tz), s: 1 }) } }
   // a path through the woods: trunks close on both sides, thinner further in. They are solid. Pines, because oaks reach out over the path at head height
   if (R.PLACE.wide) for (let s = 0; s < R.N; s += .72 / trees) for (const side of [-1, 1]) {
     const q = R.frame(s + r(), {}), e = .62 + r() ** 1.7 * 13, u = r(); if (q.path < .6 || u > .8) continue; const l = side * (q.half + e), x = q.x - q.tz * l, z = q.z + q.tx * l, p = R.project(x, z), d = Math.abs(p.lat) - p.f.half; if (d < .6 || drawn(x, z, p) < R.WATER + .4 || slope(x, z) > .42) continue
@@ -128,24 +131,30 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     const y = drawn(x, z, p); if (y < R.WATER + .3) continue
     const st = slope(x, z), n = noise(x * .05 + 9, z * .05)
     if (st > .5 && e < 22) { if (roll < .07) { const s2 = .8 + r() * 1.3; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .55 }) } else if (roll < .3) put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, .3 + r() * r() * .9, { y, sink: .2 }) }
-    else if (roll < .19 * (n + .4) * (R.PLACE.mow ? .12 : 1)) { const k = r(), s2 = k < .4 ? .55 + r() * .55 : k < .7 ? .5 + r() * .5 : 1.2 + r() * 1.3; put(k < .4 ? 'bushA' : k < .7 ? 'bushB' : 'bushC', x, z, s2, { y, sink: .05 }) }
+    else if (st > .62) continue                               // too steep for a bush: half of it would hang in the air
+    else if (roll < .19 * (n + .4) * (R.PLACE.mow ? .12 : 1)) { const k = r(), s2 = k < .4 ? .55 + r() * .55 : k < .7 ? .5 + r() * .5 : 1.2 + r() * 1.3; put(k < .4 ? 'bushA' : k < .7 ? 'bushB' : 'bushC', x, z, s2, { y, sink: .05 + st * s2 * .55 }) }
     else if (roll < .25 && n > .45) { const s2 = .15 + r() * r() * 1.0; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .15 }); if (s2 > .5) solid.push({ x, z, r: s2 * .7, kind: 'rock' }) }
   }
   // the foot of every cut: scrub and fallen stone, in clumps, so the hill grows out of the ground instead of being stuck into it
   for (let s = 0; s < R.N; s += .9) for (const side of [-1, 1]) {
     R.frame(s, o); const at = l => { const x = o.x - o.tz * l * side, z = o.z + o.tx * l * side, p = R.project(x, z, s); return [x, z, R.height(x, z, p), Math.abs(p.lat) - p.f.half] }, u = r(), v = r(), w = r(), clump = smooth(.36, .62, noise(s * .09 + side * 31, 6.6))
     const a = at(o.half + 2.7), b = at(o.half + 4.2); if ((b[2] - a[2]) / 1.5 < .42) continue
-    if (u < .52 * clump) { const [x, z, y, e] = at(o.half + 2.55 + v * v * 2.6); if (e < 2.4) continue; const k = r(); put(k < .5 ? 'bushA' : k < .82 ? 'bushB' : 'bushC', x, z, k < .5 ? .40 + w * .55 : k < .82 ? .38 + w * .5 : .7 + w * .9, { y, sink: .06 }) }
+    if (u < .52 * clump) { const [x, z, y, e] = at(o.half + 2.55 + v * v * 2.6); if (e < 2.4) continue; const k = r(), st = Math.min(1.2, slope(x, z)); if (st > .95) continue; put(k < .5 ? 'bushA' : k < .82 ? 'bushB' : 'bushC', x, z, k < .5 ? .40 + w * .55 : k < .82 ? .38 + w * .5 : .7 + w * .9, { y, sink: .06 + st * .28 }) }
     else if (u > .80) { const [x, z, y, e] = at(o.half + 2.35 + v * v * 1.5); if (e < 2.2) continue; const s2 = .08 + w * w * .42; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .25 }) }
   }
   // shrubs and a few stones in patches on the open hills
   const hill = 5.2 / Math.sqrt(trees)
   for (let x = -900; x < 900; x += hill) for (let z = -800; z < 800; z += hill) {
     const px = x + (r() - .5) * hill, pz = z + (r() - .5) * hill, roll = r(), patch = smooth(.52, .74, noise(px * .031 + 5, pz * .031 + 61)); if (roll > (1 - R.forest(px, pz) * .7) * (patch * .30 + .012) * (R.PLACE.mow ? .25 : 1)) continue
-    const p = R.project(px, pz), d = Math.abs(p.lat) - p.f.half, q = ground(px, pz); if (d < 30 || d > 240 || taken(px, pz, 2) || paved(px, pz) || !q || q.y < R.WATER + .5) continue
-    if (r() < .10) put(['r0', 'r1', 'r2'][r() * 3 | 0], px, pz, .4 + r() * r() * 1.6, { y: q.y, sink: .25 }); else put(noise(px * .011 + 3, pz * .011) > .5 ? 'bushA' : 'bushB', px, pz, .5 + r() * r() * .9, { y: q.y, sink: .1 })
+    const p = R.project(px, pz), d = Math.abs(p.lat) - p.f.half, q = ground(px, pz); if (d < 30 || d > 240 || taken(px, pz, 2) || paved(px, pz) || !q || q.y < R.WATER + .5) continue; const st = slope(px, pz); if (st > .6) continue
+    if (r() < .10) put(['r0', 'r1', 'r2'][r() * 3 | 0], px, pz, .4 + r() * r() * 1.6, { y: q.y, sink: .25 }); else put(noise(px * .011 + 3, pz * .011) > .5 ? 'bushA' : 'bushB', px, pz, .5 + r() * r() * .9, { y: q.y, sink: .1 + st * .4 })
   }
   const all = []
+  if (beds.length) { const P = [], N = [], I = [], C = [], quad = (a, n, c) => { const o = P.length / 3; for (const v of a) { P.push(...v); N.push(...n); C.push(c, c, c) } I.push(o, o + 1, o + 2, o, o + 2, o + 3) }, h = .055, w = .86, i = .74, turn = ([x, y, z], k) => { for (let j = 0; j < k; j++) [x, z] = [z, -x]; return [x, y, z] }
+    quad([[-i, .022, i], [i, .022, i], [i, .022, -i], [-i, .022, -i]], [0, 1, 0], 0); for (let k = 0; k < 4; k++) { const t = l => l.map(v => turn(v, k)); quad(t([[-w, h, w], [w, h, w], [i, h, i], [-i, h, i]]), [0, 1, 0], 1); quad(t([[-w, -.1, w], [w, -.1, w], [w, h, w], [-w, h, w]]), turn([0, 0, 1], k), 1); quad(t([[i, 0, i], [-i, 0, i], [-i, h, i], [i, h, i]]), turn([0, 0, -1], k), 1) }
+    const g = new THREE.BufferGeometry(); for (const [k, a] of [['position', P], ['normal', N], ['color', C]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, 3)); g.setIndex(I)
+    const m = new THREE.MeshStandardNodeMaterial({ roughness: .95 }), c = attribute('color', 'vec3').x, n = texture(T.noise, positionWorld.xz.mul(1.9)), n2 = texture(T.noise, positionWorld.xz.mul(.6)); m.colorNode = mix(mix(vec3(.060, .042, .028), vec3(.16, .10, .045), smoothstep(.50, .62, n.g)).mul(n2.r.mul(.7).add(.6)), vec3(.30, .29, .28).mul(n.r.mul(.4).add(.75)), c)
+    all.push(...cells(scene, beds, 260, [{ geo: g, mat: m }], { cast: false, reach: 180 })) }
   // from ~400 m a tree is two crossed pictures: 4 triangles instead of 1400
   const farT = await tex('assets/plants/trees_far.webp', true), thinB = new Uint16Array(await (await get('assets/plants/trunks_thin.bin')).arrayBuffer()), TILE = { firA: [0, 0, 128, 256], firB: [256, 0, 128, 256], oakA: [0, 256, 128, 128], oakB: [256, 256, 128, 128] }
   const crossed = (cards, [x, y, w, h]) => { cards.computeBoundingBox(); const b = cards.boundingBox, hw = Math.max(-b.min.x, b.max.x, -b.min.z, b.max.z), t = b.max.y, P = [], N = [], U = [], C = [], I = []

@@ -109,7 +109,7 @@ export function makeSun(scene, { near = 2048, far = 8192 } = {}, noise = null) {
   // slow shadows of clouds over the hills; never close by, the visible sun says otherwise
   const wp = positionWorld.xz.add(time.mul(vec2(9, 4))), cloud = () => { const c = texture(noise, wp.mul(1 / 1400)).level(0).r.mul(.72).add(texture(noise, wp.mul(1 / 370)).level(0).g.mul(.28)); return varying(mix(1, smoothstep(.40, .50, c).mul(.5).add(.5), smoothstep(90, 260, length(positionWorld.sub(cameraPosition))))) }
   const box4 = uniform(new THREE.Vector4()), rightU = uniform(right), upU = uniform(up), last = { p: new THREE.Vector3(1e9, 0, 0), d: new THREE.Vector3() }, inside = step(abs(dot(positionWorld, rightU).sub(box4.x)), box4.z).mul(step(abs(dot(positionWorld, upU).sub(box4.y)), box4.w))
-  if (TOWN) sun.shadow.shadowNode = mix(shadow(F, F.shadow), shadow(N, N.shadow), inside).mul(cloud()); else      // near him the sharp map alone: the far one is some seconds old and the sun has moved
+  if (TOWN) sun.shadow.shadowNode = mix(float(.86), mix(shadow(F, F.shadow), shadow(N, N.shadow), inside), smoothstep(.02, .30, DAY)).mul(cloud()); else      // near him the sharp map alone: the far one is some seconds old and the sun has moved
   sun.shadow.shadowNode = noise ? min(shadow(N, N.shadow), shadow(F, F.shadow)).mul(cloud()) : min(shadow(N, N.shadow), shadow(F, F.shadow))
 
   return {

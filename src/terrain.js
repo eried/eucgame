@@ -5,6 +5,7 @@ import * as R from './road.js'
 import { clamp, smooth, noise, fbm } from './util.js'
 import { STATIC, sunDir, hazeColor } from './sky.js'
 import { BENDS } from './roadside.js'
+import { onSquare } from './oldtown.js'
 import { LandMaterial } from './leaf.js'
 import { paintAt, paintSheet, COLS, ROWS, WIDE, LONG } from './racepaint.js'
 
@@ -131,7 +132,7 @@ export function landShape() {
       if (close) {
         const p = R.project(x, z, hint !== undefined && st < 5 ? hint : undefined); hint = Math.abs(p.lat) < 60 ? p.s : undefined
         const e = Math.abs(p.lat) - p.f.half - R.SHOULDER; D[k] = e + 6 * p.f.path
-        H[k] = R.height(x, z, p) - (e < -.2 ? .35 : e < 4.9 && st < 5 ? .8 : .02)                       // the verge below lies on top of it here
+        H[k] = R.height(x, z, p) - (e < -.2 ? .35 : CITY && onSquare(x, z, 1.5) ? .6 : .02); if (e < 8.4 && st < 5) { for (const [u, w] of [[st, 0], [-st, 0], [0, st], [0, -st], [st, st], [-st, st], [st, -st], [-st, -st]]) H[k] = Math.min(H[k], R.height(x + u, z + w)); H[k] -= .35 }      // the verge below lies on top of it here: no corner of a triangle may look out of a foot of a slope
       } else { D[k] = 999; H[k] = R.land(x, z) }
     } }
     const P = new Float32Array((V + ring.length) * 3), N = new Float32Array(P.length), Wt = new Float32Array((V + ring.length) * 2)
@@ -164,9 +165,9 @@ export function makeLand(scene, T) {
     const mesh = new THREE.Mesh(geo, m); mesh.castShadow = mesh.receiveShadow = true; mesh.layers.enable(STATIC); mesh.matrixAutoUpdate = false; group.add(mesh);   }
 
   // the verge: the first metres beside the shoulder, cut exactly along the road. The big tiles are too coarse for the foot of a cut, they stood up to 70 cm out of the ground
-  const E = [1.5, 1.9, 2.25, 2.6, 3.1, 3.8, 4.8, 6.2, 8, 10, 11.4], CW = E.length, LEN = 94, fr = {}
+  const E = [1.5, 1.9, 2.25, 2.6, 3.1, 3.8, 4.8, 6.2, 8, 10, 12.4, 15, 16.4], CW = E.length, LEN = 94, fr = {}
   for (const side of [1, -1]) for (let s0 = 0; s0 < R.N; s0 += LEN) {
-    const rows = [], end = Math.min(s0 + LEN, R.N), S = []; for (let s = s0; s < end; s += 1.45) S.push([s, 1]); S.push([end, 0]); for (const b of MITRE) if (b.s >= s0 && b.s < end) S.push([b.s, 0], [b.s, 1]); S.sort((a, b) => a[0] - b[0] || a[1] - b[1]); const Ly = []; for (const [st, late] of S) { R.frame(st, fr); if (CITY) for (const e of E) { const l = side * (fr.half + e); Ly.push(...laid(st, fr.x - fr.tz * l, fr.z + fr.tx * l, late)) } rows.push(E.map((e, k) => { const l = side * (fr.half + e), x = fr.x - fr.tz * l, z = fr.z + fr.tx * l, p = R.project(x, z, st); return [x, R.height(x, z, p) - (k === CW - 1 ? .9 : k === 0 ? .12 : 0), z, Math.abs(p.lat) - p.f.half - R.SHOULDER + 6 * p.f.path] })) }
+    const rows = [], end = Math.min(s0 + LEN, R.N), S = []; for (let s = s0; s < end; s += 1.45) S.push([s, 1]); S.push([end, 0]); for (const b of MITRE) if (b.s >= s0 && b.s < end) S.push([b.s, 0], [b.s, 1]); S.sort((a, b) => a[0] - b[0] || a[1] - b[1]); const Ly = []; for (const [st, late] of S) { R.frame(st, fr); if (CITY) for (const e of E) { const l = side * (fr.half + e); Ly.push(...laid(st, fr.x - fr.tz * l, fr.z + fr.tx * l, late)) } rows.push(E.map((e, k) => { const l = side * (fr.half + e), x = fr.x - fr.tz * l, z = fr.z + fr.tx * l, p = R.project(x, z, st); return [x, R.height(x, z, p) - (k === CW - 1 ? 3 : k === 0 ? .12 : 0), z, Math.abs(p.lat) - p.f.half - R.SHOULDER + 6 * p.f.path] })) }
     const P = [], N = [], W2 = [], I = []
     rows.forEach((row, j) => row.forEach((v, k) => { const a = row[Math.max(0, k - 1)], b = row[Math.min(CW - 2, k + 1)], c = rows[Math.max(0, j - 1)][k], d = rows[Math.min(rows.length - 1, j + 1)][k], ax = b[0] - a[0], ay = b[1] - a[1], az = b[2] - a[2], bx = d[0] - c[0], by = d[1] - c[1], bz = d[2] - c[2]
       let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx; const l = Math.hypot(nx, ny, nz) * Math.sign(ny || 1); P.push(v[0], v[1], v[2]); N.push(nx / l, ny / l, nz / l); W2.push(v[3], R.forest(v[0], v[2]))
@@ -193,7 +194,7 @@ export function makeLand(scene, T) {
   const ringMesh = new THREE.Mesh(far, mf); ringMesh.frustumCulled = false; ringMesh.receiveShadow = false; group.add(ringMesh)
   scene.add(group)
   const at = new Map(), q = { y: 0, e: 0, f: 0, g: 0 }; for (const t of tiles) for (let x = t.x0; x < t.x0 + t.size; x += 100) for (let z = t.z0; z < t.z0 + t.size; z += 100) at.set(Math.floor(x / 100) * 1000 + Math.floor(z / 100), t)
-  /** the land's tiles as drawn at x, z (the verge, up to 11 m beside the road, lies on top of them and has the exact height): height y, metres from the shoulder's edge e, forest f, steepness g. The object is used again by the next call */
+  /** the land's tiles as drawn at x, z (the verge, up to 15 m beside the road, lies on top of them and has the exact height): height y, metres from the shoulder's edge e, forest f, steepness g. The object is used again by the next call */
   const ground = (x, z) => { const t = at.get(Math.floor(x / 100) * 1000 + Math.floor(z / 100)); if (!t) return null
     const st = t.size / SEG, W = SEG + 1, u = (x - t.x0) / st, v = (z - t.z0) / st, i = Math.min(SEG - 1, u | 0), j = Math.min(SEG - 1, v | 0), f = u - i, g = v - j, a = j * W + i, b = a + 1, c = a + W, d = c + 1, h = n => t.P[n * 3 + 1]
     let A, B, C, k, l; if ((i + j) & 1) { if (f + g <= 1) { A = a; B = b; C = c; k = f; l = g } else { A = d; B = c; C = b; k = 1 - f; l = 1 - g } } else if (g >= f) { A = a; B = d; C = c; k = f; l = g - f } else { A = a; B = d; C = b; k = g; l = f - g }
@@ -215,7 +216,7 @@ export function makeRoad(scene, T) {
   const n1 = texture(T.noise, vec2(lat.mul(.11), s.mul(.035))), n2 = texture(T.noise, vec2(lat.mul(.45), s.mul(.4))), n3 = texture(T.noise, vec2(lat.mul(.02).add(.3), s.mul(.011))), n4 = texture(T.noise, vec2(lat.mul(.9), s.mul(.55)))
   // the tarmac ends in a broken lip a few centimetres high: rag is its outline, its slope gives the lip a lit and a dark side
   const TRAIL = !!R.PLACE.wide, hw = TRAIL ? varying(attribute('way', 'vec2')) : null, half = TRAIL ? hw.x : float(R.HALF), p = positionWorld.xz, near = T.fine ? smoothstep(12, 2.5, length(positionWorld.sub(cameraPosition))) : float(0)
-    const al = abs(lat), r0 = n2.g.sub(.5).mul(.34).add(smoothstep(.56, .66, n4.r).mul(smoothstep(.45, .6, n1.g)).mul(.34)).add(texture(T.noise, vec2(lat.mul(3.1), s.mul(2.3))).r.sub(.5).mul(.10)), edge = al.sub(half).add(CITY ? 0 : n1.b.sub(.5).mul(.3).add(r0)), lip = smoothstep(-.07, -.015, edge).mul(smoothstep(.02, -.004, edge))
+    const al = abs(lat), r0 = n2.g.sub(.5).mul(.34).add(smoothstep(.56, .66, n4.r).mul(smoothstep(.45, .6, n1.g)).mul(.34)).add(texture(T.noise, vec2(lat.mul(3.1), s.mul(2.3))).r.sub(.5).mul(.10)), firm = RACE ? smoothstep(.001, .004, varying(attribute('b', 'float'))).mul(.94).oneMinus().mul(.7) : float(1), edge = al.sub(half).add(CITY ? 0 : n1.b.sub(.5).mul(.3).add(r0).mul(firm)), lip = smoothstep(-.07, -.015, edge).mul(smoothstep(.02, -.004, edge))
   const flat = (a, b) => texture(T.noise, vec2(a.mul(.45), b.mul(.4))).level(0).g.sub(.5).mul(.34).add(smoothstep(.56, .66, texture(T.noise, vec2(a.mul(.9), b.mul(.55))).level(0).r).mul(smoothstep(.45, .6, n1.g)).mul(.34)).add(texture(T.noise, vec2(a.mul(3.1), b.mul(2.3))).level(0).r.sub(.5).mul(.10))
   const fall = CITY ? vec2(0) : T.fine ? Fn(() => { const o = vec2(sign(lat).mul(lip).mul(.7), 0).toVar(); If(lip.mul(near).greaterThan(.01), () => { const f0 = flat(lat, s); o.assign(vec2(flat(lat.add(.025), s).sub(f0).div(.025).add(sign(lat)), flat(lat, s.add(.025)).sub(f0).div(.025)).clamp(-2, 2).mul(lip).mul(.9)) }); return o })() : vec2(sign(lat).mul(lip).mul(.7), 0)
   // a path through the woods: rolled gravel, paler where everyone rides, needles and leaves over the edges
