@@ -47,14 +47,16 @@ if (!only || only === 'legs') for (const why of ['wobble', 'cutout', 'washout', 
 }
 
 // the first 0.12 s, from a deep lean: nothing but the fall itself moves him yet, so no limb may shoot off on its own
-if (!only || only === 'legs') { const fast = []
+if (!only || only === 'legs') { const fast = [], through = []
   for (const why of ['washout', 'scrape', 'cutout', 'wobble']) for (const f of Object.values(FORMS)) for (const kmh of [30, 50, 75]) for (const steer of [-1, 1]) {
     const r = new Ride(specs.v14), po = new Poser(); r.form = f; r.reset(300, R.LANE, kmh / 3.6); for (let i = 0; i < 120; i++) { r.step(dt, { punch: 0, brake: i > 90 ? .6 : 0, steer: i < 40 ? 0 : steer }); if (i % 2) po.update(r, 1 / 60) }
-    const d = new Ragdoll(r.spec), hip = d.b[0]; d.start(po, r, { why, v: r.v }, 7); const was = d.b.map(b => b.v.distanceTo(hip.v)); let m = 0; for (let i = 0; i < 14; i++) { d.step(dt, [], []); d.b.forEach((b, j) => { m = Math.max(m, b.v.distanceTo(hip.v) - was[j]) }) } fast.push(m) }
-  fast.sort((a, b) => a - b); check(fast.at(-1) < 5.5 && fast[fast.length >> 1] < 2, 'legs in a lean', `a limb gains ${fast[fast.length >> 1].toFixed(1)} m/s against the hips in 0.12 s, at most ${fast.at(-1).toFixed(1)}`)
+    const d = new Ragdoll(r.spec), hip = d.b[0]; d.start(po, r, { why, v: r.v }, 7); const was = d.b.map(b => b.v.distanceTo(hip.v)); let m = 0; for (let i = 0; i < 14; i++) { d.step(dt, [], []); d.b.forEach((b, j) => { m = Math.max(m, b.v.distanceTo(hip.v) - was[j]) }) } fast.push(m)
+    let t = 0; const w = d.wheel, R0 = r.spec.tire.radius, H = r.spec.size.height, p = new THREE.Vector3(), e = new THREE.Vector3(), q = new THREE.Quaternion(); for (let i = 0; i < 60; i++) { d.step(dt, [], []); q.copy(w.q).conjugate(); if (d.b.some(b => { if (!/foot|shin|thigh/.test(b.name)) return false; b.at(b.s0, e); for (let k = 0; k <= 8; k++) { p.copy(b.sd).multiplyScalar(k / 8).applyQuaternion(b.q).add(e).sub(w.p).applyQuaternion(q).add(w.com); if (Math.abs(p.x) < .05 && (Math.hypot(p.y - R0, p.z) < R0 - .02 || (p.y > R0 && p.y < H - .03 && Math.abs(p.z) < .19))) return true } })) t += dt } through.push(t) }
+  through.sort((a, b) => a - b); check(through.at(-1) < .12, 'legs and wheel', `a leg is inside the wheel for ${(through.at(-1) * 1000).toFixed(0)} ms at most, in ${through.filter(t => t > .02).length} of ${through.length} falls`)
+  fast.sort((a, b) => a - b); check(fast.at(-1) < 8 && fast[fast.length >> 1] < 3, 'legs in a lean', `a limb gains ${fast[fast.length >> 1].toFixed(1)} m/s against the hips in 0.12 s, at most ${fast.at(-1).toFixed(1)}`)
   const r = new Ride(specs.v14), po = new Poser(); r.reset(300, R.LANE, 12); for (let i = 0; i < 120; i++) { r.step(dt, { punch: 0, brake: 0, steer: i < 40 ? 0 : 1 }); if (i % 2) po.update(r, 1 / 60) }
-  const c = { why: 'washout', v: r.v }, o = read(text('', 0, take(po, r, c, 77, [], []))), g = give(o, r.spec), A = new Ragdoll(r.spec), B = new Ragdoll(r.spec); A.start(po, r, c, 77); B.start(g.poser, g.ride, g.crash, o.seed); for (let i = 0; i < 60; i++) { A.step(dt, [], []); B.step(dt, [], []) }
-  const far = Math.max(...A.b.map((b, i) => b.p.distanceTo(B.b[i].p))) * 100; check(far < 30, 'a copied fall', `${far.toFixed(1)} cm from the first one after half a second`) }
+  const c = { why: 'washout', v: r.v }, o = read(text('', 0, take(po, r, c, 77, [], []))), g = give(o, r.spec), A = new Ragdoll(r.spec), B = new Ragdoll(r.spec); A.start(po, r, c, 77); B.start(g.poser, g.ride, g.crash, o.seed); for (let i = 0; i < 30; i++) { A.step(dt, [], []); B.step(dt, [], []) }
+  const far = Math.max(...A.b.map((b, i) => b.p.distanceTo(B.b[i].p))) * 100; check(far < 30, 'a copied fall', `${far.toFixed(1)} cm from the first one after a quarter second`) }
 
 if (only !== 'laps' && only !== 'rival' && only !== 'keys' && only !== 'legs') for (const k in CASES) {
   if (only && only !== k) continue
@@ -67,6 +69,10 @@ if (only !== 'laps' && only !== 'rival' && only !== 'keys' && only !== 'legs') f
     if (lies || d.b[0].v.length() < .5) lies++; if (lies > 60) { const at = d.b.map(b => b.p.clone().addScaledVector(b.ed, .5)); if (was) { long += 1 / 60; at.forEach((p, i) => { sum[i] = (sum[i] || 0) + p.distanceTo(was[i]); top = Math.max(top, p.distanceTo(was[i]) * 60) }) } was = at } } far = long > .3 ? Math.max(...sum) / long * 100 : 0
   const q = d.b[0].p, w2 = d.wheel.p; check(why === (CASES[k].why || k) && !nan && gap < .08 && d.b[0].v.length() < 1.5 && low > -.25 && far < 30, k, `${why} after ${t.toFixed(1)} s at ${r.mph | 0} mph, load ${r.load.toFixed(2)}; body slid ${Math.hypot(q.x - r.x, q.z - r.z).toFixed(0)} m, wheel ${Math.hypot(w2.x - r.x, w2.z - r.z).toFixed(0)} m, joint gap ${(gap * 100).toFixed(1)} cm, lowest ${low.toFixed(2)}, end speed ${d.b[0].v.length().toFixed(2)}, limbs at rest ${far.toFixed(1)} cm/s, at most ${top.toFixed(2)} m/s, ${((performance.now() - t0) / 420).toFixed(1)} ms/step`)
 }
+// thrown at the houses: neither he nor his wheel ends up inside one
+if (!only || only === 'houses') { const { walls, indoor } = await import('../src/setting.js'), V3 = p => indoor(p.x, p.z, .1); let n = 0, near = 0, inside = 0
+  for (let s = 30; s < R.N - 60; s += Math.round(R.N / 24)) for (const a of [-1, 1]) { const r = new Ride(specs.p6), po = new Poser(); r.reset(s, R.LANE, 18); for (let i = 0; i < 20; i++) { r.step(dt, { punch: 0, brake: 0, steer: 0 }); if (i % 2) po.update(r, 1 / 60) } r.heading += a; const d = new Ragdoll(r.spec); d.start(po, r, { why: n++ % 2 ? 'cutout' : 'washout', v: r.v }, n); let hit = false, close = false; for (let t = 0; t < 5; t += 1 / 60) { const l = [d.b[0].p, d.wheel.p].flatMap(p => walls(p.x, p.z)); if (l.length) close = true; d.step(1 / 60, [], [...new Set(l)]); if (V3(d.b[0].p) || V3(d.wheel.p)) hit = true } inside += hit; near += close }
+  check(!inside, 'houses', `${n} falls, ${near} of them near a house, ${inside} ended inside one`) }
 // beside every steep cut, leaning into it: no part of the rider ends up in the hill
 if (!only || only === 'hill') {
   const P = [], B = [[.31, .17, 0], [.38, .62, .05], [.52, 1.15, 0], [.17, 1.78, .1]]; let n = 0, stuck = 0

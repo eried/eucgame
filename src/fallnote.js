@@ -12,7 +12,7 @@ export function take(poser, ride, crash, seed, cars, solids) {
   for (const P of [poser.pose, poser.prev]) for (let k = 0; k < N; k++) { const p = P.p[k]; for (const v of [p.x - ride.x, p.y - ride.y, p.z - ride.z]) a[i++] = Math.max(-32767, Math.min(32767, Math.round(v * 1000))); q(P.q[k]) } q(ride.wheelQ)
   const at = o => ({ x: n3(o.x - ride.x), y: n3((o.y ?? ride.y) - ride.y), z: n3(o.z - ride.z) }), o = { seed, dt: n5(poser.dt), at: [ride.x, ride.y, ride.z].map(n3) }
   for (const k of RIDE) if (Number.isFinite(ride[k])) o[k] = n5(ride[k]); o.surf = ride.surf; o.crash = { why: crash.why, what: crash.what, side: crash.side, into: crash.into && n3(crash.into), braking: crash.braking, fast: crash.fast, cv: crash.cv && [crash.cv.x, crash.cv.y, crash.cv.z].map(n3) }
-  o.cars = cars.map(c => ({ ...at(c), ...Object.fromEntries(CAR.filter(k => Number.isFinite(c[k])).map(k => [k, n3(c[k])])), hit: c === crash.c || undefined })); o.solids = solids.map(s => ({ ...at(s), r: n3(s.r), kind: s.kind })); o.pose = shut(a); return o
+  o.cars = cars.map(c => ({ ...at(c), ...Object.fromEntries(CAR.filter(k => Number.isFinite(c[k])).map(k => [k, n3(c[k])])), hit: c === crash.c || undefined })); o.solids = solids.map(s => ({ ...at(s), r: n3(s.r), kind: s.kind, box: s.box && Object.fromEntries(Object.entries(s.box).map(([k, v]) => [k, n5(v)])) })); o.pose = shut(a); return o
 }
 /** what take() wrote, as the poser, ride and crash that Ragdoll.start() wants */
 export function give(o, spec) {
