@@ -2,23 +2,27 @@
 import { tries } from './util.js'
 import { WINTER, TOWN } from './road.js'
 import { AURORA } from './settings.js'
+import { CLOUD } from './season.js'
 import { Aurora } from './aurora.js'
 import * as THREE from 'three/webgpu'
 import { Fn, float, vec2, vec3, vec4, color, uniform, texture, positionWorld, cameraPosition, normalize, dot, pow, max, min, mix, exp, smoothstep, saturate, time, varying, fog, equirectUV, positionLocal, shadow, length, clamp, abs, screenUV, sin, step } from 'three/tsl'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 
 /** the town has a whole day. night: 0 noon, 1 as dark as it gets. green: the northern lights at this moment, what they throw on the snow */
-export const NIGHT = uniform(0), GREEN = uniform(0), DIM = uniform(1)
+export const NIGHT = uniform(0), GREEN = uniform(0), DIM = uniform(1), DAY = uniform(0), GOLDEN = uniform(0), LIT = uniform(1)      // DAY: the sun is up, GOLDEN: it stands low, LIT: the street lamps burn
 const PHOTO = .672, AZ = PHOTO - .50, EL = 13.5 * Math.PI / 180  // PHOTO: where the sky picture is brightest. The whole sky is turned so the sun stands ahead at the start and again on the long stretches
 const TURN = (PHOTO - AZ) / (Math.PI * 2)   // the pictures turn with it
 export const SUN = new THREE.Vector3(Math.cos(EL) * Math.cos(AZ), Math.sin(EL), Math.cos(EL) * Math.sin(AZ))
 export const sunDir = uniform(SUN)
+const FIRST = SUN.clone(), RAD = Math.PI / 180
+/** where the light comes from in the town, by the height and the direction of the sun in degrees; null: at home, the light of the pictures. Below the horizon it stays a soft light from where the sun is */
+export function setSun(el, az) { if (el === null) return SUN.copy(FIRST); const e = Math.max(el, 6 + 7.5 * THREE.MathUtils.smoothstep(-el, -2, 4)) * RAD, a = az * RAD; return SUN.set(Math.cos(e) * Math.sin(a), Math.sin(e), -Math.cos(e) * Math.cos(a)) }
 export const STATIC = 2 // layer of everything that never moves
 export const NEAR = 3 // layer of what the small, sharp shadow map draws: not the land, the big map has it
 
 /** haze colour looking along a direction: warm toward the sun, blue-grey away from it */
 export const hazeColor = Fn(([dir]) => {
-  if (WINTER) { const noon = mix(vec3(.205, .275, .405), vec3(.74, .47, .40), pow(dir.z.div(length(dir.xz).max(.01)).mul(.5).add(.5), 6).mul(.85)); return TOWN ? mix(noon, vec3(.030, .038, .062), NIGHT).add(vec3(.004, .030, .018).mul(GREEN)) : noon }              // the polar night at noon: blue, and a pink rim in the south where the sun stays below the hills
+  if (WINTER) { const to = (TOWN ? dot(dir.xz, normalize(sunDir.xz)) : dir.z).div(length(dir.xz).max(.01)).mul(.5).add(.5), rim = mix(vec3(.205, .275, .405), vec3(.74, .47, .40), pow(to.max(0), 6).mul(.85)), noon = TOWN ? mix(rim, mix(vec3(.50, .63, .80), vec3(1.05, .74, .46), pow(to.max(0), 5).mul(GOLDEN).mul(.85)), DAY) : rim; return TOWN ? mix(noon, vec3(.030, .038, .062), NIGHT).add(vec3(.004, .030, .018).mul(GREEN)) : noon }              // the polar night at noon: blue, and a pink rim in the south where the sun stays below the hills
   const c = saturate(dot(dir, sunDir))
   return mix(vec3(.50, .60, .72), vec3(.95, .80, .62), pow(c, 2.5).mul(.85)).add(vec3(1.5, .95, .48).mul(pow(c, 14).mul(.55)))
 })
@@ -45,7 +49,7 @@ function fitSky(t, gain = .56, cap = 3) {
 }
 
 /** the visible sky along d: the photo (top 2176 of 4096 rows) and a haze band on the horizon */
-export const look = (t, d) => { if (WINTER) return mix(hazeColor(d), TOWN ? mix(vec3(.050, .095, .215), vec3(.0045, .0085, .022), NIGHT) : vec3(.050, .095, .215), smoothstep(-.02, .62, d.y)); const u = equirectUV(d).add(vec2(TURN, 0)), v = u.y.oneMinus().mul(4096 / 2176); return mix(pow(texture(t, vec2(u.x, v.clamp(.001, .985).oneMinus())).level(0).rgb, vec3(1.12)).mul(1.35), hazeColor(d), exp(max(d.y, 0).mul(-9)).mul(.72)) }
+export const look = (t, d) => { if (WINTER) return mix(hazeColor(d), TOWN ? mix(mix(vec3(.050, .095, .215), mix(vec3(.105, .235, .55), vec3(.12, .20, .40), GOLDEN), DAY), vec3(.0045, .0085, .022), NIGHT) : vec3(.050, .095, .215), smoothstep(-.02, .62, d.y)); const u = equirectUV(d).add(vec2(TURN, 0)), v = u.y.oneMinus().mul(4096 / 2176); return mix(pow(texture(t, vec2(u.x, v.clamp(.001, .985).oneMinus())).level(0).rgb, vec3(1.12)).mul(1.35), hazeColor(d), exp(max(d.y, 0).mul(-9)).mul(.72)) }
 
 export async function makeSky(scene, renderer, load, grain, fine) {
   const [tex, hdr] = await Promise.all([load('assets/sky.jpg', true), tries(() => new HDRLoader().loadAsync('assets/sky_1k.hdr'))]); tex.wrapS = THREE.RepeatWrapping; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter
@@ -54,14 +58,15 @@ export async function makeSky(scene, renderer, load, grain, fine) {
   const soft0 = WINTER ? new THREE.HemisphereLight(0x9db6ea, 0x565c70, .62) : new THREE.HemisphereLight(0xa8c2e6, 0x7a6440, .34); scene.add(soft0)         // soft light only, no mirror image
 
   const m = new THREE.NodeMaterial(); m.side = THREE.BackSide; m.depthWrite = false; m.fog = false
-  const north = TOWN && AURORA > 0 ? new Aurora(renderer, await grain(), fine ? { steps: 34, part: 3 } : { steps: 26, part: 4 }) : null
+  const specks = TOWN ? await grain() : null, north = TOWN && AURORA > 0 ? new Aurora(renderer, specks, fine ? { steps: 34, part: 3 } : { steps: 26, part: 4 }) : null
   m.colorNode = Fn(() => {
     const d = normalize(positionWorld.sub(cameraPosition))
     const s = saturate(dot(d, sunDir))
     const hot = vec3(1.0, .72, .42).mul(pow(s, 90).mul(.9)).add(vec3(1.0, .82, .58).mul(pow(s, 900).mul(8))).add(vec3(1, .90, .74).mul(pow(s, 9000).mul(9))).add(vec3(1, .9, .72).mul(smoothstep(.99995, .99998, s).mul(160)))
     if (TOWN) { // stars: one in a few of the little boxes the sky is cut into, and the lights in front of them
       const g = d.mul(150), c = g.floor(), h = c.dot(vec3(127.1, 311.7, 74.7)).sin().mul(43758.5453).fract(), e = h.mul(91.7).fract(), at = vec3(e, h.mul(57.3).fract(), h.mul(23.9).fract()).mul(.5).add(.25), star = smoothstep(.17, .03, length(g.fract().sub(at))).mul(step(.982, h)).mul(e.mul(e).mul(1.5).add(.12)).mul(sin(time.mul(e.mul(3).add(2)).add(h.mul(900))).mul(.22).add(.78)).mul(smoothstep(.45, 1, NIGHT)).mul(smoothstep(.04, .3, d.y))
-      return vec4(look(tex, d).add(vec3(.80, .88, 1).mul(star)).add(north ? north.at(screenUV) : 0), 1) }
+      const cp = d.xz.div(d.y.max(.0).add(.16)), n1 = texture(specks, cp.mul(.075).add(time.mul(vec2(.0011, .0006)))).level(0), n2 = texture(specks, cp.mul(.31).add(time.mul(vec2(.0019, .0004)))).level(0), puff = n1.r.mul(.62).add(n2.g.mul(.30)).add(texture(specks, cp.mul(1.15)).level(0).b.mul(.08)), cloud = smoothstep(mix(.66, .42, CLOUD), mix(.80, .62, CLOUD), puff).mul(smoothstep(.015, .20, d.y)).mul(DAY).mul(.88), lightC = mix(mix(vec3(.62, .68, .78), vec3(1.15, 1.16, 1.18), smoothstep(.80, .50, puff)), vec3(1.25, .86, .62), GOLDEN.mul(.6)).mul(pow(s, 6).mul(.7).add(.92)), base = mix(look(tex, d), lightC, cloud).add(hot.mul(DAY).mul(cloud.mul(.93).oneMinus()))
+      return vec4(base.add(vec3(.80, .88, 1).mul(star)).add(north ? north.at(screenUV) : 0), 1) }
     return vec4(WINTER ? look(tex, d) : look(tex, d).add(hot), 1)
   })()
   const dome = new THREE.Mesh(new THREE.SphereGeometry(7000, 48, 24), m); dome.frustumCulled = false; dome.renderOrder = 10
@@ -71,13 +76,14 @@ export async function makeSky(scene, renderer, load, grain, fine) {
   const soft = new THREE.CanvasTexture(cv); soft.colorSpace = THREE.SRGBColorSpace; soft.wrapS = THREE.RepeatWrapping; soft.generateMipmaps = false; soft.minFilter = THREE.LinearFilter
   const fd = normalize(positionWorld.sub(cameraPosition))
   scene.fogNode = fog(look(soft, normalize(vec3(fd.x, max(fd.y, .012), fd.z))).add(vec3(1, .72, .42).mul(pow(saturate(dot(fd, sunDir)), 90).mul(WINTER ? 0 : .9))), hazeAmount(positionWorld))
-  const col = [new THREE.Color(0x9db6ea), new THREE.Color(.10, .17, .36), new THREE.Color(.10, 1, .48)], low = [new THREE.Color(0x565c70), new THREE.Color(.05, .06, .10)]; let was = -1
+  const col = [new THREE.Color(0x9db6ea), new THREE.Color(.10, .17, .36), new THREE.Color(.10, 1, .48), new THREE.Color(0xc4d6f2)], low = [new THREE.Color(0x565c70), new THREE.Color(.05, .06, .10)]; let was = -9
   return { dome, tex, soft: soft0, north,
     /** the light of this moment. el: height of the sun in degrees; null: at home, where the time of day does not count. Returns how dark it is, 0 to 1 */
     light(el, camera, dt, w, h) {
+      const up = el === null ? 0 : THREE.MathUtils.smoothstep(el, -2, 8); DAY.value = up; GOLDEN.value = 1 - THREE.MathUtils.smoothstep(el ?? 0, 5, 20); LIT.value = el === null ? 1 : 1 - THREE.MathUtils.smoothstep(el, -2, 3)
       const n = el === null ? 0 : 1 - THREE.MathUtils.smoothstep(el, -11, -3.4), g = north && el !== null ? north.draw(camera, AURORA * THREE.MathUtils.smoothstep(-el, 8.5, 13), dt, w, h) : 0
-      NIGHT.value = n; GREEN.value = g * n; DIM.value = 1 - .80 * n; soft0.intensity = .62 * (1 - .66 * n) + .25 * g * n; soft0.color.lerpColors(col[0], col[1], n).lerp(col[2], Math.min(.72, g * n * .60)); soft0.groundColor.lerpColors(low[0], low[1], n)
-      if (Math.abs(n - was) > .002 || (n !== was && (n === 0 || n === 1))) { was = n; scene.environmentIntensity = .76 * (1 - .80 * n) } return n
+      NIGHT.value = n; GREEN.value = g * n; DIM.value = 1 - .80 * n; soft0.intensity = .62 * (1 - .66 * n) + .25 * g * n + .60 * up; soft0.color.lerpColors(col[0], col[1], n).lerp(col[3], up).lerp(col[2], Math.min(.72, g * n * .60)); soft0.groundColor.lerpColors(low[0], low[1], n)
+      const now = n - up; if (Math.abs(now - was) > .002 || (now !== was && (now === 0 || now === 1))) { was = now; scene.environmentIntensity = .76 * (1 - .80 * n) * (1 + .75 * up) } return n
     } }
 }
 
@@ -93,23 +99,28 @@ export function makeSun(scene, { near = 2048, far = 8192 } = {}, noise = null) {
   }
   // the big map lies along the road as the sun sees it: 20 cm a texel, fine enough for the shadow of a rail or a post
   const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), SUN).normalize(), up = new THREE.Vector3().crossVectors(SUN, right), q = new THREE.Vector3(), fine = far >= 8192, mid = new THREE.Vector3().addScaledVector(right, 57).addScaledVector(up, 40)
-  const nw = Math.round(near * .46) * 4, nh = Math.round(near * .1325) * 4, texel = 54 / near, HW = nw * texel / 2, HH = nh * texel / 2, N = mk(nw, nh, HW, HH, 1, 136), F = mk(far, fine ? far / 4 : far / 2, 800, 200, 1, 2600)
+  const nw = Math.round(near * .46) * 4, nh = Math.round(near * .1325) * 4, texel = 54 / near, HW = nw * texel / 2, HH = nh * texel / 2, N = mk(nw, nh, HW, HH, 1, 136), F = TOWN ? mk(far, fine ? far / 4 : far / 2, 210, 150, 1, 1300) : mk(far, fine ? far / 4 : far / 2, 800, 200, 1, 2600)
   N.shadow.bias = -.00021; N.shadow.camera.layers.set(NEAR); N.shadow.normalBias = .02; N.shadow.radius = 1.6
   F.shadow.bias = fine ? -.000154 : -.00021; F.shadow.normalBias = fine ? .10 : .12; F.shadow.radius = fine ? 1.4 : 1.2
   F.shadow.camera.layers.set(STATIC); F.shadow.autoUpdate = false; F.shadow.needsUpdate = true
-  F.position.copy(mid).addScaledVector(SUN, 1300); F.target.position.copy(mid); F.target.updateMatrixWorld(); F.updateMatrixWorld()
+  if (TOWN) F.shadow.normalBias = .16
+  F.position.copy(mid).addScaledVector(SUN, TOWN ? 650 : 1300); F.target.position.copy(mid); F.target.updateMatrixWorld(); F.updateMatrixWorld()
   sun.position.copy(SUN).multiplyScalar(100); 
   // slow shadows of clouds over the hills; never close by, the visible sun says otherwise
   const wp = positionWorld.xz.add(time.mul(vec2(9, 4))), cloud = () => { const c = texture(noise, wp.mul(1 / 1400)).level(0).r.mul(.72).add(texture(noise, wp.mul(1 / 370)).level(0).g.mul(.28)); return varying(mix(1, smoothstep(.40, .50, c).mul(.5).add(.5), smoothstep(90, 260, length(positionWorld.sub(cameraPosition))))) }
+  const box4 = uniform(new THREE.Vector4()), rightU = uniform(right), upU = uniform(up), last = { p: new THREE.Vector3(1e9, 0, 0), d: new THREE.Vector3() }, inside = step(abs(dot(positionWorld, rightU).sub(box4.x)), box4.z).mul(step(abs(dot(positionWorld, upU).sub(box4.y)), box4.w))
+  if (TOWN) sun.shadow.shadowNode = mix(shadow(F, F.shadow), shadow(N, N.shadow), inside).mul(cloud()); else      // near him the sharp map alone: the far one is some seconds old and the sun has moved
   sun.shadow.shadowNode = noise ? min(shadow(N, N.shadow), shadow(F, F.shadow)).mul(cloud()) : min(shadow(N, N.shadow), shadow(F, F.shadow))
 
   return {
     sun, N, F, right, up, dir: SUN, HW, HH,
     /** keep the small map on the rider and the road ahead: 100 m wide, 29 m deep as the sun sees it, snapped to its own texels so edges don't crawl */
     follow(p) {
+      if (TOWN) { right.crossVectors(q.set(0, 1, 0), SUN).normalize(); up.crossVectors(SUN, right); sun.position.copy(SUN).multiplyScalar(100) }
       const t = texel, a = Math.round(p.dot(right) / t) * t, b = Math.round(p.dot(up) / t) * t, c = p.dot(SUN)
       q.set(0, 0, 0).addScaledVector(right, a).addScaledVector(up, b).addScaledVector(SUN, c)
       N.target.position.copy(q); N.position.copy(q).addScaledVector(SUN, 75); N.target.updateMatrixWorld(); N.updateMatrixWorld()
+      if (TOWN) { box4.value.set(a, b, HW - 1.5, HH - .8); if (DAY.value > .02 && (Math.hypot(p.x - last.p.x, p.z - last.p.z) > 40 || last.d.dot(SUN) < .9997)) { last.p.copy(p); last.d.copy(SUN); const u = 420 / far, v = 300 / F.shadow.mapSize.y; q.set(0, 0, 0).addScaledVector(right, Math.round(a / u) * u).addScaledVector(up, Math.round(b / v) * v).addScaledVector(SUN, c); F.target.position.copy(q); F.position.copy(q).addScaledVector(SUN, 650); F.target.updateMatrixWorld(); F.updateMatrixWorld(); F.shadow.needsUpdate = true } }
     },
     rebake() { F.shadow.needsUpdate = true }
   }

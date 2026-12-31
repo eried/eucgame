@@ -4,7 +4,7 @@ import { positionGeometry as pg, normalGeometry as ng, normalViewGeometry, norma
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as R from './road.js'
 import { clamp, damp, glide, rng, get } from './util.js'
-import { SUN } from './sky.js'
+import { sunDir } from './sky.js'
 import { KINDS } from './carkinds.js'
 import { crackGlass, dentPaint } from './smash.js'
 
@@ -67,7 +67,7 @@ function skins() {
   // glass: what it mirrors is added in full, what is behind it is dimmed. Dust on it is thin from the side and lights up when you look through it toward the sun; the wipers keep two arcs clear
   const g = new THREE.MeshPhysicalNodeMaterial({ transparent: true, depthWrite: false, roughness: .03, metalness: 0, side: THREE.FrontSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }), lens = step(.5, glow), edge = float(1).sub(saturate(dot(normalView, positionViewDirection))).pow(4)
   const wipe = x => { const p = vec2(pg.x.sub(x), pg.y.sub(own(0, 'belt').sub(.02)).mul(1.45)), l = length(p).add(fine.sub(.5).mul(.012)); return smoothstep(.12, .15, l).mul(smoothstep(.52, .49, l)) }, clear = wipe(-.42).max(wipe(.16)).mul(step(ng.z, -.2)), film = patch.mul(.45).add(fine.mul(.2)).add(smoothstep(.42, 0, pg.y.sub(own(0, 'belt'))).mul(.4)).mul(age.mul(.85).add(.15)).mul(float(1).sub(clear.mul(.86))).mul(float(1).sub(lens)).toVar()
-  const toSun = saturate(dot(positionWorld.sub(cameraPosition).normalize(), vec3(SUN.x, SUN.y, SUN.z))), through = toSun.pow(6).mul(.35).add(toSun.pow(40).mul(1.6))
+  const toSun = saturate(dot(positionWorld.sub(cameraPosition).normalize(), sunDir)), through = toSun.pow(6).mul(.35).add(toSun.pow(40).mul(1.6))
   g.colorNode = mix(mix(vec3(.004, .006, .006), vec3(.30, .25, .19).mul(.55), film), pic.mul(.7), lens); g.opacityNode = mix(mix(float(.46), float(.95), edge).add(film.mul(.38)).min(.97), saturate(luminance(pic).mul(1.2).add(.25)), lens); g.roughnessNode = float(.03).add(film.mul(.10))
   g.emissiveNode = vec3(1, .84, .62).mul(is(1)).mul(lamp.mul(low).mul(4).add(beam.mul(40))).add(vec3(1, .035, .012).mul(is(2)).mul(pic.r.mul(4).add(.15)).mul(brake.mul(3).add(lamp.mul(.35)))).add(vec3(1, .62, .32).mul(film.mul(1.1).add(.05)).mul(through).mul(float(1).sub(lens)))
   crackGlass(g, lens)

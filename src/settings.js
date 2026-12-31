@@ -15,6 +15,9 @@ export const REINDEER = true
 /** Tromsø has a day that runs: so many real seconds are one hour there. In December it is dark after five minutes */
 export const HOUR = 60
 
+/** A whole year of the career takes about so many hours of riding: every night at home jumps some days or weeks ahead, through snow, spring, midnight sun and autumn */
+export const YEAR = 4
+
 /** Trees, walls and cars stop you or push you aside when you are slow. into: how fast you may ride straight at one, m/s (5.5 = 20 km/h), v: how fast you may go past it when you touch it. Faster is a fall.
  *  full: from this speed a fall is as wild as it gets; slower ones are smaller, he goes down where he stands */
 export const NUDGE = { into: 5.5, v: 8, full: 11 }
