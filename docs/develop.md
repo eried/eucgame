@@ -50,7 +50,7 @@ A gamepad works too. Esc or the phone's back key opens the small menu: ride on, 
 
 A release: run all checks (`npm test`, `npm run check`), then bring `main` up to the working branch. The site is built from both branches on every push, see `.github/workflows/pages.yml`.
 
-GitHub Pages does not deploy the same commit twice, although it says so: after main was moved up to a commit that nightly already shows, the site stays old. Push one more commit to the working branch, then look at the build time of https://eucgame.ried.no.
+GitHub Pages does not deploy the same commit twice, although it says so: after main was moved up to a commit that nightly already shows, the site stays old. So a release needs a commit that is not on nightly yet: make it, push it to main first and to the working branch after that. Then compare the build time and the files of https://eucgame.ried.no with a build of your own.
 
 ## Standing still
 
