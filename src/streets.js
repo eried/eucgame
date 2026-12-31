@@ -50,6 +50,14 @@ export const ROAD = new Uint16Array(N), KIND = new Uint8Array(N), NAME = new Uin
 } }
 
 // a street that runs right over the mouth of a tunnel is a bridge there, also when the map does not say so
+// a bridge never dives into the water it crosses: it runs at least as high as the line between its two banks. It starts to rise up to 14 m before, but not where another street joins
+for (const { a, b } of ROADS) for (let i = a; i <= b; i++) if (LEVEL[i] > 0) {
+  let j = i; while (j < b && LEVEL[j + 1] > 0) j++; let s = Math.max(a, i - 14), e = Math.min(b, j + 14); const over = k => Y[s] + (Y[e] - Y[s]) * (k - s) / Math.max(1, e - s) - Y[k], dip = () => { let d = 0; for (let k = i; k <= j; k++) d = Math.max(d, over(k)); return d }
+  if (dip() > .7) {
+    const met = []; for (const q of ROADS) if (q.a !== a) for (let k = q.a; k <= q.b; k += 6) if (Math.min(Math.abs(X[k] - X[s]), Math.abs(X[k] - X[e])) < 45 && Math.min(Math.abs(Z[k] - Z[s]), Math.abs(Z[k] - Z[e])) < 45) for (let m = Math.max(q.a, k - 3); m <= Math.min(q.b, k + 3); m++) met.push(m)
+    const joins = k => met.some(m => Math.hypot(X[m] - X[k], Z[m] - Z[k]) < 5 && Math.abs(Y[m] - Y[k]) < .6); for (let k = i; k >= s; k--) if (joins(k)) { s = k; break } for (let k = j; k <= e; k++) if (joins(k)) { e = k; break }
+    if (e - s > 6 && dip() > .5) { const up = []; for (let k = s; k <= e; k++) up.push(Math.max(0, over(k))); up.forEach((d, n) => Y[s + n] += d); for (let k = Math.max(a, s - 1); k <= Math.min(b, e + 1); k++) { const p = Math.max(a, k - 1), q = Math.min(b, k + 1); GRADE[k] = (Y[q] - Y[p]) / (Math.hypot(X[q] - X[p], Z[q] - Z[p]) || 1) } }
+  } i = j }
 for (const { a, b } of ROADS) for (let s = a + 1; s <= b; s++) if (LEVEL[s] < 0 !== LEVEL[s - 1] < 0) for (const q of ROADS) if (q.a !== a) for (let i = q.a; i <= q.b; i += 6) if (Math.abs(X[i] - X[s]) < 16 && Math.abs(Z[i] - Z[s]) < 16 && Y[i] - Y[s] > 5) for (let k = Math.max(q.a, i - 6); k <= Math.min(q.b, i + 6); k++) if (!LEVEL[k] && Math.hypot(X[k] - X[s], Z[k] - Z[s]) < 13) LEVEL[k] = 1
 
 /** a bridge that starts in the middle of a street begins at its edge; and under every bridge there is room for a van and for a rider who stands: the path over it climbs, and where it is too short for that the street below dips */
