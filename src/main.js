@@ -78,7 +78,7 @@ const report = renderer.onError; renderer.onError = function (i) { report.call(t
 THREE.setConsoleFunction((type, text, ...rest) => { console[type](text, ...rest); if (type === 'error' && /pipeline creation failed|shader/i.test(text)) plainer(text) })
 const stopped = (a, b) => { document.body.classList.remove('ready'); $('load').className = 'bad'; $('lb').hidden = false; $('lb').textContent = a; $('lt').textContent = b }, fail = e => { stopped('Could not start', String(e?.message || e)); console.error(e) }
 const scene = Object.assign(new THREE.Scene(), { matrixAutoUpdate: false }), camera = new THREE.PerspectiveCamera(60, 1, .12, 8000), input = new Input(canvas), sound = new Sound(), voice = new Voice(sound, $('gio'), HE.voice, { get: () => saved('heard'), put: heard => keep({ heard }) })
-if (HERE.tune) sound.own = { start: HERE.tune }
+if (HERE.tune) sound.own = { start: Array.isArray(HERE.tune) ? HERE.tune[Math.random() * HERE.tune.length | 0] : HERE.tune }
 let stock = null, sky, sun, flora, traffic, fx, bits, shards, glare, rush, post, specs, meter, app, held3, board, bag, ring, film, home, ready = false
 const mats = {}, wheels = {}
 const me = { poser: new Poser() }, foe = { poser: new Poser(), pilot: new Pilot({ skill: .72, lane: R.LANE * .55 }) }

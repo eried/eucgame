@@ -13,12 +13,8 @@ export const SONGS = [
   { id: 'headwind', name: 'Headwind', by: 'Motvind', c: ['#9fc3cc', '#22404a'] },
   { id: 'eightmin', name: 'Eight Minutes Left', by: 'Klokka', c: ['#e0452a', '#1b0d10'] },
   { id: 'homelights', name: 'Home Lights', by: 'Siste Strøm', c: ['#ffb866', '#3a1c3c'] },
-  { id: 'mountainking', name: 'Hall of the Mountain King', by: 'Grieg, Musopen Symphony', c: ['#7fb7d8', '#16283c'] },
-  { id: 'nevecher', name: 'Oi, da ne vecher', by: 'Lena Selyanina', c: ['#d8a24a', '#5a1420'] },
-  { id: 'volga', name: 'Volga Boatmen', by: 'Kevin MacLeod', c: ['#a8b4bc', '#2a333c'] },
   { id: 'kalinka', name: 'Kalinka (1910)', by: 'Albert Janpolski', c: ['#d83a3a', '#40101a'] },
   { id: 'michele', name: 'Tarantella di San Michele', by: 'Orchestra Cantodinizio', c: ['#4fae6a', '#a02a20'] },
-  { id: 'tarantella', name: 'Tarantella', by: 'United States Air Force Band', c: ['#f0c04a', '#2a5a8a'] },
   { id: 'funiculi', name: 'Funiculì, funiculà (1906)', by: 'Francesco Daddi', c: ['#ff8a3a', '#3a2a5a'] }
 ].filter(s => THERE[s.id]).map(s => ({ ...s, len: THERE[s.id] }))
 

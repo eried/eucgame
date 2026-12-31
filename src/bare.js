@@ -19,6 +19,6 @@ export function bareBark(birch) {
   m.positionNode = positionLocal.add(across.mul(rib.x).mul(w)); const n = normalize(a.mul(side).add(t.mul(float(1).sub(side.mul(side)).max(0).sqrt()))), q = positionWorld
   const marks = smoothstep(.18, .42, mx_noise_float(vec3(q.x.mul(3), q.y.mul(16), q.z.mul(3)))).max(smoothstep(.05, .5, mx_noise_float(q.mul(vec3(5, 1.6, 5)))).mul(smoothstep(2.4, .2, q.y.sub(q.y.floor()).add(1))).mul(.3)), dark = vec3(.052, .040, .036), bark = birch ? mix(vec3(.50, .48, .44), vec3(.035), marks) : vec3(.155, .145, .125).mul(marks.oneMinus().mul(.6).add(.4))
   const snow = smoothstep(.25, .6, n.y).mul(smoothstep(.93, .6, ax.y.abs())).mul(smoothstep(.25, .5, mx_noise_float(q.mul(1.7)).add(.75)))
-  m.colorNode = mix(mix(dark, bark, smoothstep(.018, .05, wide)), vec3(.80, .83, .88), snow); m.normalNode = cameraViewMatrix.transformDirection(n)
+  m.colorNode = mix(mix(dark, bark, smoothstep(.018, .05, wide)), mix(vec3(.42, .45, .50), vec3(.78, .81, .86), smoothstep(.012, .045, wide)), snow.mul(thin.mul(.65).add(.35))) /* on the finest twigs the snow is half shade: as white as on the boughs they were a cloud of bright dots */; m.normalNode = cameraViewMatrix.transformDirection(n)
   m.opacityNode = min(thin, 1); m.alphaToCoverage = true; m.alphaTest = .04; return m
 }
