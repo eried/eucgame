@@ -115,7 +115,7 @@ export function riderMaterials(T, look) {
   // scuffs: patches of the hide that light catches differently
   const worn = (f, base, k) => { const a = texture(T.leatherN, pg.xy.mul(f * .13)).x, b = texture(T.leatherN, pg.zy.mul(f * .31).add(.37)).y; return float(base).add(a.sub(.5).add(b.sub(.5)).mul(k * 2.2)).clamp(.2, 1) }
   const C = c => vec3(...new THREE.Color(c).toArray()), main = C(look.main), trim = C(look.trim), light = C(look.light)
-  const band = (d, a, b) => smoothstep(a - .001, a + .001, d).mul(smoothstep(b + .001, b - .001, d))
+  const band = (d, a, b) => { const e = fwidth(d).mul(.6).clamp(.001, .02); return smoothstep(float(a).sub(e), float(a).add(e), d).mul(smoothstep(float(b).add(e), float(b).sub(e), d)) }
   // ---- cloth in the wind: waves run down the loose parts, the tail and the open front stream back
   const wind = uniform(new THREE.Vector3(0, 0, 4)), blow = uniform(0), gust = uniform(1), mid = uniform(new THREE.Vector3())
   const flutter = Fn(() => {
@@ -135,7 +135,7 @@ export function riderMaterials(T, look) {
   const yokes = look.yoke === undefined ? trim : C(look.yoke), J = woven(); {
     const ax = abs(pt.x), along = dot(vec2(ax.sub(SH), pt.y.sub(1.435)), vec2(sa, -ca)), out = dot(vec2(ax.sub(SH), pt.y.sub(1.435)), vec2(ca, sa)), as = along.sub(out.mul(.12)).sub(.014).sub(max(out.negate().sub(.03), 0).mul(1.6)), arm = smoothstep(-.001, .001, as).mul(step(.12, ax)), torso = float(1).sub(arm), behind = step(0, pt.z)
     const yk = pt.y.sub(1.345).sub(ax.mul(ax).add(.0009).sqrt().mul(.22)), yoke = smoothstep(-.001, .001, yk).mul(torso), flank = smoothstep(.1335, .1350, ax.add(pt.y.sub(1.2).mul(.10))).mul(torso).mul(float(1).sub(yoke)), fore = band(along, .285, .520).mul(arm)
-    const line = (d, w) => smoothstep(w, w * .45, abs(d)), stitch = d => line(abs(d).sub(.0042), .0007).mul(step(-.25, sin(pt.y.add(pt.x).add(pt.z).mul(1500))))
+    /* never thinner than a pixel, but fainter instead: some metres away seams and stitches broke up into white dots */ const line = (d, w) => { const W = max(float(w), fwidth(d).mul(1.1)).toVar(); return smoothstep(W, W.mul(.45), abs(d)).mul(float(w).div(W)) }, sp9 = pt.y.add(pt.x).add(pt.z).mul(1500), stitch = d => line(abs(d).sub(.0042), .0007).mul(mix(step(-.25, sin(sp9)), float(.58), smoothstep(.8, 2, fwidth(sp9))))
     const cs = ax.add(pt.y.sub(1.2).mul(.10)).sub(.134), vent = ax.sub(.082).add(pt.y.sub(1.2).mul(.06)), ventOn = band(pt.y, 1.085, 1.265).mul(behind).mul(torso).mul(look.print ? 0 : 1)
     const seams = line(yk, .0012).mul(torso).add(line(cs, .0012).mul(torso)).add(line(as, .0012).mul(step(.12, ax))).add(line(along.sub(.285), .0012).mul(arm)).add(line(vent, .0040).mul(ventOn)).clamp(0, 1), sew = stitch(yk).mul(torso).add(stitch(cs).mul(torso).mul(float(1).sub(yoke))).add(stitch(as).mul(step(.12, ax))).clamp(0, 1)
     const pipe = line(yk.add(.0125), .0034).mul(torso).add(line(along.sub(.272), .0034).mul(arm).mul(elbow)).clamp(0, 1), rp = pt.y.mul(720), rib = sin(rp).mul(flank).mul(smoothstep(1.4, .5, fwidth(rp)))

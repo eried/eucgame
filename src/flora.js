@@ -11,9 +11,9 @@ import { STATIC, NEAR, sunDir } from './sky.js'
 import { LeafMaterial } from './leaf.js'
 export { LeafMaterial }
 import { makeRoadside } from './roadside.js'
-import { makeSetting, taken, before, paved, plan, AVENUE } from './setting.js'
+import { makeSetting, taken, before, paved, tyred, plan, AVENUE } from './setting.js'
 import { nearPipe } from './kvartal.js'
-import { setback, onWay } from './city.js'
+import { setback, onWay, front } from './city.js'
 import { KINDS, spruce } from './trees.js'
 import { bareTree, bareBark } from './bare.js'
 import { woodFloor } from './woodfloor.js'
@@ -32,7 +32,7 @@ function cells(scene, items, size, parts, { cast = true, still = true, reach = 1
   for (const list of by.values()) for (const p of parts) {
     const im = new THREE.InstancedMesh(p.geo, p.mat, list.length)
     list.forEach((it, i) => { M.compose(v.set(it.x, it.y, it.z), q.setFromEuler(e.set(it.rx || 0, it.r, it.rz || 0, 'YXZ')), s.set(it.s, it.s * (it.sy || 1), it.s)); im.setMatrixAt(i, M); if (it.kind) { it.im = im; it.i = i } })
-    im.castShadow = cast; im.receiveShadow = im.static = true; im.matrixAutoUpdate = false; im.computeBoundingSphere()
+    im.castShadow = cast; im.receiveShadow = im.static = true; im.matrixAutoUpdate = false; im.computeBoundingSphere(); list.forEach((it, i) => { if (it.dim) im.instanceMatrix.array[i * 16 + 3] = it.dim })      // the fourth row of the matrix is free: how far the slope it grows on is turned away from the sun
     if (still) im.layers.enable(STATIC)
     im.userData.reach = p.reach || reach; im.userData.from = p.from || 0; scene.add(im); out.push(im)
   }
@@ -73,7 +73,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     const spot = referenceAttribute('instanceMatrix', 'mat4').element(3), deep = varying(at.x), rnd = varying(hash(spot.x.add(3000).mul(16).floor().add(spot.z.add(3000).mul(16).floor().mul(7919))))
     m.colorNode = vec4(t.rgb.mul(tint).mul(mix(deepest, 1.12, deep)).mul(mix(vec3(.82, .86, .8), vec3(1.2, 1.1, .92), rnd)), 1)
     /* far off the picture of a twig is a grey haze: without a lower limit there the needles vanish and bare poles are left */ const away = length(positionWorld.sub(cameraPosition)), limit0 = mix(float(cut), float(cut * .42), smoothstep(35, 190, away))
-    /* a card seen from its edge is a straight line across the trunk behind it: it thins out to nothing before that */ const limit = p.cards2 ? limit0.add(smoothstep(.30, .05, dot(normalize(cross(dFdx(positionWorld), dFdy(positionWorld))), normalize(cameraPosition.sub(positionWorld))).abs()).mul(smoothstep(70, 30, away)).mul(.6)) : limit0
+    /* a card seen from its edge is a straight line across the trunk behind it: it thins out to nothing before that */ const limit = p.cards2 ? limit0.add(smoothstep(.30, .05, dot(normalize(cross(dFdx(positionWorld), dFdy(positionWorld))), normalize(cameraPosition.sub(positionWorld))).abs()).mul(smoothstep(44, 22, away)) /* further off trees have fewer boughs round a dark inside, which must stay covered */.mul(.6)) : limit0
     m.opacityNode = saturate(t.a.sub(limit).div(max(fwidth(t.a), .06)).add(.5)).mul(smoothstep(.75, 1.7, length(positionWorld.sub(cameraPosition)))); m.alphaTest = .02; m.alphaToCoverage = true
     m.maskShadowNode = texture(p.d, vec2(uv().x, uv().y.oneMinus())).a.greaterThan(interleavedGradientNoise(uv().mul(2048).floor()).mul(.7).add(.15))   // the shadow pass does not read opacityNode; without this every card casts a full rectangle
     const soft = normalize(varying(normalLocal)), nm = p.n && texture(p.n, vec2(uv().x, uv().y.oneMinus())).xyz.mul(2).sub(1)                 // crown direction, turned by the instance matrix
@@ -97,14 +97,18 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   const K = {
     firA: kind(firA, fir, vec3(.62, .82, .30), .05, vec3(.155, .116, .088), .5), firB: kind(firB, fir, vec3(.62, .82, .30), .05, vec3(.155, .116, .088), .5),
     oakA: kind(oakA, oak, vec3(1.2, 1.28, .45), .05, vec3(.120, .104, .084), R.WINTER ? .93 : .45), oakB: kind(oakB, oak, vec3(1.2, 1.28, .45), .05, vec3(.120, .104, .084), R.WINTER ? .93 : .45),      // in winter a few brown leaves are left
-    bushA: kind(bushA, vec3(1.05, .96, .62), vec3(1.4, 1.25, .45), .03, vec3(.17, .148, .120)), bushB: kind(bushB, vec3(1.18, .98, .62), vec3(1.4, 1.2, .45), .03, vec3(.17, .148, .120)), bushC: kind(bushC, vec3(1.15, 1.10, .85), vec3(1.2, 1.1, .55), .02, vec3(.17, .148, .120))
+    bushA: kind(bushA, vec3(1.05, .96, .62), vec3(.88, .92, .40), .03, vec3(.17, .148, .120)), bushB: kind(bushB, vec3(1.18, .98, .62), vec3(.92, .92, .42), .03, vec3(.17, .148, .120)), bushC: kind(bushC, vec3(1.15, 1.10, .85), vec3(.92, .94, .50), .02, vec3(.17, .148, .120))
   }
+
+  /** how far the ground at x, z is turned away from the sun: 0 lit, 1 dark. What grows there is dark too; it stood in full light on the shady side of a hill and seemed to glow */
+  const dim = (x, z) => { const e = 1.2, S = sunDir.value, gx = (R.height(x + e, z) - R.height(x - e, z)) / (2 * e), gz = (R.height(x, z + e) - R.height(x, z - e)) / (2 * e); return +smooth(.09, -.03, (S.y - gx * S.x - gz * S.z) / Math.hypot(gx, 1, gz)).toFixed(3) }, shady = m => { const far = varying(referenceAttribute('instanceMatrix', 'mat4').element(0).w); m.receivedShadowNode = Fn(([s]) => s.mul(far.oneMinus())); return m }
+  if (!R.CITY && !R.PLACE.snow) for (const k of ['bushA', 'bushB', 'bushC']) { shady(K[k][0].mat); shady(K[k][1].mat) }
 
   // ---- where things grow
   const r = rng(11), L = { firA: [], firB: [], oakA: [], oakB: [], bushA: [], bushB: [], bushC: [], r0: [], r1: [], r2: [] }
   const solid = []                                              // things you can hit: {x,z,r,kind}
   const lone = new Map(), alone = (x, z, s) => { const i = Math.floor(x / 3), j = Math.floor(z / 3); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const q of lone.get((i + a) * 9973 + j + b) || []) if (Math.hypot(q[0] - x, q[1] - z) < (q[2] + s) * .85) return false; const k = i * 9973 + j; lone.has(k) || lone.set(k, []); lone.get(k).push([x, z, s]); return true }      // stones that were pushed into each other looked like beads on a string
-  const put = (k, x, z, s, o = {}) => { if (k[0] === 'r' && !alone(x, z, s)) return null; const it = { x, z, y: (o.y ?? R.height(x, z)) - (o.sink || 0), r: o.r ?? r() * 6.283, s, low: o.sink || 0, ...o.extra }; L[k].push(it); return it }
+  const put = (k, x, z, s, o = {}) => { if (k[0] === 'r' && !alone(x, z, s) || k[0] === 'b' && (tyred(x, z) || R.CITY && front(plan, x, z))) return null; const it = { x, z, y: (o.y ?? R.height(x, z)) - (o.sink || 0), r: o.r ?? r() * 6.283, s, low: o.sink || 0, ...(k[0] === 'b' ? { dim: dim(x, z) } : {}), ...o.extra }; L[k].push(it); return it }
   const slope = (x, z) => { const e = 2, a = R.height(x + e, z) - R.height(x - e, z), b = R.height(x, z + e) - R.height(x, z - e); return Math.hypot(a, b) / (2 * e) }
   /** a bush stands square to its slope, or one half of it hangs in the air: how far it leans, for its turn a */
   const lean = (x, z, a) => { const e = .7, gx = (R.height(x + e, z) - R.height(x - e, z)) / (2 * e), gz = (R.height(x, z + e) - R.height(x, z - e)) / (2 * e), c = Math.cos(a), s = Math.sin(a), nx = -gx * c + gz * s, nz = -gx * s - gz * c; return { r: a, extra: { rx: clamp(Math.atan(nz), -.5, .5), rz: clamp(-Math.atan(nx), -.5, .5) } } }
@@ -189,7 +193,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   // what falls off a cut lies at its foot: heaps of small stones where the wall is rotten, a few that rolled as far as the shoulder
   if (!R.CITY && !R.PLACE.snow && !RACE) { const r = rng(77), o = {}, chips = [], H = (x, z, s, l) => R.height(x, z, { s, lat: l, f: o }); for (let s = 0; s < R.N; s += T.fine ? .16 : .4) for (const side of [-1, 1]) { const rot = noise(s * .055 + side * 60, 4); if (r() > (rot - .34) * 1.9) continue
     const ss = s + r() * .3; R.frame(ss, o); const P = e => { const l = side * (o.half + e); return [o.x - o.tz * l, o.z + o.tx * l, l] }, h = e => { const [x, z, l] = P(e); return H(x, z, ss, l) }; let foot = 0; for (let e = 1.8, a = h(e); e < 7.5; e += .45) { const b = h(e + .45); if (b - a > .33) { foot = e; break } a = b } if (!foot) continue
-    const big = r() ** 7, d = r() ** 2 * (1.5 + rot), e = Math.max(1.45, foot + .5 - d), [x, z, l] = P(e); if (taken(x, z) || paved(x, z)) continue; const s2 = .035 + r() * .075 + big * .42; const flat = s2 > .2 ? lean(x, z, r() * 6.283) : null, it = { x, z, y: H(x, z, ss, l) - s2 * .22, s: s2, ...(flat ? { r: flat.r, ...flat.extra } : { r: r() * 6.283, rx: r() * .9, rz: r() * .9 }) } /* a big one lies on its flat side: they stood up like stacks */; if (s2 > .2) { const k = ['r0', 'r1', 'r2'][r() * 3 | 0]; if (alone(x, z, s2)) L[k].push(it) } else chips.push({ ...it, s: s2 * 1.25 }) }
+    const big = r() ** 7, d = r() ** 2 * (1.5 + rot), e = Math.max(1.45, foot + .5 - d), [x, z, l] = P(e); if (taken(x, z) || paved(x, z)) continue; const s2 = .035 + r() * .075 + big * .42; if (s2 > .16 && e > foot - s2 * .8) continue /* a big one lies before the wall, it does not stick in it */; const flat = s2 > .2 ? lean(x, z, r() * 6.283) : null, it = { x, z, y: H(x, z, ss, l) - s2 * .22, s: s2, ...(flat ? { r: flat.r, ...flat.extra } : { r: r() * 6.283, rx: r() * .9, rz: r() * .9 }) } /* a big one lies on its flat side: they stood up like stacks */; if (s2 > .2) { const k = ['r0', 'r1', 'r2'][r() * 3 | 0]; if (alone(x, z, s2)) L[k].push(it) } else chips.push({ ...it, s: s2 * 1.25 }) }
     // the small ones: twenty flat faces each. The boulders have thousands, and there are many of these
     const g = new THREE.IcosahedronGeometry(.62, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = .72 + .62 * noise(x * 3.1 + 9, y * 2.7 + z * 3.3 + 5); p.setXYZ(i, x * k * 1.25, y * k * .72, z * k) } g.computeVertexNormals(); g.deleteAttribute('uv')
     const m = new THREE.MeshStandardNodeMaterial({ roughness: .95, flatShading: true }), t = varying(hash(instanceIndex.add(3))), us = R.PLACE.paint === 'us'; m.colorNode = (us ? mix(vec3(.30, .125, .055), vec3(.42, .27, .15), t) : mix(vec3(.16, .15, .13), vec3(.31, .29, .26), t)).mul(hash(instanceIndex.add(71)).mul(.5).add(.75))
@@ -218,8 +222,8 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   const close = smoothstep(float(26 * reach), float(17 * reach), length(positionWorld.xz.sub(cameraPosition.xz))), stay = mix(float(1), close, c0.y.floor())
   const eye = cameraPosition.sub(positionLocal), dist = length(eye), pixel = dist.div(cameraProjectionMatrix.element(1).element(1).mul(screenSize.y))                    // half a pixel, in metres
   const half = max(mix(float(.0010), float(.0025), c.y), pixel.mul(.62)).mul(c.z).mul(mix(1.6, 1, close)).mul(stay), across = normalize(vec3(eye.z, 0, eye.x.negate()))
-  gm.positionNode = positionLocal.sub(vec3(0, positionGeometry.y.mul(fade.mul(stay).oneMinus()).mul(1.4), 0)).add(vec3(gust, 0, gust.mul(.5))).add(across.mul(half))
-  const DRY = R.PLACE.paint === 'us'      /* dry land: bare earth between the patches of grass */, G = [[], []], G2 = rng(5), G3 = rng(9)
+  if (!R.CITY && !R.PLACE.snow) shady(gm); gm.positionNode = positionLocal.sub(vec3(0, positionGeometry.y.mul(fade.mul(stay).oneMinus()).mul(1.4), 0)).add(vec3(gust, 0, gust.mul(.5))).add(across.mul(half))
+  const BANKS = R.PLACE.green && !R.CITY && !R.PLACE.snow      /* in green country grass grows on the banks too */, DRY = R.PLACE.paint === 'us'      /* dry land: bare earth between the patches of grass */, G = [[], []], G2 = rng(5), G3 = rng(9)
   // weeds in the first metre beside the tarmac, in groups: they rush past the low lens
   for (let s = 0; s < R.N; s += .5 / Math.sqrt(grass)) for (const side of [-1, 1]) {
     const e = .10 + G3() ** 1.8 * 1.5, ss = s + G3() * .5; if (noise(ss * .13 + side * 40, e * .9) < (R.PLACE.snow ? .68 : .50) + (e > .9 ? .1 : 0)) continue
@@ -229,10 +233,10 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     const e = 1.25 + Math.pow(G2(), 1.5) * 26, ss = s + G2() * .5; R.frame(ss, o); const l = side * (o.half + e), x = o.x - o.tz * l, z = o.z + o.tx * l
     if (noise(x * .28, z * .28) < .22 + (e < 2.2 ? .36 : 0) || DRY && noise(x * .052 + 11, z * .052) < .16 + .22 * G2() || R.PLACE.snow && noise(x * .11 + 7, z * .11) < .60) continue
     const q = ground(x, z); if (!q || q.e < -.35 || (q.e > 9 && q.g > .95)) continue
-    const f = q.f, y0 = q.e < 9 ? R.height(x, z, R.project(x, z, ss)) : q.y, y = e < 2.5 ? y0 : Math.min(y0, (R.height(x - o.tz * 1.3, z + o.tx * 1.3) + R.height(x + o.tz * 1.3, z - o.tx * 1.3)) / 2 + .03)      // the drawn land cuts a sharp edge off: grass must not stand where only the sum says there is ground
-    if (y < R.WATER + .2 || (q.e < 9 && Math.abs(R.height(x - o.tz * side * .6, z + o.tx * side * .6) - y) / .6 > .95)) continue
+    const f = q.f, y0 = q.e < 9 ? R.height(x, z, R.project(x, z, ss)) : q.y, y = e < 2.5 ? y0 : BANKS && e < 14 ? drawn(x, z, R.project(x, z, ss)) : Math.min(y0, (R.height(x - o.tz * 1.3, z + o.tx * 1.3) + R.height(x + o.tz * 1.3, z - o.tx * 1.3)) / 2 + .03)      // the drawn land cuts a sharp edge off: grass must not stand where only the sum says there is ground
+    if (y < R.WATER + .2 || (q.e < 9 && Math.abs(R.height(x - o.tz * side * .6, z + o.tx * side * .6) - y) / .6 > (BANKS ? 1.6 : .95))) continue
     const tall = lerp(.55, 1.25, noise(x * .06, z * .06 + 30)) * (1 - f * .45) * (e < 2.2 ? .55 : 1)
-    if (!taken(x, z) && !paved(x, z)) G[G2() < .5 ? 0 : 1].push({ x, y: y - .03, z, r: G2() * 6.283, s: .75 + G2() * .6, sy: tall * (R.PLACE.mow || 1) })
+    if (!taken(x, z) && !paved(x, z)) G[G2() < .5 ? 0 : 1].push({ x, y: y - .03, z, r: G2() * 6.283, s: .75 + G2() * .6, sy: tall * (R.PLACE.mow || 1), dim: !R.CITY && !R.PLACE.snow && q.g > .18 ? dim(x, z) : 0 })
   }
   const gg = [[blades(28, .36, .50, 3, 13), blades(13, .36, .50, 3, 13)], [blades(25, .46, .64, 4, 12), blades(12, .46, .64, 4, 12)]]                       // full clumps near the eye, a third of the blades further out
   G.forEach((l, i) => all.push(...cells(scene, l, 32, [{ geo: gg[i][0], mat: gm, reach: 26 }, { geo: gg[i][1], mat: gm, from: 26 }], { cast: false, still: false, reach: 100 })))

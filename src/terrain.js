@@ -89,7 +89,7 @@ const laid = (st, x, z, late) => { let b = null, best = 45; for (const q of MITR
 /** colour + world normal of the open ground; w = (road distance, forest) */
 export const groundLook = (T, w, N) => {
   const p = positionWorld.xz, big = texture(T.noise, p.mul(1 / 90)), mid = texture(T.noise, p.mul(1 / 17))
-  const slope = float(1).sub(N.y), ragged = texture(T.noise, p.mul(1 / 2.3)).b.sub(.5).mul(.15).add(texture(T.noise, p.mul(1 / .7)).g.sub(.5).mul(.07)), rockW = smoothstep(.215, .285, slope.add(mid.r.sub(.5).mul(.20).add(ragged).mul(smoothstep(.06, .20, slope)))).mul(R.PLACE.wide ? smoothstep(.35, .8, w.y.add(mid.b.sub(.5).mul(.5))).mul(-.92).add(1) : 1).mul(R.PLACE.green && !CITY && !R.PLACE.snow ? smoothstep(.40, .56, mid.g.mul(.5).add(texture(T.noise, p.mul(1 / 9)).r.mul(.5)).add(ragged)).mul(smoothstep(.42, .30, slope)).mul(-.94).add(1) : 1)      /* in green country most of a low bank has grown over: a band of bare rock at the same height along the whole road looked painted */      // in the woods needles and moss lie on the banks too
+  const slope = float(1).sub(N.y), ragged = texture(T.noise, p.mul(1 / 2.3)).b.sub(.5).mul(.15).add(texture(T.noise, p.mul(1 / .7)).g.sub(.5).mul(.07)), rockW = smoothstep(.215, .285, slope.add(mid.r.sub(.5).mul(.20).add(ragged).mul(smoothstep(.06, .20, slope)))).mul(R.PLACE.wide ? smoothstep(.35, .8, w.y.add(mid.b.sub(.5).mul(.5))).mul(-.92).add(1) : 1).mul(R.PLACE.green && !CITY && !R.PLACE.snow ? smoothstep(.26, .40, mid.g.mul(.5).add(texture(T.noise, p.mul(1 / 9)).r.mul(.5)).add(ragged)).mul(smoothstep(.44, .34, slope)).mul(-.98).add(1) : 1)      /* in green country most of a low bank has grown over: a band of bare rock at the same height along the whole road looked painted */      // in the woods needles and moss lie on the banks too
   const woods = saturate(w.y.add(mid.g.sub(.5).mul(.7))), near = CITY ? smoothstep(7.5, 7.3, w.x) : smoothstep(2.7, .6, w.x.add(mid.b.sub(.5).mul(2.2)).add(ragged.mul(4))).mul(float(1).sub(smoothstep(.035, .10, slope.add(mid.r.sub(.5).mul(.05)).add(ragged.mul(.3)))))      /* gravel was tipped beside the road and stays where it is flat; it does not climb a bank */
   const straw = mix(texture(T.strawD, p.mul(1 / 2.6)).rgb, texture(T.strawD, p.yx.mul(1 / 9.7)).rgb, .4)
   // dry gold on top, greener in the dips
@@ -113,11 +113,11 @@ export const groundLook = (T, w, N) => {
       D.assign(mix(tB.mul(b2.x).add(vec3(0, b2.y, 0)), tA.mul(a2.x).add(vec3(0, a2.y, 0)), wx).add(vec3(0, ledge.mul(3.2).clamp(-.8, .8), 0)))
     })
     return mat3(C, D, vec3(0))
-  })().toVar(), rock = cliff.element(0)
+  })().toVar(), rock = cliff.element(0), rockB = R.PLACE.green && !CITY && !SNOWY ? smoothstep(.42, .58, rockW.mul(.7).add(dot(rock, vec3(.35, .45, .2)).mul(.9))) : rockW      /* turf ends at a stone, it does not fade into it: it fills the dark cracks first */
   const nr = cliff.element(1), ng = nrm(T.strawN, p.mul(1 / 2.6), 1.1).add(vec2(mid.g.sub(texture(T.noise, p.add(vec2(.35, 0)).mul(1 / 17)).g), mid.g.sub(texture(T.noise, p.add(vec2(0, .35)).mul(1 / 17)).g)).mul(far.mul(1.5 - 1.2 * R.PLACE.green).add(.5)))
   // what crumbles off a cut lies at its foot as loose earth, in tongues over grass and gravel: without it the grass ran along the wall like a painted band
   const talus = CITY || SNOWY ? float(0) : smoothstep(.40, .62, mid.b.mul(.55).add(texture(T.noise, p.mul(1 / 4.7)).r.mul(.45)).add(ragged)).mul(smoothstep(.012, .07, slope)).mul(smoothstep(8, 4.5, w.x)).mul(smoothstep(1, 2.2, w.x)).mul(R.PLACE.wide ? float(1).sub(woods.mul(.9)) : 1).mul(.85), foot9 = mix(vec3(.33, .185, .105), vec3(.23, .185, .125), R.PLACE.green).mul(texture(T.noise, p.mul(1 / .9)).g.mul(.55).add(.68)).mul(mid.r.mul(.4).add(.8))
-  const nf = mix(ng, gl.n, near); return { rough: CITY ? mix(float(.95), mix(float(.58), float(.36), gl.damp), near) : null, col: mix(CITY || SNOWY ? soil : mix(soil, foot9, talus), rock, rockW), n: normalize(N.add(mix(vec3(nf.x, 0, nf.y), nr, rockW))), rockW, near, sward: float(1).sub(rockW).mul(float(1).sub(near)).mul(float(1).sub(woods.mul(.7))).mul(away).mul(.38) }
+  const nf = mix(ng, gl.n, near); return { rough: CITY ? mix(float(.95), mix(float(.58), float(.36), gl.damp), near) : null, col: mix(CITY || SNOWY ? soil : mix(soil, foot9, talus), rock, rockB), n: normalize(N.add(mix(vec3(nf.x, 0, nf.y), nr, rockB))), rockW: rockB, near, sward: float(1).sub(rockW).mul(float(1).sub(near)).mul(float(1).sub(woods.mul(.7))).mul(away).mul(.38) }
 }
 
 /** the shape of the land in tiles, finer near the road. It needs nothing that is loaded, so it can be worked out while the pictures come down */
@@ -188,7 +188,7 @@ export function makeLand(scene, T) {
 
   const group = new THREE.Group(); group.name = 'land'; const { tiles } = landShape(), parts = []
   for (const { P, N, Wt, idx, from, x0, z0, size } of tiles) {
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3)); geo.setAttribute('w', new THREE.BufferAttribute(Wt, 2)); if (CITY) geo.setAttribute('lay', new THREE.BufferAttribute(new Float32Array(P.length / 3 * 4), 4)); if (R.PLACE.snow) geo.setAttribute('lamp', new THREE.BufferAttribute(nearest(P), 2)); parts.push({ geo, idx, from, box: [x0, z0, size] }) }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3)); geo.setAttribute('w', new THREE.BufferAttribute(Wt, 2)); if (CITY) geo.setAttribute('lay', new THREE.BufferAttribute(new Float32Array(P.length / 3 * 4), 4)); if (R.PLACE.snow) geo.setAttribute('lamp', new THREE.BufferAttribute(nearest(P), 3)); parts.push({ geo, idx, from, box: [x0, z0, size] }) }
 
   // the verge: the first metres beside the shoulder, cut exactly along the road. The big tiles are too coarse for the foot of a cut, they stood up to 70 cm out of the ground
   const E = VERGE, CW = E.length, LEN = 188, fr = {}
@@ -200,7 +200,7 @@ export function makeLand(scene, T) {
       if (E[k] > 9) { const t = 100 / 48, h = (u, w) => R.height(v[0] + u, v[2] + w, R.project(v[0] + u, v[2] + w)), gx = h(-t, 0) - h(t, 0), gz = h(0, -t) - h(0, t), g = Math.hypot(gx, 2 * t, gz), f = smooth(9, 14, E[k]); nx += (gx / g - nx) * f; ny += (2 * t / g - ny) * f; nz += (gz / g - nz) * f; l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l }      /* where the verge ends it leans like the tiles below it, so no edge shows */
       N.push(nx, ny, nz); W2.push(v[3], R.forest(v[0], v[2]))
       if (j < rows.length - 1 && k < CW - 1) { const q = j * CW + k; side > 0 ? I.push(q, q + 1, q + CW, q + 1, q + CW + 1, q + CW) : I.push(q, q + CW, q + 1, q + 1, q + CW, q + CW + 1) } }))
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); geo.setAttribute('w', new THREE.Float32BufferAttribute(W2, 2)); if (CITY) geo.setAttribute('lay', new THREE.Float32BufferAttribute(Ly, 4)); if (R.PLACE.snow) geo.setAttribute('lamp', new THREE.BufferAttribute(nearest(P), 2)); parts.push({ geo, idx: new Uint16Array(I) })
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); geo.setAttribute('w', new THREE.Float32BufferAttribute(W2, 2)); if (CITY) geo.setAttribute('lay', new THREE.Float32BufferAttribute(Ly, 4)); if (R.PLACE.snow) geo.setAttribute('lamp', new THREE.BufferAttribute(nearest(P), 3)); parts.push({ geo, idx: new Uint16Array(I) })
   }
   pack(group, m, parts, o => { o.castShadow = o.receiveShadow = true; o.layers.enable(STATIC); o.renderOrder = .5 /* after all that stands on it */ })
 
@@ -321,7 +321,7 @@ export function makeRoad(scene, T) {
     }
     const rows = P.length / 3 / W
     for (let j = 0; j < rows - 1; j++) for (let k = 0; k < W - 1; k++) { const v = j * W + k; I.push(v, v + 1, v + W, v + 1, v + W + 1, v + W) }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('q', new THREE.Float32BufferAttribute(Q, 3)); g.setAttribute('t', new THREE.Float32BufferAttribute(Tn, 3)); g.setAttribute('k', new THREE.Float32BufferAttribute(K, 2)); if (RACE) g.setAttribute('b', new THREE.Float32BufferAttribute(Bd, 1)); if (TRAIL) g.setAttribute('way', new THREE.Float32BufferAttribute(Wy, 2)); if (ART) g.setAttribute('d', new THREE.Float32BufferAttribute(Pd, 3)); if (RU) g.setAttribute('lamp', new THREE.BufferAttribute(nearest(P), 2)); parts.push({ geo: g, idx: new Uint16Array(I) })
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('q', new THREE.Float32BufferAttribute(Q, 3)); g.setAttribute('t', new THREE.Float32BufferAttribute(Tn, 3)); g.setAttribute('k', new THREE.Float32BufferAttribute(K, 2)); if (RACE) g.setAttribute('b', new THREE.Float32BufferAttribute(Bd, 1)); if (TRAIL) g.setAttribute('way', new THREE.Float32BufferAttribute(Wy, 2)); if (ART) g.setAttribute('d', new THREE.Float32BufferAttribute(Pd, 3)); if (RU) g.setAttribute('lamp', new THREE.BufferAttribute(nearest(P), 3)); parts.push({ geo: g, idx: new Uint16Array(I) })
   }
   pack(group, m, parts, o => { o.renderOrder = -1; o.receiveShadow = true })
   scene.add(group); return group
