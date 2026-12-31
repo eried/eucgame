@@ -65,7 +65,7 @@ let units = Q.get('units') || saved('units') || (/^en-(US|GB|LR|MM)/.test(naviga
 /** a browser whose WebGPU could not draw the game (iPhones) gets WebGL from then on; another browser version or another build of the game tries again */
 const ENGINE = THREE.REVISION + ' ' + import.meta.url.split('/').pop() + ' ' + navigator.userAgent, NOGPU = saved('nogpu')
 const canvas = $('c'), exact = r => { if (R.TOWN) r.highPrecision = true; return r }, renderer = exact(new THREE.WebGPURenderer({ canvas, antialias: false, depth: false, powerPreference: 'high-performance', forceWebGL: Q.has('webgl') || NOGPU?.on === ENGINE }))
-const HOST = TRACKS.find(t => t.id === R.TRACK).rival, TRY = Object.hasOwn(RIVALS, Q.get('rival') || '') && Q.get('rival') !== HOST, RIVAL = TRY ? Q.get('rival') : HOST, HE = RIVALS[RIVAL], HIM = HE.short || HE.name                        // who you race: the track's own rival. ?rival= is only to look at another one, nothing is recorded then
+const HERE = TRACKS.find(t => t.id === R.TRACK), HOST = HERE.rival, TRY = Object.hasOwn(RIVALS, Q.get('rival') || '') && Q.get('rival') !== HOST, RIVAL = TRY ? Q.get('rival') : HOST, HE = RIVALS[RIVAL], HIM = HE.short || HE.name                        // who you race: the track's own rival. ?rival= is only to look at another one, nothing is recorded then
 const HIS = () => ({ ...specs[HE.wheel], ...HE.tune })      // a rival may have a tuned wheel: the real S18 is too slow for a race
 if (Q.get('webgl') === 'auto' && NOGPU?.on === ENGINE) { const u = new URL(location.href); u.searchParams.delete('webgl'); history.replaceState(history.state, '', u) }   // remembered, so the address stays clean
 let leaving = false, shown = false                                             // shown: the first picture is there
@@ -78,6 +78,7 @@ const report = renderer.onError; renderer.onError = function (i) { report.call(t
 THREE.setConsoleFunction((type, text, ...rest) => { console[type](text, ...rest); if (type === 'error' && /pipeline creation failed|shader/i.test(text)) plainer(text) })
 const stopped = (a, b) => { document.body.classList.remove('ready'); $('load').className = 'bad'; $('lb').hidden = false; $('lb').textContent = a; $('lt').textContent = b }, fail = e => { stopped('Could not start', String(e?.message || e)); console.error(e) }
 const scene = Object.assign(new THREE.Scene(), { matrixAutoUpdate: false }), camera = new THREE.PerspectiveCamera(60, 1, .12, 8000), input = new Input(canvas), sound = new Sound(), voice = new Voice(sound, $('gio'), HE.voice, { get: () => saved('heard'), put: heard => keep({ heard }) })
+if (HERE.tune) sound.own = { start: HERE.tune }
 let stock = null, sky, sun, flora, traffic, fx, bits, shards, glare, rush, post, specs, meter, app, held3, board, bag, ring, film, home, ready = false
 const mats = {}, wheels = {}
 const me = { poser: new Poser() }, foe = { poser: new Poser(), pilot: new Pilot({ skill: .72, lane: R.LANE * .55 }) }

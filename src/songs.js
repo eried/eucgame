@@ -1,4 +1,4 @@
-// The music app on the phone at work. The songs were made for this game; who plays them is made up. A song shows up as soon as its file is in public/assets/songs (vite.config.js looks which ones are there, and how long they are)
+// The music app on the phone at work. The first eleven were made for this game, who plays them is made up; the others are real recordings that are free to use (README, Credits). A song shows up as soon as its file is in public/assets/songs (vite.config.js looks which ones are there, and how long they are)
 import { clamp } from './util.js'
 const THERE = typeof __SONGS__ === 'undefined' ? {} : __SONGS__
 export const SONGS = [
@@ -12,7 +12,14 @@ export const SONGS = [
   { id: 'polarnight', name: 'Polar Night', by: 'Nattskift', c: ['#5a7bd8', '#0b1030'] },
   { id: 'headwind', name: 'Headwind', by: 'Motvind', c: ['#9fc3cc', '#22404a'] },
   { id: 'eightmin', name: 'Eight Minutes Left', by: 'Klokka', c: ['#e0452a', '#1b0d10'] },
-  { id: 'homelights', name: 'Home Lights', by: 'Siste Strøm', c: ['#ffb866', '#3a1c3c'] }
+  { id: 'homelights', name: 'Home Lights', by: 'Siste Strøm', c: ['#ffb866', '#3a1c3c'] },
+  { id: 'mountainking', name: 'Hall of the Mountain King', by: 'Grieg, Musopen Symphony', c: ['#7fb7d8', '#16283c'] },
+  { id: 'nevecher', name: 'Oi, da ne vecher', by: 'Lena Selyanina', c: ['#d8a24a', '#5a1420'] },
+  { id: 'volga', name: 'Volga Boatmen', by: 'Kevin MacLeod', c: ['#a8b4bc', '#2a333c'] },
+  { id: 'kalinka', name: 'Kalinka (1910)', by: 'Albert Janpolski', c: ['#d83a3a', '#40101a'] },
+  { id: 'michele', name: 'Tarantella di San Michele', by: 'Orchestra Cantodinizio', c: ['#4fae6a', '#a02a20'] },
+  { id: 'tarantella', name: 'Tarantella', by: 'United States Air Force Band', c: ['#f0c04a', '#2a5a8a'] },
+  { id: 'funiculi', name: 'Funiculì, funiculà (1906)', by: 'Francesco Daddi', c: ['#ff8a3a', '#3a2a5a'] }
 ].filter(s => THERE[s.id]).map(s => ({ ...s, len: THERE[s.id] }))
 
 /** plays them one after the other, off the disk: a decoded song would take 40 MB. sound: for its output, so that mute and pause count here too */

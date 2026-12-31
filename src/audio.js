@@ -141,10 +141,10 @@ export class Sound {
       const o = [['sawtooth', 41.2, .5], ['sawtooth', 41.7, .5], ['sawtooth', 61.9, .3], ['sine', 82.4, .5], ['triangle', 165.2, .22]].map(([k, h, l]) => { const o = c.createOscillator(), a = c.createGain(); o.type = k; a.gain.value = l; o.frequency.setValueAtTime(h * 1.12, t); o.frequency.exponentialRampToValueAtTime(h, t + .5); o.connect(a).connect(f); o.start(t); return o }); this.drone = { g, o }
     } else { whoosh(160, 3000, .5, 2.1, .75, 1.2, .68); const { g, o } = this.drone; this.drone = null; g.gain.cancelAndHoldAtTime?.(t); g.gain.setTargetAtTime(0, t + .08, .15); for (const q of o) { q.frequency.setTargetAtTime(q.frequency.value * 1.6, t, .3); q.stop(t + 1.2) } }
   }
-  /** short music for the big moments. on: the player wants it. The files are fetched only then */
+  /** short music for the big moments. on: the player wants it. The files are fetched only then. own: a track's own piece in place of the usual one, { start: file } */
   score(on) {
     this.scored = on; if (!on) this.still(); if (!on || !this.c || this.cues) return; this.cues = {}
-    for (const k of ['menu', 'start', 'pass', 'passed', 'crash', 'close', 'won', 'lost', 'best']) fetch(`assets/music/${k}.mp3`).then(r => r.arrayBuffer()).then(b => this.c.decodeAudioData(b)).then(b => { this.cues[k] = b; if (this.due?.k === k && this.c.currentTime < this.due.t) this.cue(k) }).catch(() => {})
+    for (const k of ['menu', 'start', 'pass', 'passed', 'crash', 'close', 'won', 'lost', 'best']) fetch(`assets/music/${this.own?.[k] || k}.mp3`).then(r => r.arrayBuffer()).then(b => this.c.decodeAudioData(b)).then(b => { this.cues[k] = b; if (this.due?.k === k && this.c.currentTime < this.due.t) this.cue(k) }).catch(() => {})
   }
   /** menu and close play until something else does or still() ends them, so asking again is harmless. wait: seconds from now. rest: seconds before the same one may play again */
   cue(k, wait = 0, rest = 0) {
