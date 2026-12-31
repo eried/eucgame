@@ -63,7 +63,7 @@ function facade({ bay = 3.1, storey = 2.8, wide = .52, tall = .5, sill = .32, to
 /** words on a board, drawn once */
 function sheet(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t }
 
-export function makeSetting(scene, cells, solid, all, signs, ground, lite, shops) {
+export function makeSetting(scene, cells, solid, all, signs, ground, lite, shops, tex) {
   if (KIND === 'desert') return
   const r = rng(5), by = k => plan.filter(p => p.kind === k).map(p => ({ ...p, y: p.y - .25 })), put = (list, parts, o) => { if (list.length) all.push(...cells(scene, list, 260, parts, o)) }
   const spot = (s, l, turn = 0) => { const f = R.frame(s), x = f.x - f.tz * l, z = f.z + f.tx * l; return { x, z, y: R.height(x, z), r: Math.atan2(f.tz * Math.sign(l || 1), -f.tx * Math.sign(l || 1)) + turn, s: 1 } }     // +z looks at the road
@@ -76,7 +76,7 @@ export function makeSetting(scene, cells, solid, all, signs, ground, lite, shops
     const door9 = std(0x1b2226, .18, .3), stone9 = std(0x5d5a55, .93), way9 = std(0x55534f, .92), house9 = (w, d, kind) => facade({ ...kind, size: [w, d], doors: [100, 3, Math.round(w / 3.1)] })
     put(by('tower'), [{ geo: join([box(22, 31, 13)]), mat: house9(22, 13, flats) }, { geo: join([box(22.12, .85, 13.12)]), mat: stone9 }, { geo: join([box(3.6, 2.5, .3, 5.5, .1, 6.5)]), mat: door9, reach: 420 }, { geo: join([box(4.4, .22, 1.9, 5.5, 2.65, 7.2), box(3, .27, 9, 5.5, 0, 11)]), mat: way9, reach: 420 }, { geo: balcony(22, 11, 13, 22 / 7), mat: rails, reach: 420 }, { geo: join([box(22.5, .7, 13.5, 0, 31), box(6, 2.6, 5, 2, 31.6), box(.12, 5, .12, -5, 31.6)]), mat: roof }], { reach: 1500 })
     put(by('slab'), [{ geo: join([box(52, 14.2, 11.5)]), mat: house9(52, 11.5, flats) }, { geo: join([box(52.12, .85, 11.62)]), mat: stone9 }, { geo: join([-19, -6, 7, 20].map(x => box(2, 2.4, .3, x, .1, 5.75))), mat: door9, reach: 420 }, { geo: join([...[-19, -6, 7, 20].map(x => box(2, .27, 7, x, 0, 9.4)), box(52, .27, 1.8, 0, 0, 13.7)]), mat: way9, reach: 420 }, { geo: balcony(52, 5, 11.5, 52 / 17), mat: rails, reach: 420 }, { geo: join([box(52.5, .6, 12, 0, 14.2), ...[-17, 0, 17].map(x => box(2.2, 1.3, 1.4, x, 14.8)), ...[-19, -6, 7, 20].map(x => box(2.6, .2, 1.7, x, 2.55, 6.5))]), mat: roof }], { reach: 1500 })
-    makeCity({ scene, put, by, spot, facing, facade, sheet, std, box, join, solid, r, paint: PAINT, eats: STOPS.eats, signs, shops, plan, ground })
+    makeCity({ scene, put, by, spot, facing, facade, sheet, std, box, join, solid, r, paint: PAINT, eats: STOPS.eats, signs, shops, plan, ground, tex })
     // the Palace of Culture, 237 m high, seen over the roofs
     const stone = facade({ bay: 3.4, storey: 3.9, wide: .40, tall: .62, sill: .2, tones: [0xb6aa92, 0xb6aa92, 0xaea188], lit: .05 }), P = [box(118, 34, 84), box(58, 62, 58), box(42, 140, 42), box(34, 162, 34), box(24, 178, 24), box(14, 190, 14)]; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) P.push(box(12, 48, 12, a * 53, 0, b * 36), box(6, 58, 6, a * 53, 0, b * 36), box(9, 150, 9, a * 18.5, 0, b * 18.5))
     const x = 60, z = 118, far = { x, z, y: R.height(x, z) - 1.5, r: Math.PI / 2, s: .7 }; put([far], [{ geo: join(P), mat: stone }, { geo: join([new THREE.ConeGeometry(5, 26, 8).translate(0, 203, 0), new THREE.CylinderGeometry(.5, 1.2, 26, 6).translate(0, 224, 0)]), mat: grey }], { reach: 4000 })

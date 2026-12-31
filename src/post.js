@@ -72,8 +72,8 @@ export class Post {
         const vN = past.sample(q).xy.toVar(), n2 = len2(vN).toVar()
         If(n2.greaterThan(3e-7), () => { const edge = len2(vN.sub(v.xy)).greaterThan(n2.mul(.09)), z = v.w.mul(.93).toVar(); s.assign(vec3(0)); n.assign(0)
           Loop(taps, ({ i }) => { const t = float(i).add(.5).add(j).div(taps).sub(.5), p = q.add(v.xy.mul(t)), near = V.sample(p), own = max(step(z, near.w), step(len2(near.xy.sub(v.xy)), n2.mul(.16))).toVar()   // leaves and the hill behind them move alike and blur together
-            If(edge, () => { const a = q.add(vN.mul(t)), o = V.sample(a), hit = step(o.w, z).mul(smoothstep(.5, .8, dot(o.xy.mul(as), vN.mul(as)).div(n2))).toVar(); s.addAssign(lit.sample(a).rgb.min(vec3(24)).mul(hit)); n.addAssign(hit); own.mulAssign(float(1).sub(hit)) })
-            s.addAssign(lit.sample(p).rgb.min(vec3(24)).mul(own)); n.addAssign(own) })
+            If(edge, () => { const a = q.add(vN.mul(t)), o = V.sample(a), hit = step(o.w, z).mul(smoothstep(.5, .8, dot(o.xy.mul(as), vN.mul(as)).div(n2))).toVar(); s.addAssign(lit.sample(a).rgb.min(vec3(6)).mul(hit)); n.addAssign(hit); own.mulAssign(float(1).sub(hit)) })
+            s.addAssign(lit.sample(p).rgb.min(vec3(6)).mul(own)) /* a spark smeared at its full light became a hard, dotted square */; n.addAssign(own) })
           If(n.lessThan(.01), () => { s.assign(here); n.assign(1) }) })
       } else Loop(taps, ({ i }) => { const t = float(i).add(.5).add(j).div(taps).sub(.5), p = q.add(v.xy.mul(t)), o = V.sample(p), k = float(1).sub(max(o.z, 0).mul(float(1).sub(v.z))); s.addAssign(lit.sample(p).rgb.min(vec3(24)).mul(k)); n.addAssign(k) })
       If(this.dof.greaterThan(.001), () => { // soft background behind the phone: only far points spread
