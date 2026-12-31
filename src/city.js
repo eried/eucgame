@@ -1,7 +1,7 @@
 // A Polish city: tenements with shops, blocks of flats, supermarkets, parcel lockers, a petrol station, bus stops, lamps. Shapes and signs are made here, no files.
 // The signs come from one picture, assets/signs.webp, drawn by tools/bake-signs.mjs: letters that come close to those people know, no logo files.
 import * as THREE from 'three/webgpu'
-import { abs, attribute, cameraPosition, cross, float, floor, fract, hash, instanceIndex, length, max, min, mix, mod, mx_noise_float, normalize, normalGeometry, normalWorld, dot, positionGeometry, positionWorld, smoothstep, step, texture, uv, varying, vec2, vec3 } from 'three/tsl'
+import { abs, attribute, cameraPosition, cross, float, floor, fract, hash, instanceIndex, length, max, min, mix, mod, mx_noise_float, normalize, normalGeometry, normalWorld, dot, positionGeometry, positionWorld, referenceAttribute, smoothstep, step, texture, uv, varying, vec2, vec3 } from 'three/tsl'
 import * as R from './road.js'
 import { BENDS } from './roadside.js'
 import { rng } from './util.js'
@@ -39,7 +39,7 @@ export function makeCity(o) {
   const dark = std(0x1f2123, .55, .3), grey = std(0x83878a, .5, .5), white = std(0xb9bcbd, .6), trim = std(0xd9d3c7, .85), tiles = std(0x8c4a33, .8), roof = std(0x2f3134, .7), wet = std(0x2b2c2e, .3), far = { reach: 640 }, mid = 300
 
   // ---- ground floors: shop windows, warm inside, a lit name over each
-  const shop = std(0xffffff, .5), p = positionGeometry, side = step(.5, abs(normalGeometry).x), u = mix(p.x, p.z, side).add(400), bay = fract(u.div(5).add(.0)), own = varying(hash(instanceIndex.add(31))), id = floor(u.div(5)).add(own.mul(61))
+  const shop = std(0xffffff, .5), p = positionGeometry, side = step(.5, abs(normalGeometry).x), u = mix(p.x, p.z, side).add(400), bay = fract(u.div(5).add(.0)), site = referenceAttribute('instanceMatrix', 'mat4').element(3), here = n => varying(hash(site.x.add(3000).mul(4).floor().mul(7919).add(site.z.add(3000).mul(4).floor()).add(n))) /* by where the house stands: two kinds of house side by side both have a number 0 */, own = here(31), id = floor(u.div(5)).add(own.mul(61))
   const front = step(.5, normalGeometry.z), inDoor = smoothstep(.150, .146, abs(bay.sub(.79))).mul(step(.4, hash(id.add(53)))), pane = smoothstep(.44, .43, abs(bay.sub(.5))).mul(step(mix(float(.45), float(.16), inDoor), p.y)).mul(step(p.y, 2.95)).mul(front), bar = max(smoothstep(.012, .008, abs(abs(bay.sub(.5)).sub(.17))), inDoor.mul(max(max(smoothstep(.128, .134, abs(bay.sub(.79))), step(p.y, .34)), max(step(abs(p.y.sub(2.32)), .045), step(abs(p.y.sub(1.12)), .022).mul(step(abs(bay.sub(.72)), .022)))))).mul(pane)      // a door with a frame, a kick plate, a light over it and a handle
   // behind the glass is a room: the line of sight runs on to its walls, floor or ceiling, or to something in the window. Nothing of it is built
   const away = positionWorld.sub(cameraPosition), dist = length(away), eye = away.div(dist), dz = dot(eye, normalWorld).negate().max(.03), dx = dot(eye, normalize(cross(vec3(0, 1, 0), normalWorld))), no0 = v => mix(v, float(1e-4), step(abs(v), 1e-4)), at0 = vec3(bay.mul(5), p.y, 0), ray = vec3(no0(dx), no0(eye.y), dz)
@@ -52,7 +52,7 @@ export function makeCity(o) {
   const stone = mix(mix(vec3(.50, .46, .40), vec3(.36, .35, .34), step(.45, own)), vec3(.60, .57, .52), step(.75, own)).mul(mx_noise_float(p.mul(1.7)).mul(.14).add(.92)).mul(mix(float(.72), float(1), smoothstep(.0, .06, abs(fract(p.y.mul(1.7)).sub(.5)))))
   shop.colorNode = mix(stone, mix(vec3(.020, .023, .026), vec3(.16, .165, .17), bar), pane); shop.roughnessNode = mix(float(.8), mix(float(.05), float(.4), bar), pane); shop.emissiveNode = seen.mul(light0).mul(open).mul(pane).mul(bar.oneMinus()).mul(.62)
   // the names over the doors: every strip has a number, and every house starts somewhere else in the list
-  const [a0, a1] = [SIGNS.shop0, SIGNS.shop3], names = std(0xffffff, .4), nr = mod(floor(uv().y).add(floor(varying(hash(instanceIndex.add(77))).mul(SIGNS.shops))), SIGNS.shops).add(.01), col = floor(mod(nr, 2)), line = floor(nr.div(2)); names.colorNode = texture(o.signs, vec2(uv().x.mul(a0[2]).add(a0[0]).add(col.mul(a1[0] - a0[0])), fract(uv().y).mul(a0[3]).add(a0[1]).add(line.mul(a1[1] - a0[1])))).rgb.mul(.86); lit(names, .7)
+  const [a0, a1] = [SIGNS.shop0, SIGNS.shop3], names = std(0xffffff, .4), nr = mod(floor(uv().y).mul(floor(here(5).mul(4)).mul(2).add(1)).add(floor(here(77).mul(SIGNS.shops))), SIGNS.shops).add(.01), col = floor(mod(nr, 2)), line = floor(nr.div(2)); names.colorNode = texture(o.signs, vec2(uv().x.mul(a0[2]).add(a0[0]).add(col.mul(a1[0] - a0[0])), fract(uv().y).mul(a0[3]).add(a0[1]).add(line.mul(a1[1] - a0[1])))).rgb.mul(.86); lit(names, .7)
   const strips = (w, z) => join(Array.from({ length: Math.round(w / 5) }, (_, i) => { const g = plane(4.5, .56, -w / 2 + 2.5 + i * 5, 3.42, z), U = g.attributes.uv; for (let k = 0; k < U.count; k++) U.setY(k, i * 5 + .02 + U.getY(k) * .96); return g }))
 
   // ---- houses
