@@ -31,7 +31,7 @@ export function woodFloor({ young, berries, bark, drawn, slope, taken, paved, cl
     else if (k < .15) { if (st > .34) continue; twigs[w * 2 | 0].push({ x, z, y: y + .004, r: t * 6.283, s: .7 + w * .8 }) }
     else if (k < .48) { if (d < 2.2 || noise(x * .17 + 70, z * .17 + 2) < .42) continue; for (let i = 0; i < 4; i++) { const a = t * 6.283 + i * 2.1, q = i * .42, X = x + Math.cos(a) * q, Z = z + Math.sin(a) * q, g = R.project(X, Z, s); if (Math.abs(g.lat) - g.f.half > 1.8) low.push({ x: X, z: Z, y: drawn(X, Z, g) - .03 - st * .25, r: a, s: .55 + r() * .8, sy: .7 + r() * .4 }) } }
     else { if (d < 2.3 || noise(x * .13 + 4, z * .13 + 9) < .56 || !clear(x, z, .9)) continue; small.push({ x, z, y: y - .03 - st * .1, r: t * 6.283, s: .45 + w * w * .85, sy: .85 + t * .4 }) } }
-  const wood = bark([.235, .135, .062]), dry = bark([.19, .150, .110]), out = []
+  const wood = bark([.185, .125, .076]), dry = bark([.19, .150, .110]), out = []
   logs.forEach((l, i) => l.length && out.push([l, [{ geo: log(5 + i * 8), mat: wood }], { reach: 130 }])); if (stumps.length) out.push([stumps, [{ geo: stump(4), mat: wood }], { reach: 90 }])
   twigs.forEach((l, i) => l.length && out.push([l, [{ geo: litter(3 + i * 6), mat: dry }], { reach: 34, cast: false }])); if (small.length) out.push([small, young, { reach: 110 }])
   if (low.length) out.push([low, berries, { reach: few ? 36 : 62, cast: false }])

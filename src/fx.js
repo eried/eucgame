@@ -65,7 +65,7 @@ export class Track {
   /** the tyre stands at x, z and rolls towards sx, sz. w: half width, k: how dark, soft: 1 in sand */
   put(x, z, sx, sz, w, k, soft) {
     const b = { l: [x + sz * w, 0, z - sx * w], r: [x - sz * w, 0, z + sx * w], s: this.s, k, x, z }; b.l[1] = R.height(b.l[0], b.l[2]) + .008 + .03 * soft; b.r[1] = R.height(b.r[0], b.r[2]) + .008 + .03 * soft
-    const a = this.a, h = a ? Math.hypot(x - a.x, z - a.z) : 9; if (h > 3) { this.a = b; return } b.s = a.s + h; this.now.value = this.s = b.s   // a jump starts a new line
+    const a = this.a, h = a ? Math.hypot(x - a.x, z - a.z) : 9; if (h > 3) { b.k = b.run = 0; this.a = b; return } b.run = a.run + h; b.k = k * Math.min(1, b.run / 4); b.s = a.s + h; this.now.value = this.s = b.s   // a jump starts a new line
     const o = this.i * 4, P = this.p.array, D = this.d.array; [[a.l, -1, a], [a.r, 1, a], [b.l, -1, b], [b.r, 1, b]].forEach(([p, e, c], j) => { P.set(p, (o + j) * 3); D.set([e, c.s, c.k, soft], (o + j) * 4) }); this.p.needsUpdate = this.d.needsUpdate = true
     if (h > .24) { this.i = (this.i + 1) % this.n; this.a = b }
   }
@@ -109,5 +109,5 @@ export class Rush {
     const o = this.o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 21; o.visible = false; scene.add(o); this.t = 0; this.to = 1; this.warm = 2
   }
 /** v: speed, 0 = off */
-  step(cam, r, v, dt = 1 / 60) { this.o.visible = v > 5 || this.warm-- > 0; if (v <= 5) return; const c = cam.position; if ((this.t -= dt) <= 0) { this.t = .2; this.to = inSun(c.x, c.y, c.z) } this.lit.value += (this.to - this.lit.value) * (1 - Math.exp(-dt * 5)); this.amt.value = Math.min(1, (v - 5) / 14) * .42; this.vel.value.set(Math.sin(r.heading), 0, -Math.cos(r.heading)).multiplyScalar(v / 480); this.mid.value.copy(c).addScaledVector(this.vel.value.clone().normalize(), 3.4); this.mid.value.y += .35 }
+  step(cam, r, v, dt = 1 / 60) { this.o.visible = v > 5 || this.warm-- > 0; if (v <= 5) return; const c = cam.position; if ((this.t -= dt) <= 0) { this.t = .2; this.to = inSun(c.x, c.y, c.z) } this.lit.value += (this.to - this.lit.value) * (1 - Math.exp(-dt * 5)); this.amt.value = Math.min(1, (v - 5) / 14) * .24; this.vel.value.set(Math.sin(r.heading), 0, -Math.cos(r.heading)).multiplyScalar(v / 800); this.mid.value.copy(c).addScaledVector(this.vel.value.clone().normalize(), 3.4); this.mid.value.y += .35 }
 }

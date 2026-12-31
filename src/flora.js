@@ -104,8 +104,8 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   // a tree stands on its whole foot: the lowest ground under the flare of its roots counts, so no root hangs in the air on a slope
   const TREE = { firA, firB, oakA, oakB }, foot = Object.fromEntries(Object.entries(TREE).map(([k, t]) => { const g = t.trunk.attributes.position, v = new THREE.Vector3(); let low = 1e9, w = 0; for (let i = 0; i < g.count; i++) low = Math.min(low, g.getY(i)); for (let i = 0; i < g.count; i++) { v.fromBufferAttribute(g, i); if (v.y < low + .12) w = Math.max(w, Math.hypot(v.x, v.z)) } return [k, w] }))
   const near2 = new Map(), cell = (x, z) => Math.floor(x / 4) + ',' + Math.floor(z / 4), clear = (x, z, m) => { const a = Math.floor(x / 4), b = Math.floor(z / 4); for (let i = -2; i < 3; i++) for (let j = -2; j < 3; j++) for (const t of near2.get((a + i) + ',' + (b + j)) || []) if (Math.hypot(t[0] - x, t[1] - z) < Math.max(m, t[2])) return false; return true }
-  const plant = (k, x, z, s, p, gap = 1.6) => { const w = foot[k] * s * .7, crown = (k[0] === 'f' ? 2.6 : 1.9) * s; if (!clear(x, z, gap) || (R.DESERT && p.lat > 9.4 - crown && p.lat < 14.5 + crown)) return null;      /* the strip under the power line is kept free */ let lo = drawn(x, z, p), hi = lo; for (let i = 0; i < 6; i++) { const X = x + Math.cos(i * 1.047) * w, Z = z + Math.sin(i * 1.047) * w, y = drawn(X, Z, R.project(X, Z, p.s)); lo = Math.min(lo, y); hi = Math.max(hi, y) }
-    if (hi - lo > .45 + w * .8) return null; near2.set(cell(x, z), [...near2.get(cell(x, z)) || [], [x, z, gap]]); const b = noise(x * .37 + 5, z * .37 + 60), c = noise(x * .29 + 80, z * .29 + 3), fir = k[0] === 'f'; return put(k, x, z, s, { extra: { w: 1 + (b - .5) * (fir ? .75 : .4), rx: (c - .5) * (fir ? .05 : .12), rz: (b - .5) * (fir ? .05 : .12) }, y: lo, sink: (k[0] === 'f' ? .06 + .30 * s : .10 * s) + (hi - lo) * .35 }) }
+  const plant = (k, x, z, s, p, gap = 1.6) => { const w = foot[k] * s * .7, crown = (k[0] === 'f' ? 2.6 : 1.9) * s; if (!clear(x, z, gap) || (R.DESERT && p.lat > 9.4 - crown && p.lat < 16 + crown)) return null;      /* the strip under the power line is kept free */ let lo = drawn(x, z, p), hi = lo; for (let i = 0; i < 6; i++) { const X = x + Math.cos(i * 1.047) * w, Z = z + Math.sin(i * 1.047) * w, y = drawn(X, Z, R.project(X, Z, p.s)); lo = Math.min(lo, y); hi = Math.max(hi, y) }
+    if (hi - lo > .45 + w * .8) return null; near2.set(cell(x, z), [...near2.get(cell(x, z)) || [], [x, z, gap]]); const b = noise(x * .37 + 5, z * .37 + 60), c = noise(x * .29 + 80, z * .29 + 3), fir = k[0] === 'f'; return put(k, x, z, s, { extra: { w: 1 + (b - (fir ? .38 : .5)) * (fir ? .62 : .4), rx: (c - .5) * (fir ? .05 : .12), rz: (b - .5) * (fir ? .05 : .12) }, y: lo, sink: (k[0] === 'f' ? .06 + .30 * s : .10 * s) + (hi - lo) * .35 }) }
   const RACE = R.PLACE.paint === 'race'                       // nothing grows between the track and its tyre walls, or before a stand
   // forest and groves: near the road every tree, further out whole groves instead of single trees far apart; pines keep to the forest, oaks stand in the grass
   const step = 7.2 / Math.sqrt(trees)
@@ -138,17 +138,17 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     const y = drawn(x, z, p); if (y < R.WATER + .3) continue
     const st = slope(x, z), n = noise(x * .05 + 9, z * .05); if (R.CITY && roll > .19 * (n + .4)) continue      // nobody leaves boulders in a town
     if (RACE && st <= .5 && roll >= .19 * (n + .4) * (R.PLACE.mow ? .12 : 1)) continue      // no loose rocks beside a race track
-    if (st > .5 && e < 22) { if (RACE) continue; if (st > .72) { if (roll < .07) { const s2 = .22 + r() * r() * .4; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .62 }) } }      // on a steep face only stones that sit in it: a boulder would have rolled down long ago
+    if (st > .5 && e < 22) { if (RACE) continue; if (st > .58) { if (st < .8 && roll < .05) { const s2 = .14 + r() * r() * .22; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .7 }) } }      // on a steep face only stones that sit in it: a boulder would have rolled down long ago
       else if (roll < .05) { const s2 = .35 + r() * .5; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .62 }) } else if (roll < .17) { const s2 = .22 + r() * r() * .5; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .5 }) } }
     else if (st > .24 || R.PLACE.snow) continue                               // too steep for a bush: half of it would hang in the air
-    else if (roll < .19 * (n + .4) * (R.PLACE.mow ? .12 : 1)) { const k = r(), s2 = k < .4 ? .55 + r() * .55 : k < .7 ? .5 + r() * .5 : 1.2 + r() * 1.3; put(k < .4 ? 'bushA' : k < .7 ? 'bushB' : 'bushC', x, z, s2, { y, sink: .08 + st * s2 * 1.35 }) }
+    else if (roll < .19 * (n + .4) * (R.PLACE.mow ? .12 : 1)) { if (!clear(x, z, 1.1) || p.f.path > .3 && Math.abs(p.lat) - p.f.half < 3.8) continue; const k = r(), s2 = k < .4 ? .55 + r() * .55 : k < .7 ? .5 + r() * .5 : 1.2 + r() * 1.3; put(k < .4 ? 'bushA' : k < .7 ? 'bushB' : 'bushC', x, z, s2, { y, sink: .06 + s2 * .13 + st * s2 * 1.35 }) }
     else if (roll < .25 && n > .45 && st < .42) { const s2 = .15 + r() * r() * 1.0; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * (.18 + st * .6) }); if (s2 > .5) solid.push({ x, z, r: s2 * .7, kind: 'rock' }) }
   }
   // the foot of every cut: scrub and fallen stone, in clumps, so the hill grows out of the ground instead of being stuck into it
   if (!R.CITY) for (let s = 0; s < R.N; s += .9) for (const side of [-1, 1]) {
     R.frame(s, o); const at = l => { const x = o.x - o.tz * l * side, z = o.z + o.tx * l * side, p = R.project(x, z, s); return [x, z, R.height(x, z, p), Math.abs(p.lat) - p.f.half] }, u = r(), v = r(), w = r(), clump = smooth(.36, .62, noise(s * .09 + side * 31, 6.6))
     const a = at(o.half + 2.7), b = at(o.half + 4.2); if ((b[2] - a[2]) / 1.5 < .42) continue
-    if (u < .52 * clump) { const [x, z, y, e] = at(o.half + 2.55 + v * v * 2.6); if (e < 2.4) continue; const k = r(), st = Math.min(1.2, slope(x, z)); if (st > .26) continue; put(k < .5 ? 'bushA' : k < .82 ? 'bushB' : 'bushC', x, z, k < .5 ? .40 + w * .55 : k < .82 ? .38 + w * .5 : .7 + w * .9, { y, sink: .08 + st * .6 }) }
+    if (u < .52 * clump) { const [x, z, y, e] = at(o.half + 2.55 + v * v * 2.6); if (e < 2.4 || !clear(x, z, 1)) continue; const k = r(), st = Math.min(1.2, slope(x, z)); if (st > .26) continue; put(k < .5 ? 'bushA' : k < .82 ? 'bushB' : 'bushC', x, z, k < .5 ? .40 + w * .55 : k < .82 ? .38 + w * .5 : .7 + w * .9, { y, sink: .08 + st * .6 }) }
     else if (u > .80 && !RACE) { const [x, z, y, e] = at(o.half + 2.35 + v * v * 1.5); if (e < 2.2) continue; const s2 = .08 + w * w * .42; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .25 }) }
   }
   // shrubs and a few stones in patches on the open hills
@@ -183,7 +183,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     const g = new THREE.IcosahedronGeometry(.62, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = .72 + .62 * noise(x * 3.1 + 9, y * 2.7 + z * 3.3 + 5); p.setXYZ(i, x * k * 1.25, y * k * .72, z * k) } g.computeVertexNormals(); g.deleteAttribute('uv')
     const m = new THREE.MeshStandardNodeMaterial({ roughness: .95, flatShading: true }), t = varying(hash(instanceIndex.add(3))), us = R.PLACE.paint === 'us'; m.colorNode = (us ? mix(vec3(.30, .125, .055), vec3(.42, .27, .15), t) : mix(vec3(.16, .15, .13), vec3(.31, .29, .26), t)).mul(hash(instanceIndex.add(71)).mul(.5).add(.75))
     all.push(...cells(scene, chips, 32, [{ geo: g, mat: m }], { cast: false, reach: T.fine ? 60 : 32 })) }
-  const rockMats = rocks.map(q => { const m = new THREE.MeshStandardNodeMaterial({ roughness: .95 }); m.normalMap = q.n; if (R.PLACE.paint === 'us') { m.map = q.d; m.color.setRGB(1.30, .98, .70) } else { const c = texture(q.d).rgb, l = dot(c, vec3(.4, .4, .2)).add(.004).pow(.72); m.colorNode = mix(vec3(l), c.mul(l.div(dot(c, vec3(.4, .4, .2)).add(.004))), .18).mul(vec3(.80, .78, .73)) } return m })      // red rock in the desert, grey stone elsewhere
+  const rockMats = rocks.map(q => { const m = new THREE.MeshStandardNodeMaterial({ roughness: .95 }); m.normalMap = q.n; if (R.PLACE.paint === 'us') { /* as pale and dull as the wall they fell from: with the picture's own dark red they looked like wet clay */ const c = texture(q.d).rgb, l = dot(c, vec3(.4, .4, .2)).add(.004); m.colorNode = c.div(l).mul(vec3(.92, 1.02, 1.0)).clamp(0, 1.9).mul(l.pow(.62)).mul(.62); m.normalScale.set(.7, .7); m.roughness = 1 } else { const c = texture(q.d).rgb, l = dot(c, vec3(.4, .4, .2)).add(.004).pow(.72); m.colorNode = mix(vec3(l), c.mul(l.div(dot(c, vec3(.4, .4, .2)).add(.004))), .18).mul(vec3(.80, .78, .73)) } return m })      // red rock in the desert, grey stone elsewhere
   ;['r0', 'r1', 'r2'].forEach((k, i) => all.push(...cells(scene, L[k], 160, [{ geo: rocks[i].geo, mat: rockMats[i] }], { reach: 320 })))
 
   // ---- grass: clumps of bent blades. A blade is a line; the shader makes it 2 to 5 mm wide, and never thinner than a pixel, so far grass does not flicker
@@ -236,22 +236,24 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     const dirt = smoothstep(.45, .8, streak.mul(.5).add(z2.mul(.5))).mul(.55).add(smoothstep(.55, .46, q.y).mul(.35))
     steel.colorNode = mix(vec3(.44, .455, .47), vec3(.27, .22, .165), dirt.clamp(0, .8)).mul(mix(.86, 1.10, z1)).mul(ring.mul(-.6).add(1)).mul(seam.mul(-.75).add(1)).mul(head.mul(.12).add(1)); steel.roughnessNode = mix(.40, .66, z2).add(dirt.mul(.3)).add(head.mul(-.08)); steel.metalnessNode = dirt.mul(-.35).add(.42).clamp(0, 1)
   }
-  const rail = [], posts = []
+  const rail = [], posts = [], caps = []
   const prof = [[0, .47], [-.075, .505], [-.075, .56], [0, .60], [0, .63], [-.075, .67], [-.075, .725], [0, .76]]  // W-beam: offset toward the road, height
   for (const sd of [0, 1]) { const side = sd ? 1 : -1; for (let a = 0; a < R.N; a++) if (R.RAIL[sd][a] && !R.RAIL[sd][(a + R.N - 1) % R.N]) {
     let len = 0; while (R.RAIL[sd][(a + len) % R.N]) len++
     for (let c0 = 0; c0 < len; c0 += 80) {
       const P = [], N = [], I = [], A = [], n = prof.length, end = Math.min(len, c0 + 80)
       for (let i = c0, row = 0; i <= end; i += 2, row++) {
-        R.frame(a + i, o); const l = side * R.RAIL_LAT, x = o.x - o.tz * l, z = o.z + o.tx * l, y = o.y + o.bank * side * R.HALF - .06, up = Math.min(1, Math.min(i, len - i) / 8), low = (1 - up) * .86      // at both ends the beam runs down into the ground, as wide as before
+        R.frame(a + i, o); const up = Math.min(1, Math.min(i, len - i) / 8), out9 = (1 - up) ** 2 * .55, l = side * (R.RAIL_LAT + out9), x = o.x - o.tz * l, z = o.z + o.tx * l, y = o.y + o.bank * side * R.HALF - .06, low = (1 - up) * .10      // at both ends the beam bends away from the road and stops at a striped plate
+        if (!i || i >= len - 1) caps.push({ x: x - o.tx * (i ? -.04 : .04), z: z - o.tz * (i ? -.04 : .04), y: y - low, r: -Math.atan2(o.tz, o.tx), s: 1 })
         prof.forEach(([dx, h], q) => { A.push(i, h); P.push(x - o.tz * side * dx, y + h - low, z + o.tx * side * dx); const pa = prof[Math.max(0, q - 1)], pb = prof[Math.min(n - 1, q + 1)], ny = -(pb[0] - pa[0]), nx = pb[1] - pa[1], l2 = Math.hypot(nx, ny); N.push(o.tz * side * nx / l2, -ny / l2, -o.tx * side * nx / l2) })
         if (row) for (let q = 0; q < n - 1; q++) { const v = row * n + q; I.push(v - n, v, v - n + 1, v, v + 1, v - n + 1) }
-        if (i % 4 === 0) { const l3 = side * (R.RAIL_LAT + .13); posts.push({ x: o.x - o.tz * l3, z: o.z + o.tx * l3, y: y - .5 - low, r: -Math.atan2(o.tz, o.tx), s: 1, sy: 1 }) }
+        if (i % 4 === 0) { const l3 = side * (R.RAIL_LAT + .13 + out9); posts.push({ x: o.x - o.tz * l3, z: o.z + o.tx * l3, y: y - .5 - low, r: -Math.atan2(o.tz, o.tx), s: 1, sy: 1 }) }
       }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('q', new THREE.Float32BufferAttribute(A, 2)); g.setIndex(I); rail.push(g)
     }
   } }
   steel.side = THREE.DoubleSide
+  if (caps.length) { const m = new THREE.MeshStandardNodeMaterial({ roughness: .55 }), g = positionGeometry, wear = mx_noise_float(vec3(g.y.mul(14), g.z.mul(14), 2)).mul(.5).add(.5); m.colorNode = mix(vec3(.62, .40, .03), vec3(.025), smoothstep(.48, .52, fract(g.y.add(abs(g.z)).mul(5.2)))).mul(wear.mul(.45).add(.62)); all.push(...cells(scene, caps, 240, [{ geo: new THREE.BoxGeometry(.05, .56, .40).translate(0, .60, 0), mat: m }], { reach: 320 })) }
   for (const g of rail) { const m = new THREE.Mesh(g, steel); m.castShadow = m.receiveShadow = m.static = true; m.layers.enable(STATIC); m.matrixAutoUpdate = false; m.userData.reach = 900; g.computeBoundingSphere(); scene.add(m); all.push(m) }
   const pg = new THREE.BoxGeometry(.15, 1.3, .13).translate(0, .62, 0); all.push(...cells(scene, posts, 160, [{ geo: pg, mat: wood }], { reach: 260 }))
   const marks = []; if (R.PLACE.kind !== 'circuit' && !R.CITY) for (let s = 0; s < R.N; s += 40) for (const side of [-1, 1]) if (!R.railAt(s, side) && !R.PATH[s]) { R.frame(s, o); const l = side * (R.HALF + 1.35), x = o.x - o.tz * l, z = o.z + o.tx * l; marks.push({ x, z, y: R.height(x, z), r: -Math.atan2(o.tz, o.tx), s: 1, kind: 'post' }) }
