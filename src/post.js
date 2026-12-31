@@ -125,8 +125,8 @@ export class Post {
   }
   /** movers: [{x,y,z,r,h,vx,vy,vz}], first one is the player */
   render(dt, movers) {
-    const c = this.camera; c.updateMatrixWorld(); this.now.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); if (this.first) { this.prev.value.copy(this.now); this.first = false }
-    this.shutter.value = Math.min(4, THREE.MathUtils.lerp(1 / 72, 1 / 45, this.speed) / Math.max(dt, 1e-3)) ; this.aspect.value = c.aspect
+    const c = this.camera; c.updateMatrixWorld(); this.now.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); const fresh = this.first; if (fresh) { this.prev.value.copy(this.now); this.first = false }
+    this.shutter.value = fresh ? 0 : Math.min(4, THREE.MathUtils.lerp(1 / 72, 1 / 45, this.speed) / Math.max(dt, 1e-3)) ; this.aspect.value = c.aspect
     for (let i = 0; i < MOVERS; i++) { const m = movers[i]; if (m) { this.mp[i].set(m.x, m.y, m.z, m.r); this.mv[i].set(m.vx * dt, m.vy * dt, m.vz * dt, m.h); } else this.mp[i].y = -999 }
     const v = this.v3.copy(SUN).multiplyScalar(5000).add(c.position).project(c), ahead = c.getWorldDirection(new THREE.Vector3()).dot(SUN); this.sun.value.set(v.x * .5 + .5, .5 - v.y * .5, (WINTER && !TOWN) || this.indoors ? 0 : THREE.MathUtils.smoothstep(ahead, .35, .8) * (TOWN ? DAY.value : 1))
     { const m = movers[0], A = this.a3, b = this.b3, t = this.track.value.set(0, 0); if (m) { A.set(m.x, m.y + (m.h > 1.3 ? 1.1 : .9), m.z); b.set(A.x - m.vx * dt, A.y - m.vy * dt, A.z - m.vz * dt); const z = -v.copy(A).applyMatrix4(c.matrixWorldInverse).z; this.front.value = Math.max(.6, z + .9); if (z > .5) { A.applyMatrix4(this.now); b.applyMatrix4(this.prev.value); t.set((A.x - b.x) * .5, (b.y - A.y) * .5).multiplyScalar(.85) } } }

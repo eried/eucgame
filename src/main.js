@@ -445,10 +445,10 @@ function tick(dt) {
   if (S.den) athome(dt)
   if (S.fresh && S.mode === 'menu' && (S.link !== null || S.den)) { S.fresh--; me.w.root.traverse(o => { if (o.isMesh) o.frustumCulled = !S.fresh }) }   // a new wheel is drawn once while the phone covers it
   if (S.mode === 'menu') { if (S.link !== null) { S.link += dt; if (S.want && S.link > .06) { setWheel(S.want); S.want = null } if (app.screen === 'scan' && S.link > .95) { app.go2('link'); sound.chime() } if (S.link > 1.75 && (!stock || stock.has())) launch() } if (app.update(dt)) held3.tex.needsUpdate = true; S.rise = Math.min(1, S.rise + (S.den?.at === 'ring' && S.den.t > .95 ? -dt / .5 : dt / .62)) }
-  else { if (S.up && !canLook()) S.up = false; if (S.drop && (S.drop -= dt) <= 0) { S.drop = 0; if (app.screen === 'live') stow() } S.out = clamp(S.out + (S.up ? dt / .85 : -dt / .6)); if (S.out > 0 && app.update(dt)) held3.tex.needsUpdate = true; if (S.upc !== S.up) { S.upc = S.up; document.body.classList.toggle('up', S.up) }
+  else { if (S.up && !canLook()) S.up = false; if (S.drop && (S.drop -= dt) <= 0) { S.drop = 0; if (app.screen === 'live') stow() } S.out = clamp(S.out + (S.up ? dt / LIFT : -dt / LIFT * 1.35)); if (S.out > 0 && app.update(dt)) held3.tex.needsUpdate = true; if (S.upc !== S.up) { S.upc = S.up; document.body.classList.toggle('up', S.up) }
     if (S.career && S.mode === 'ride' && !film?.on) { if (S.due && (S.due -= dt) <= 0) { S.due = 0; meal() } } } dispatch(dt)
   if (S.intro < 1) { S.intro = Math.min(1, S.intro + dt / (CALM ? .4 : S.count === null ? 2.7 : 2)); if (S.intro > (S.count === null ? .8 : .4) && document.body.classList.contains('intro')) mode('') }
-  const hands = S.den && !/shop|ring/.test(S.den.at) ? 0 : S.mode === 'menu' ? 1 : S.intro < 1 ? 1 - smooth(.04, .55, S.intro) : S.mode === 'ride' ? smooth(0, .36, S.out) : 0, wait = S.intro < .72
+  const hands = S.den && !/shop|ring/.test(S.den.at) ? 0 : S.mode === 'menu' ? 1 : S.intro < 1 ? 1 - smooth(.04, .55, S.intro) : 0, wait = S.intro < .72
   const riding = S.mode === 'ride' || S.mode === 'done', n = Math.max(1, Math.ceil(dt * 120 - 1e-6)), h = dt / n
   let inp = S.force || input.read(dt, r.v); if (S.auto || S.mode === 'done') { me.pilot ||= new Pilot({ skill: .78 }); inp = me.pilot.drive(r, dt, traffic.cars) }
   if (S.flat && S.mode === 'ride') inp = { ...inp, punch: 0, brake: Math.max(inp.brake, r.v > 3 ? .35 : .7) }; if ((S.job && S.mode === 'done') || film?.on) inp = { punch: 0, brake: 1, steer: 0 }
@@ -525,7 +525,7 @@ function tick(dt) {
   fx.step(dt); count?.step(dt, me.ride, S.go); bits.step(dt); shards.step(dt); hud(dt, r, f); hint(dt, r, inp)
 }
 // the phone in the rider's hand, in rider space (metres, forward is -z)
-const PH = V(-.035, 1.385, -.415), TILT = .36, Yq = new THREE.Quaternion(), Tq = new THREE.Quaternion(), Lq = new THREE.Quaternion(), READ = new THREE.Quaternion().setFromEuler(new THREE.Euler(-TILT, 0, 0)), DOWN = new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.5, .5, .3)), wv = V(), UPV = V(0, 1, 0)
+const PH = V(-.035, 1.385, -.415), TILT = .36, Yq = new THREE.Quaternion(), Tq = new THREE.Quaternion(), READ = new THREE.Quaternion().setFromEuler(new THREE.Euler(-TILT, 0, 0)), DOWN = new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.5, .5, .3)), wv = V(), UPV = V(0, 1, 0)
 /** aim the rider's left wrist so the phone sits in front of the eyes */
 function hold(k) { const p = me.poser; p.hold = k; if (!k) return; const u = S.mode === 'menu' ? 1 - rising(S.rise) : 0; p.wrist.copy(held3.wrist).applyQuaternion(leaning()).add(PH).add(wv.set(Math.sin(S.t * .9) * .0012 + u * .03, Math.sin(S.t * 1.4) * .0016 - u * .30, S.mode === 'menu' ? -.085 * away(S.rise) : 0)) }
 /** soft at both ends */
@@ -535,34 +535,31 @@ const rising = t => 1 - (1 - clamp(t / .72)) ** 3, lean = t => { const k = 1 - c
 const leaning = () => { const k = S.mode === 'menu' ? lean(S.rise) : 0; return Tq.copy(READ).multiply(lens.q.setFromEuler(lens.e.set(-.72 * k, .14 * k, .12 * k))) }
 /** hang the phone and the detailed hand on that wrist; the arm goes down as the ride begins */
 function carry(r, k) {
-  const on = k > .5; held3.shine.value = shine(S.rise); held3.root.visible = on; me.mesh.noLeft.value = on ? 1 : 0; if (!on) return      // while he rides it goes on from here to the lens (pocket)
+  const on = k > .5; held3.shine.value = shine(S.rise); held3.root.visible = on; me.mesh.noLeft.value = on ? 1 : 0; if (!on) return
   const o = held3.root; Yq.setFromAxisAngle(UPV, -r.heading); leaning().slerp(DOWN, 1 - k); o.quaternion.copy(Yq).multiply(Tq)
-  o.position.copy(me.poser.reached).applyQuaternion(Yq).sub(wv.copy(held3.wrist).applyQuaternion(o.quaternion)); o.position.x += r.x; o.position.y += r.y + (S.den ? LOFT : 0); o.position.z += r.z; lens.p.copy(o.position); lens.h.copy(o.quaternion)
+  o.position.copy(me.poser.reached).applyQuaternion(Yq).sub(wv.copy(held3.wrist).applyQuaternion(o.quaternion)); o.position.x += r.x; o.position.y += r.y + (S.den ? LOFT : 0); o.position.z += r.z
 }
 /** the phone as you see it while you ride: in front of the lens, up from below. Twice the size and twice as far away, or the lens would cut into the thumb */
 const RAISED = .17   // half screens: on a phone held upright, room under the phone in the picture, or its buttons lie where the real phone has its own
-const lens = { q: new THREE.Quaternion(), e: new THREE.Euler(), eye: V(), p: V(), h: new THREE.Quaternion(), at: V(), m: V(), lp: V(), lq: new THREE.Quaternion(), mat: new THREE.Matrix4() }
+const lens = { q: new THREE.Quaternion(), e: new THREE.Euler(), at: V(), mat: new THREE.Matrix4() }
 function unpin() { if (!lens.on) return; lens.on = false; held3.lit.value = 1.35; held3.root.scale.setScalar(1); held3.root.traverse(m => { if (m.isMesh) m.castShadow = !!m.userData.cast }) }
 /** where the phone is for the lens when it is held up, twice as big and twice as far: into lens.at and lens.q. T: half the height of the picture at one metre */
 function framed(T, A) {
   const tall = A < .8, k = tall ? Math.min(.655, .72 * A * SIZE.h / SIZE.w) : low() ? .74 : .75, d = SIZE.h / (T * k), t = S.t, x = tall ? 0 : -1 + k * SIZE.w / SIZE.h / A + .07, y = -1 + k + (tall ? RAISED : .045), r = me.ride, w = CALM ? 0 : 1 + 1.4 * smooth(4, 20, r.v)
   lens.q.setFromEuler(lens.e.set(Math.atan(y * T) * .4, -Math.atan(x * T * A) * .6, clamp(r.roll * .16, -.09, .09) + Math.sin(t * 1.9) * .003 * w)); lens.at.set(x * d * T * A + Math.sin(t * 1.3) * .0011 * w, y * d * T + Math.sin(t * 2.3) * .0013 * w, -d)
 }
-/** the phone comes in one move: the arm lifts it, the camera goes past his shoulder down to his hand (until CLOSE), then the eyes go up to the road and the phone stays before them. So the arm is never seen cut off */
-const CLOSE = .68, upFov = () => camera.aspect < .8 ? 72 : 60
+/** the phone comes with a film cut: at once you see what the rider sees, and the phone lifts the last bit. It goes the same way: down, and cut back behind him. So the big phone and the whole rider are never both in the picture */
+const LIFT = .4, upFov = () => camera.aspect < .8 ? 72 : 60
 function pocket() {
-  const o = held3.root; if (S.mode === 'menu' || S.intro < 1 || S.out <= 0) { if (lens.on) { unpin(); o.visible = false } return } held3.shine.value = shine(S.out); if (S.out < CLOSE) return unpin()
+  const o = held3.root; if (S.mode === 'menu' || S.intro < 1 || S.out <= 0) { if (lens.on) { unpin(); o.visible = false } return } held3.shine.value = shine(S.out)
   if (!lens.on) { lens.on = true; o.traverse(m => { if (m.isMesh) { m.userData.cast = m.castShadow; m.castShadow = false } }) } o.visible = true; held3.lit.value = R.WINTER && /shop|bank/.test(app.screen) ? .75 : 1.35; o.scale.setScalar(2)
-  framed(Math.tan(camera.fov * Math.PI / 360), camera.aspect); o.quaternion.copy(camera.quaternion).multiply(lens.q); o.position.copy(lens.at).applyQuaternion(camera.quaternion).add(camera.position)
+  const T = Math.tan(camera.fov * Math.PI / 360), k = (1 - S.out) ** 3; framed(T, camera.aspect); lens.at.y += k * .55 * lens.at.z * T; lens.q.multiply(Tq.setFromEuler(lens.e.set(-.75 * k, .12 * k, .10 * k)))
+  o.quaternion.copy(camera.quaternion).multiply(lens.q); o.position.copy(lens.at).applyQuaternion(camera.quaternion).add(camera.position)
 }
-const NONE = new THREE.Quaternion()
-/** the camera while the phone comes: from where it rides to his hand, and on to his eyes */
-function lookDown(c, r, out) {
-  const a = smooth(.04, CLOSE, out), b = smooth(CLOSE, 1, out), h = c.yaw + c.turn, fx = Math.sin(h), fz = -Math.cos(h), tall = camera.aspect < .8, F = upFov(), z = camera.position
-  if (b < 1) { framed(Math.tan(F * Math.PI / 360), camera.aspect); lens.lq.copy(lens.h).multiply(lens.q.invert()); lens.lp.copy(lens.at).multiplyScalar(-.5).applyQuaternion(lens.lq).add(lens.p) }
-  if (a < 1) { const sx = Math.sin(r.heading), sz = -Math.cos(r.heading), v = 1 - a, m = lens.m.set(r.x + sz * .85 + sx * .22, r.y + 2.05, r.z - sx * .85 + sz * .22); for (const n of ['x', 'y', 'z']) z[n] = v * v * z[n] + 2 * a * v * m[n] + a * a * lens.lp[n]
-    lens.mat.lookAt(z, lens.p, UPV); lens.q.setFromRotationMatrix(lens.mat).multiply(Tq.setFromUnitVectors(m.copy(lens.at).normalize(), wv.set(0, 0, -1)).slerp(NONE, 1 - smooth(.3, .9, a))); camera.quaternion.slerp(lens.q, smooth(0, .5, a)).slerp(lens.lq, smooth(.965, 1, a)) }      // over the left shoulder, the phone always in the picture and already where it will be
-  else { const e = lens.eye.set(r.x + fx * .12, c.y + 1.86, r.z + fz * .12); lens.mat.lookAt(e, lens.m.set(e.x + fx * 10, e.y + 10 * (tall ? -.48 : -.10) + c.g * 10, e.z + fz * 10), UPV); lens.q.setFromRotationMatrix(lens.mat); if (b < 1) { z.lerpVectors(lens.lp, e, b); camera.quaternion.slerpQuaternions(lens.lq, lens.q, b) } else { z.copy(e); camera.quaternion.copy(lens.q) } }
+/** the camera while the phone is out: his eyes, on the road */
+function lookDown(c, r) {
+  const h = c.yaw + c.turn, fx = Math.sin(h), fz = -Math.cos(h), e = camera.position.set(r.x + fx * .12, c.y + 1.86, r.z + fz * .12)
+  lens.mat.lookAt(e, wv.set(e.x + fx * 10, e.y + 10 * (camera.aspect < .8 ? -.48 : -.10) + c.g * 10, e.z + fz * 10), UPV); camera.quaternion.setFromRotationMatrix(lens.mat)
 }
 const canLook = () => S.mode === 'ride' && S.intro >= 1 && !S.paused && !film?.on && !S.flat && !me.ride.crash
 /** take the phone out. screen: which app; without one: the order you have, or the work there is. A second time: away with it */
@@ -670,7 +667,7 @@ function see(dt) {
     c.lift = hard ? 0 : damp(c.lift || 0, Math.max(0, gy - (c.y + h - c.g * d)), 14, dt); camera.position.set(px, Math.max(c.y + h - c.g * d + c.lift, R.height(px, pz) + .30), pz); tmp.set(r.x + Math.sin(a) * 6, c.y + rise + lerp(.84 - .16 * k, .90 - .20 * k, P) - .15 * Math.max(0, -r.lean) - .55 * hi, r.z - Math.cos(a) * 6); c.fov = c.lens
     c.shake = Math.max(c.shake, .55 * wob, .40 * lim, r.surf !== 'road' ? clamp(r.v / 14) * (r.surf === 'sand' ? .35 : .55) : 0, r.scraping ? .4 : 0); c.hum = r.airborne ? 0 : .25 * smooth(2, 9, r.v) + .75 * smooth(9, 30, r.v); c.wob = Math.sin(r.wobPhase) * wob * wob * .02
   }
-  const out = me.doll || S.mode === 'menu' || S.intro < 1 ? 0 : S.out; me.mesh.group.visible = out < CLOSE; c.fovUp = out > 0 ? lerp(c.fov, upFov(), smooth(.04, CLOSE, out)) : 0; if (out > 0) near = lerp(near, .03, Math.min(1, out * 3))
+  const out = me.doll || S.mode === 'menu' || S.intro < 1 ? 0 : S.out; me.mesh.group.visible = !out; c.fovUp = out ? upFov() : 0; if (out) near = .03; if (!!out !== !!c.eyes) { c.eyes = !!out; post?.cut() }
   let fov = c.fovUp || c.fov
   if (S.intro < 1 && !me.doll) { // swing out over the right shoulder
     const e = smooth(0, 1, S.intro), u = 1 - e, a = c.p, z = camera.position, sx = Math.sin(r.heading), cx = Math.cos(r.heading), m = wv.set(a.x + cx * 1.5 + sx * .1, a.y + .46, a.z + sx * 1.5 - cx * .1)
@@ -680,7 +677,7 @@ function see(dt) {
   const t = performance.now() * .001, m = c.hum || 0, s = c.shake ** 1.5, j = (f, k) => noise(t * f, k * 7.3 + .5) * 2 - 1, sway = CALM ? 0 : .35 + .65 * m   // j: smooth noise, -1..1; a value of f swings about f / 2 times a second
   camera.position.y += j(23, 1) * (m * .020 + s * .022); wv.set(camera.position.x - tmp.x, 0, camera.position.z - tmp.z).normalize(); { const o = j(19, 2) * (m * .012 + s * .018) + (me.doll ? 0 : (c.wob || 0) * .8); camera.position.x -= wv.z * o; camera.position.z += wv.x * o }
   camera.up.set(0, 1, 0); camera.lookAt(tmp); camera.rotateZ(c.roll); if (me.doll && c.whip < 1) camera.quaternion.slerp(c.from, 1 - smooth(0, 1, c.whip))   // no jump at the hit: a quick whip pan
-  if (out > 0) lookDown(c, r, out)
+  if (out) lookDown(c, r)
   camera.rotateX(j(21, 3) * (m * .0022 + s * .016) + j(2.3, 4) * .0030 * sway); camera.rotateY(j(17, 5) * (m * .0015 + s * .012) + j(1.7, 6) * .0038 * sway); camera.rotateZ((me.doll ? 0 : c.wob || 0) + j(15, 7) * (m * .0030 + s * .018) + j(1.6, 8) * .0035 * sway)
   if (Math.abs(camera.fov - fov) > .01 || camera.near !== near) { camera.fov = fov; camera.near = near; camera.updateProjectionMatrix() }
 }
