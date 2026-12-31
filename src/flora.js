@@ -37,7 +37,7 @@ function cells(scene, items, size, parts, { cast = true, still = true, reach = 1
 export function herd(scene, items, parts, shade, small) {
   const n = items.length, A = new Float32Array(n * 16), M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3(), g0 = parts[0].geo; g0.computeBoundingSphere(); const cy = g0.boundingSphere.center.y, R0 = Math.max(g0.boundingSphere.radius, cy)
   items.forEach((it, i) => M.compose(v.set(it.x, it.y, it.z), q.setFromEuler(e.set(0, it.r, 0)), s.setScalar(it.s)).toArray(A, i * 16))
-  const mk = (geo, mat, layer) => { const im = new THREE.InstancedMesh(geo, mat, n); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.count = 0; im.frustumCulled = im.matrixAutoUpdate = false; im.receiveShadow = !layer; im.castShadow = !!layer; im.layers.set(layer); im.userData.own = true; scene.add(im); return im }
+  const mk = (geo, mat, layer) => { const im = new THREE.InstancedMesh(geo, mat, n); im.count = 0; im.frustumCulled = im.matrixAutoUpdate = false; im.receiveShadow = !layer; im.castShadow = !!layer; im.layers.set(layer); im.userData.own = true; scene.add(im); return im }
   const L = parts.map(p => mk(p.geo, p.mat, 0)), N = small ? shade.map(([g, m]) => mk(g, m, NEAR)) : [], B = shade.map(([g, m]) => { const im = mk(g, m, STATIC); im.instanceMatrix.array.set(A); im.count = n; return im }), at = new Int32Array(L.length)
   const copy = (im, i, k) => { const O = im.instanceMatrix.array; for (let j = 0, a = i * 16, b = k * 16; j < 16; j++) O[b + j] = A[a + j] }, sent = (im, k) => { im.count = k; im.visible = k > 0; if (k) { im.instanceMatrix.clearUpdateRanges(); im.instanceMatrix.addUpdateRange(0, k * 16); im.instanceMatrix.needsUpdate = true } }
   return { L, N, B, fill(eye, planes, box, scale, least = 0) {
@@ -55,11 +55,11 @@ export function herd(scene, items, parts, shade, small) {
 export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 1, small = true, ground } = {}) {
   const tex = async (u, s) => { const t = await load(u, s); t.flipY = false; t.anisotropy = 4; return t }
   const P = async (id, bark) => {
-    const [g, d, n, bd, bn] = await Promise.all([tries(() => gl.loadAsync(`assets/plants/${id}.glb`)), tex(`assets/plants/${id}_d.webp`, true), tex(`assets/plants/${id}_n.jpg`), bark && tex(`assets/plants/${id}_bd.jpg`, true), bark && tex(`assets/plants/${id}_bn.jpg`)])
+    const [g, d, n, bd, bn] = await Promise.all([tries(() => gl.loadAsync(`assets/plants/${id}.glb`)), tex(`assets/plants/${id}_d.avif`, true), tex(`assets/plants/${id}_n.avif`), bark && tex(`assets/plants/${id}_bd.avif`, true), bark && tex(`assets/plants/${id}_bn.avif`)])
         return { cards: mesh(g, 'cards'), trunk: mesh(g, 'trunk'), d, n, bd, bn, bark: { fir_a: [.03, .03, .30, .40, .42], fir_b: [.03, .03, .34, .38, .42], oak_a: [.05, .03, .20, .38, .34], oak_b: [.04, .03, .24, .34, .40] }[id] }
   }
   const [firA, firB, oakA, oakB, bushA, bushB, bushC] = await Promise.all([P('fir_a', 1), P('fir_b', 1), P('oak_a', 1), P('oak_b', 1), P('bush_a'), P('bush_b'), P('bush_c')])
-  const rocks = await Promise.all(['rock_a', 'rock_b', 'rock_c'].map(async id => { const [g, d, n] = await Promise.all([tries(() => gl.loadAsync(`assets/plants/${id}.glb`)), tex(`assets/plants/${id}_d.jpg`, true), tex(`assets/plants/${id}_n.jpg`)]); return { geo: mesh(g, 'rock'), d, n } }))
+  const rocks = await Promise.all(['rock_a', 'rock_b', 'rock_c'].map(async id => { const [g, d, n] = await Promise.all([tries(() => gl.loadAsync(`assets/plants/${id}.glb`)), tex(`assets/plants/${id}_d.avif`, true), tex(`assets/plants/${id}_n.avif`)]); return { geo: mesh(g, 'rock'), d, n } }))
 
   const rot = q => cameraViewMatrix.transformDirection(q)
   const leafMat = (p, tint, through, sway, cut = .42, deepest = .42) => {

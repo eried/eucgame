@@ -4,7 +4,7 @@ import { MeshoptSimplifier as S } from 'meshoptimizer'
 await S.ready
 const LEVELS = [[.0005, .004], [.0025, .02], [.008, .08]]          // how far the surface may move in metres, how much a normal weighs
 for (const name of ['rider', 'gio']) {
-  const url = new URL(`../public/assets/rider/${name}.bin`, import.meta.url), b = fs.readFileSync(url), n = b.readUInt32LE(0), H = JSON.parse(b.subarray(4, 4 + n).toString()), body = b.subarray(4 + n), out = [], sum = [0, 0, 0, 0]
+  const url = new URL(`../art/rider/${name}.bin`, import.meta.url), b = fs.readFileSync(url), n = b.readUInt32LE(0), H = JSON.parse(b.subarray(4, 4 + n).toString()), body = b.subarray(4 + n), out = [], sum = [0, 0, 0, 0]
   let off = 0; const add = a => { const q = Buffer.from(a.buffer, a.byteOffset, a.byteLength), pad = (4 - q.length % 4) % 4, o = off; out.push(q, Buffer.alloc(pad)); off += q.length + pad; return o }
   for (const k in H) {
     const h = H[k], T = h.big ? Uint32Array : Uint16Array, own = h.l ? h.l[0] : h.t, take = (A, at, c) => { const a = new A(c); Buffer.from(a.buffer).set(body.subarray(at, at + a.byteLength)); return a }, q = take(Uint16Array, h.p, h.n * 4), m = take(Int8Array, h.m, h.n * 4), I = Uint32Array.from(take(T, h.i, h.t).subarray(0, own))

@@ -1,4 +1,4 @@
-// Bakes Gio's helmet: motocross shell with a long chin bar, sun peak, goggles and strap, shaped after pictures of his own. No brand marks. Writes public/assets/rider/gio.bin
+// Bakes Gio's helmet: motocross shell with a long chin bar, sun peak, goggles and strap, shaped after pictures of his own. No brand marks. Writes art/rider/gio.bin
 // node tools/bake-gio.mjs   then: node tools/bake-lod.mjs
 globalThis.self ??= globalThis
 import fs from 'node:fs'
@@ -61,4 +61,4 @@ add('mxstrap', strap, [-.14, 1.63, -.06], [.14, 1.72, .175], .0040, .0003)
 
 const head = {}, buf = []; let off = 0; const put = a => { const b = Buffer.from(a.buffer, a.byteOffset, a.byteLength), pad = (4 - b.length % 4) % 4; buf.push(b, Buffer.alloc(pad)); const o = off; off += b.length + pad; return o }
 for (const k in G) { const g = G[k], n = g.P.length / 3, mn = [9, 9, 9], mx = [-9, -9, -9]; g.P.forEach((v, i) => { mn[i % 3] = min(mn[i % 3], v); mx[i % 3] = max(mx[i % 3], v) }); const sc = mx.map((v, c) => v - mn[c]), p = new Uint16Array(n * 4), m = new Int8Array(n * 4); for (let i = 0; i < n; i++) { for (let c = 0; c < 3; c++) { p[i * 4 + c] = Math.round((g.P[i * 3 + c] - mn[c]) / sc[c] * 65535); m[i * 4 + c] = Math.round(g.N[i * 3 + c] * 127) } m[i * 4 + 3] = Math.round(g.t[i] * 127) } mn[1] += HU; head[k] = { n, t: g.I.length, mn, sc, p: put(p), m: put(m), i: put(Uint16Array.from(g.I)) } }
-const hj = Buffer.from(JSON.stringify(head)), hp = Buffer.alloc((4 - hj.length % 4) % 4, 32), out = Buffer.concat([Buffer.from(Uint32Array.of(hj.length + hp.length).buffer), hj, hp, ...buf]); fs.writeFileSync(new URL('../public/assets/rider/gio.bin', import.meta.url), out); console.log((out.length / 1024 | 0) + ' KB')
+const hj = Buffer.from(JSON.stringify(head)), hp = Buffer.alloc((4 - hj.length % 4) % 4, 32), out = Buffer.concat([Buffer.from(Uint32Array.of(hj.length + hp.length).buffer), hj, hp, ...buf]); fs.writeFileSync(new URL('../art/rider/gio.bin', import.meta.url), out); console.log((out.length / 1024 | 0) + ' KB')

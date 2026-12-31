@@ -31,13 +31,14 @@ A gamepad works too. Esc or the phone's back key opens the small menu: ride on, 
 - `wheels.md`: how to put in a real wheel model.
 - `src/euc.js`: ride physics. `src/ragdoll.js`: crash. `src/road.js`: road and land.
 - `src/app.js`: the EUC Planet screens and the riding panel. `src/phone.js`: phone and hand. `src/hand.js`: finger joints. `tools/hand.mjs`: cuts the hand from MakeHuman. `tools/grip.mjs`: finds how the fingers hold the phone.
-- `tools/bake-rider.mjs`: makes the rider (`public/assets/rider/rider.bin`) from the MakeHuman body: build, clothes, armour. Colours stay in `LOOKS` in `src/rider.js`.
+- `tools/bake-rider.mjs`: makes the rider (`art/rider/rider.bin`, then run `bake-lod.mjs` and `pack-art.mjs rider`) from the MakeHuman body: build, clothes, armour. Colours stay in `LOOKS` in `src/rider.js`.
 - `src/rider.js`: the rider. Colours are in `LOOKS` at the top of the materials.
-- `tools/bake-gio.mjs`: makes Gio's motocross helmet, goggles and sun peak (`public/assets/rider/gio.bin`). Its paint is `motocross()` in `src/rider.js`.
+- `tools/bake-gio.mjs`: makes Gio's motocross helmet, goggles and sun peak (`art/rider/gio.bin`). Its paint is `motocross()` in `src/rider.js`.
 - `src/board.js`: the podium and the list after a lap, and behind "Best lap" on the phone. Laps stay in the browser; with the crew pass in EUC Planet the best ones also go to [EUC Stats](https://github.com/eried/eucstats) (`services/game.py` there).
 - `npm run check`: builds the game and makes sure it starts, rides, falls and ends a lap in Chrome, and that the cards fit on every screen, also sideways. Run it before every push. Needs Playwright.
 - `npm test`: rides laps and causes each kind of crash, no screen needed.
-- `npm run assets`: rebuilds `public/assets` from polyhaven.com. Needs Playwright for the plants. `tools/pack-low.mjs` makes the half-size set phones load.
+- `npm run assets`: rebuilds `art/` and `public/assets` from polyhaven.com. Needs Playwright for the plants.
+- `art/` holds the originals of the ground and plant pictures, the sky and the riders. `node tools/pack-art.mjs [tex|plants|sky|rider]` makes the small files the game loads: AVIF for computers, half-size WebP for phones. Change a picture there, never in `public/assets`.
 - `tools/hear.cjs`: records the game's sound to a WAV file, for checking it without speakers.
 - `src/settings.js`: switches to change by hand, such as slow motion in a crash.
 

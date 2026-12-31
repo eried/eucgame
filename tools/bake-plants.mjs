@@ -6,7 +6,7 @@ import { createRequire } from 'node:module'
 import sharp from 'sharp'
 const { chromium } = createRequire(import.meta.url)('playwright')
 
-const OUT = 'public/assets/plants'; fs.mkdirSync(OUT, { recursive: true })
+const OUT = 'art/plants', GEO = 'public/assets/plants'; for (const d of [OUT, GEO]) fs.mkdirSync(d, { recursive: true })   // pictures go to art/, run pack-art.mjs after this; shapes are ready for the game
 const M = id => `/.cache/models/${id}/${id}.gltf`
 const PLANTS = {
   fir_a: { url: M('fir_tree_01'), node: 'fir_tree_01_a_LOD0', trunk: 'fir_tree_01_trunk_a', cards: 128, grid: 16, tile: 128, bark: 'fir_tree_01/textures/fir_tree_01_trunk_a' },
@@ -54,7 +54,7 @@ function bleed(o, w, tile) {
   }
   return o
 }
-const save = (id, r) => fs.writeFileSync(`${OUT}/${id}.glb`, Buffer.from(r.glb, 'base64'))
+const save = (id, r) => fs.writeFileSync(`${GEO}/${id}.glb`, Buffer.from(r.glb, 'base64'))
 
 for (const id in ROCKS) if (want(id)) {
   const [m, tris] = ROCKS[id], r = await page.evaluate(([u, t]) => rock(u, t), [M(m), tris]); save(id, r)

@@ -2,7 +2,8 @@
 // Local axes: right +x, up +y, forward -z. Every part's rest rotation is identity.
 import * as THREE from 'three/webgpu'
 import { fract, Fn, fwidth, attribute, positionLocal, normalLocal, mx_noise_float, positionGeometry as pg, normalGeometry, vec2, vec3, vec4, float, mix, smoothstep, saturate, abs, texture, normalize, dot, step, length, max, min, normalView, cross, cameraViewMatrix, sin, varying, uniform, uniformArray, dFdx, dFdy, positionView, positionViewDirection, exp, atan, sign } from 'three/tsl'
-import { clamp, lerp, damp, smooth, noise, get, steady } from './util.js'
+import { clamp, lerp, damp, smooth, noise, steady } from './util.js'
+import { unpack } from './mesh.js'
 import { glasses, selfieStick } from './gear.js'
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), A = 40 * Math.PI / 180
@@ -42,14 +43,14 @@ const draw = (g, n) => g.setDrawRange(...g.levels[Math.min(n, g.levels.length - 
 /** the shapes as loaded, for those who only stand and watch (crew.js) */
 export const shapes = () => GEO
 export async function loadRider(url = 'assets/rider/rider.bin') {
-  const b = await (await get(url)).arrayBuffer(), n = new Uint32Array(b, 0, 1)[0], H = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), o = 4 + n; GEO = {}
+  const H = await unpack(url); GEO = {}
   for (const k in H) {
-    const h = H[k], g = GEO[k] = new THREE.BufferGeometry(), q = new Uint16Array(b, o + h.p, h.n * 4), m = new Int8Array(b, o + h.m, h.n * 4), P = new Float32Array(h.n * 3), N = new Float32Array(h.n * 3), W = new Float32Array(h.n * 4), w = new Uint8Array(b, o + h.W, h.n * 4)
+    const h = H[k], g = GEO[k] = new THREE.BufferGeometry(), { q, m } = h, P = new Float32Array(h.n * 3), N = new Float32Array(h.n * 3), W = new Float32Array(h.n * 4), w = h.W
     for (let i = 0; i < h.n; i++) for (let c = 0; c < 3; c++) { P[i * 3 + c] = h.mn[c] + q[i * 4 + c] / 65535 * h.sc[c]; N[i * 3 + c] = m[i * 4 + c] / 127 } for (let i = 0; i < W.length; i++) W[i] = w[i] / 255
-    g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('skinIndex', new THREE.BufferAttribute(Uint16Array.from(new Uint8Array(b, o + h.I, h.n * 4)), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(W, 4)); g.setIndex(new THREE.BufferAttribute(h.big ? new Uint32Array(b, o + h.i, h.t) : new Uint16Array(b, o + h.i, h.t), 1))
+    g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('skinIndex', new THREE.BufferAttribute(Uint16Array.from(h.I), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(W, 4)); g.setIndex(new THREE.BufferAttribute(h.idx, 1))
     levels(g, h.l); const extra = () => new THREE.BufferAttribute(Float32Array.from({ length: h.n }, (_, i) => m[i * 4 + 3] / 127), 1); if (k === 'gloves') g.setAttribute('hem', extra())
     if (k === 'gloves') { const I = g.attributes.skinIndex.array; for (let i = 0; i < h.n; i++) { const f = smooth(-.015, .030, (Math.abs(P[i * 3]) - aR.c[0]) * sa - (P[i * 3 + 1] - aR.c[1]) * ca); I[i * 4 + 1] = I[i * 4] === 4 ? 17 : 18; W[i * 4] = 1 - f; W[i * 4 + 1] = f } }   // the hand hangs on its own wrist bone
-    if (h.pat) { const a = new Uint16Array(b, o + h.pat.p, h.n * 4), c = new Float32Array(h.n * 3); for (let i = 0; i < h.n; i++) for (let j = 0; j < 3; j++) c[i * 3 + j] = h.pat.mn[j] + a[i * 4 + j] / 65535 * h.pat.sc[j]; g.setAttribute('pat', new THREE.BufferAttribute(c, 3)); g.setAttribute('loose', extra()) }   // where the cloth was cut, and how free it hangs
+    if (h.pat) { const a = h.pat.q, c = new Float32Array(h.n * 3); for (let i = 0; i < h.n; i++) for (let j = 0; j < 3; j++) c[i * 3 + j] = h.pat.mn[j] + a[i * 4 + j] / 65535 * h.pat.sc[j]; g.setAttribute('pat', new THREE.BufferAttribute(c, 3)); g.setAttribute('loose', extra()) }   // where the cloth was cut, and how free it hangs
   }
 }
 
@@ -71,10 +72,10 @@ function print([name, team]) {
 
 /** a motocross helmet with goggles and a sun peak, in blue, yellow and orange. Shapes: tools/bake-gio.mjs */
 export async function loadHelmet(url = 'assets/rider/gio.bin') {
-  const b = await (await get(url)).arrayBuffer(), n = new Uint32Array(b, 0, 1)[0], H = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), o = 4 + n
-  for (const k in H) { const h = H[k], g = MX[k] = new THREE.BufferGeometry(), q = new Uint16Array(b, o + h.p, h.n * 4), m = new Int8Array(b, o + h.m, h.n * 4), P = new Float32Array(h.n * 3), N = new Float32Array(h.n * 3)
+  const H = await unpack(url)
+  for (const k in H) { const h = H[k], g = MX[k] = new THREE.BufferGeometry(), { q, m } = h, P = new Float32Array(h.n * 3), N = new Float32Array(h.n * 3)
     for (let i = 0; i < h.n; i++) for (let c = 0; c < 3; c++) { P[i * 3 + c] = h.mn[c] + q[i * 4 + c] / 65535 * h.sc[c]; N[i * 3 + c] = m[i * 4 + c] / 127 }
-    g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('dark', new THREE.BufferAttribute(Float32Array.from({ length: h.n }, (_, i) => m[i * 4 + 3] / 127), 1)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(b, o + h.i, h.t), 1)); levels(g, h.l) }
+    g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('dark', new THREE.BufferAttribute(Float32Array.from({ length: h.n }, (_, i) => m[i * 4 + 3] / 127), 1)); g.setIndex(new THREE.BufferAttribute(h.idx, 1)); levels(g, h.l) }
 }
 function motocross(k = {}) {
   const C = c => vec3(...new THREE.Color(c).toArray()), blue = C(k.blue ?? 0x0b4db4), navy = C(k.navy ?? 0x0b1433), black = C(0x0e0f12), orange = C(k.orange ?? 0xe9860f), yellow = C(k.yellow ?? 0xf0bd12), a = abs(pg.x), y = pg.y.sub(HU), z = pg.z, dark = attribute('dark', 'float')

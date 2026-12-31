@@ -14,7 +14,7 @@ export function contactGeometry(p, c, e) { const g = new THREE.BufferGeometry(),
 /** those that move, new every picture */
 export class Contacts {
   constructor(scene, material, ground, most = 110) {
-    this.ground = ground; this.most = most; this.n = 0; const g = this.g = contactGeometry(this.p = new Float32Array(most * 12), this.c = new Float32Array(most * 16), this.e = new Float32Array(most * 8)); for (const k of ['position', 'c', 'e']) g.attributes[k].setUsage(THREE.DynamicDrawUsage); g.setDrawRange(0, 6)
+    this.ground = ground; this.most = most; this.n = 0; const g = this.g = contactGeometry(this.p = new Float32Array(most * 12), this.c = new Float32Array(most * 16), this.e = new Float32Array(most * 8)); g.setDrawRange(0, 6)
     const o = this.o = new THREE.Mesh(g, material); o.frustumCulled = false; o.matrixAutoUpdate = false; o.renderOrder = 1; o.name = 'contacts'; scene.add(o)
   }
   /** x, y, z: where it stands, h: which way it looks, hw, hl: half its width and length, soft: how far the dark reaches beyond, dark: 0 to 1 */

@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu'
 import { attribute, cameraPosition, cross, dot, float, length, min, mix, normalize, positionGeometry, smoothstep, sqrt, varying, vec3 } from 'three/tsl'
 export class Glare {
   constructor(scene, n) {
-    const g = new THREE.InstancedBufferGeometry(), put = (k, d, s) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(d), s); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); return a }
+    const g = new THREE.InstancedBufferGeometry(), put = (k, d, s) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(d), s); g.setAttribute(k, a); return a }
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.instanceCount = n * 2; this.B = put('beam', n * 8, 4)
     this.A = put('lamp', n * 6, 3)
     const a = attribute('lamp', 'vec3'), b = attribute('beam', 'vec4'), eye = cameraPosition.sub(a), d = length(eye).max(1), e = eye.div(d), c = dot(normalize(e.xz), b.xy).max(0)

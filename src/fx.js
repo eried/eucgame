@@ -12,7 +12,7 @@ const glow = look => pow(saturate(dot(look, sunDir)), 5)
 
 export class Fx {
   constructor(scene, T, camera) {
-    this.camera = camera; this.old = new THREE.Vector3(); this.live = []; this.pool = Array.from({ length: N }, () => ({})); const g = this.g = quad(0), at = k => { const a = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); return a }
+    this.camera = camera; this.old = new THREE.Vector3(); this.live = []; this.pool = Array.from({ length: N }, () => ({})); const g = this.g = quad(0), at = k => { const a = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4); g.setAttribute(k, a); return a }
     this.a = at('a'); this.b = at('b'); this.c = at('c'); const a = attribute('a', 'vec4'), b = attribute('b', 'vec4'), c = attribute('c', 'vec4'), eye = this.eye = uniform(new THREE.Vector3()), spark = b.y
     const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }), look = a.xyz.sub(cameraPosition), far = length(look), run = c.xyz.sub(eye).mul(1 / 60).mul(spark), len = length(run), t = b.w.mul(6.283)
     m.positionNode = Fn(() => { const d = normalize(mix(cameraWorldMatrix.element(0).xyz.mul(cos(t)).add(cameraWorldMatrix.element(1).xyz.mul(sin(t))), run.div(len.max(1e-4)), spark)), w = normalize(cross(d, look)); return a.xyz.add(d.mul(positionGeometry.x.mul(a.w.add(len))).add(w.mul(positionGeometry.y.mul(a.w))).mul(step(.3, far))) })()   // nothing covers the whole lens
@@ -52,7 +52,7 @@ export class Fx {
 /** the line a tyre leaves behind: a dark streak on tarmac, a groove in sand. It follows the wheel and fades with the metres */
 export class Track {
   constructor(scene, T, n = 160) {
-    this.n = n; this.i = 0; this.s = 0; const g = this.g = new THREE.BufferGeometry(), at = (k, w) => { const a = new THREE.BufferAttribute(new Float32Array(n * 4 * w), w); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); return a }, I = []; for (let i = 0; i < n; i++) I.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 2, i * 4 + 1, i * 4 + 3)
+    this.n = n; this.i = 0; this.s = 0; const g = this.g = new THREE.BufferGeometry(), at = (k, w) => { const a = new THREE.BufferAttribute(new Float32Array(n * 4 * w), w); g.setAttribute(k, a); return a }, I = []; for (let i = 0; i < n; i++) I.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 2, i * 4 + 1, i * 4 + 3)
     this.p = at('position', 3); this.d = at('mark', 4); g.setIndex(I); const d = attribute('mark', 'vec4'), m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); this.now = uniform(0)
     const grain = texture(T.noise, vec2(d.x.mul(.9), d.y.mul(.35))).r, edge = smoothstep(1, .55, d.x.abs()), old = saturate(float(1).sub(this.now.sub(d.y).div(n * .24)))
     m.colorNode = mix(vec3(.012, .012, .013), vec3(.10, .062, .032), d.w); m.opacityNode = edge.mul(d.z).mul(old).mul(smoothstep(.15, .75, grain).mul(.6).add(.4)); m.fog = false

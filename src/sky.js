@@ -6,7 +6,6 @@ import { CLOUD } from './season.js'
 import { Aurora } from './aurora.js'
 import * as THREE from 'three/webgpu'
 import { Fn, float, vec2, vec3, vec4, color, uniform, texture, positionWorld, cameraPosition, normalize, dot, pow, max, min, mix, exp, smoothstep, saturate, time, varying, fog, equirectUV, positionLocal, shadow, length, clamp, abs, screenUV, sin, step } from 'three/tsl'
-import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 
 /** the town has a whole day. night: 0 noon, 1 as dark as it gets. green: the northern lights at this moment, what they throw on the snow */
 export const NIGHT = uniform(0), GREEN = uniform(0), DIM = uniform(1), DAY = uniform(0), GOLDEN = uniform(0), LIT = uniform(1)      // DAY: the sun is up, GOLDEN: it stands low, LIT: the street lamps burn
@@ -37,24 +36,22 @@ export const hazeAmount = Fn(([p]) => {
   return float(1).sub(exp(d.mul(-.00042).mul(mix(float(1), float(2.0), glow)).mul(exp(h.mul(-.006)).mul(1.0).add(.18))))
 })
 
-/** what shiny things mirror must match what you see: as bright as the visible sky, and golden hills below the horizon instead of pale haze */
-function fitSky(t, gain = .56, cap = 3) {
-  if (WINTER) { const { data: d, width: W, height: H } = t.image, put = d instanceof Uint16Array ? THREE.DataUtils.toHalfFloat : v => v, mix3 = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k)      // an even blue sky, wet ground
-    for (let y = 0, i = 0; y < H; y++) { const e = Math.sin((90 - (y + .5) / H * 180) * Math.PI / 180), up = mix3([.27, .33, .46], [.09, .14, .27], THREE.MathUtils.smoothstep(e, .02, .8)), c = mix3(up, [.085, .095, .125], THREE.MathUtils.smoothstep(-e, 0, .12)); for (let x = 0; x < W; x++, i += 4) for (let k = 0; k < 3; k++) d[i + k] = put(c[k]) }
-    t.needsUpdate = true; return }
-  const { data: d, width: W, height: H } = t.image, half = d instanceof Uint16Array, get = half ? THREE.DataUtils.fromHalfFloat : v => v, put = half ? THREE.DataUtils.toHalfFloat : v => v, land = [.27, .205, .115], road = [.085, .075, .066]   // below: golden hills near the horizon, grey road further down
-  for (let y = 0, i = 0; y < H; y++) { const el = 90 - (y + .5) / H * 180, g = THREE.MathUtils.smoothstep(-el, -7, -1), r = THREE.MathUtils.smoothstep(-el, 6, 28)
-    for (let x = 0; x < W; x++, i += 4) { const m = Math.max(get(d[i]), get(d[i + 1]), get(d[i + 2])) * gain, k = gain * (m > cap ? cap / m : 1); for (let c = 0; c < 3; c++) d[i + c] = put(get(d[i + c]) * k * (1 - g) + (land[c] * (1 - r) + road[c] * r) * g) } }
-  t.needsUpdate = true
+/** what shiny things mirror. In winter an even blue sky over wet ground, worked out here; else a picture that matches the visible sky, with golden hills below the horizon instead of pale haze (made by tools/pack-art.mjs: the square root of the light, 255 = 3) */
+async function mirrored() {
+  const half = Array.from({ length: 256 }, (_, i) => THREE.DataUtils.toHalfFloat((i / 255) ** 2 * 3)), ONE = half1(1); let W = 512, H = 256, d
+  if (WINTER) { d = new Uint16Array(W * H * 4); const mix3 = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k)
+    for (let y = 0, i = 0; y < H; y++) { const e = Math.sin((90 - (y + .5) / H * 180) * Math.PI / 180), up = mix3([.27, .33, .46], [.09, .14, .27], THREE.MathUtils.smoothstep(e, .02, .8)), c = mix3(up, [.085, .095, .125], THREE.MathUtils.smoothstep(-e, 0, .12)).map(half1); for (let x = 0; x < W; x++, i += 4) { d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = ONE } } }
+  else { const p = await tries(() => new THREE.ImageLoader().loadAsync('assets/mirror.webp')), cv = document.createElement('canvas'); W = cv.width = p.width; H = cv.height = p.height; const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(p, 0, 0); const px = g.getImageData(0, 0, W, H).data; d = new Uint16Array(W * H * 4); for (let i = 0; i < d.length; i++) d[i] = i % 4 === 3 ? ONE : half[px[i]] }
+  const t = new THREE.DataTexture(d, W, H, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.flipY = true; t.mapping = THREE.EquirectangularReflectionMapping; t.needsUpdate = true; return t
 }
+const half1 = v => THREE.DataUtils.toHalfFloat(v)
 
 /** the visible sky along d: the photo (top 2176 of 4096 rows) and a haze band on the horizon */
 export const look = (t, d) => { if (WINTER) return mix(hazeColor(d), TOWN ? mix(mix(vec3(.050, .095, .215), mix(vec3(.105, .235, .55), vec3(.12, .20, .40), GOLDEN), DAY), vec3(.0045, .0085, .022), NIGHT) : vec3(.050, .095, .215), smoothstep(-.02, .62, d.y)); const u = equirectUV(d).add(vec2(TURN, 0)), v = u.y.oneMinus().mul(4096 / 2176); return mix(pow(texture(t, vec2(u.x, v.clamp(.001, .985).oneMinus())).level(0).rgb, vec3(1.12)).mul(1.35), hazeColor(d), exp(max(d.y, 0).mul(-9)).mul(.72)) }
 
 export async function makeSky(scene, renderer, load, grain, fine) {
-  const [tex, hdr] = await Promise.all([load('assets/sky.jpg', true), tries(() => new HDRLoader().loadAsync('assets/sky_1k.hdr'))]); tex.wrapS = THREE.RepeatWrapping; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter
-  hdr.mapping = THREE.EquirectangularReflectionMapping
-  fitSky(hdr); scene.environment = hdr; scene.environmentRotation.y = AZ - PHOTO; scene.environmentIntensity = .76
+  const [tex, hdr] = await Promise.all([WINTER ? new THREE.CanvasTexture(document.createElement('canvas')) /* the winter sky is worked out in look() */ : load('assets/sky.avif', true), mirrored()]); tex.wrapS = THREE.RepeatWrapping; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter
+  scene.environment = hdr; scene.environmentRotation.y = AZ - PHOTO; scene.environmentIntensity = .76
   const soft0 = WINTER ? new THREE.HemisphereLight(0x9db6ea, 0x565c70, .62) : new THREE.HemisphereLight(0xa8c2e6, 0x7a6440, .34); scene.add(soft0)         // soft light only, no mirror image
 
   const m = new THREE.NodeMaterial(); m.side = THREE.BackSide; m.depthWrite = false; m.fog = false

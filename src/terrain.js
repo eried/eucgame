@@ -1,6 +1,6 @@
 // Land, road surface, lake and far mountains.
 import * as THREE from 'three/webgpu'
-import { output, Fn, floor, float, vec2, vec3, vec4, uv, attribute, texture, positionWorld, normalWorld, normalLocal, normalGeometry, cameraViewMatrix, cameraPosition, normalize, dot, pow, max, min, mix, smoothstep, saturate, abs, fract, step, time, varying, length, sin, cos, reflect, pmremTexture, normalView, sign, If, mat3, dFdx, dFdy, log2, exp, Loop, uniformArray } from 'three/tsl'
+import { output, Fn, floor, float, vec2, vec3, vec4, uv, attribute, texture, positionWorld, normalWorld, normalLocal, normalGeometry, cameraViewMatrix, cameraPosition, normalize, dot, pow, max, min, mix, smoothstep, saturate, abs, fract, step, time, varying, length, sin, cos, reflect, pmremTexture, normalView, sign, If, mat3, dFdx, dFdy, log2, exp, Loop, uniformArray, renderGroup } from 'three/tsl'
 import * as R from './road.js'
 import { clamp, smooth, noise, fbm } from './util.js'
 import { STATIC, sunDir, hazeColor } from './sky.js'
@@ -13,7 +13,7 @@ import { paintAt, paintSheet, COLS, ROWS, WIDE, LONG } from './racepaint.js'
 export const shades = { n: 10, p: Array.from({ length: 10 }, () => new THREE.Vector4(0, 1e6, 0, 1)), b: Array.from({ length: 10 }, () => new THREE.Vector4(.1, .1, 0, 0)), set(i, x, z, h, hw, hl, high, dark) { this.p[i].set(x, z, Math.sin(h), Math.cos(h)); this.b[i].set(hw, hl, high, dark) } }
 let UP = null, UB = null
 /** x: sky light left under cars, wheels and bodies. y: sun left behind a car too far away for the small shadow map */
-const under = sunToo => Fn(() => { UP ||= uniformArray(shades.p, 'vec4'); UB ||= uniformArray(shades.b, 'vec4')
+const under = sunToo => Fn(() => { UP ||= uniformArray(shades.p, 'vec4').setGroup(renderGroup); UB ||= uniformArray(shades.b, 'vec4').setGroup(renderGroup)      // one table for all, sent once a pass and not once an object
   const o = vec2(1).toVar(), away = length(positionWorld.sub(cameraPosition)).toVar(), far = smoothstep(33, 39, away)
   If(away.lessThan(sunToo ? 260 : 90), () => { Loop(shades.n, ({ i }) => { const p = UP.element(i), b = UB.element(i), d = positionWorld.xz.sub(p.xy).toVar()
     If(dot(d, d).lessThan(150), () => {
@@ -43,7 +43,7 @@ export function noiseTexture(size = 256) {
 
 export async function loadGround(load, sharp = 1) {
   const names = ['road', 'crack', 'gravel', 'straw', 'floor', 'rock', 'sand'], T = { noise: noiseTexture() }
-  await Promise.all(names.flatMap(n => [load(`assets/tex/${n}_d.jpg`, true).then(t => T[n + 'D'] = t), load(`assets/tex/${n}_n.jpg`).then(t => T[n + 'N'] = t)]))
+  await Promise.all(names.flatMap(n => [load(`assets/tex/${n}_d.avif`, true).then(t => T[n + 'D'] = t), load(`assets/tex/${n}_n.avif`).then(t => T[n + 'N'] = t)]))
   for (const k in T) if (k !== 'noise') { T[k].wrapS = T[k].wrapT = THREE.RepeatWrapping; T[k].anisotropy = (/road|crack/.test(k) ? 16 : 8) * sharp }
   T.fine = sharp === 1; if (!T.fine) T.noise.anisotropy = 1; return T   // fine: this device can afford the close-up detail
 }
