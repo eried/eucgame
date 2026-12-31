@@ -5,6 +5,14 @@ import { clamp, lerp, damp, smooth, wrapAngle, noise } from './util.js'
 
 const G = 9.81, RIDER = 80, MPH = .44704, HELP = .55
 export const TILTBACK = .94, BEEP = .85
+/** how much help a finger needs, 0..1: a slow wheel is at its limit after a few metres, a fast one has room. Legal Mode makes every wheel a slow one */
+export const slowness = (sp, legal) => legal ? 1 : smooth(52, 32, sp.topMph)
+/** the finger on a slow wheel: its height sets how much of the wheel you use, not only how hard you push. It settles short of the beeps; only a finger that stays all the way up goes past them, after two seconds. held: how long it has been there */
+export function gentle(punch, r, legal, held = 0) {
+  const w = slowness(r.spec, legal); if (!w) return punch
+  const used = Math.max(r.load, legal ? .78 * r.mph / 27 : 0), room = lerp(1.05, punch < .97 ? lerp(.30, .82, punch / .97) : .84 + .09 * Math.max(0, held - 2), w)
+  return lerp(punch, punch ** 1.3, w) * clamp((room - used) / .16)
+}
 /** standing still, one foot on the ground. slow: below this speed the foot comes down and the wheel stops by itself, m/s (.56 = 2 km/h). down, up: seconds for the leg. turn: radians one step turns you, step: seconds a step takes. tip: how far the wheel leans to that foot */
 export const STAND = { slow: .56, down: .42, up: .34, turn: .62, step: .60, tip: .11 }
 

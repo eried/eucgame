@@ -21,6 +21,11 @@ if (!only || only === 'rival') { const { TRACKS } = await import('../src/tracks.
     for (; r.dist < R.LENGTH && time < 500 && !r.crash; time += dt) { const inp = p.drive(r, dt, t.cars); t.step(dt, r, [], false); r.step(dt, inp); const c = t.hit(r); if (c && !r.crash) r.fall('car', { cv: new THREE.Vector3(c.vx, 0, c.vz), c }); if (Math.abs(r.lat) > R.frame(r.s).half + (R.PLACE.wide ? .15 : 0)) off += dt; if (Math.abs(R.frame(r.s).curv) < .001) lean = Math.max(lean, Math.abs(r.roll)); wob = Math.max(wob, r.wobble) }
     check(!r.crash && off < 1 && time < 500, `${who} ${k + 1}`, `${time.toFixed(1)} s, off road ${off.toFixed(1)} s, leans ${(lean * 57.3).toFixed(0)} degrees on a straight, wobble ${wob.toFixed(2)}${r.crash ? ', crash: ' + r.crash.why + ' at ' + (r.dist | 0) + ' m' : ''}`) } }
 
+// a finger held at one height: a slow wheel settles short of the beeps, and higher means faster; all the way up it beeps in the end
+if (!only || only === 'finger') { const { gentle, slowness, BEEP } = await import('../src/euc.js'); for (const w in specs) { if (slowness(specs[w]) < 1) continue; const out = []
+  for (const p of [.3, .6, .9, 1]) { const r = new Ride(specs[w]), g = new Pilot({ skill: .5 }); r.reset(60); let top = 0, load = 0, beeps = 0, t = 0; for (; t < 40 && !r.crash; t += dt) { const o = g.drive(r, dt, []); r.step(dt, { steer: o.steer, brake: 0, punch: gentle(p, r, false, p === 1 ? t : 0) }); if (t > 1) { load = Math.max(load, r.load); if (r.load > BEEP) beeps += dt } if (t > 25) top = Math.max(top, r.mph) } out.push([top, load, beeps, r.crash?.why]) }
+  check(out.slice(0, 3).every(o => o[2] < 1.5) && (out[0][0] < out[1][0] && out[1][0] < out[2][0] || out.some(o => o[3])), 'finger ' + w, out.map(o => `${o[0].toFixed(0)} mph, load ${o[1].toFixed(2)}, beeps ${o[2].toFixed(1)} s${o[3] ? ', ' + o[3] : ''}`).join(' | ')) } }
+
 // a person on a keyboard: keys are on or off, and 0.15 s late
 if (!only || only === 'keys') for (const w in specs) {
   const LATE = Math.max(600, R.LENGTH / (specs[w].topMph * .44704 * .6))   // the first wheels of the career are slow

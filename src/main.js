@@ -10,7 +10,7 @@ import { RIVALS } from './rivals.js'
 import { tidy, onTrack, bests } from './scores.js'
 import { TRACKS } from './tracks.js'
 import { RiderMesh, loadRider, loadHelmet, LOOKS, riderMaterials, Poser, FORMS } from './rider.js'
-import { Ride, feel as traits, Pilot, BEEP, bendAhead, duel } from './euc.js'
+import { Ride, feel as traits, Pilot, BEEP, bendAhead, duel, gentle, slowness } from './euc.js'
 import { ICON } from './icons.js'
 import { Ragdoll } from './ragdoll.js'
 import { Tape, drawCard, marks } from './replay.js'
@@ -469,7 +469,7 @@ function tick(dt) {
   if (S.intro < 1) { S.intro = Math.min(1, S.intro + dt / (CALM ? .4 : S.count === null ? 2.7 : 2)); if (S.intro > (S.count === null ? .8 : .4) && document.body.classList.contains('intro')) mode('') }
   const hands = S.den && !/shop|ring/.test(S.den.at) ? 0 : S.mode === 'menu' ? 1 : S.intro < 1 ? 1 - smooth(.04, .55, S.intro) : 0, wait = S.intro < .72
   const riding = S.mode === 'ride' || S.mode === 'done', n = Math.max(1, Math.ceil(dt * 120 - 1e-6)), h = dt / n
-  let inp = S.force || input.read(dt, r.v); if (S.auto || S.mode === 'done') { me.pilot ||= new Pilot({ skill: .78 }); inp = me.pilot.drive(r, dt, traffic.cars) }
+  input.slow = slowness(r.spec, S.legal); let inp = S.force || input.read(dt, r.v); S.full = inp.soft && inp.punch >= .97 ? (S.full || 0) + dt : 0; if (inp.soft) inp = { ...inp, punch: gentle(inp.punch, r, S.legal, S.full) }; if (S.auto || S.mode === 'done') { me.pilot ||= new Pilot({ skill: .78 }); inp = me.pilot.drive(r, dt, traffic.cars) }
   if (S.flat && S.mode === 'ride') inp = { ...inp, punch: 0, brake: Math.max(inp.brake, r.v > 3 ? .35 : .7) }; if ((S.job && S.mode === 'done') || film?.on) inp = { punch: 0, brake: 1, steer: 0 }
   if (S.script) { me.guide ||= new Pilot({ skill: .8, calm: false }); me.guide.lane = S.lane; inp = S.script(r, S.t, me.guide.drive(r, dt, [])) }
   if (S.up && S.mode === 'ride' && !S.auto && !S.force && !S.flat) { S.idle = input.finger || inp.punch > 0 || inp.brake > 0 || (input.mode !== 'tilt' && Math.abs(inp.steer) > .12) ? 0 : (S.idle || 0) + dt; if (S.idle > .8) inp = { ...inp, brake: PHONE_BRAKE * smooth(.8, 2.4, S.idle) } } else S.idle = 0   // eyes on the phone and hands off: he rolls out along the road and puts a foot down
