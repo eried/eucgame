@@ -231,7 +231,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   if (marks.length) all.push(...cells(scene, marks, 300, [{ geo: mg, mat: mm }], { reach: 260 })); for (const q of marks) solid.push(q.solid = { x: q.x, z: q.z, r: .05, kind: 'post', mark: q })
   const broken = [], none = new THREE.Matrix4().makeScale(0, 0, 0)
 
-  makeSetting(scene, cells, solid, all, R.CITY ? await load('assets/signs.webp', true) : null, ground, reach < .7); const fly = makeRoadside(scene, cells, solid, all, reach < .7)
+  makeSetting(scene, cells, solid, all, R.CITY ? await load('assets/signs.webp', true) : R.PLACE.kind === 'circuit' ? await load('assets/ring.webp', true) : null, ground, reach < .7); const fly = makeRoadside(scene, cells, solid, all, reach < .7, await load(`assets/road-${R.PLACE.signs === 'eu' ? 'eu' : 'us'}.webp`, true))
 
   // hits: small hash of solid things
   const H = new Map(); for (const q of solid) { const kx = Math.floor(q.x / 8), kz = Math.floor(q.z / 8); (H.get(kx + ',' + kz) || H.set(kx + ',' + kz, []).get(kx + ',' + kz)).push(q) }

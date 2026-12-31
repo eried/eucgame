@@ -23,7 +23,7 @@ export const PAINT = CITY ? (() => { // a crossing on every street that is long 
 export const paintAt = s => { for (const q of PAINT) { let d = s - q.s; if (d > R.N / 2) d -= R.N; if (d < -R.N / 2) d += R.N; if (Math.abs(d) <= LONG / 2 + 2) return [d, q.k, 1] } return [0, 0, 0] }
 
 export function paintSheet() {
-  const S = 512, c = document.createElement('canvas'); c.width = COLS * S; c.height = ROWS * S; const g = c.getContext('2d'), W = '#eceae2', words = (t, x, y, w, h, color = W) => { g.save(); g.fillStyle = color; g.font = '900 100px Roboto, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; const m = g.measureText(t), a = m.actualBoundingBoxAscent; g.translate(x, y + h / 2); g.scale(w / m.width, h / a); g.fillText(t, 0, 0); g.restore() }
+  const S = 512, c = document.createElement('canvas'); c.width = COLS * S; c.height = ROWS * S; const g = c.getContext('2d'), W = '#eceae2', words = (t, x, y, w, h, color = W) => { g.save(); g.fillStyle = color; g.font = '100px Russo, Roboto, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; const m = g.measureText(t), a = m.actualBoundingBoxAscent; g.translate(x, y + h / 2); g.scale(w / m.width, h / a); g.fillText(t, 0, 0); g.restore() }
   const checks = (x, y, w, n) => { for (let j = 0; j < 2; j++) for (let i = 0; i < n; i++) { g.fillStyle = (i + j) % 2 ? '#111' : W; g.fillRect(x + i * w / n, y + j * w / n, w / n + .5, w / n + .5) } }
   ;(CITY || NAMES).forEach((n, i) => { g.save(); g.beginPath(); g.rect(i % COLS * S, (i / COLS | 0) * S, S, S); g.clip(); g.translate(i % COLS * S, (i / COLS | 0) * S)
     if (n === 'zebra') { g.fillStyle = W; for (let x = -4; x < 4; x++) g.fillRect(256 + (x + .25) * 512 / WIDE, 150, 512 / WIDE * .5, 212) }

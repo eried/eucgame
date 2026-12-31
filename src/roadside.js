@@ -14,18 +14,6 @@ export const BENDS = (() => {
   return l
 })()
 
-/** one picture for all signs: two bend arrows, five speed plates, a chevron, loose sand */
-function signs() {
-  const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const g = c.getContext('2d'), Y = '#d9930f', K = '#17140f'; g.fillStyle = Y; g.fillRect(0, 0, 1024, 512); g.strokeStyle = g.fillStyle = K; g.lineCap = 'butt'
-  for (const [x, d] of [[0, -1], [256, 1]]) { // drawn upright, the board is turned by its corner
-    g.save(); g.translate(x + 128, 128); g.lineWidth = 5; g.save(); g.rotate(Math.PI / 4); g.strokeRect(-84, -84, 168, 168); g.restore(); g.scale(d, 1); g.lineWidth = 19; g.beginPath(); g.moveTo(-20, 68); g.lineTo(-20, 22); g.quadraticCurveTo(-20, -8, 4, -22); g.lineTo(20, -31); g.stroke(); g.beginPath(); g.moveTo(52, -50); g.lineTo(4, -54); g.lineTo(29, -10); g.fill(); g.restore()
-  }
-  g.textAlign = 'center'
-  ;[15, 20, 25, 30, 35].forEach((n, i) => { const x = i * 200; g.lineWidth = 6; g.strokeRect(x + 12, 268, 176, 176); g.font = 'bold 112px "Arial Narrow", Arial, sans-serif'; g.fillText(n, x + 100, 372); g.font = 'bold 44px Arial, sans-serif'; g.fillText('MPH', x + 100, 424) })
-  g.save(); g.translate(512, 0); if (R.PLACE.signs === 'eu') { g.fillStyle = '#e9e7e0'; g.fillRect(0, 0, 256, 256); g.fillStyle = '#b3121a' } g.beginPath(); g.moveTo(40, 20); g.lineTo(110, 20); g.lineTo(200, 128); g.lineTo(110, 236); g.lineTo(40, 236); g.lineTo(130, 128); g.fill(); g.restore()
-  g.save(); g.translate(896, 128); g.save(); g.rotate(Math.PI / 4); g.lineWidth = 5; g.strokeRect(-84, -84, 168, 168); g.restore(); g.font = 'bold 47px "Arial Narrow", Arial, sans-serif'; g.fillText('LOOSE', 0, -6); g.fillText('SAND', 0, 42); g.restore()
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t
-}
 /** flat board facing +z, picture taken from [x, y, w, h] of the sheet */
 const board = (w, h, y, [u, v, uw, vh], turn = 0) => {
   const g = new THREE.PlaneGeometry(w, h), U = g.attributes.uv, a = turn, cx = u + uw / 2, cy = v + vh / 2
@@ -33,7 +21,7 @@ const board = (w, h, y, [u, v, uw, vh], turn = 0) => {
   return g.rotateZ(turn).translate(0, y, .034)
 }
 
-export function makeRoadside(scene, cells, solid, all, plain = false) {
+export function makeRoadside(scene, cells, solid, all, plain = false, sheet) {
   const r = rng(77), o = {}, M4 = new THREE.Matrix4()
   // ---- power line on the right, some way off the road
   const poles = [], wired = R.DESERT
@@ -69,7 +57,7 @@ export function makeRoadside(scene, cells, solid, all, plain = false) {
   }
 
   // ---- signs before the sharp bends and chevrons around them, for both directions
-  const sheet = signs(), face = new THREE.MeshStandardNodeMaterial({ roughness: .42 }), dirt = mx_noise_float(positionGeometry.mul(vec3(5, 2, 5))).mul(.5).add(.5)
+  const face = new THREE.MeshStandardNodeMaterial({ roughness: .42 }), dirt = mx_noise_float(positionGeometry.mul(vec3(5, 2, 5))).mul(.5).add(.5)
   face.colorNode = texture(sheet, uv()).rgb.mul(mix(.62, 1, dirt)); const metal = new THREE.MeshStandardNodeMaterial({ color: 0x83847f, metalness: .7, roughness: .5 })
   const S = {}, put = (k, s, lat, toward, j = (r() - .5) * .12, tilt = (r() - .5) * .05) => { R.frame(s, o); const x = o.x - o.tz * lat, z = o.z + o.tx * lat; (S[k] ||= []).push({ x, z, y: R.height(x, z), r: Math.atan2(o.tx * toward, o.tz * toward) + j, rz: tilt, s: 1 }) }
   const EU = R.PLACE.signs === 'eu'; if (R.PLACE.signs) for (const b of BENDS) {

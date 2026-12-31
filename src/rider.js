@@ -65,7 +65,7 @@ export const SKIN = 0xb9917f, LOOKS = {
 /** name and team across the back */
 function print([name, team]) {
   const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 512; c.height = 256; g.fillStyle = '#000'; g.fillRect(0, 0, 512, 256); g.textAlign = 'center'; g.lineJoin = 'round'   // green: the dark edge, red: the letters
-  g.font = '900 italic 176px Roboto, Arial, sans-serif'; g.strokeStyle = '#0f0'; g.lineWidth = 22; g.strokeText(name, 250, 160); g.fillStyle = '#ff0'; g.fillText(name, 250, 160); g.font = '700 38px Roboto, Arial, sans-serif'; g.letterSpacing = '5px'; g.fillStyle = '#f00'; g.fillText(team, 256, 228)
+  g.font = 'italic 168px Russo, Roboto, sans-serif'; g.strokeStyle = '#0f0'; g.lineWidth = 22; g.strokeText(name, 250, 160); g.fillStyle = '#ff0'; g.fillText(name, 250, 160); g.font = '34px Russo, Roboto, sans-serif'; g.letterSpacing = '5px'; g.fillStyle = '#f00'; g.fillText(team, 256, 228)
   const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return t
 }
 

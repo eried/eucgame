@@ -97,7 +97,7 @@ async function boot() {
   const skyP = makeSky(scene, renderer, load, () => coming.then(a => a[0].noise), TIER.near > 1024)
   THREE.DefaultLoadingManager.onProgress = (u, a, b) => { fill(.08 + .26 * Math.min(1, a / Math.max(b, 42))) }
   const step = (s, to, pace, secs) => { $('load').dataset.step = s; return Promise.race([fill(to, pace, secs), new Promise(r => setTimeout(r, 160))]) }   // the logo must be on its way before the heavy part
-  const coming = Promise.all([loadGround(load, tier === 'low' ? .5 : 1), loadSpecs(), load('assets/tex/leather_n.jpg'), load('assets/tex/denim_n.jpg'), load('assets/tex/denim_d.jpg', true), loadRider(), load('assets/tex/linen_n.jpg'), loadHelmet(), loadCars(tier === 'low')]); if (!R.TOWN) { await new Promise(r => setTimeout(r, 30)); landShape() }     // while it comes down
+  const coming = Promise.all([loadGround(load, tier === 'low' ? .5 : 1), loadSpecs(), load('assets/tex/leather_n.jpg'), load('assets/tex/denim_n.jpg'), load('assets/tex/denim_d.jpg', true), loadRider(), load('assets/tex/linen_n.jpg'), loadHelmet(), loadCars(tier === 'low'), document.fonts.load('40px Russo').catch(() => {})]); if (!R.TOWN) { await new Promise(r => setTimeout(r, 30)); landShape() }     // while it comes down
   const [T, sp, ln, dn, dd, , wn] = await coming
   for (const t of [ln, dn, dd, wn]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4 } specs = sp; if (!Q.has('wheel')) S.wheel = saved('wheel'); if (!Object.hasOwn(specs, S.wheel)) S.wheel = 'v14'
   sky = await skyP; sun = makeSun(scene, TIER, T.noise); S.day = sun.sun.intensity; S.date = today()
