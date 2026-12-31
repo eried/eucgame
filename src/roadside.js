@@ -32,6 +32,10 @@ export function makeRoadside(scene, cells, solid, all, plain = false, sheet, tak
     let best = null, least = 1e9; for (const ds of RU ? [0, 5, -5, 10, -10] : [0, 5, -5, 10, -10, 16, -16, 22]) for (const l of RU ? [9.6, 8.8, 10.6, 12, 13.4] : [10.6, 11.6, 12.5, 13.5, 14.5, 16, 9.4, 8.7]) { R.frame(s + ds, o); const x = o.x - o.tz * l, z = o.z + o.tx * l, y = R.height(x, z); if (y < R.WATER + .4 || Math.abs(R.project(x, z).lat) < 8.6) continue; const steep = Math.max(.35, Math.hypot(R.height(x + .8, z) - R.height(x - .8, z), R.height(x, z + .8) - R.height(x, z - .8))) + Math.abs(l - (RU ? 9.6 : 10.6)) * .02 + Math.abs(ds) * .008 + (RU ? blocked(x, z, poles[poles.length - 1]) : 0); if (steep < least) { least = steep; best = { x, y, z } } }
     if (best && (RU || least < 1.15)) poles.push({ ...best, s, r: -Math.atan2(o.tz, o.tx), rx: (r() - .5) * (RU ? .15 : .05), rz: (r() - .5) * (RU ? .11 : .05) })
   }
+  // where the line would run through a hill or hang too low, one more pole stands on the highest spot between the two
+  if (R.DESERT) for (let i = 0, more = 0; i < poles.length - 1; i++) { const a = poles[i], b = poles[i + 1], d = Math.hypot(b.x - a.x, b.z - a.z); if (d < 16 || d > POLE * 4 || more > 60) continue
+    let top = -.0, at = null; for (let k = 5; k < 24; k++) { const t = k / 28, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t, y = R.height(x, z), e = y - (a.y + (b.y - a.y) * t + TOP - 2.7 - .75 * (d / POLE) ** 2 * 4 * t * (1 - t)); if (e > top && y > R.WATER + .4 && Math.abs(R.project(x, z).lat) > 8.4) { top = e; at = { x, y, z, s: a.s + (b.s - a.s) * t } } }
+    if (at) { poles.splice(i + 1, 0, { ...at, r: (a.r + b.r) / 2 + (Math.abs(a.r - b.r) > 3 ? Math.PI : 0), rx: (r() - .5) * .05, rz: (r() - .5) * .05 }); more++; i-- } }
   const wood = new THREE.MeshLambertNodeMaterial(), grain = mx_noise_float(positionGeometry.mul(vec3(26, 1.4, 26))).mul(.5).add(.5)
   wood.colorNode = mix(vec3(.085, .062, .044), vec3(.21, .165, .125), grain).mul(mix(.6, 1, smoothstep(0, 1.6, positionGeometry.y))); wood.emissiveNode = vec3(.024, .022, .020)
   const glass = new THREE.MeshStandardNodeMaterial({ color: 0x56483c, roughness: .25 })
