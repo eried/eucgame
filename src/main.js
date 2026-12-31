@@ -74,7 +74,7 @@ function plainer(why) {
 const report = renderer.onError; renderer.onError = function (i) { report.call(this, i); plainer(i.message || i.type || 'error') }
 THREE.setConsoleFunction((type, text, ...rest) => { console[type](text, ...rest); if (type === 'error' && /pipeline creation failed|shader/i.test(text)) plainer(text) })
 const stopped = (a, b) => { document.body.classList.remove('ready'); $('load').className = 'bad'; $('lb').hidden = false; $('lb').textContent = a; $('lt').textContent = b }, fail = e => { stopped('Could not start', String(e?.message || e)); console.error(e) }
-const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, .12, 8000), input = new Input(canvas), sound = new Sound(), voice = new Voice(sound, $('gio'), HE.voice, { get: () => saved('heard'), put: heard => keep({ heard }) })
+const scene = Object.assign(new THREE.Scene(), { matrixAutoUpdate: false }), camera = new THREE.PerspectiveCamera(60, 1, .12, 8000), input = new Input(canvas), sound = new Sound(), voice = new Voice(sound, $('gio'), HE.voice, { get: () => saved('heard'), put: heard => keep({ heard }) })
 let stock = null, sky, sun, flora, traffic, fx, bits, shards, glare, rush, post, specs, meter, app, held3, board, bag, ring, film, home, ready = false
 const mats = {}, wheels = {}
 const me = { poser: new Poser() }, foe = { poser: new Poser(), pilot: new Pilot({ skill: .72, lane: R.LANE * .55 }) }
@@ -98,7 +98,7 @@ async function boot() {
   const skyP = makeSky(scene, renderer, load, () => coming.then(a => a[0].noise), TIER.near > 1024)
   THREE.DefaultLoadingManager.onProgress = (u, a, b) => { fill(.08 + .26 * Math.min(1, a / Math.max(b, 42))) }
   const step = (s, to, pace, secs) => { $('load').dataset.step = s; return Promise.race([fill(to, pace, secs), new Promise(r => setTimeout(r, 160))]) }   // the logo must be on its way before the heavy part
-  const coming = Promise.all([loadGround(load, tier === 'low' ? .5 : 1), loadSpecs(), load('assets/tex/leather_n.avif'), load('assets/tex/denim_n.avif'), load('assets/tex/denim_d.avif', true), loadRider(`assets/${tier === 'low' ? 'low/' : ''}rider/rider.bin`), load('assets/tex/linen_n.avif'), loadHelmet(`assets/${tier === 'low' ? 'low/' : ''}rider/gio.bin`), loadCars(tier === 'low'), document.fonts.load('40px Russo').catch(() => {})]); if (!R.TOWN) { await new Promise(r => setTimeout(r, 30)); landShape() }     // while it comes down
+  const coming = Promise.all([loadGround(load, tier === 'low' ? .5 : 1), loadSpecs(), load('assets/tex/leather_n.avif'), load('assets/tex/denim_n.avif'), load('assets/tex/denim_d.avif', true), loadRider(), load('assets/tex/linen_n.avif'), loadHelmet(), loadCars(tier === 'low'), document.fonts.load('40px Russo').catch(() => {})]); if (!R.TOWN) { await new Promise(r => setTimeout(r, 30)); landShape() }     // while it comes down
   const [T, sp, ln, dn, dd, , wn] = await coming
   for (const t of [ln, dn, dd, wn]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4 } specs = sp; if (!Q.has('wheel')) S.wheel = saved('wheel'); if (!Object.hasOwn(specs, S.wheel)) S.wheel = 'v14'
   sky = await skyP; sun = makeSun(scene, TIER, T.noise); S.day = sun.sun.intensity; S.date = today()

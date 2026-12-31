@@ -1,7 +1,7 @@
 // What the game downloads, made small: art/ (the originals) -> public/assets (computers) and public/assets/low (phones).
 //   pictures: AVIF for computers, half-size WebP for phones (linen keeps its size, its threads are too fine). A computer that cannot read AVIF takes the ones for phones
 //   the sky that shiny things mirror: one small picture with everything in it that sky.js used to work out while loading
-//   riders: points and triangles packed by meshoptimizer (src/mesh.js reads them); phones leave out the finest of the four versions
+//   riders: points and triangles packed by meshoptimizer (src/mesh.js reads them), without the finest of the four versions: it differs by half a millimetre
 // node tools/pack-art.mjs [tex|plants|sky|rider ...]
 import fs from 'node:fs'
 import sharp from 'sharp'
@@ -14,7 +14,7 @@ const each = async (l, f) => { for (let i = 0; i < l.length; i += 6) await Promi
 
 const picture = async f => { // the paint loses less when it is squeezed than the relief does
   const m = await sharp('art/' + f).metadata(), relief = /_b?n\./.test(f), base = f.replace(/\.\w+$/, '')
-  await sharp('art/' + f).avif({ quality: relief ? 58 : m.hasAlpha ? 60 : 54, effort: 5, chromaSubsampling: '4:4:4' }).toFile(OUT + base + '.avif')
+  await sharp('art/' + f).avif({ quality: /crack/.test(f) ? 47 : /road/.test(f) ? 53 : relief ? 56 : m.hasAlpha ? 60 : 54, effort: 5, chromaSubsampling: '4:4:4' }).toFile(OUT + base + '.avif')
   { await sharp('art/' + f).resize(Math.round(m.width / (/linen/.test(f) ? 1 : 2))).webp({ quality: relief ? 84 : 78, alphaQuality: 90 }).toFile(LOW + base + '.webp'); low += size(LOW + base + '.webp') }
   was += size('art/' + f); now += size(OUT + base + '.avif') }
 for (const d of ['tex', 'plants']) if (on(d)) { dir(OUT + d); dir(LOW + d); await each(fs.readdirSync('art/' + d).filter(f => /\.(jpg|webp)$/.test(f)).map(f => d + '/' + f), picture) }
@@ -30,12 +30,12 @@ if (on('sky')) {
 
 /** puts the triangles of each version in a good order without mixing the versions, then numbers the points in the order they are used */
 const sorted = (I, l) => { let at = 0; for (const n of l) { const c = I.slice(at, at + n), [m] = E.reorderMesh(c, true, true), back = new Uint32Array(m.length); m.forEach((to, i) => { if (to !== 0xffffffff) back[to] = i }); for (let i = 0; i < n; i++) I[at + i] = back[c[i]]; at += n } if (at !== I.length) throw new Error('versions do not add up'); return E.reorderMesh(I, false, true) }
-if (on('rider')) { await E.ready; dir(OUT + 'rider'); dir(LOW + 'rider')
-  for (const name of ['rider', 'gio']) for (const from of [0, 1]) {
+if (on('rider')) { await E.ready; dir(OUT + 'rider')
+  for (const name of ['rider', 'gio']) { const from = 1
     const b = fs.readFileSync(`art/rider/${name}.bin`), n = b.readUInt32LE(0), H = JSON.parse(b.subarray(4, 4 + n).toString()), body = b.subarray(4 + n), head = {}, out = []; let off = 0; const add = a => { const o = off; out.push(Buffer.from(a)); off += a.length; return [o, a.length] }
     for (const k in H) { const h = H[k], cut = from ? h.l[0] : 0, I = new Uint32Array(h.t - cut); for (let i = 0; i < I.length; i++) I[i] = h.big ? body.readUInt32LE(h.i + (i + cut) * 4) : body.readUInt16LE(h.i + (i + cut) * 2)
       const parts = [[h.p, 8], [h.m, 4], ...(h.I === undefined ? [] : [[h.I, 4], [h.W, 4]]), ...(h.pat ? [[h.pat.p, 8]] : [])], st = parts.reduce((a, s) => a + s[1], 0), [map, used] = sorted(I, h.l.slice(from)), V = new Uint8Array(used * st)
       for (let i = 0; i < map.length; i++) if (map[i] !== 0xffffffff) { let o = map[i] * st; for (const [at, w] of parts) { V.set(body.subarray(at + i * w, at + i * w + w), o); o += w } }
       head[k] = { n: used, t: I.length, l: h.l.slice(from), mn: h.mn, sc: h.sc, st, bones: h.I !== undefined, pat: h.pat && { mn: h.pat.mn, sc: h.pat.sc }, v: add(E.encodeVertexBuffer(V, used, st)), i: add(E.encodeIndexBuffer(new Uint8Array(I.buffer), I.length, 4)) } }
-    const hj = Buffer.from(JSON.stringify(head)), size4 = Buffer.alloc(4), to = `${from ? LOW : OUT}rider/${name}.bin`; size4.writeUInt32LE(hj.length); fs.writeFileSync(to, Buffer.concat([size4, hj, ...out])); if (from) low += size(to); else { now += size(to); was += b.length } } }
+    const hj = Buffer.from(JSON.stringify(head)), size4 = Buffer.alloc(4), to = `${OUT}rider/${name}.bin`; size4.writeUInt32LE(hj.length); fs.writeFileSync(to, Buffer.concat([size4, hj, ...out])); low += size(to); now += size(to); was += b.length } }
 console.log(`originals ${(was / 1e6).toFixed(1)} MB, computers ${(now / 1e6).toFixed(1)} MB, phones ${(low / 1e6).toFixed(1)} MB`)

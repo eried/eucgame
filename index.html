@@ -67,7 +67,7 @@
 /* the biggest files start to come down at once, not when the program that wants them has been read. The same choice as in main.js: phones get the small pictures */
 { const q = new URLSearchParams(location.search), t = +q.get('track') || 2, T = ['high', 'medium', 'low']; let k = q.get('q'); try { k ||= JSON.parse(localStorage.getItem(document.getElementById('nightly') ? 'euc-nightly' : 'euc') || '{}').q } catch { /* the plain choice */ }
   const low = T.includes(k) ? k === 'low' : matchMedia('(pointer: coarse)').matches, get = (u, as) => { const l = document.createElement('link'); l.rel = 'preload'; l.as = as; l.crossOrigin = 'anonymous'; l.href = 'assets/' + u; document.head.append(l) }
-  if (t === 8) get('town/tromso.bin', 'fetch'); for (const u of ['rider', 'gio']) get((low ? 'low/' : '') + `rider/${u}.bin`, 'fetch'); for (const n of ['road', 'crack', 'gravel', 'straw', 'floor', 'rock', 'sand']) for (const e of ['d', 'n']) get(low ? `low/tex/${n}_${e}.webp` : `tex/${n}_${e}.avif`, 'image') }
+  if (t === 8) get('town/tromso.bin', 'fetch'); for (const u of ['rider', 'gio']) get(`rider/${u}.bin`, 'fetch'); for (const n of ['road', 'crack', 'gravel', 'straw', 'floor', 'rock', 'sand']) for (const e of ['d', 'n']) get(low ? `low/tex/${n}_${e}.webp` : `tex/${n}_${e}.avif`, 'image') }
 </script>
 <script type="module" src="./src/main.js"></script>
 </body></html>
