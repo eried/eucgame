@@ -26,7 +26,7 @@ export class Aurora {
     this.quad = new THREE.QuadMesh(m); this.on = false
   }
   /** the light at this point of the screen, a little smoothed */
-  at(q) { const t = this.rt.texture, s = this.dot; return [[-.8, -1.6], [1.6, -.8], [.8, 1.6], [-1.6, .8]].reduce((c, [x, y]) => c.add(texture(t, q.add(s.mul(vec2(x, y)))).rgb), vec3(0)).mul(.25) }
+  at(q) { const t = this.rt.texture, s = this.dot; return [[0, 0, 4], [-1.4, 0, 2], [1.4, 0, 2], [0, -1.4, 2], [0, 1.4, 2], [-1.4, -1.4, 1], [1.4, -1.4, 1], [-1.4, 1.4, 1], [1.4, 1.4, 1]].reduce((c, [x, y, k]) => c.add(texture(t, q.add(s.mul(vec2(x, y)))).rgb.mul(k)), vec3(0)).div(16) }
   /** much: 0 none .. 1 a night to remember. Returns how bright it is at this moment, for the snow */
   draw(camera, much, dt, w, h) {
     this.t.value += dt * (1 + this.wild.value * 1.6); const t = this.t.value, wave = (f, a) => Math.sin(t * f + a) * .5 + .5, burst = Math.max(0, wave(.071, 1.3) * wave(.113, .2) * 1.9 - .55); this.wild.value = Math.min(1, burst); const now = much * (.62 + .22 * wave(.31, 0) + .75 * this.wild.value); this.much.value = now
