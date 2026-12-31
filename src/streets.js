@@ -114,13 +114,15 @@ export function project(x, z, hint) {
 }
 
 // ---- the ground: the land, flattened under the streets
+/** halfway between two streets both say the same, at the edge of one the other says nothing: where they changed over at once, the bank between them had teeth */
+const between = (i, e, most) => { const o = LEVEL[i] ? Math.max(-.01, e + .6) : e; return smooth(0, 1, (o - most) / Math.max(.5, o + most)) }
 /** land with the streets laid into it, worked out anew */
 export function shape(x, z) {
   gather(x, z, 'flat'); let free = 1, w = 0, h = 0, own = -1, most = 5.5, yo = 0
   // under its own asphalt a street has the say; one that runs by higher up or lower down has none there, and the first metres of a tunnel below a street neither
   for (let k = 0; k < F.n; k++) { const i = F.i[k], e = Math.sqrt(F.d[k]) - WIDE[i], o = LEVEL[i] ? Math.max(-.01, e + .6) : e; if (o < most) { most = o; own = k; yo = Y[i] } }
   const say = .999 * (1 - smooth(1.8, 5.5, most))      // beside it the slope to a street above begins by degrees: with a sharp edge it stood there in teeth
-  for (let k = 0; k < F.n; k++) { const i = F.i[k], dx = x - X[i], dz = z - Z[i], a = clamp(dx * TX[i] + dz * TZ[i], -1.5, 1.5), d = Math.hypot(dx - TX[i] * a, dz - TZ[i] * a), q = 1 - smooth(WIDE[i] + 2.2, WIDE[i] + 9, d); if (q <= 0) continue; free *= 1 - q; const u = q * q / (1 + Math.max(0, d - WIDE[i])) * (own < 0 || k === own ? 1 : 1 - say * smooth(.4, 1.2, Math.abs(Y[i] - yo))); w += u; h += u * (Y[i] + GRADE[i] * a) }
+  for (let k = 0; k < F.n; k++) { const i = F.i[k], dx = x - X[i], dz = z - Z[i], a = clamp(dx * TX[i] + dz * TZ[i], -1.5, 1.5), d = Math.hypot(dx - TX[i] * a, dz - TZ[i] * a), q = 1 - smooth(WIDE[i] + 2.2, WIDE[i] + 9, d); if (q <= 0) continue; free *= 1 - q; const u = q * q / (1 + Math.max(0, d - WIDE[i])) * (own < 0 || k === own ? 1 : 1 - say * between(i, Math.sqrt(F.d[k]) - WIDE[i], most) * smooth(.4, 1.2, Math.abs(Y[i] - yo))); w += u; h += u * (Y[i] + GRADE[i] * a) }
   const l = land(x, z), g = w ? l * free + h / w * (1 - free) : l
   // the land never comes up through the deck of a bridge. It goes down by degrees where the deck begins, so there is no step
   let cap = 1e9; gather(x, z, 1); for (let k = 0; k < F.n; k++) { const i = F.i[k], a = (x - X[i]) * TX[i] + (z - Z[i]) * TZ[i], d = Math.sqrt(F.d[k]) - WIDE[i], r = ROADS[ROAD[i]]; if (Math.abs(a) > 1.2 || d > 3.6) continue; let m = 0; while (m < 6 && i - m > r.a && i + m < r.b && LEVEL[i - m] > 0 && LEVEL[i + m] > 0) m++; const c = Y[i] - .02 - .09 * m + Math.max(0, d - 1.3) * .5; if (g > c && g < Y[i] + 2.5) cap = Math.min(cap, c) }
@@ -142,13 +144,17 @@ export const RAIL = [LEVEL, LEVEL], railAt = s => LEVEL[clamp(Math.floor(s), 0, 
 // ---- houses: corners, ground, eaves and top. In squares of 200 m
 export const TILE = 200, HOUSES = new Map(), LAMPS = new Map(), TREES = new Map(), key = (i, j) => i + ',' + j
 const into = (m, x, z, v) => { const k = key(Math.floor(x / TILE), Math.floor(z / TILE)); m.has(k) ? m.get(k).push(v) : m.set(k, [v]) }
-{ const bh = part('bh'), bp = part('bp'); for (let i = 0, q = 0, x = 0, z = 0; i < bh.length; i += 5) { const p = new Float32Array(bh[i] * 2); for (let k = 0; k < p.length; k += 2, q += 2) { x += bp[q]; z += bp[q + 1]; p[k] = x / 4; p[k + 1] = z / 4 } if (p.length) into(HOUSES, p[0], p[1], { p, y: bh[i + 1] / 10, eave: bh[i + 2] / 10, top: bh[i + 3] / 10, k: bh[i + 4], id: i / 5 }) }
+{ const bh = part('bh'), bp = part('bp'); for (let i = 0, q = 0, x = 0, z = 0; i < bh.length; i += 5) { const p = new Float32Array(bh[i] * 2); for (let k = 0; k < p.length; k += 2, q += 2) { x += bp[q]; z += bp[q + 1]; p[k] = x / 4; p[k + 1] = z / 4 } let A = 0; for (let k = 0, n = p.length; k < n; k += 2) A += p[k] * p[(k + 3) % n] - p[(k + 2) % n] * p[k + 1]; if (Math.abs(A) < 28 && bh[i + 4] !== 4) continue /* a kiosk or a stairway of the map, smaller than 14 square metres: with a door, windows and a chimney it was a doll's house on the pavement */; if (p.length) into(HOUSES, p[0], p[1], { p, y: bh[i + 1] / 10, eave: bh[i + 2] / 10, top: bh[i + 3] / 10, k: bh[i + 4], id: i / 5 }) }
   for (const [k, m] of [['la', LAMPS], ['tr', TREES]]) { const a = part(k); for (let i = 0; i < a.length; i += 2) into(m, a[i] / 4, a[i + 1] / 4, [a[i] / 4, a[i + 1] / 4]) } }
 /** the trees of a square: those of the map, and a birch in every second garden. [x, z, how big, 0 to 1] */
 export const trunks = key => { const l = (TREES.get(key) || []).filter(([x, z]) => { const q = project(x, z); return Math.abs(q.lat) > WIDE[clamp(Math.round(q.s), 0, N - 1)] + .9 }).map(([x, z]) => [x, z, Math.abs(x * 7.3 + z * 3.1) % 1]); for (const h of HOUSES.get(key) || []) if (h.k < 3 && h.id % 5 < 2) { const [x, z, u, w] = h.p, d = Math.hypot(u - x, w - z) || 1, X1 = x - (u - x) / d * 2.6 + (w - z) / d * 2.6, Z1 = z - (w - z) / d * 2.6 - (u - x) / d * 2.6, q = project(X1, Z1); if (Math.abs(q.lat) > WIDE[clamp(Math.round(q.s), 0, N - 1)] + 2.8) l.push([X1, Z1, h.id % 10 / 10]) } return l }
 /** does a street lamp stand at metre i of the long line, k metres into its street? How far beside the middle, or 0 */
 const onDeck = (i, l) => { gather(X[i] - TZ[i] * l, Z[i] + TX[i] * l, LEVEL[i]); for (let k = 0; k < F.n; k++) if (ROAD[F.i[k]] !== ROAD[i] && Math.sqrt(F.d[k]) < WIDE[F.i[k]] + .25) return false; return true }
-export const lampAt = (i, k) => LEVEL[i] > 0 && KIND[i] < 8 && k % 34 === 17 ? (l => onDeck(i, l) ? l : onDeck(i, -l) ? -l : 0)((k % 68 === 17 ? 1 : -1) * (WIDE[i] + 1)) /* a cycle bridge beside it does not put its lamps out */ : LEVEL[i] >= 0 && KIND[i] < 8 && k % 34 === 17 && !crossing(i, 5) ? (k % 68 === 17 ? 1 : -1) * (WIDE[i] + (LEVEL[i] ? 1 : .4)) : 0
+/** may a lamp stand l beside metre i? Not in the way of another street or path, and not under a bridge: it came up through the deck */
+const place = (i, l) => { const x = X[i] - TZ[i] * l, z = Z[i] + TX[i] * l; for (const n of within(x - 6, z - 6, 12)) { const { a, b } = ROADS[n]; if (n === ROAD[i]) continue; for (let e = a; e <= b; e++) { const d = Math.hypot(X[e] - x, Z[e] - z); if (LEVEL[e] > 0 ? Y[e] > Y[i] + 2 && d < WIDE[e] + 1.9 : !LEVEL[e] && d < WIDE[e] + .35) return false } } return true }, spots = new Map()
+const street = (i, l) => { let q = spots.get(i); if (q === undefined) spots.set(i, q = place(i, l) ? l : place(i, -l) ? -l : 0); return q }
+export const lampAt = (i, k) => k % 34 !== 17 || KIND[i] >= 8 || LEVEL[i] ? high(i, k) : crossing(i, 5) ? 0 : street(i, (k % 68 === 17 ? 1 : -1) * (WIDE[i] + .4))
+const high = (i, k) => LEVEL[i] > 0 && KIND[i] < 8 && k % 34 === 17 ? (l => onDeck(i, l) ? l : onDeck(i, -l) ? -l : 0)((k % 68 === 17 ? 1 : -1) * (WIDE[i] + 1)) /* a cycle bridge beside it does not put its lamps out */ : LEVEL[i] >= 0 && KIND[i] < 8 && k % 34 === 17 && !crossing(i, 5) ? (k % 68 === 17 ? 1 : -1) * (WIDE[i] + (LEVEL[i] ? 1 : .4)) : 0
 /** the metre of a street with this name that is nearest to a place */
 export function find(name, x = 0, z = 0) { const n = NAMES.indexOf(name); let b = -1, d = 1e18; for (const r of ROADS) for (let i = r.a; i <= r.b; i += 3) if (NAME[i] === n) { const q = (X[i] - x) ** 2 + (Z[i] - z) ** 2; if (q < d) { d = q; b = i } } return b }
 export const START = (() => { const p = FOOD.find(f => /Stortorget/.test(f[2])); return Math.max(0, find('Storgata', p?.[0], p?.[1])) })()

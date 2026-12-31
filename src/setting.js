@@ -35,7 +35,7 @@ export const paved = (x, z) => R.CITY ? Math.abs(R.project(x, z).lat) < R.HALF +
 const inLane = q => q.lat < -LANE.near + .4 && q.lat > -LANE.far - 1 && q.s > LANE.a - 1 && q.s < LANE.b + 1
 /** true where a building stands, with room m around it: nothing grows there */
 export const before = (x, z) => plan.some(p => { if (p.kind !== 'stand') return false; const dx = x - p.x, dz = z - p.z, c = Math.cos(p.r), n = Math.sin(p.r), l = dx * n + dz * c; return Math.abs(dx * c - dz * n) < p.w / 2 + 14 && l > 0 && l < 60 })      // nothing tall between a stand and the track
-export const taken = (x, z, m = 0) => plan.some(p => { const dx = x - p.x, dz = z - p.z; if (dx * dx + dz * dz > (40 + m) ** 2) return false; const c = Math.cos(p.r), n = Math.sin(p.r); return Math.abs(dx * c - dz * n) < p.w / 2 + m && Math.abs(dx * n + dz * c) < p.d / 2 + m })
+export const taken = (x, z, m = 0) => plan.some(p => { const dx = x - p.x, dz = z - p.z; if (dx * dx + dz * dz > (Math.hypot(p.w, p.d) / 2 + m * 1.5) ** 2) return false /* the far end of a long house counts too */; const c = Math.cos(p.r), n = Math.sin(p.r); return Math.abs(dx * c - dz * n) < p.w / 2 + m && Math.abs(dx * n + dz * c) < p.d / 2 + m })
 
 const box = (w, h, d, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z).toNonIndexed()
 const join = l => mergeGeometries(l.map(g => { const q = g.index ? g.toNonIndexed() : g; for (const k in q.attributes) if (!['position', 'normal', 'uv'].includes(k)) q.deleteAttribute(k); return q }))

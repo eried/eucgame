@@ -5,6 +5,7 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { ao } from 'three/addons/tsl/display/GTAONode.js'
 import { denoise } from 'three/addons/tsl/display/DenoiseNode.js'
 import { SUN, DAY } from './sky.js'
+import { SPEED_DUST } from './settings.js'
 import { WINTER, TOWN } from './road.js'
 import { hazeColor } from './sky.js'
 
@@ -62,7 +63,7 @@ export class Post {
           const got = sum.div(n9.max(1)).toVar(); If(n9.greaterThan(.3), () => { const vp = getViewPosition(q, dep.sample(q).r, pInv).toVar(), axis = k => vec3(cw.element(0).element(k), cw.element(1).element(k), cw.element(2).element(k)), n = axis(1), eye = normalize(vp), r = reflect(eye, n), pool = smoothstep(.5, .95, w), edge = got.a
             const F = float(1).sub(dot(eye.negate(), n)).max(0).pow(5).mul(.95).add(.05).mul(mix(mix(float(.62), float(1), smoothstep(10, 50, length(vp))), float(1), pool)).mul(smoothstep(.06, .3, w)), k = F.mul(edge).toVar(), up9 = cw.mul(vec4(r, 0)).y, flat9 = smoothstep(.22, .65, F).mul(smoothstep(.30, .10, up9)).toVar()
             /* where the ray left the picture there are houses too, not only sky: the low sky is dimmed there. Where it met a wall nothing of the sky may stay */
-            c.mulAssign(flat9.mul(edge.oneMinus()).mul(-.42).add(1)); const r0 = c.sub(base(cw.mul(vec4(r, 0)).xyz).mul(k)).max(c.mul(.22)), rest = mix(r0, min(r0, c.mul(.16).add(.045).mul(mix(float(1), float(.6), pool))), max(flat9, smoothstep(.10, .45, w)).mul(edge)) /* standing water is nothing but a mirror */.toVar(), grey = min(rest.r, min(rest.g, rest.b))   // the sky that lay on the water is gone where a wall stands: without its blue only dark tarmac is left
+            c.mulAssign(flat9.mul(edge.oneMinus()).mul(-.42).add(1)); const r0 = c.sub(base(cw.mul(vec4(r, 0)).xyz).mul(k)).max(c.mul(.22)), rest = mix(r0, min(r0, c.mul(mix(float(.36), float(.16), pool)) /* only damp: the tarmac itself still shows, no black block where a house stands */.add(.045).mul(mix(float(1), float(.6), pool))), max(flat9, smoothstep(.10, .45, w)).mul(edge)) /* standing water is nothing but a mirror */.toVar(), grey = min(rest.r, min(rest.g, rest.b))   // the sky that lay on the water is gone where a wall stands: without its blue only dark tarmac is left
             const c0 = c.toVar(); c.assign(mix(rest, vec3(1.06, 1, .93).mul(grey), edge.mul(smoothstep(.06, .5, w)).mul(.9)).add(got.rgb.mul(F)))
             /* a ray that met nothing goes on to the sky. That very piece of sky, or what stands before it, is mostly in the picture: a puddle can not be brighter than what it mirrors */
             const h9 = P4.mul(vec4(r, 0)).toVar(), a9 = h9.xy.div(h9.w.max(1e-4)).mul(vec2(.5, -.5)).add(.5).toVar(), in9 = step(.02, h9.w).mul(smoothstep(0, .06, a9.x)).mul(smoothstep(1, .94, a9.x)).mul(smoothstep(0, .08, a9.y)).mul(step(a9.y, .9)), there = from.sample(a9).rgb.min(vec3(1.6)); c.assign(mix(c, min(c, c0.mul(.10).add(.03)).add(there.mul(F)), in9.mul(edge.oneMinus()).mul(smoothstep(.15, .6, w)))) }) })
@@ -116,7 +117,7 @@ export class Post {
       return o.mul(this.glare)
     })
     // lines of speed: short strokes that fly outward from where the road goes, in the outer part of the picture and behind the rider
-    const strokes = Fn(() => {
+    const strokes = SPEED_DUST && Fn(() => {
       const q = uv(), e = q.sub(this.eye).mul(vec2(aspect, 1)), r = length(e), a = atan(e.y, e.x).div(6.28318).add(.5), sum = float(0).toVar(), h = x => fract(sin(x.mul(12.9898)).mul(43758.5453))
       If(this.lines.greaterThan(.004), () => { for (const [n, seed, share] of [[58, 3.1, .52], [96, 8.7, .42]]) {
         const x = a.mul(n), id = x.floor(), h1 = h(id.add(seed)), slot = time.mul(h1.mul(1.6).add(2.3)).add(h1.mul(31)), ph = fract(slot), h2 = h(id.mul(1.37).add(slot.floor().mul(3.7)).add(seed)), h3 = h(h2.add(id)), head = ph.mul(ph).mul(1.15).add(.20), tail = head.sub(h1.mul(.26).add(.16).mul(ph.add(.35))), side = abs(fract(x).sub(h3.mul(.6).add(.2))).div(n).mul(6.28318).mul(r), th = r.mul(.0040).add(.0010)
@@ -124,7 +125,7 @@ export class Post {
         sum.mulAssign(smoothstep(.20, .62, r).mul(float(1).sub(V.sample(q).z)).mul(this.lines)) })
       return sum
     })
-    out = out.add(flare()); out = mix(out, vec3(1.35, 1.30, 1.22), strokes())
+    out = out.add(flare()); if (strokes) out = mix(out, vec3(1.35, 1.30, 1.22), strokes())
     const film = Fn(() => {
       const q = uv().sub(.5), vg = dot(q.mul(vec2(1.05, 1.2)), q.mul(vec2(1.05, 1.2))), lens = float(1).sub(vg.mul(.42)), g = out.toVar(); g.mulAssign(mix(vec3(.93, .995, 1.09), vec3(1.04, 1, .94), smoothstep(-4.5, .5, log2(max(luminance(g), 1e-5)))))                                             // cool shade, warm light, mixed in the light itself
       const c = renderOutput(vec4(g.mul(this.expo).mul(this.tint).mul(lens.mul(lens)), 1), THREE.AgXToneMapping, THREE.SRGBColorSpace).rgb.toVar(), l = luminance(c)   // the lens darkens the corners before the film sees them, so the sun stays white

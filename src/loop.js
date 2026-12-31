@@ -124,7 +124,7 @@ export const sandy = s => SAND.some(q => Math.abs(s - q.s) < q.l * 1.15)
 export function sand(s, lat) {
   for (const q of SAND) {
     const a = (s - q.s) / q.l; if (a < -1.6 || a > 1.6) continue; const al = Math.abs(lat), n = noise(s * .21, lat * .33 + q.s) - .5, n2 = noise(s * .9, lat * .8 + q.s) - .5
-    return smooth(1.14, .56, Math.abs(a + (noise(lat * .37 + 5, q.s) - .5) * .6) + n * .3 + n2 * .12) * smooth(-4.8, 1.2, lat * q.side + n * 3 + n2) * (1 - .72 * Math.exp(-(((Math.abs(al - LANE) - .78) / .18) ** 2))) * smooth(HALF + 1.65, HALF + .7, al)
+    return smooth(1.22, .34, Math.abs(a + (noise(lat * .37 + 5, q.s) - .5) * .8) + n * .42 + n2 * .2) * smooth(-4.8, 1.2, lat * q.side + n * 3 + n2) * (1 - .34 * Math.exp(-(((Math.abs(al - LANE + n * .5) - .78) / .30) ** 2))) * smooth(HALF + 1.65, HALF + .7, al)
   }
   return 0
 }
