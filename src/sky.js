@@ -1,6 +1,7 @@
 // Sky, sun, haze and the two shadow maps: one big map baked once for the still world, one small map that follows the rider.
 import { tries } from './util.js'
-import { WINTER, TOWN } from './road.js'
+import * as R from './road.js'
+const { WINTER, TOWN } = R
 import { AURORA } from './settings.js'
 import { CLOUD } from './season.js'
 import { Aurora } from './aurora.js'
@@ -95,8 +96,10 @@ export function makeSun(scene, { near = 2048, far = 8192 } = {}, noise = null) {
     p.shadow = s; scene.add(p, p.target); return p
   }
   // the big map lies along the road as the sun sees it: 20 cm a texel, fine enough for the shadow of a rail or a post
-  const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), SUN).normalize(), up = new THREE.Vector3().crossVectors(SUN, right), q = new THREE.Vector3(), fine = far >= 8192, mid = new THREE.Vector3().addScaledVector(right, 57).addScaledVector(up, 40)
-  const nw = Math.round(near * .46) * 4, nh = Math.round(near * .1325) * 4, texel = 54 / near, HW = nw * texel / 2, HH = nh * texel / 2, N = mk(nw, nh, HW, HH, 1, 136), F = TOWN ? mk(far, fine ? far / 4 : far / 2, 210, 150, 1, 1300) : mk(far, fine ? far / 4 : far / 2, 800, 200, 1, 2600)
+  const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), SUN).normalize(), up = new THREE.Vector3().crossVectors(SUN, right), q = new THREE.Vector3(), fine = far >= 8192, mid = new THREE.Vector3(), reach = [1e9, -1e9, 1e9, -1e9]
+  // just as big as the track needs, with 60 m of land on both sides: past its edge everything would count as lit
+  if (!TOWN) { const f = {}, v = new THREE.Vector3(); for (let s = 0; s < R.N; s += 4) { R.frame(s, f); for (const l of [-60, 0, 60]) { v.set(f.x - f.tz * l, 0, f.z + f.tx * l); v.y = R.height(v.x, v.z); const a = v.dot(right), b = v.dot(up); reach[0] = Math.min(reach[0], a); reach[1] = Math.max(reach[1], a); reach[2] = Math.min(reach[2], b); reach[3] = Math.max(reach[3], b + 14) } } mid.addScaledVector(right, (reach[0] + reach[1]) / 2).addScaledVector(up, (reach[2] + reach[3]) / 2) }
+  const nw = Math.round(near * .46) * 4, nh = Math.round(near * .1325) * 4, texel = 54 / near, HW = nw * texel / 2, HH = nh * texel / 2, N = mk(nw, nh, HW, HH, 1, 136), F = TOWN ? mk(far, fine ? far / 4 : far / 2, 210, 150, 1, 1300) : mk(far, fine ? far / 4 : far / 2, (reach[1] - reach[0]) / 2 + 4, (reach[3] - reach[2]) / 2 + 4, 1, 2600)
   N.shadow.bias = -.00021; N.shadow.camera.layers.set(NEAR); N.shadow.normalBias = .02; N.shadow.radius = 1.6
   F.shadow.bias = fine ? -.000154 : -.00021; F.shadow.normalBias = fine ? .10 : .12; F.shadow.radius = fine ? 1.4 : 1.2
   F.shadow.camera.layers.set(STATIC); F.shadow.autoUpdate = false; F.shadow.needsUpdate = true

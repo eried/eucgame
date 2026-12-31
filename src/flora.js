@@ -56,8 +56,8 @@ export function herd(scene, items, parts, shade, small) {
 export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 1, small = true, ground } = {}) {
   const tex = async (u, s) => { const t = await load(u, s); t.flipY = false; t.anisotropy = 4; return t }
   // trees and bushes are grown here (trees.js); they share one picture of twigs and two kinds of bark
-  const pics = Promise.all([tex('assets/plants/twigs_d.avif', true), tex('assets/plants/fir_a_bd.avif', true), tex('assets/plants/fir_a_bn.avif'), tex('assets/plants/oak_a_bd.avif', true), tex('assets/plants/oak_a_bn.avif')]), shape = g => { const q = new THREE.BufferGeometry(); for (const [k, a, n] of [['position', g.P, 3], ['normal', g.N, 3], ['uv', g.U, 2], ['color', g.C, 3]]) if (a.length) q.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); q.setIndex(g.I); return q }
-  const [twigs, firD, firN, oakD, oakN] = await pics, P = k => { const near = KINDS[k](true), far = KINDS[k](false), fir = k[0] === 'f'; return { cards: shape(near.cards), trunk: shape(near.trunk), cards2: shape(far.cards), trunk2: far.trunk && shape(far.trunk), d: twigs, bd: fir ? firD : oakD, bn: fir ? firN : oakN, bark: fir ? [.03, .03, .30, .40, .42] : [.05, .03, .20, .38, .34] } }
+  const pics = Promise.all([tex('assets/plants/twigs_d.avif', true), tex('assets/plants/spruce_n.avif'), tex('assets/plants/oak_n.avif')]), shape = g => { const q = new THREE.BufferGeometry(); for (const [k, a, n] of [['position', g.P, 3], ['normal', g.N, 3], ['uv', g.U, 2], ['color', g.C, 3]]) if (a.length) q.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); q.setIndex(g.I); return q }
+  const [twigs, firN, oakN] = await pics; for (const t of [firN, oakN]) t.wrapS = t.wrapT = THREE.RepeatWrapping; const P = k => { const near = KINDS[k](true), far = KINDS[k](false), fir = k[0] === 'f'; return { cards: shape(near.cards), trunk: shape(near.trunk), cards2: shape(far.cards), trunk2: far.trunk && shape(far.trunk), d: twigs, bn: fir ? firN : oakN, wide: fir ? .62 : .70 } }
   const [firA, firB, oakA, oakB, bushA, bushB, bushC] = ['firA', 'firB', 'oakA', 'oakB', 'bushA', 'bushB', 'bushC'].map(P)
   const rocks = await Promise.all(['rock_a', 'rock_b', 'rock_c'].map(async id => { const [g, d, n] = await Promise.all([tries(() => gl.loadAsync(`assets/plants/${id}.glb`)), tex(`assets/plants/${id}_d.avif`, true), tex(`assets/plants/${id}_n.avif`)]); return { geo: mesh(g, 'rock'), d, n } }))
 
@@ -77,15 +77,16 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     if (p.cards2) m.receivedShadowPositionNode = positionWorld.add(sunDir.mul(.7))                                          // light gets a little way into a crown
     return m
   }
-  // bark: one clean piece of the scanned trunk, laid round every trunk from the sides and from above and mirrored where it ends. The scan's own places fitted the scan, not these simpler trunks
-  const barkMat = (p, tint) => { const m = new THREE.MeshStandardNodeMaterial({ roughness: .95 }), n0 = varying(normalLocal), W0 = n0.abs().pow(4), W = W0.div(W0.x.add(W0.y).add(W0.z).max(1e-4)), q = positionWorld, [u0, v0, u1, v1, wide] = p.bark, at = c => { const t = abs(fract(c.div(vec2(wide * 2, wide * 2 * (v1 - v0) / (u1 - u0)))).mul(2).sub(1)); return t.mul(vec2(u1 - u0, v1 - v0)).add(vec2(u0, v0)) }, ax = at(q.zy), ay = at(q.xz), az = at(q.xy)
-    const col = texture(p.bd, ax).rgb.mul(W.x).add(texture(p.bd, ay).rgb.mul(W.y)).add(texture(p.bd, az).rgb.mul(W.z)), bx = texture(p.bn, ax).xy.mul(2).sub(1), bz = texture(p.bn, az).xy.mul(2).sub(1); m.normalNode = rot(normalize(normalize(n0).add(vec3(0, bx.y, bx.x).mul(W.x)).add(vec3(bz.x, bz.y, 0).mul(W.z)))); m.colorNode = col.mul(tint).mul(1.05); m.emissiveNode = m.colorNode.mul(hemi(normalize(varying(normalLocal)))).mul(.35); return m }
+  // bark, laid round every trunk from the sides and from above. The relief also gives the colour: dark in the cracks, pale on the plates, a little green low down on the shady side
+  const barkMat = (p, tint) => { const m = new THREE.MeshStandardNodeMaterial({ roughness: .95 }), n0 = varying(normalLocal), W0 = n0.abs().pow(4), W = W0.div(W0.x.add(W0.y).add(W0.z).max(1e-4)), q = positionWorld.mul(1 / p.wide), bx = texture(p.bn, q.zy), by = texture(p.bn, q.xz), bz = texture(p.bn, q.xy), t = bx.xyz.mul(W.x).add(by.xyz.mul(W.y)).add(bz.xyz.mul(W.z)), nx = bx.xy.mul(2).sub(1), nz = bz.xy.mul(2).sub(1), up = positionLocal.y, big = texture(T.noise, vec2(q.x.add(q.z), q.y.mul(.4)).mul(.13))
+    m.normalNode = rot(normalize(normalize(n0).add(vec3(0, nx.y, nx.x).mul(W.x)).add(vec3(nz.x, nz.y, 0).mul(W.z))))
+    m.colorNode = mix(mix(tint.mul(.30), tint.mul(1.25), smoothstep(.12, .68, t.z)).mul(big.r.mul(.7).add(.65)), vec3(.075, .095, .035).mul(t.z.add(.4)), smoothstep(.52, .70, big.g).mul(smoothstep(2.6, .2, up)).mul(.7)); m.emissiveNode = m.colorNode.mul(hemi(normalize(varying(normalLocal)))).mul(t.z.mul(.6).add(.45)); return m }
   const kind = (p, tint, through, sway, bark, cut = .45) => { const mat = leafMat(p, tint, through, sway, cut, .58), wood = barkMat(p, bark); return [{ geo: p.cards, mat, reach: 38 }, { geo: p.trunk, mat: wood, reach: 38 }, { geo: p.cards2, mat, from: 38 }, ...(p.trunk2 ? [{ geo: p.trunk2, mat: wood, from: 38 }] : [])] }
   const fir = vec3(1.02, 1.05, .86), oak = R.WINTER ? vec3(.62, .40, .22) : vec3(.96, 1.0, .82)
   const K = {
-    firA: kind(firA, fir, vec3(.9, 1, .35), .05, vec3(.9, .78, .66), .5), firB: kind(firB, fir, vec3(.9, 1, .35), .05, vec3(.9, .78, .66), .5),
-    oakA: kind(oakA, oak, vec3(1.2, 1.28, .45), .05, vec3(.8, .72, .62), R.WINTER ? .93 : .45), oakB: kind(oakB, oak, vec3(1.2, 1.28, .45), .05, vec3(.8, .72, .62), R.WINTER ? .93 : .45),      // in winter a few brown leaves are left
-    bushA: kind(bushA, vec3(1.05, .96, .62), vec3(1.4, 1.25, .45), .03, vec3(.8, .72, .62)), bushB: kind(bushB, vec3(1.18, .98, .62), vec3(1.4, 1.2, .45), .03, vec3(.8, .72, .62)), bushC: kind(bushC, vec3(1.15, 1.10, .85), vec3(1.2, 1.1, .55), .02, vec3(.8, .72, .62))
+    firA: kind(firA, fir, vec3(.9, 1, .35), .05, vec3(.175, .138, .112), .5), firB: kind(firB, fir, vec3(.9, 1, .35), .05, vec3(.175, .138, .112), .5),
+    oakA: kind(oakA, oak, vec3(1.2, 1.28, .45), .05, vec3(.17, .148, .120), R.WINTER ? .93 : .45), oakB: kind(oakB, oak, vec3(1.2, 1.28, .45), .05, vec3(.17, .148, .120), R.WINTER ? .93 : .45),      // in winter a few brown leaves are left
+    bushA: kind(bushA, vec3(1.05, .96, .62), vec3(1.4, 1.25, .45), .03, vec3(.17, .148, .120)), bushB: kind(bushB, vec3(1.18, .98, .62), vec3(1.4, 1.2, .45), .03, vec3(.17, .148, .120)), bushC: kind(bushC, vec3(1.15, 1.10, .85), vec3(1.2, 1.1, .55), .02, vec3(.17, .148, .120))
   }
 
   // ---- where things grow
@@ -120,7 +121,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   if (R.CITY) for (let s = 6; s < R.N; s += 11) for (const side of [-1, 1]) { const b = setback(s, side); if (b < 6) continue; const q = R.frame(s + r() * 2, {}), l = side * (R.HALF + (b > 12 ? 11.5 : 7.2) + r() * .6), x = q.x - q.tz * l, z = q.z + q.tx * l; if (r() < .12 || taken(x, z, 2.2) || Math.abs(R.project(x, z).lat) < R.HALF + 6.4) continue; if (plant(r() < .5 ? 'oakA' : 'oakB', x, z, 1.1 + r() * .7, R.project(x, z), 3)) { solid.push({ x, z, r: .25, kind: 'tree' }); if (paved(x, z)) beds.push({ x, z, y: R.height(x, z), r: Math.atan2(-q.tx, -q.tz), s: 1 }) } }
   // a path through the woods: trunks close on both sides, thinner further in. They are solid. Pines, because oaks reach out over the path at head height
   if (R.PLACE.wide) for (let s = 0; s < R.N; s += .72 / trees) for (const side of [-1, 1]) {
-    const q = R.frame(s + r(), {}), e = .62 + r() ** 1.7 * 13, u = r(); if (q.path < .6 || u > .8) continue; const l = side * (q.half + e), x = q.x - q.tz * l, z = q.z + q.tx * l, p = R.project(x, z), d = Math.abs(p.lat) - p.f.half; if (d < .6 || drawn(x, z, p) < R.WATER + .4 || slope(x, z) > .42) continue
+    const q = R.frame(s + r(), {}), e = 1.05 + r() ** 1.6 * 13, u = r(); if (q.path < .6 || u > .8) continue; const l = side * (q.half + e), x = q.x - q.tz * l, z = q.z + q.tx * l, p = R.project(x, z), d = Math.abs(p.lat) - p.f.half; if (d < .6 || drawn(x, z, p) < R.WATER + .4 || slope(x, z) > .42) continue
     const pine = r() < .94 || e < 6, k = pine ? .42 + r() * .5 : 1 + r() * .6; if (plant(pine ? r() < .55 ? 'firA' : 'firB' : r() < .5 ? 'oakA' : 'oakB', x, z, k, p, pine ? 1.5 : 4)) solid.push({ x, z, r: pine ? .26 * k + .03 : .12 * k, kind: 'tree' })
   }
   // roadside: bushes, stones, broken rock on the cut faces
@@ -131,10 +132,11 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     const p = R.project(x, z, s); if (Math.abs(p.lat) - p.f.half < 2.3 || taken(x, z, 1) || paved(x, z)) continue
     const y = drawn(x, z, p); if (y < R.WATER + .3) continue
     const st = slope(x, z), n = noise(x * .05 + 9, z * .05)
-    if (st > .5 && e < 22) { if (roll < .07) { const s2 = .8 + r() * 1.3; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .55 }) } else if (roll < .3) put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, .3 + r() * r() * .9, { y, sink: .2 }) }
+    if (st > .5 && e < 22) { if (st > .72) { if (roll < .22) { const s2 = .22 + r() * r() * .5; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .42 }) } }      // on a steep face only stones that sit in it: a boulder would have rolled down long ago
+      else if (roll < .07) { const s2 = .8 + r() * 1.3; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .55 }) } else if (roll < .3) put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, .3 + r() * r() * .7, { y, sink: .24 }) }
     else if (st > .62) continue                               // too steep for a bush: half of it would hang in the air
     else if (roll < .19 * (n + .4) * (R.PLACE.mow ? .12 : 1)) { const k = r(), s2 = k < .4 ? .55 + r() * .55 : k < .7 ? .5 + r() * .5 : 1.2 + r() * 1.3; put(k < .4 ? 'bushA' : k < .7 ? 'bushB' : 'bushC', x, z, s2, { y, sink: .05 + st * s2 * .55 }) }
-    else if (roll < .25 && n > .45) { const s2 = .15 + r() * r() * 1.0; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .15 }); if (s2 > .5) solid.push({ x, z, r: s2 * .7, kind: 'rock' }) }
+    else if (roll < .25 && n > .45) { const s2 = .15 + r() * r() * 1.0; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * (.18 + st * .6) }); if (s2 > .5) solid.push({ x, z, r: s2 * .7, kind: 'rock' }) }
   }
   // the foot of every cut: scrub and fallen stone, in clumps, so the hill grows out of the ground instead of being stuck into it
   for (let s = 0; s < R.N; s += .9) for (const side of [-1, 1]) {

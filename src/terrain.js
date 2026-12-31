@@ -95,7 +95,7 @@ export const groundLook = (T, w, N) => {
   const floor = texture(T.floorD, p.mul(1 / 3.1)).rgb.mul(vec3(.62, .55, .42))
   const laying = CITY && varying(attribute('lay', 'vec4')), gl = CITY ? slabs(T, p, laying.xy, laying.zw) : gravelLook(T, p, near), gravel = gl.col
   const spot = texture(T.noise, p.mul(1 / 31)), scrub = smoothstep(.58, .72, spot.b.mul(.6).add(mid.a.mul(.4))).mul(float(1).sub(near)), far = smoothstep(14, 60, length(positionWorld.sub(cameraPosition)))
-  const bare = mix(mix(grass, floor, woods.mul(.85)), vec3(.17, .155, .075).mul(mix(.7, 1.3, mid.r)), scrub.mul(far.mul(.42).add(.12))), soil = mix(WINTER ? mix(bare, vec3(.60, .64, .69), snowAt(T, p).mul(.85)) : bare, gravel, near)
+  const bare = mix(mix(grass, floor, R.PLACE.wide ? woods.mul(mix(float(.85), float(1), smoothstep(10, 6.4, w.x))) : woods.mul(.85)), vec3(.17, .155, .075).mul(mix(.7, 1.3, mid.r)), scrub.mul(far.mul(.42).add(.12))), soil = mix(WINTER ? mix(bare, vec3(.60, .64, .69), snowAt(T, p).mul(.85)) : bare, gravel, near)
   // rock from two sides, each in two sizes so the picture never lines up with itself; layers of older and younger stone run through it at a slant
   const q = positionWorld, wx = saturate(abs(N.x).sub(abs(N.z)).mul(3).add(.5)), swap = smoothstep(.40, .60, mid.a.mul(.6).add(big.r.mul(.4)))
   const lay = q.y.add(p.x.mul(.11)).add(p.y.mul(.06)).add(mid.r.sub(.5).mul(2.4)), gx = dFdx(q).toVar(), gy = dFdy(q).toVar(), lx = dFdx(lay).toVar(), ly = dFdy(lay).toVar(), sw = swap.mul(.75).add(.12)

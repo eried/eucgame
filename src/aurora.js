@@ -14,12 +14,14 @@ export class Aurora {
       const grain = interleavedGradientNoise(screenCoordinate).mul(.8).add(.1).toVar()
       // near the horizon the layers lie far apart: there everything is drawn wider, or you would count them
       const gap = length(at).mul(1.15 / steps).toVar(), w = gap.mul(.36).add(.015).toVar(), thin = float(-.5).div(w.mul(w)).toVar(), full = float(.027).div(w.add(.012)).toVar(), lod = log2(gap.mul(.42 * 256 * .8).max(1)).toVar()
+      const last = float(.5).toVar()
+      // turn: where a curtain bends away and is seen along its own cloth it fades, or it would end in a straight cut
       Loop({ start: int(0), end: int(steps), type: 'int', condition: '<' }, ({ i }) => {
         const k = float(i).add(grain).div(steps).toVar(), p = at.mul(k.mul(1.15).add(1)).toVar(), push = N(p.add(vec2(t.mul(.020), t.mul(-.013))), .055, lod.sub(2.6).max(0)).rg.sub(.5), s = p.add(push.mul(wild.mul(2.2).add(3.4))).toVar()
-        const f = N(s.add(vec2(t.mul(-.016), t.mul(.010))), .030, lod.sub(2.9).max(0)).b.sub(.5), curtain = exp(f.mul(f).mul(thin)).mul(full), veil = exp(f.mul(f).mul(-110)).mul(.07)
+        const f = N(s.add(vec2(t.mul(-.016), t.mul(.010))), .030, lod.sub(2.9).max(0)).b.sub(.5), turn = smoothstep(0, .22, f.sub(last).abs().div(gap)).mul(.92).add(.08).toVar(), curtain = exp(f.mul(f).mul(thin)).mul(full).mul(turn), veil = exp(f.mul(f).mul(-110)).mul(.07)
         const rays = pow(N(s.add(vec2(t.mul(.05), t.mul(.03))), .42, lod).g.mul(1.45).clamp(0, 1), 2.6).mul(2.1).add(.10), here = smoothstep(.34, .62, N(p.sub(t.mul(.2)), .017).r.add(wild.mul(.10)))
         const h = k, body = smoothstep(0, .05, h).mul(exp(h.mul(-3.3))), color = mix(mix(vec3(.75, .16, .42), vec3(.10, 1.0, .42), smoothstep(.0, .10, h.add(wild.mul(-.035)))), vec3(.42, .13, .86), smoothstep(.22, .85, h))
-        sum.addAssign(color.mul(curtain.mul(rays).add(veil)).mul(body).mul(here))
+        last.assign(f); sum.addAssign(color.mul(curtain.mul(rays).add(veil)).mul(body).mul(here))
       })
       return vec4(sum.mul(12.5 / steps).mul(smoothstep(.0, .16, d.y)).mul(this.much), 1)
     })()
