@@ -7,17 +7,22 @@ import { PLACES } from './places.js'
 export const TRACK = 8, PLACE = PLACES[TRACK], TOWN = true, DESERT = false, CITY = false, WINTER = !!PLACE.winter, WET = WINTER, HALF = PLACE.half, LANE = PLACE.lane, SHOULDER = 1.7, WATER = -50, PIN = { x: 0, z: 0, r: 0 }, SAND = [], LAKE = { x: 0, z: 0, r: 0 }, VAL = [1, 0]
 
 // ---- the file: a line of JSON, then lists of whole numbers
-const FILE = 'assets/town/tromso.bin', raw = await (async () => {
+const fetched = async FILE => {
   if (globalThis.process?.versions?.node) { const fs = 'node:fs', zlib = 'node:zlib', [f, z] = await Promise.all([import(/* @vite-ignore */ fs), import(/* @vite-ignore */ zlib)]), b = z.gunzipSync(f.readFileSync(new URL('../public/' + FILE, import.meta.url))); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) }
   const r = await fetch(new URL(FILE, globalThis.document ? document.baseURI : self.name)); if (!r.ok) throw Error('The town did not arrive. Tap to try again'); return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
-})(), n0 = new DataView(raw).getUint32(0, true), HEAD = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, n0))), part = k => { const [w, o, l] = HEAD.parts[k]; return new (w === 2 ? Int16Array : Int32Array)(raw, 4 + n0 + o, l) }
+}
+const [raw, wide] = await Promise.all([fetched('assets/town/tromso.bin'), fetched('assets/town/far.bin')]), n0 = new DataView(raw).getUint32(0, true), HEAD = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, n0))), part = k => { const [w, o, l] = HEAD.parts[k]; return new (w === 2 ? Int16Array : Int32Array)(raw, 4 + n0 + o, l) }
 export const NAMES = HEAD.names, KINDS = HEAD.kinds, FOOD = HEAD.food, AREAS = HEAD.place, MARKS = HEAD.marks
 
 // ---- the land, one height every 8 m
 const GW = HEAD.gw, GH = HEAD.gh, X0 = HEAD.x0, Z0 = HEAD.z0, G = new Float32Array(GW * GH)
 { const d = part('gd'), q = new Int32Array(GW * GH); for (let j = 0, o = 0; j < GH; j++) for (let i = 0; i < GW; i++, o++) { q[o] = d[o] + (i ? q[o - 1] : 0) + (j ? q[o - GW] : 0) - (i && j ? q[o - GW - 1] : 0); G[o] = q[o] / 20 } }
-/** the land before any street was built, m above the sea */
+/** the country round the town: a net of lines xs, zs with a height at every crossing (tools/city/bake-far.mjs) */
+export const COUNTRY = (() => { const d = new Int16Array(wide), nx = d[0], nz = d[1], H = new Float32Array(nx * nz); for (let j = 0, o = 0; j < nz; j++) for (let i = 0; i < nx; i++, o++) H[o] = d[2 + nx + nz + o] / 2 + (i ? H[o - 1] : j ? H[o - nx] : 0); return { xs: d.subarray(2, 2 + nx), zs: d.subarray(2 + nx, 2 + nx + nz), H } })()
+const country = (x, z) => { const { xs, zs, H } = COUNTRY, find = (l, v) => { let a = 0, b = l.length - 1; while (b - a > 1) { const m = a + b >> 1; l[m] <= v ? a = m : b = m } return [a, clamp((v - l[a]) / (l[a + 1] - l[a]), 0, 1)] }, [i, u] = find(xs, x), [j, v] = find(zs, z), o = j * xs.length + i, w = xs.length; return (H[o] * (1 - u) + H[o + 1] * u) * (1 - v) + (H[o + w] * (1 - u) + H[o + w + 1] * u) * v }
+/** the land before any street was built, m above the sea. Outside the map of the town it goes over into the country round it */
 export function land(x, z) {
+  const ex = clamp(x, X0 + HEAD.cell, X0 + (GW - 2) * HEAD.cell), ez = clamp(z, Z0 + HEAD.cell, Z0 + (GH - 2) * HEAD.cell); if (ex !== x || ez !== z) return country(x, z) + (land(ex, ez) - country(ex, ez)) * Math.exp(-Math.hypot(x - ex, z - ez) / 90)
   const u = clamp((x - X0) / HEAD.cell - .5, 0, GW - 1.001), v = clamp((z - Z0) / HEAD.cell - .5, 0, GH - 1.001), i = u | 0, j = v | 0, a = u - i, b = v - j, o = j * GW + i
   const h = (G[o] * (1 - a) + G[o + 1] * a) * (1 - b) + (G[o + GW] * (1 - a) + G[o + GW + 1] * a) * b; return h < .5 ? h * 5 - 2 : h                  // the shore falls away into the water
 }
