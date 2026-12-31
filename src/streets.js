@@ -120,7 +120,10 @@ export function shape(x, z) {
   // under its own asphalt a street has the say; one that runs by higher up or lower down has none there, and the first metres of a tunnel below a street neither
   for (let k = 0; k < F.n; k++) { const i = F.i[k], e = Math.sqrt(F.d[k]) - WIDE[i], o = LEVEL[i] ? Math.max(-.01, e + .6) : e; if (o < most) { most = o; own = k; yo = Y[i] } }
   for (let k = 0; k < F.n; k++) { const i = F.i[k], dx = x - X[i], dz = z - Z[i], a = clamp(dx * TX[i] + dz * TZ[i], -1.5, 1.5), d = Math.hypot(dx - TX[i] * a, dz - TZ[i] * a), q = 1 - smooth(WIDE[i] + 2.2, WIDE[i] + 9, d); if (q <= 0) continue; free *= 1 - q; const u = q * q / (1 + Math.max(0, d - WIDE[i])) * (own < 0 || k === own ? 1 : 1 - .999 * smooth(.4, 1.2, Math.abs(Y[i] - yo))); w += u; h += u * (Y[i] + GRADE[i] * a) }
-  const l = land(x, z); return w ? l * free + h / w * (1 - free) : l
+  const l = land(x, z), g = w ? l * free + h / w * (1 - free) : l
+  // the land never comes up through the deck of a bridge. It goes down by degrees where the deck begins, so there is no step
+  let cap = 1e9; gather(x, z, 1); for (let k = 0; k < F.n; k++) { const i = F.i[k], a = (x - X[i]) * TX[i] + (z - Z[i]) * TZ[i], d = Math.sqrt(F.d[k]) - WIDE[i], r = ROADS[ROAD[i]]; if (Math.abs(a) > 1.2 || d > 3.6) continue; let m = 0; while (m < 6 && i - m > r.a && i + m < r.b && LEVEL[i - m] > 0 && LEVEL[i + m] > 0) m++; const c = Y[i] - .02 - .09 * m + Math.max(0, d - 1.3) * .5; if (g > c && g < Y[i] + 2.5) cap = Math.min(cap, c) }
+  return Math.min(g, cap)
 }
 export const STEP = 2.5
 const CELLS = new Map(), BLOCK = 32, corner = (i, j) => { const key = (i >> 5) * 65536 + (j >> 5); let c = CELLS.get(key); if (!c) { if (CELLS.size > 400) CELLS.clear(); CELLS.set(key, c = new Float32Array(BLOCK * BLOCK).fill(NaN)) } const o = (j & 31) * BLOCK + (i & 31), v = c[o]; return v === v ? v : c[o] = shape(i * STEP, j * STEP) }

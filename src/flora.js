@@ -138,7 +138,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
       else if (roll < .05) { const s2 = .35 + r() * .5; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .62 }) } else if (roll < .17) { const s2 = .22 + r() * r() * .5; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .5 }) } }
     else if (st > .24) continue                               // too steep for a bush: half of it would hang in the air
     else if (roll < .19 * (n + .4) * (R.PLACE.mow ? .12 : 1)) { const k = r(), s2 = k < .4 ? .55 + r() * .55 : k < .7 ? .5 + r() * .5 : 1.2 + r() * 1.3; put(k < .4 ? 'bushA' : k < .7 ? 'bushB' : 'bushC', x, z, s2, { y, sink: .06 + st * s2 * .8 }) }
-    else if (roll < .25 && n > .45) { const s2 = .15 + r() * r() * 1.0; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * (.18 + st * .6) }); if (s2 > .5) solid.push({ x, z, r: s2 * .7, kind: 'rock' }) }
+    else if (roll < .25 && n > .45 && st < .42) { const s2 = .15 + r() * r() * 1.0; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * (.18 + st * .6) }); if (s2 > .5) solid.push({ x, z, r: s2 * .7, kind: 'rock' }) }
   }
   // the foot of every cut: scrub and fallen stone, in clumps, so the hill grows out of the ground instead of being stuck into it
   for (let s = 0; s < R.N; s += .9) for (const side of [-1, 1]) {

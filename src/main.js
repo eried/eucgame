@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu'
 import * as R from './road.js'
 import { clamp, lerp, damp, smooth, glide, wrapAngle, noise, tries } from './util.js'
-import { SUN, setSun, makeSky, makeSun, STATIC, NEAR } from './sky.js'
+import { SUN, LIT, setSun, makeSky, makeSun, STATIC, NEAR } from './sky.js'
 import { loadGround, landShape, makeLand, makeRoad, makeLake, shades } from './terrain.js'
 import { makeFlora } from './flora.js'
 import { LAMPS } from './pits.js'
@@ -699,9 +699,13 @@ function daylight(dt) {
   S.sunny = smooth(-2, 8, el); sun.sun.intensity = S.day * (1 - .82 * n) + 7.4 * smooth(-1, 12, el); if (Math.abs(k - (S.dusk ?? 1)) < .004) return; S.dusk = k; for (const a of lit) a.envMapIntensity = k
 }
 /** the dark under what moves in the town: cars and their tyres, the wheel, a foot, a body */
+/** the long soft shadow that a street lamp throws from somebody standing near it. tall: how high they are */
+const lampShade = (q, x, y, z, s, tall, half) => {
+  if (LIT.value < .05 || s === undefined) return; const o = R.ROADS[R.ROAD[clamp(Math.round(s), 0, R.N - 1)]]; if (!o) return
+  const k0 = Math.round((s - o.a - 17) / 34); for (let k = k0 - 1; k <= k0 + 1; k++) { const i = o.a + 17 + k * 34; if (i < o.a || i > o.b) continue; const l = R.lampAt(i, i - o.a); if (!l) continue; const e = l - Math.sign(l) * 1.6, dx = x - (R.X[i] - R.TZ[i] * e), dz = z - (R.Z[i] + R.TX[i] * e), d = Math.hypot(dx, dz) || 1, w = smooth(17, 5, d) * LIT.value; if (w < .03) continue; const L = Math.min(4.5, d * tall / (7.3 - tall)) / 2, a = Math.atan2(dx, -dz); if (L > .15) q.put(x + dx / d * L, y, z + dz / d * L, a, half * .5, L * .82, half * 1.1 + L * .12, .52 * w) } }
 function grounded(r) {
   if (S.den) return; const d = me.doll, w = d ? d.wheel.p : r, q = flora.contacts; for (const c of traffic.cars) if (c.o.visible && Math.hypot(c.x - camera.position.x, c.z - camera.position.z) < 90) { q.put(c.x, c.y, c.z, c.h, c.hw - .16, c.hl - .25, .42, .86); for (const a of [-1, 1]) for (const b of [-.58, .58]) q.put(c.x + Math.cos(c.h) * a * (c.hw - .14) + Math.sin(c.h) * b * c.hl, c.y, c.z + Math.sin(c.h) * a * (c.hw - .14) - Math.cos(c.h) * b * c.hl, c.h, .08, .12, .16, .7) }
-    const up = r.airborne ? .3 : 1; q.put(w.x, d ? R.height(w.x, w.z) : r.y, w.z, r.heading, .035, .09, .13, d ? .5 : .85 * up); if (d) for (const b of d.b.slice(0, 2)) q.put(b.p.x, R.height(b.p.x, b.p.z), b.p.z, 0, .12, .12, .30, .62 * (1 - smooth(.25, 1.1, b.p.y - R.height(b.p.x, b.p.z)))); else { q.put(r.x, r.y, r.z, r.heading, .10, .10, .34, .42 * up); const a = r.heading + r.footA; if (r.foot > .02) q.put(r.x + Math.cos(a) * r.side * .36, r.y, r.z + Math.sin(a) * r.side * .36, a + r.side * .24, .035, .11, .10, r.foot * (1 - r.lift) * .85) }
+    const up = r.airborne ? .3 : 1; q.put(w.x, d ? R.height(w.x, w.z) : r.y, w.z, r.heading, .045, .12, .17, d ? .6 : .95 * up); if (d) for (const b of d.b.slice(0, 2)) q.put(b.p.x, R.height(b.p.x, b.p.z), b.p.z, 0, .12, .12, .30, .62 * (1 - smooth(.25, 1.1, b.p.y - R.height(b.p.x, b.p.z)))); else { q.put(r.x, r.y, r.z, r.heading, .16, .22, .55, .66 * up); const a = r.heading + r.footA; if (r.foot > .02) q.put(r.x + Math.cos(a) * r.side * .36, r.y, r.z + Math.sin(a) * r.side * .36, a + r.side * .24, .05, .13, .17, r.foot * (1 - r.lift) * .85); if (!r.airborne) lampShade(q, r.x, r.y, r.z, r.s, 1.95, .26) }
 }
 function draw(dt) {
   if (S.bakes && (!stock || !stock.open)) { S.bakes--; sun.rebake() }

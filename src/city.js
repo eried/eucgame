@@ -24,6 +24,9 @@ export function planCity(B0, E) {
   let c = 0; for (const side of [1, -1]) for (let s = 4; s < n - 4;) { const k = c % 6 === 2 ? 'zab' : ['kamA', 'kamB', 'kamC', 'kamA', 'office'][q() * 4.35 | 0], w = SIZE[k][0], ok = [-.5, 0, .5].every(t => Math.abs(R.frame(s + w / 2 + t * w).curv) < .012) && B(k, s + w / 2, side, 4.4 + setback(s + w / 2, side), w, SIZE[k][1]); if (ok) { s += w + (q() < .16 ? 7 : .05); c++ } else s += 3 }
   for (let s = 0; s < n; s += 26) for (const side of [-1, 1]) q() < .4 ? B('tower', s, side, 27 + setback(s, side) + q() * 8, 22, 13) : B('slab', s, side, 24 + setback(s, side) + q() * 10, 52, 11.5)           // behind them the big blocks
   for (let s = 0; s < n; s += 40) for (const side of [-1, 1]) B(q() < .6 ? 'tower' : 'slab', s, side, 60 + q() * 25, q() < .6 ? 22 : 52, 13)
+  // and the city goes on behind them: between two houses you see the next ones, never an empty field
+  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let s = 0; s < n; s += 20) { const f = R.frame(s); x0 = Math.min(x0, f.x); x1 = Math.max(x1, f.x); z0 = Math.min(z0, f.z); z1 = Math.max(z1, f.z) }
+  for (let x = x0 - 190; x < x1 + 190; x += 58) for (let z = z0 - 190; z < z1 + 190; z += 44) { const u = x + q() * 16, v = z + q() * 12, k = q(), turn = q() < .5, p = R.project(u, v), l = Math.abs(p.lat); if (l < 44 || l > 200 || l < 110 && old((p.s + n) % n)) continue; k < .45 ? E('tower', u, v, turn ? 0 : Math.PI / 2, 22, 13) : E('slab', u, v, turn ? 0 : Math.PI, 52, 11.5) }
 }
 const SIZE = { kamA: [20, 12], kamB: [16, 12], kamC: [24, 13], zab: [20, 12], office: [30, 15] }
 
