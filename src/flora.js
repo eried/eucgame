@@ -84,7 +84,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   const kind = (p, tint, through, sway, bark, cut = .45) => { const mat = leafMat(p, tint, through, sway, cut, .58), wood = barkMat(p, bark); return [{ geo: p.cards, mat, reach: 38 }, { geo: p.trunk, mat: wood, reach: 38 }, { geo: p.cards2, mat, from: 38 }, ...(p.trunk2 ? [{ geo: p.trunk2, mat: wood, from: 38 }] : [])] }
   const fir = vec3(1.02, 1.05, .86), oak = R.WINTER ? vec3(.62, .40, .22) : vec3(.96, 1.0, .82)
   const K = {
-    firA: kind(firA, fir, vec3(.9, 1, .35), .05, vec3(.175, .138, .112), .5), firB: kind(firB, fir, vec3(.9, 1, .35), .05, vec3(.175, .138, .112), .5),
+    firA: kind(firA, fir, vec3(.9, 1, .35), .05, vec3(.155, .116, .088), .5), firB: kind(firB, fir, vec3(.9, 1, .35), .05, vec3(.155, .116, .088), .5),
     oakA: kind(oakA, oak, vec3(1.2, 1.28, .45), .05, vec3(.17, .148, .120), R.WINTER ? .93 : .45), oakB: kind(oakB, oak, vec3(1.2, 1.28, .45), .05, vec3(.17, .148, .120), R.WINTER ? .93 : .45),      // in winter a few brown leaves are left
     bushA: kind(bushA, vec3(1.05, .96, .62), vec3(1.4, 1.25, .45), .03, vec3(.17, .148, .120)), bushB: kind(bushB, vec3(1.18, .98, .62), vec3(1.4, 1.2, .45), .03, vec3(.17, .148, .120)), bushC: kind(bushC, vec3(1.15, 1.10, .85), vec3(1.2, 1.1, .55), .02, vec3(.17, .148, .120))
   }
@@ -132,9 +132,10 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     const p = R.project(x, z, s); if (Math.abs(p.lat) - p.f.half < 2.3 || taken(x, z, 1) || paved(x, z)) continue
     const y = drawn(x, z, p); if (y < R.WATER + .3) continue
     const st = slope(x, z), n = noise(x * .05 + 9, z * .05)
-    if (st > .5 && e < 22) { if (st > .72) { if (roll < .22) { const s2 = .22 + r() * r() * .5; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .42 }) } }      // on a steep face only stones that sit in it: a boulder would have rolled down long ago
+    if (RACE && st <= .5 && roll >= .19 * (n + .4) * (R.PLACE.mow ? .12 : 1)) continue      // no loose rocks beside a race track
+    if (st > .5 && e < 22) { if (RACE) continue; if (st > .72) { if (roll < .22) { const s2 = .22 + r() * r() * .5; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .42 }) } }      // on a steep face only stones that sit in it: a boulder would have rolled down long ago
       else if (roll < .07) { const s2 = .8 + r() * 1.3; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .55 }) } else if (roll < .3) put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, .3 + r() * r() * .7, { y, sink: .24 }) }
-    else if (st > .62) continue                               // too steep for a bush: half of it would hang in the air
+    else if (st > .36) continue                               // too steep for a bush: half of it would hang in the air
     else if (roll < .19 * (n + .4) * (R.PLACE.mow ? .12 : 1)) { const k = r(), s2 = k < .4 ? .55 + r() * .55 : k < .7 ? .5 + r() * .5 : 1.2 + r() * 1.3; put(k < .4 ? 'bushA' : k < .7 ? 'bushB' : 'bushC', x, z, s2, { y, sink: .05 + st * s2 * .55 }) }
     else if (roll < .25 && n > .45) { const s2 = .15 + r() * r() * 1.0; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * (.18 + st * .6) }); if (s2 > .5) solid.push({ x, z, r: s2 * .7, kind: 'rock' }) }
   }
@@ -142,15 +143,15 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   for (let s = 0; s < R.N; s += .9) for (const side of [-1, 1]) {
     R.frame(s, o); const at = l => { const x = o.x - o.tz * l * side, z = o.z + o.tx * l * side, p = R.project(x, z, s); return [x, z, R.height(x, z, p), Math.abs(p.lat) - p.f.half] }, u = r(), v = r(), w = r(), clump = smooth(.36, .62, noise(s * .09 + side * 31, 6.6))
     const a = at(o.half + 2.7), b = at(o.half + 4.2); if ((b[2] - a[2]) / 1.5 < .42) continue
-    if (u < .52 * clump) { const [x, z, y, e] = at(o.half + 2.55 + v * v * 2.6); if (e < 2.4) continue; const k = r(), st = Math.min(1.2, slope(x, z)); if (st > .95) continue; put(k < .5 ? 'bushA' : k < .82 ? 'bushB' : 'bushC', x, z, k < .5 ? .40 + w * .55 : k < .82 ? .38 + w * .5 : .7 + w * .9, { y, sink: .06 + st * .28 }) }
-    else if (u > .80) { const [x, z, y, e] = at(o.half + 2.35 + v * v * 1.5); if (e < 2.2) continue; const s2 = .08 + w * w * .42; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .25 }) }
+    if (u < .52 * clump) { const [x, z, y, e] = at(o.half + 2.55 + v * v * 2.6); if (e < 2.4) continue; const k = r(), st = Math.min(1.2, slope(x, z)); if (st > .42) continue; put(k < .5 ? 'bushA' : k < .82 ? 'bushB' : 'bushC', x, z, k < .5 ? .40 + w * .55 : k < .82 ? .38 + w * .5 : .7 + w * .9, { y, sink: .07 + st * .42 }) }
+    else if (u > .80 && !RACE) { const [x, z, y, e] = at(o.half + 2.35 + v * v * 1.5); if (e < 2.2) continue; const s2 = .08 + w * w * .42; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .25 }) }
   }
   // shrubs and a few stones in patches on the open hills
   const hill = 5.2 / Math.sqrt(trees)
   for (let x = -900; x < 900; x += hill) for (let z = -800; z < 800; z += hill) {
     const px = x + (r() - .5) * hill, pz = z + (r() - .5) * hill, roll = r(), patch = smooth(.52, .74, noise(px * .031 + 5, pz * .031 + 61)); if (roll > (1 - R.forest(px, pz) * .7) * (patch * .30 + .012) * (R.PLACE.mow ? .25 : 1)) continue
-    const p = R.project(px, pz), d = Math.abs(p.lat) - p.f.half, q = ground(px, pz); if (d < 30 || d > 240 || taken(px, pz, 2) || paved(px, pz) || !q || q.y < R.WATER + .5) continue; const st = slope(px, pz); if (st > .6) continue
-    if (r() < .10) put(['r0', 'r1', 'r2'][r() * 3 | 0], px, pz, .4 + r() * r() * 1.6, { y: q.y, sink: .25 }); else put(noise(px * .011 + 3, pz * .011) > .5 ? 'bushA' : 'bushB', px, pz, .5 + r() * r() * .9, { y: q.y, sink: .1 + st * .4 })
+    const p = R.project(px, pz), d = Math.abs(p.lat) - p.f.half, q = ground(px, pz); if (d < 30 || d > 240 || taken(px, pz, 2) || paved(px, pz) || !q || q.y < R.WATER + .5) continue; const st = slope(px, pz); if (st > .42) continue
+    if (r() < (RACE ? 0 : .10)) put(['r0', 'r1', 'r2'][r() * 3 | 0], px, pz, .4 + r() * r() * 1.6, { y: q.y, sink: .25 }); else put(noise(px * .011 + 3, pz * .011) > .5 ? 'bushA' : 'bushB', px, pz, .5 + r() * r() * .9, { y: q.y, sink: .1 + st * .5 })
   }
   const all = []
   if (beds.length) { const P = [], N = [], I = [], C = [], quad = (a, n, c) => { const o = P.length / 3; for (const v of a) { P.push(...v); N.push(...n); C.push(c, c, c) } I.push(o, o + 1, o + 2, o, o + 2, o + 3) }, h = .055, w = .86, i = .74, turn = ([x, y, z], k) => { for (let j = 0; j < k; j++) [x, z] = [z, -x]; return [x, y, z] }

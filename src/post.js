@@ -41,19 +41,26 @@ export class Post {
     if (gloom) { const g = this.ao = ao(dep, null, camera); g.resolutionScale = .5; g.radius.value = .55; g.thickness.value = 1; g.scale.value = 1.15; g.samples.value = 8; const a = g.getTextureNode(); this.aoTex = a; lit = rtt(Fn(() => { const q = uv(), t = vec2(1).div(vec2(a.size(0))), s = [[0, 0], [1.2, .4], [-.4, 1.2], [-1.2, -.4], [.4, -1.2]].reduce((n, [x, y]) => n.add(a.sample(q.add(t.mul(vec2(x, y)))).r), float(0)).mul(.2); return vec4(col.sample(q).rgb.mul(mix(float(1), s, .85)), 1) })(), null, null, FLAT); this.lit = lit }
     // a thin film of water: the road writes how wet it is into the fourth channel (1 dry, 2 a puddle). From there a ray runs through the picture until it meets a wall, a lamp or the rider
     if (wet && gloom) { const from = lit, P4 = uniform(camera.projectionMatrix), base = d => hazeColor(d).mul(WINTER ? .92 : .45)
-      this.wet = lit = rtt(Fn(() => { const q = uv(), c = from.sample(q).rgb.toVar(), w = col.sample(q).a.sub(1).toVar()
+      // two steps: the rays at half the size, a quarter of the work, then laid on the road through a small filter, which takes the grain of the rays away
+      const ray = this.ray = rtt(Fn(() => { const q = uv(), w = col.sample(q).a.sub(1).toVar(), c = vec4(0, 0, 0, -1).toVar()
         If(w.greaterThan(.06).and(w.lessThan(1.2)), () => {
           const vp = getViewPosition(q, dep.sample(q).r, pInv).toVar(), wp = cw.mul(vec4(vp, 1)).xyz.toVar(), axis = k => vec3(cw.element(0).element(k), cw.element(1).element(k), cw.element(2).element(k)), pool = smoothstep(.5, .95, w).toVar(), rough = mix(float(1), float(.12), pool).toVar()
-          const near = smoothstep(26, 4, length(vp)), rip = vec2(mx_noise_float(vec3(wp.xz.mul(7), time.mul(.5))), mx_noise_float(vec3(wp.zx.mul(7).add(31), time.mul(.5)))).mul(rough.mul(.018).add(.004)).mul(near)
+          c.assign(vec4(0)); const near = smoothstep(26, 4, length(vp)), rip = vec2(mx_noise_float(vec3(wp.xz.mul(7), time.mul(.5))), mx_noise_float(vec3(wp.zx.mul(7).add(31), time.mul(.5)))).mul(rough.mul(.018).add(.004)).mul(near)
           const n = normalize(axis(1).add(axis(0).mul(rip.x)).add(axis(2).mul(rip.y))), eye = normalize(vp), r = reflect(eye, n).toVar(), j = interleavedGradientNoise(screenCoordinate.add(tick.mul(5.588238))), t = float(.10).toVar(), last = float(0).toVar(), hit = float(0).toVar(), at = vec2(0).toVar(), len = float(0).toVar()
           const see = d => { const p = vp.add(r.mul(d)), h = P4.mul(vec4(p, 1)); return vec3(h.xy.div(h.w).mul(vec2(.5, -.5)).add(.5), p.z.negate()) }
           Loop(24, ({ i }) => { const s = see(t.add(t.sub(last).mul(j.sub(.5)).mul(.25))).toVar(); If(s.x.lessThan(0).or(s.x.greaterThan(1)).or(s.y.lessThan(0)).or(s.y.greaterThan(1)).or(s.z.lessThan(.1)), () => { Break() })
             const d = V.sample(s.xy).w, gap = s.z.sub(d).toVar(); const wetToo = col.sample(s.xy).a.sub(1).toVar(); If(gap.greaterThan(.02).and(gap.lessThan(t.sub(last).mul(1.5).add(.25))).and(wetToo.lessThan(.06).or(wetToo.greaterThan(1.2))), () => { hit.assign(1); at.assign(s.xy); len.assign(t); Break() }); last.assign(t); t.assign(t.mul(1.36).add(.04)) })
           If(hit.greaterThan(.5), () => { const lo = last.toVar(), hi = len.toVar(); Loop(5, () => { const m = lo.add(hi).mul(.5), s = see(m).toVar(); If(s.z.greaterThan(V.sample(s.xy).w.add(.02)), () => { hi.assign(m); at.assign(s.xy) }).Else(() => { lo.assign(m) }) })
             const far = len.div(length(vp).add(len)), sp = rough.mul(far).mul(.055), sum = vec3(0).toVar(); for (const [k, x] of [[-1.6, .15], [-.8, -.2], [0, 0], [.8, .2], [1.6, -.15]]) sum.addAssign(from.sample(at.add(vec2(x, k).mul(sp)).add(vec2(0, j.sub(.5).mul(sp).mul(.5)))).rgb.min(vec3(1.6)))
-            const F = float(1).sub(dot(eye.negate(), n)).max(0).pow(5).mul(.95).add(.05).mul(mix(mix(float(.62), float(1), smoothstep(10, 50, length(vp))), float(1), pool)), edge = smoothstep(0, .20, at.x).mul(smoothstep(1, .80, at.x)).mul(smoothstep(0, .10, at.y))
-            const k = F.mul(edge).mul(smoothstep(.06, .3, w)).toVar(), rest = c.sub(base(cw.mul(vec4(r, 0)).xyz).mul(k)).max(c.mul(.22)).toVar(), grey = min(rest.r, min(rest.g, rest.b))   // the sky that lay on the water is gone where a wall stands: without its blue only dark tarmac is left
-            c.assign(mix(rest, vec3(1.06, 1, .93).mul(grey), edge.mul(smoothstep(.06, .5, w)).mul(.9)).add(sum.div(5).mul(k))) }) })
+            const edge = smoothstep(0, .20, at.x).mul(smoothstep(1, .80, at.x)).mul(smoothstep(0, .10, at.y))
+            c.assign(vec4(sum.div(5).mul(edge), edge)) }) })
+        return c })(), null, null, { ...NEAREST, resolutionScale: .5 })
+      this.wet = lit = rtt(Fn(() => { const q = uv(), c = from.sample(q).rgb.toVar(), w = col.sample(q).a.sub(1).toVar()
+        If(w.greaterThan(.06).and(w.lessThan(1.2)), () => { const d = vec2(1).div(vec2(ray.size(0))), sum = vec4(0).toVar(), n9 = float(0).toVar()
+          for (const [x, y, g] of [[0, 0, 4], [-1, 0, 3], [1, 0, 3], [0, -1, 3], [0, 1, 3], [-1, -1, 2], [1, -1, 2], [-1, 1, 2], [1, 1, 2]]) { const s = ray.sample(q.add(d.mul(vec2(x, y)))).toVar(), k = step(-.5, s.a).mul(g); sum.addAssign(vec4(s.rgb, s.a).mul(k)); n9.addAssign(k) }
+          const got = sum.div(n9.max(1)).toVar(); If(got.a.greaterThan(.002), () => { const vp = getViewPosition(q, dep.sample(q).r, pInv).toVar(), axis = k => vec3(cw.element(0).element(k), cw.element(1).element(k), cw.element(2).element(k)), n = axis(1), eye = normalize(vp), r = reflect(eye, n), pool = smoothstep(.5, .95, w), edge = got.a
+            const F = float(1).sub(dot(eye.negate(), n)).max(0).pow(5).mul(.95).add(.05).mul(mix(mix(float(.62), float(1), smoothstep(10, 50, length(vp))), float(1), pool)).mul(smoothstep(.06, .3, w)), k = F.mul(edge).toVar(), rest = c.sub(base(cw.mul(vec4(r, 0)).xyz).mul(k)).max(c.mul(.22)).toVar(), grey = min(rest.r, min(rest.g, rest.b))   // the sky that lay on the water is gone where a wall stands: without its blue only dark tarmac is left
+            c.assign(mix(rest, vec3(1.06, 1, .93).mul(grey), edge.mul(smoothstep(.06, .5, w)).mul(.9)).add(got.rgb.mul(F))) }) })
         return vec4(c, 1) })(), null, null, FLAT) }
     const blur = Fn(() => {
       const q = uv(), v = V.sample(q).toVar(), j = interleavedGradientNoise(screenCoordinate.add(tick.mul(5.588238))).sub(.5), here = lit.sample(q).rgb.toVar(), s = here.toVar(), n = float(1).toVar()
@@ -136,5 +143,5 @@ export class Post {
   }
   cut() { this.first = true }
   /** fewer pixels for a slow device: everything up to the finished blur, the film itself stays at full size */
-  scale(s = this.now1 ?? 1) { this.now1 = s; s *= this.base ?? 1; for (const n of [this.pass, this.V, this.B, this.lit, this.wet]) n?.setResolutionScale(s); if (this.ao) this.ao.resolutionScale = .5 * s }
+  scale(s = this.now1 ?? 1) { this.now1 = s; s *= this.base ?? 1; for (const n of [this.pass, this.V, this.B, this.lit, this.wet]) n?.setResolutionScale(s); this.ray?.setResolutionScale(.5 * s); if (this.ao) this.ao.resolutionScale = .5 * s }
 }
