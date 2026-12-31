@@ -188,6 +188,7 @@ export function makeLand(scene, T) {
   const nn = normalize(varying(normalLocal)), hollow = varying(attribute('c', 'float')), crag = smoothstep(.25, .45, float(1).sub(nn.y)), bn = texture(T.noise, positionWorld.xz.mul(1 / 900)), n2 = texture(T.noise, positionWorld.xz.mul(1 / 160))
   const mf = new THREE.MeshLambertNodeMaterial()
   mf.colorNode = mix(mix(mix(vec3(.30, .23, .12), vec3(.12, .17, .06), R.PLACE.green), vec3(.10, .13, .06), smoothstep(.42, .6, bn.r.add(n2.g.sub(.5).mul(.5)).add(hollow.sub(.5).mul(-.35)))), vec3(.27, .23, .19), crag).mul(hollow.mul(.7).add(.6))
+  if (R.PLACE.alps) { const y = positionWorld.y.add(n2.g.sub(.5).mul(190)).add(bn.r.sub(.5).mul(260)), snow = smoothstep(560, 760, y).mul(smoothstep(.42, .62, nn.y)), rock = smoothstep(380, 560, y); mf.colorNode = mix(mix(mf.colorNode, vec3(.25, .245, .25).mul(hollow.mul(.7).add(.6)).mul(n2.r.mul(.5).add(.75)), rock), vec3(.86, .89, .95).mul(hollow.mul(.35).add(.75)), snow) }
   mf.emissiveNode = mf.colorNode.mul(vec3(.34, .42, .55)).mul(nn.y.mul(.5).add(.5))
   const ringMesh = new THREE.Mesh(far, mf); ringMesh.frustumCulled = false; ringMesh.receiveShadow = false; group.add(ringMesh)
   scene.add(group)

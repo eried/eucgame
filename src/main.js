@@ -4,6 +4,7 @@ import { clamp, lerp, damp, smooth, glide, wrapAngle, noise, tries } from './uti
 import { SUN, setSun, makeSky, makeSun, STATIC, NEAR } from './sky.js'
 import { loadGround, landShape, makeLand, makeRoad, makeLake, shades } from './terrain.js'
 import { makeFlora } from './flora.js'
+import { LAMPS } from './pits.js'
 import { loadSpecs, makeWheel } from './wheel.js'
 import { RIVALS } from './rivals.js'
 import { tidy, onTrack, bests } from './scores.js'
@@ -428,7 +429,7 @@ let stick = null
 /** the start of a race, seconds: three beeps and the long one */
 const BEEPS = [1.35, 2, 2.65, 3.3]
 /** n: 0 dark, 1 to 3 red ones, 4 all green for a moment */
-function lights(n) { const e = $('lights'); e.className = n ? n > 3 ? 'go' : 'n' + n : ''; clearTimeout(lights.id); if (n > 3) lights.id = setTimeout(() => { e.className = '' }, 1100) }
+function lights(n) { LAMPS.value = n; const e = $('lights'); e.className = n ? n > 3 ? 'go' : 'n' + n : ''; clearTimeout(lights.id); if (n > 3) lights.id = setTimeout(() => { e.className = '' }, 1100) }
 /** the two riders keep off each other like magnets: Gio gives way first, softly, long before they touch; an oval around him is solid */
 function apart(r, f, dt) {
   let ds = r.s - f.s; if (ds > R.N / 2) ds -= R.N; if (ds < -R.N / 2) ds += R.N; if (Math.abs(ds) > 3.2) return

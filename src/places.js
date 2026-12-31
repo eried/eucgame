@@ -17,7 +17,7 @@ const PATHS = [[.17, .36], [.47, .67], [.77, .94]], SINGLE = [[.235, .275], [.55
 const woods = t => within(PATHS, t, .02), trail = t => ({ path: within(PATHS, t, .008), half: 4.6 + (1.75 - 4.6) * within(PATHS, t, .008) - .65 * within(SINGLE, t, .008) })
 export const PLACES = {
   2: { kind: 'desert', half: 4.1, lane: 1.85, base: 47, hills: 1, peaks: 1, woods: 1, green: 0, lake: { x: -60, z: 40, r: 330 }, paint: 'us', signs: 'us', cars: 7 },
-  3: { kind: 'circuit', half: 5.4, lane: 1.6, base: 40, hills: .16, peaks: .3, woods: .8, green: .9, mow: .32, paint: 'race', signs: '', cars: 0, rails: [[0, 560, 0], [0, 560, 1]],
+  3: { kind: 'circuit', half: 5.4, lane: 1.6, base: 40, hills: .16, peaks: .3, alps: 1, pad: [-426, -72, 298, 323.4], woods: .8, green: .9, mow: .32, paint: 'race', signs: '', cars: 0, rails: [[0, 560, 0], [0, 560, 1]],
     rise: u => 40 + 2.6 * sin(u - 1.2) + 1.5 * sin(2 * u + 1),
     line: corners([[-430, 330], [440, 330, 60], [440, 150, 24], [250, 150, 30], [250, 40, 30], [430, -10, 40], [400, -330, 70], [180, -330, 28], [180, -190, 24], [60, -190, 30], [-40, -340, 40], [-330, -340, 60], [-330, -130, 22], [-150, -90, 22], [-150, 40, 28], [-330, 60, 40], [-520, 150, 60], [-520, 330, 45]]) },
   6: { kind: 'poland', half: 4.2, lane: 1.95, base: 38, hills: .02, peaks: 0, woods: .4, green: .8, mow: .3, paint: 'eu', signs: 'eu', cars: 9, modern: true, wet: true,      // a city after rain, the low sun back out: short streets, corners of about 90 degrees, a thin film of water. It was number 4 with an older, gentler road

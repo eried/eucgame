@@ -96,6 +96,7 @@ export function project(x, z, hint) {
 // natural land: a smooth sheet through the road heights, plus hills, a lake inside, mountains outside
 const SOFT = []; for (let i = 0; i < N; i += Math.floor(N / 64)) SOFT.push([X[i], Z[i], Y[i]])
 export const LAKE = PLACE.lake || { x: 0, z: 0, r: 0 }, VAL = (([a, b]) => { const l = Math.hypot(a, b); return [a / l, b / l] })([LAKE.x - PIN.x, LAKE.z - PIN.z])
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
 /** rough distance to the road */
 const away = (x, z) => { let d = 1e9; for (const p of SOFT) d = Math.min(d, (x - p[0]) ** 2 + (z - p[1]) ** 2); return Math.sqrt(d) }
 export function land(x, z, far) {
@@ -109,6 +110,8 @@ export function land(x, z, far) {
   if (DESERT && !far) { const a = (x - PIN.x) * VAL[0] + (z - PIN.z) * VAL[1]; if (a > 8 && a < 520) { const v = ((x - PIN.x) * VAL[1] - (z - PIN.z) * VAL[0] + (n2 * 30 + 14 * Math.sin(a * .017)) * smooth(40, 160, a)) / (58 + a * .18), b = Math.max(33 - a * .05, 60 - a * .60) + 27 * v * v + n2 * 4, t = clamp(.5 + (b - h) / 14); h = lerp(b, h, t) - 7 * t * (1 - t) } }
   const out = smooth(620, 1900, R)
   if (out > 0) h += out * PLACE.peaks * (40 + 330 * ridge(x * .00105 + 1.7, z * .00105 + 4.2, 6) * smooth(700, 2600, R))
+  if (PLACE.alps && far) { // snowy mountains all round, lower where the sun stands
+    const a = Math.atan2(z, x), sun = Math.exp(-((wrap(a - .172) / .34) ** 2)), d = smooth(1500, 3300, R), big = ridge(x * .00052 + 5.3, z * .00052 + 2.9, 6), long = .62 + .38 * Math.sin(a * 3 + 1.1) * Math.sin(a * 2 + 4); h += d * (120 + 1500 * big * big * long) * (1 - .62 * sun) }
   if (!LAKE.r) return h
   const L = Math.hypot(x - LAKE.x, (z - LAKE.z) * 1.12) + (noise(x * .011, z * .011) - .5) * (LAKE.wild ?? 110), bowl = 1 - smooth(LAKE.r * (LAKE.deep ?? .62), LAKE.r * (LAKE.shore ?? 1.35), L)
   return lerp(h, WATER - 7, bowl)
@@ -126,6 +129,8 @@ export function sand(s, lat) {
   return 0
 }
 
+/** 1 on the levelled ground of the pits, places.js: pad = [from x, to x, from z, to z] */
+const padded = (x, z) => { const p = PLACE.pad; return p ? smooth(p[0] - 14, p[0], x) * smooth(p[1] + 14, p[1], x) * smooth(p[2] - 14, p[2], z) * smooth(p[3] + 3, p[3], z) : 0 }
 /** Ground height with the road cut into the land. pr = project(x,z) */
 export function height(x, z, pr = project(x, z)) {
   const a = Math.abs(pr.lat), f = pr.f, e = a - f.half
@@ -135,8 +140,8 @@ export function height(x, z, pr = project(x, z)) {
     return lerp(kerb, land(x, z), smooth(44, 66, e)) }          // the kerb, then level ground under the houses and car parks
   const sh = edge - .05 * Math.min(e, SHOULDER) - .055 * smooth(1.2, SHOULDER, e) * (1 - smooth(SHOULDER, 3.6, e))
   if (e <= SHOULDER) return sh + heap
-  const o = e - SHOULDER, B = land(x, z)
-  const rough = (noise(x * .35, z * .35) - .5) * .5 * smooth(0, 5, o)
+  const o = e - SHOULDER, pad = padded(x, z), B = lerp(land(x, z), edge - .14, pad)
+  const rough = (noise(x * .35, z * .35) - .5) * .5 * smooth(0, 5, o) * (1 - pad)
   const steep = lerp(.55, 1.25, smooth(.42, .62, noise(pr.s * .009 + 11, pr.lat > 0 ? 3.3 : 8.8)))  // cut faces differ along the road
   const base = edge - .14 + rough
   const up = base + steep * Math.max(0, o - .6) + .04 * o, down = base - .5 * Math.max(0, o - 1.2) - .02 * o

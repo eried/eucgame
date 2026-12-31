@@ -39,6 +39,8 @@ let GEO, MX = {}
 const levels = (g, l) => { let at = 0; g.levels = (l || [g.index.count]).map(n => { const o = [at, n]; at += n; return o }); g.setDrawRange(...g.levels[0]); return g }
 const own = g => { const q = new THREE.BufferGeometry(); for (const k in g.attributes) q.setAttribute(k, g.attributes[k]); q.setIndex(g.index); return levels(q, g.levels.map(l => l[1])) }
 const draw = (g, n) => g.setDrawRange(...g.levels[Math.min(n, g.levels.length - 1)])
+/** the shapes as loaded, for those who only stand and watch (crew.js) */
+export const shapes = () => GEO
 export async function loadRider(url = 'assets/rider/rider.bin') {
   const b = await (await get(url)).arrayBuffer(), n = new Uint32Array(b, 0, 1)[0], H = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), o = 4 + n; GEO = {}
   for (const k in H) {
