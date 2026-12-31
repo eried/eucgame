@@ -45,6 +45,15 @@ vec3 paint(int pat, vec3 c, vec3 l, vec3 b, vec3 n, vec3 w, inout float gl){ vec
   if (pat == 11) { float k = floor((u.x + 9.) / .055), h = H(vec3(k, c.y * 77., 3)); vec3 col = mix(vec3(.06, .07, .09), mix(vec3(.55, .5, .44), hue(h * 3.), .7), step(.22, h)); float f = (l.y + b.y) / (2. * b.y); return (f < .25 * fract(h * 9.) ? vec3(.05) : col) * (.55 + .55 * abs(sin((u.x + 9.) / .055 * 3.1416))); }
   if (pat == 12) { return c * (.75 + .5 * V(w * vec3(14, 90, 14))) ; }
   if (pat == 13) return c * (.70 + .5 * V(l * vec3(34, 9, 34)));
+  if (pat == 14 || pat == 15) { // skin, with a face: eyes, brows, a mouth, redder cheeks. 15: somebody who sits
+    float hy = l.y + .92 - (pat == 15 ? .50 : .92); vec2 q = vec2(abs(l.x), hy); vec3 k = c * (.90 + .2 * V(l * 40.)); if (l.z < .045 || hy < .60) return k;
+    k = mix(k, k * vec3(1.12, .80, .74), .55 * smoothstep(.035, .0, length((q - vec2(.040, .700)) * vec2(1, 1.2)))); k *= 1. - .45 * smoothstep(.026, .008, length((q - vec2(.030, .744)) * vec2(1, 1.7)));
+    float w = length((q - vec2(.030, .738)) * vec2(1, 1.9)); if (w < .0125) return w < .0068 || abs(q.x - .030) < .0055 ? vec3(.02, .015, .012) : vec3(.62, .60, .57);
+    if (abs(q.y - .762 + (q.x - .030) * (q.x - .030) * 9.) < .0042 && q.x > .013 && q.x < .050) return k * .22; if (abs(q.y - .668 - q.x * q.x * 5.) < .0045 && q.x < .025) return k * vec3(.62, .28, .26); return k; }
+  if (pat == 16) { // what they wear above: a jacket open over a shirt, stripes, a zip, or a plain jumper with a collar
+    float hy = l.y + .92, h = fract(sin(dot(c, vec3(127.1, 311.7, 74.7))) * 43758.5), f = l.z > .02 ? 1. : 0., top = b.y > 0. ? hy : hy; vec3 k = c * (.70 + .5 * V(l * vec3(34, 9, 34))); float ax = abs(l.x);
+    if (h < .3 && f > .5 && ax < .052 + .02 * V(l * 9.)) { return ax > .046 ? k * .35 : vec3(.62, .60, .56) * (.8 + .35 * V(l * vec3(30, 12, 30))) * (ax < .004 ? .7 : 1.); }
+    if (h > .7) return mix(k, vec3(.58, .56, .52), .8 * step(.5, fract(hy / .055))); if (h > .45 && f > .5 && ax < .005) return vec3(.5); return k; }
   return c; }
 vec3 trace(vec3 o, vec3 d, int first, out float al){ vec3 sum = vec3(0), th = vec3(1); al = 1.; bool spec = true;
   for (int k = 0; k < 7; k++) { float t; int id; vec3 n, l; vec3 m; if (!hit(o, d, first == 1 ? 1 : k == 0 ? first : 0, t, id, n, l, m)) { if (k == 0) al = 0.; else sum += th * amb; break; }
@@ -81,9 +90,9 @@ class Room {
   stool(x, z, col = '#2a2320') { this.tube(x, .70, z, .17, .05, col); this.tube(x, 0, z, .02, .70, '#9a9a9a'); return this.tube(x, .0, z, .17, .015, '#9a9a9a') }
   plant(x, y, z, s = 1, pot = '#c9c2b4') { this.tube(x, y, z, .11 * s, .2 * s, pot); for (let i = 0; i < 4; i++) this.tube(x + Math.cos(i * 1.7) * .035 * s, y + .18 * s, z + Math.sin(i * 1.7) * .035 * s, .007 * s, (.30 + this.r() * .25) * s, '#5a4630'); for (let i = 0; i < 50; i++) { const a = i * 2.4, h = this.r(), k = (.04 + this.r() * .19) * Math.sqrt(1.1 - h * .8), g = .55 + this.r() * .9; this.egg(x + Math.cos(a) * k * s, y + (.26 + h * .56) * s, z + Math.sin(a) * k * s, .030 * s, (.022 + this.r() * .038) * s, .016 * s, [.085 * g, .19 * g, .055 * g], { yaw: a * 1.7 }) } return this }
   /** somebody. sit: on a chair */
-  person(x, z, yaw = 0, { top = '#33415c', legs = '#1d212b', hair = '#2b1d12', skin = '#c99873', sit = false, wax = false, long = this.r() < .4 } = {}) { const pose = sit ? 1 : wax ? 2 : 0; for (const [part, col, pat] of [[0, legs, 13], [1, top, 13], [2, skin, 0], ...(wax ? [] : [[3, hair, 13]]), [4, wax ? '#22252b' : '#111111', 0]]) this.add(3 + part + pose * 5 + (long && !wax && part === 3 ? 15 : 0), x, .92, z, .42, .92, .58, col, { pat, yaw }); return this }
+  person(x, z, yaw = 0, { top = '#33415c', legs = '#1d212b', hair = '#2b1d12', skin = '#c99873', sit = false, wax = false, long = this.r() < .4 } = {}) { const pose = sit ? 1 : wax ? 2 : 0; for (const [part, col, pat] of [[0, legs, 13], [1, top, 16], [2, skin, wax ? 10 : sit ? 15 : 14], ...(wax ? [] : [[3, hair, 13]]), [4, wax ? '#22252b' : '#111111', 0]]) this.add(3 + part + pose * 5 + (long && !wax && part === 3 ? 15 : 0), x, .92, z, .42, .92, .58, col, { pat, yaw }); return this }
   frame(x, y, z, w, h, yaw = 0) { return this.add(0, x, y, z, w / 2, h / 2, .015, [this.r(), this.r(), this.r()], { pat: 7, yaw }) }
-  dummy(x, z, top, legs, yaw = 0) { const w = '#cfc8bd'; this.tube(x, 0, z, .16, .02, '#888888'); this.person(x, z, yaw, { top, legs, skin: w, wax: true }); return this }
+  dummy(x, z, top, legs, yaw = 0) { const w = '#3a3a3c' /* a dummy of dark plastic: pale ones took on the colour of the wall behind */; this.tube(x, 0, z, .16, .02, '#888888'); this.person(x, z, yaw, { top, legs, skin: w, wax: true }); return this }
 }
 const F = (o, f) => { o.front = 1; f(); o.front = 0; return o }
 const SHOPS = [

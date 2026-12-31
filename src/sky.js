@@ -8,6 +8,8 @@ import { Aurora } from './aurora.js'
 import * as THREE from 'three/webgpu'
 import { Fn, float, vec2, vec3, vec4, color, uniform, texture, positionWorld, cameraPosition, normalize, dot, pow, max, min, mix, exp, smoothstep, saturate, time, varying, fog, equirectUV, positionLocal, shadow, length, clamp, abs, screenUV, sin, step } from 'three/tsl'
 
+/** the picture of the northern lights, for the sea to mirror */
+export let NORTH = null
 /** the town has a whole day. night: 0 noon, 1 as dark as it gets. green: the northern lights at this moment, what they throw on the snow */
 export const NIGHT = uniform(0), GREEN = uniform(0), DIM = uniform(1), DAY = uniform(0), GOLDEN = uniform(0), LIT = uniform(1)      // DAY: the sun is up, GOLDEN: it stands low, LIT: the street lamps burn
 const PHOTO = .672, AZ = PHOTO - .50, EL = 13.5 * Math.PI / 180  // PHOTO: where the sky picture is brightest. The whole sky is turned so the sun stands ahead at the start and again on the long stretches
@@ -57,7 +59,7 @@ export async function makeSky(scene, renderer, load, grain, fine) {
   const soft0 = WINTER ? new THREE.HemisphereLight(0x9db6ea, 0x565c70, .62) : new THREE.HemisphereLight(0xa8c2e6, 0x7a6440, .34); scene.add(soft0)         // soft light only, no mirror image
 
   const m = new THREE.NodeMaterial(); m.side = THREE.BackSide; m.depthWrite = false; m.fog = false
-  const specks = TOWN ? await grain() : null, north = TOWN && AURORA > 0 ? new Aurora(renderer, specks, fine ? { steps: 34, part: 3 } : { steps: 26, part: 4 }) : null
+  const specks = TOWN ? await grain() : null, north = TOWN && AURORA > 0 ? new Aurora(renderer, specks, fine ? { steps: 34, part: 3 } : { steps: 26, part: 4 }) : null; NORTH = north
   m.colorNode = Fn(() => {
     const d = normalize(positionWorld.sub(cameraPosition))
     const s = saturate(dot(d, sunDir))
@@ -81,7 +83,7 @@ export async function makeSky(scene, renderer, load, grain, fine) {
     light(el, camera, dt, w, h) {
       const up = el === null ? 0 : THREE.MathUtils.smoothstep(el, -2, 8); DAY.value = up; GOLDEN.value = 1 - THREE.MathUtils.smoothstep(el ?? 0, 5, 20); LIT.value = el === null ? 1 : 1 - THREE.MathUtils.smoothstep(el, -2, 3)
       const n = el === null ? 0 : 1 - THREE.MathUtils.smoothstep(el, -11, -3.4), g = north && el !== null ? north.draw(camera, AURORA * THREE.MathUtils.smoothstep(-el, 8.5, 13), dt, w, h) : 0
-      NIGHT.value = n; GREEN.value = g * n; DIM.value = 1 - .80 * n; soft0.intensity = .62 * (1 - .66 * n) + .25 * g * n + .60 * up; soft0.color.lerpColors(col[0], col[1], n).lerp(col[3], up).lerp(col[2], Math.min(.72, g * n * .60)); soft0.groundColor.lerpColors(low[0], low[1], n)
+      NIGHT.value = n; GREEN.value = g * n; DIM.value = 1 - .80 * n; soft0.intensity = .62 * (1 - .66 * n) + .25 * g * n + .60 * up; soft0.color.lerpColors(col[0], col[1], n).lerp(col[3], up).lerp(col[2], Math.min(.46, g * n * .40)); soft0.groundColor.lerpColors(low[0], low[1], n)
       const now = n - up; if (Math.abs(now - was) > .002 || (now !== was && (now === 0 || now === 1))) { was = now; scene.environmentIntensity = .76 * (1 - .80 * n) * (1 + .75 * up) } return n
     } }
 }
