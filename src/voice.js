@@ -17,6 +17,8 @@ export class Voice {
     const b = this.clips[l.file]; if (b?.duration) { this.until = this.t + b.duration + .5; if (!mute) { this.quiet(); this.now = this.sound.clip(b, loud * 2.2, pan) } } return true
   }
   step(dt) { this.t += dt; if (this.until && this.t > this.until) { this.until = 0; this.el.className = '' } }
+  /** his words leave the screen, he may finish the sentence */
+  still() { this.until = 0; this.el.className = '' }
   quiet() { try { this.now?.stop() } catch { /* it is over */ } this.now = null }
   hush() { this.until = 0; this.el.className = ''; this.quiet() }
 }
