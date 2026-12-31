@@ -505,7 +505,7 @@ function tick(dt) {
       const road = q.surf === 'road', work = clamp(Math.abs(q.roll) * 1.5 + Math.abs(q.acc) * .13), sx = Math.sin(q.heading), sz = -Math.cos(q.heading)
       k.mark.under(q.x, q.z, q.heading, q.y - R.height(q.x, q.z)); if (q.airborne) { k.mark.a = null; return }
       k.mark.put(q.x, q.z, sx, sz, road ? .034 + .022 * work : .06, road ? .36 + .50 * work : .7, road ? 0 : 1)
-      fx.trail(k.tr ||= {}, q.x - sx * .12, q.y, q.z - sz * .12, sx * q.v, sz * q.v, q.v * (road ? 1.5 + 2 * work : 6.5), dt, road ? .5 + .5 * work : 1.05, road ? (R.WET ? .13 + .17 * work : R.PLACE.paint === 'race' ? .03 + .10 * work : .05 + .13 * work) : o * .72, .8, road ? .62 : .5)
+      fx.trail(k.tr ||= {}, q.x - sx * .12, q.y, q.z - sz * .12, sx * q.v, sz * q.v, q.v * (road ? 1.5 + 2 * work : 6.5), dt, road ? .5 + .5 * work : 1.05, road ? (R.WET ? .13 + .17 * work : R.PLACE.paint === 'race' ? .03 + .10 * work : .05 + .13 * work) : o * (R.PLACE.wide ? .42 : .72), .8, road ? .62 : .5)
       if (R.TOWN && SNOW.value < .15) return; if (R.WET) { fx.drops(k.dr ||= {}, q.x - sx * .16, q.y, q.z - sz * .16, sx * q.v, sz * q.v, q.v * (phone ? 2.5 : 6) * (1 + work), dt, q.y, q.roll); return }                                   // a wet street: the tyre throws water, not stones
       k.gr = (k.gr || 0) + dt * q.v * (road ? .22 + 1.5 * work : 1.4); for (; k.gr >= 1; k.gr--) bits.burst('stone', 1, q.x - sx * .12, q.y + .03, q.z - sz * .12, tmp2.set(sx * q.v * .30 - sz * q.roll * 3, .7 + q.v * .06, sz * q.v * .30 + sx * q.roll * 3), .9, road ? [.002, .008] : [.002, .012], [.06, .01, .06])
     }

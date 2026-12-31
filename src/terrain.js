@@ -87,8 +87,8 @@ const laid = (st, x, z, late) => { let b = null, best = 45; for (const q of MITR
 /** colour + world normal of the open ground; w = (road distance, forest) */
 export const groundLook = (T, w, N) => {
   const p = positionWorld.xz, big = texture(T.noise, p.mul(1 / 90)), mid = texture(T.noise, p.mul(1 / 17))
-  const slope = float(1).sub(N.y), ragged = texture(T.noise, p.mul(1 / 2.3)).b.sub(.5).mul(.15).add(texture(T.noise, p.mul(1 / .7)).g.sub(.5).mul(.07)), rockW = smoothstep(.205, .275, slope.add(mid.r.sub(.5).mul(.22)).add(ragged)).mul(R.PLACE.wide ? smoothstep(.35, .8, w.y.add(mid.b.sub(.5).mul(.5))).mul(-.92).add(1) : 1)      // in the woods needles and moss lie on the banks too
-  const woods = saturate(w.y.add(mid.g.sub(.5).mul(.7))), near = CITY ? smoothstep(7.5, 7.3, w.x) : smoothstep(3.4, .6, w.x.add(mid.b.sub(.5).mul(3.4))).mul(float(1).sub(smoothstep(.05, .17, slope.add(mid.r.sub(.5).mul(.10))).mul(.85)))
+  const slope = float(1).sub(N.y), ragged = texture(T.noise, p.mul(1 / 2.3)).b.sub(.5).mul(.15).add(texture(T.noise, p.mul(1 / .7)).g.sub(.5).mul(.07)), rockW = smoothstep(.215, .285, slope.add(mid.r.sub(.5).mul(.20).add(ragged).mul(smoothstep(.06, .20, slope)))).mul(R.PLACE.wide ? smoothstep(.35, .8, w.y.add(mid.b.sub(.5).mul(.5))).mul(-.92).add(1) : 1)      // in the woods needles and moss lie on the banks too
+  const woods = saturate(w.y.add(mid.g.sub(.5).mul(.7))), near = CITY ? smoothstep(7.5, 7.3, w.x) : smoothstep(3.4, .6, w.x.add(mid.b.sub(.5).mul(3.4))).mul(float(1).sub(smoothstep(.17, .27, slope.add(mid.r.sub(.5).mul(.10))).mul(.85)))
   const straw = mix(texture(T.strawD, p.mul(1 / 2.6)).rgb, texture(T.strawD, p.yx.mul(1 / 9.7)).rgb, .4)
   // dry gold on top, greener in the dips
   const away = smoothstep(6, 45, length(positionWorld.sub(cameraPosition))).mul(.65).add(.35), grass = straw.mul(mix(mix(vec3(1.02, .80, .47), vec3(.96, .86, .58), away), mix(vec3(.62, .66, .36), vec3(.55, .65, .36), away), smoothstep(.45, .75, big.g))).mul(mix(.72, 1.12, big.r)).mul(mix(vec3(1), vec3(.34, .62, .26), R.PLACE.green)).mul(WINTER ? vec3(.50, .52, .50) : vec3(1))
@@ -98,7 +98,7 @@ export const groundLook = (T, w, N) => {
   const bare = mix(mix(grass, floor, R.PLACE.wide ? woods.mul(mix(float(.85), float(1), smoothstep(10, 6.4, w.x))) : woods.mul(.85)), vec3(.17, .155, .075).mul(mix(.7, 1.3, mid.r)), scrub.mul(far.mul(.42).add(.12))), soil = mix(WINTER ? mix(bare, vec3(.60, .64, .69), snowAt(T, p).mul(.85)) : bare, gravel, near)
   // rock from two sides, each in two sizes so the picture never lines up with itself; layers of older and younger stone run through it at a slant
   const q = positionWorld, wx = saturate(abs(N.x).sub(abs(N.z)).mul(3).add(.5)), swap = smoothstep(.40, .60, mid.a.mul(.6).add(big.r.mul(.4)))
-  const lay = q.y.add(p.x.mul(.11)).add(p.y.mul(.06)).add(mid.r.sub(.5).mul(2.4)), gx = dFdx(q).toVar(), gy = dFdy(q).toVar(), lx = dFdx(lay).toVar(), ly = dFdy(lay).toVar(), sw = swap.mul(.75).add(.12).mul(smoothstep(9, 46, length(positionWorld.sub(cameraPosition))).mul(.86).add(.14))      /* close by the fine picture, the wide one is a blur there */
+  const lay = q.y.add(p.x.mul(.11)).add(p.y.mul(.06)).add(mid.r.sub(.5).mul(1.1)), gx = dFdx(q).toVar(), gy = dFdy(q).toVar(), lx = dFdx(lay).toVar(), ly = dFdy(lay).toVar(), sw = swap.mul(.75).add(.12).mul(smoothstep(9, 46, length(positionWorld.sub(cameraPosition))).mul(.86).add(.14))      /* close by the fine picture, the wide one is a blur there */
   const cliff = Fn(() => {
     const C = vec3(.3, .25, .2).toVar(), D = vec3(0).toVar()
     If(rockW.greaterThan(.002), () => {
@@ -192,7 +192,7 @@ export function makeLand(scene, T) {
   const nn = normalize(varying(normalLocal)), hollow = varying(attribute('c', 'float')), crag = smoothstep(.25, .45, float(1).sub(nn.y)), bn = texture(T.noise, positionWorld.xz.mul(1 / 900)), n2 = texture(T.noise, positionWorld.xz.mul(1 / 160))
   const mf = new THREE.MeshLambertNodeMaterial()
   mf.colorNode = mix(mix(mix(vec3(.30, .23, .12), vec3(.12, .17, .06), R.PLACE.green), vec3(.10, .13, .06), smoothstep(.42, .6, bn.r.add(n2.g.sub(.5).mul(.5)).add(hollow.sub(.5).mul(-.35)))), vec3(.27, .23, .19), crag).mul(hollow.mul(.7).add(.6))
-  if (R.PLACE.alps) { const y = positionWorld.y.add(n2.g.sub(.5).mul(190)).add(bn.r.sub(.5).mul(260)), snow = smoothstep(560, 760, y).mul(smoothstep(.42, .62, nn.y)), rock = smoothstep(380, 560, y); mf.colorNode = mix(mix(mf.colorNode, vec3(.25, .245, .25).mul(hollow.mul(.7).add(.6)).mul(n2.r.mul(.5).add(.75)), rock), vec3(.86, .89, .95).mul(hollow.mul(.35).add(.75)), snow) }
+  if (R.PLACE.alps) { const y = positionWorld.y.add(n2.g.sub(.5).mul(190)).add(bn.r.sub(.5).mul(260)), n3 = texture(T.noise, positionWorld.xz.mul(1 / 61).add(positionWorld.y.mul(1 / 140))), rib = nn.y.add(hollow.sub(.5).mul(-.9)).add(n2.b.sub(.5).mul(.75)).add(n3.r.sub(.5).mul(.55)) /* bare rock where it is steep or stands out, snow in the hollows */, snow = smoothstep(560, 760, y).mul(smoothstep(.50, .66, rib)), rock = smoothstep(380, 560, y); mf.colorNode = mix(mix(mf.colorNode, vec3(.25, .245, .25).mul(hollow.mul(.7).add(.6)).mul(n2.r.mul(.5).add(.75)), rock), vec3(.86, .89, .95).mul(hollow.mul(.35).add(.75)), snow) }
   mf.emissiveNode = mf.colorNode.mul(vec3(.34, .42, .55)).mul(nn.y.mul(.5).add(.5))
   const ringMesh = new THREE.Mesh(far, mf); ringMesh.frustumCulled = false; ringMesh.receiveShadow = false; group.add(ringMesh)
   scene.add(group)
@@ -259,10 +259,10 @@ export function makeRoad(scene, T) {
   // sand: q.z is how deep it lies. It fills the gaps between the stones first; the wind draws it out across the road and lays it in small waves
   const sp = vec2(lat.mul(.06), s.mul(.42)), sx = dFdx(sp).toVar(), sy = dFdy(sp).toVar(), pgx = dFdx(p).toVar(), pgy = dFdy(p).toVar(), sandy = Fn(() => {
     const C = vec3(0).toVar(), D = vec3(0).toVar(), tilt = float(0).toVar(); If(q.z.greaterThan(.004), () => {
-      const at = inside(T, pgx, pgy), w = texture(T.noise, sp).grad(sx, sy), g = at(T.noise, p.mul(1 / 1.3), 1 / 1.3), u = q.z.add(w.r.sub(.5).mul(.62).add(w.g.sub(.5).mul(.30)).add(g.r.sub(.5).mul(.16)).mul(smoothstep(0, .30, q.z)))
+      const at = inside(T, pgx, pgy), w = texture(T.noise, sp).grad(sx, sy), drive = exp(abs(abs(abs(lat.add(w.b.sub(.5).mul(.5))).sub(R.LANE)).sub(.78)).div(.24).pow(2).negate()).mul(w.g.mul(.5).add(.62)).toVar() /* the ruts of the cars */, g = at(T.noise, p.mul(1 / 1.3), 1 / 1.3), u = q.z.add(w.r.sub(.5).mul(.62).add(w.g.sub(.5).mul(.30)).add(g.r.sub(.5).mul(.16)).mul(smoothstep(0, .30, q.z))).sub(drive.mul(.40))
       const film = smoothstep(.02, .20, u.sub(z.mul(.045))), deep = smoothstep(.20, .36, u), c = at(T.sandD, p.mul(1 / 1.5), 1 / 1.5).rgb, c2 = at(T.sandD, p.mul(1 / 5.3), 1 / 5.3).rgb, n = at(T.sandN, p.mul(1 / 1.5), 1 / 1.5).xy.mul(2).sub(1)
-      const calm = smoothstep(.060, .018, wide.max(tall.mul(.5))).mul(smoothstep(.34, .7, u)), f = lat.mul(54).add(g.g.mul(5)).add(w.b.mul(9)).add(sin(s.mul(2.3).add(w.a.mul(9))).mul(1.1)), wave = cos(f).add(cos(f.mul(2).add(.8)).mul(.35))
-      C.assign(c.mul(c2.g.div(.159).mul(.35).add(.65)).mul(vec3(1.8, 2.04, 2.32)).mul(mix(.80, 1.06, deep)).mul(sin(f).mul(calm).mul(.10).add(1))); D.assign(vec3(n.mul(.9), max(film.mul(.80), deep))); tilt.assign(wave.mul(calm).mul(w.a.mul(.12).add(.06)))
+      const calm = smoothstep(.060, .018, wide.max(tall.mul(.5))).mul(smoothstep(.34, .7, u)).mul(drive.oneMinus().max(0)), f = lat.mul(54).add(g.g.mul(5)).add(w.b.mul(9)).add(sin(s.mul(2.3).add(w.a.mul(9))).mul(1.1)), wave = cos(f).add(cos(f.mul(2).add(.8)).mul(.35))
+      C.assign(c.mul(c2.g.div(.159).mul(.35).add(.65)).mul(vec3(1.8, 2.04, 2.32)).mul(mix(.80, 1.06, deep)).mul(sin(f).mul(calm).mul(.10).add(1))); D.assign(vec3(n.mul(.9), max(film.mul(.80), deep))); tilt.assign(wave.mul(calm).mul(w.a.mul(.12).add(.06)).add(sin(s.mul(42)).mul(drive).mul(smoothstep(.030, .012, wide)).mul(.10)))
     }); return mat3(C, D, vec3(tilt, 0, 0)) })().toVar(), sand = sandy.element(1).z
   m.colorNode = mix(mix(mix(painted, vec3(.024, .023, .022), seal.mul(.85)), gr.col.mul(mix(.40, 1, smoothstep(-.004, .085, edge).max(spill.mul(.8)).max(woody))), gw), sandy.element(0), sand)
   // winter: the whole road is damp, and water stands in the ruts, along the kerb and in every hollow, a millimetre or two deep
@@ -300,10 +300,10 @@ export function makeLake(scene, T, skyTex) {
   const m = new THREE.NodeMaterial(); m.fog = true
   m.colorNode = Fn(() => {
     const p = positionWorld.xz, v = normalize(positionWorld.sub(cameraPosition)), d = length(positionWorld.sub(cameraPosition))
-    const w = (f, a, b) => texture(T.noise, p.mul(f).add(vec2(time.mul(a), time.mul(b)))).rg.sub(.5)
-    const k = float(1).div(d.mul(.004).add(1)), n = normalize(vec3(w(.09, .012, .02).add(w(.31, -.03, .017)).add(w(.021, .004, -.005)).mul(k.mul(.32).add(.05)), 1).xzy)
+    /* every layer lies at its own angle, or their squares add up to a grid seen from above */ const w = (f, a, b, c, s) => { const t = texture(T.noise, vec2(p.x.mul(c).sub(p.y.mul(s)), p.x.mul(s).add(p.y.mul(c))).mul(f).add(vec2(time.mul(a), time.mul(b)))).rg.sub(.5); return vec2(t.x.mul(c).add(t.y.mul(s)), t.y.mul(c).sub(t.x.mul(s))) }, gust = texture(T.noise, vec2(p.x.mul(.91).sub(p.y.mul(.42)), p.x.mul(.42).add(p.y.mul(.91))).mul(.0043).add(time.mul(.0012))).r
+    const k = float(1).div(d.mul(.004).add(1)), n = normalize(vec3(w(.087, .012, .02, .82, .57).add(w(.293, -.03, .017, .31, .95)).add(w(.0237, .004, -.005, .97, -.24)).mul(k.mul(.32).add(.05)).mul(smoothstep(.30, .66, gust).mul(.85).add(.35)), 1).xzy)
     const r = reflect(v, n), up = vec3(r.x, abs(r.y).add(.02), r.z).normalize(), F = pow(float(1).sub(saturate(dot(v.negate(), n))), 5).mul(.96).add(.04)
-    const sky = mix(vec3(.30, .47, .72), hazeColor(up), pow(saturate(float(1).sub(up.y)), 2.6))
+    const sky = mix(vec3(.30, .47, .72), hazeColor(up), pow(saturate(float(1).sub(up.y)), 2.6)).toVar(); { const e = smoothstep(.115, .045, up.y.add(texture(T.noise, vec2(up.x.div(up.z.abs().add(.35)).mul(1.7), .37)).r.sub(.5).mul(.075))); sky.assign(mix(sky, mix(vec3(.030, .040, .022), sky, .20), e.mul(.86))) }      // the woods on the other shore stand on their heads in it
     const glint = pow(saturate(dot(up, sunDir)), 420).mul(38).add(pow(saturate(dot(up, sunDir)), 60).mul(1.6))
     return vec4(mix(vec3(.018, .045, .052), sky, F).add(vec3(1, .72, .42).mul(glint)), 1)
   })()

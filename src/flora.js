@@ -9,7 +9,7 @@ import { STATIC, NEAR, sunDir } from './sky.js'
 import { LeafMaterial } from './leaf.js'
 export { LeafMaterial }
 import { makeRoadside } from './roadside.js'
-import { makeSetting, taken, paved, plan, AVENUE } from './setting.js'
+import { makeSetting, taken, before, paved, plan, AVENUE } from './setting.js'
 import { setback, onWay } from './city.js'
 import { KINDS } from './trees.js'
 
@@ -67,7 +67,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     const m = new LeafMaterial({ side: THREE.DoubleSide }, through), at = attribute('color', 'vec3'), t = texture(p.d, vec2(uv().x, uv().y.oneMinus())).bias(p.cards2 ? -1.2 : -.8)      // sharper than usual: the gaps between the leaves must not close further away
     const spot = referenceAttribute('instanceMatrix', 'mat4').element(3), deep = varying(at.x), rnd = varying(hash(spot.x.add(3000).mul(16).floor().add(spot.z.add(3000).mul(16).floor().mul(7919))))
     m.colorNode = vec4(t.rgb.mul(tint).mul(mix(deepest, 1.12, deep)).mul(mix(vec3(.82, .86, .8), vec3(1.2, 1.1, .92), rnd)), 1)
-    m.opacityNode = saturate(t.a.sub(cut).div(max(fwidth(t.a), .06)).add(.5)).mul(smoothstep(1.6, 3.2, length(positionWorld.sub(cameraPosition)))); m.alphaTest = .02; m.alphaToCoverage = true
+    m.opacityNode = saturate(t.a.sub(cut).div(max(fwidth(t.a), .06)).add(.5)).mul(smoothstep(.75, 1.7, length(positionWorld.sub(cameraPosition)))); m.alphaTest = .02; m.alphaToCoverage = true
     m.maskShadowNode = texture(p.d, vec2(uv().x, uv().y.oneMinus())).a.greaterThan(interleavedGradientNoise(uv().mul(2048).floor()).mul(.7).add(.15))   // the shadow pass does not read opacityNode; without this every card casts a full rectangle
     const soft = normalize(varying(normalLocal)), nm = p.n && texture(p.n, vec2(uv().x, uv().y.oneMinus())).xyz.mul(2).sub(1)                 // crown direction, turned by the instance matrix
     m.normalNode = rot(nm ? normalize(mix(soft, nm, .35)) : soft)
@@ -81,7 +81,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   const barkMat = (p, tint) => { const m = new THREE.MeshStandardNodeMaterial({ roughness: .95 }), n0 = varying(normalLocal), W0 = n0.abs().pow(4), W = W0.div(W0.x.add(W0.y).add(W0.z).max(1e-4)), q = positionWorld.mul(1 / p.wide), bx = texture(p.bn, q.zy), by = texture(p.bn, q.xz), bz = texture(p.bn, q.xy), t = bx.xyz.mul(W.x).add(by.xyz.mul(W.y)).add(bz.xyz.mul(W.z)), nx = bx.xy.mul(2).sub(1), nz = bz.xy.mul(2).sub(1), up = positionLocal.y, big = texture(T.noise, vec2(q.x.add(q.z), q.y.mul(.4)).mul(.13))
     m.normalNode = rot(normalize(normalize(n0).add(vec3(0, nx.y, nx.x).mul(W.x)).add(vec3(nz.x, nz.y, 0).mul(W.z))))
     const q2 = vec2(mix(q.x, q.z, stepAt(n0.z.abs(), n0.x.abs())), q.y.mul(.62)).mul(2.9), fine9 = texture(p.bn, q2), flake = smoothstep(.62, .80, fine9.z.mul(.6).add(big.b.mul(.5)))
-    m.colorNode = mix(mix(tint.mul(.24), tint.mul(1.12), smoothstep(.12, .68, t.z.mul(.62).add(fine9.z.mul(.38)))).mul(fine9.z.mul(.6).add(.68)).add(flake.mul(.035)).mul(big.r.mul(.7).add(.65)), vec3(.075, .095, .035).mul(t.z.add(.4)), smoothstep(.52, .70, big.g).mul(smoothstep(2.6, .2, up)).mul(.7)); m.emissiveNode = m.colorNode.mul(hemi(normalize(varying(normalLocal)))).mul(t.z.mul(.6).add(.45)); return m }
+    m.colorNode = mix(mix(tint.mul(.24), tint.mul(1.12), smoothstep(.12, .68, t.z.mul(.62).add(fine9.z.mul(.38)))).mul(fine9.z.mul(.6).add(.68)).add(flake.mul(.035)).mul(big.r.mul(.7).add(.65)), vec3(.075, .095, .035).mul(t.z.add(.4)), smoothstep(.52, .70, big.g).mul(smoothstep(2.6, .2, up)).mul(.7)); const core = varying(stepAt(1.5, uv().x)); m.colorNode = mix(m.colorNode, vec3(.016, .026, .010).mul(big.b.add(.5)), core); m.emissiveNode = m.colorNode.mul(hemi(normalize(varying(normalLocal)))).mul(t.z.mul(.6).add(.45)); return m }
   const kind = (p, tint, through, sway, bark, cut = .45) => { const mat = leafMat(p, tint, through, sway, cut, .58), wood = barkMat(p, bark); return [{ geo: p.cards, mat, reach: 38 }, { geo: p.trunk, mat: wood, reach: 38 }, { geo: p.cards2, mat, from: 38 }, ...(p.trunk2 ? [{ geo: p.trunk2, mat: wood, from: 38 }] : [])] }
   const fir = vec3(1.30, 1.22, .95), oak = R.WINTER ? vec3(.62, .40, .22) : vec3(.96, 1.0, .82)
   const K = {
@@ -99,7 +99,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   const drawn = (x, z, p) => { return Math.abs(p.lat) - p.f.half < 14.9 ? R.height(x, z, p) : ground(x, z)?.y ?? R.height(x, z, p) }
   // a tree stands on its whole foot: the lowest ground under the flare of its roots counts, so no root hangs in the air on a slope
   const TREE = { firA, firB, oakA, oakB }, foot = Object.fromEntries(Object.entries(TREE).map(([k, t]) => { const g = t.trunk.attributes.position, v = new THREE.Vector3(); let low = 1e9, w = 0; for (let i = 0; i < g.count; i++) low = Math.min(low, g.getY(i)); for (let i = 0; i < g.count; i++) { v.fromBufferAttribute(g, i); if (v.y < low + .12) w = Math.max(w, Math.hypot(v.x, v.z)) } return [k, w] }))
-  const near2 = new Map(), cell = (x, z) => Math.floor(x / 4) + ',' + Math.floor(z / 4), clear = (x, z, m) => { const a = Math.floor(x / 4), b = Math.floor(z / 4); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const t of near2.get((a + i) + ',' + (b + j)) || []) if (Math.hypot(t[0] - x, t[1] - z) < Math.max(m, t[2])) return false; return true }
+  const near2 = new Map(), cell = (x, z) => Math.floor(x / 4) + ',' + Math.floor(z / 4), clear = (x, z, m) => { const a = Math.floor(x / 4), b = Math.floor(z / 4); for (let i = -2; i < 3; i++) for (let j = -2; j < 3; j++) for (const t of near2.get((a + i) + ',' + (b + j)) || []) if (Math.hypot(t[0] - x, t[1] - z) < Math.max(m, t[2])) return false; return true }
   const plant = (k, x, z, s, p, gap = 1.6) => { const w = foot[k] * s * .7, crown = (k[0] === 'f' ? 2.6 : 1.9) * s; if (!clear(x, z, gap) || (R.DESERT && p.lat > 9.4 - crown && p.lat < 14.5 + crown)) return null;      /* the strip under the power line is kept free */ let lo = drawn(x, z, p), hi = lo; for (let i = 0; i < 6; i++) { const X = x + Math.cos(i * 1.047) * w, Z = z + Math.sin(i * 1.047) * w, y = drawn(X, Z, R.project(X, Z, p.s)); lo = Math.min(lo, y); hi = Math.max(hi, y) }
     if (hi - lo > .45 + w * .8) return null; near2.set(cell(x, z), [...near2.get(cell(x, z)) || [], [x, z, gap]]); return put(k, x, z, s, { y: lo, sink: (k[0] === 'f' ? .06 + .30 * s : .10 * s) + (hi - lo) * .35 }) }
   const RACE = R.PLACE.paint === 'race'                       // nothing grows between the track and its tyre walls, or before a stand
@@ -109,11 +109,11 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     const px = x + (r() - .5) * step * .95, pz = z + (r() - .5) * step * .95, roll = r()
     const f = R.forest(px, pz), grove = smooth(.60, .74, noise(px * .013 + 8, pz * .013 + 44)), want = f * .8 + (1 - f) * grove * .075 + .0008; if (roll > want) continue
     const p = R.project(px, pz), d = Math.abs(p.lat) - p.f.half, t = d > 420 ? .74 : d > 150 ? .63 : 0; if (d < 4.6 || (f > .3 && t && roll > want * smooth(t - .06, t + .06, noise(px * .021 + 70, pz * .021 + 12)))) continue
-    if (taken(px, pz, RACE ? 17 : 5) || paved(px, pz) || (RACE && d < 15)) continue; const y = drawn(px, pz, p); if (y < R.WATER + .8) continue
+    if (taken(px, pz, RACE ? 17 : 5) || paved(px, pz) || (RACE && (d < 15 || before(px, pz)))) continue; const y = drawn(px, pz, p); if (y < R.WATER + .8) continue
     const st = slope(px, pz); if (st > .85) continue
     const pine = r() < (f > .3 ? .86 : .05)
     if (pine) { const s = .62 + r() * .5; if (plant(r() < .55 ? 'firA' : 'firB', px, pz, s, p) && d < 40) solid.push({ x: px, z: pz, r: .3 * s, kind: 'tree' }) }
-    else { const a = r() < .5, s = a ? 1.7 + r() * 1.3 : 1.4 + r() * .9; if (plant(a ? 'oakA' : 'oakB', px, pz, s, p, 4) && d < 40) solid.push({ x: px, z: pz, r: a ? .32 : .25, kind: 'tree' }) }
+    else { const a = r() < .5, s = a ? 1.7 + r() * 1.3 : 1.4 + r() * .9; if (plant(a ? 'oakA' : 'oakB', px, pz, s, p, f > .3 ? 7 : 4.5) && d < 40) solid.push({ x: px, z: pz, r: a ? .32 : .25, kind: 'tree' }) }
   }
   // an old avenue: a tree every few metres on both sides
   for (const [a, b] of AVENUE) for (let s = a; s < b; s += 13) for (const side of [-1, 1]) { const q = R.frame(s + r() * 1.5, {}), l = side * (R.HALF + 3.6 + r() * .5), x = q.x - q.tz * l, z = q.z + q.tx * l; if (r() < .1 || taken(x, z, 3) || Math.abs(q.curv) > .006) continue; const s2 = 1.5 + r() * .8; put(r() < .5 ? 'oakA' : 'oakB', x, z, s2, { sink: .2 }); solid.push({ x, z, r: .3, kind: 'tree' }) }
@@ -123,7 +123,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   // a path through the woods: trunks close on both sides, thinner further in. They are solid. Pines, because oaks reach out over the path at head height
   if (R.PLACE.wide) for (let s = 0; s < R.N; s += .72 / trees) for (const side of [-1, 1]) {
     const q = R.frame(s + r(), {}), e = 1.05 + r() ** 1.6 * 13, u = r(); if (q.path < .6 || u > .8) continue; const l = side * (q.half + e), x = q.x - q.tz * l, z = q.z + q.tx * l, p = R.project(x, z), d = Math.abs(p.lat) - p.f.half; if (d < .6 || drawn(x, z, p) < R.WATER + .4 || slope(x, z) > .42) continue
-    const pine = r() < .94 || e < 6, k = pine ? .42 + r() * .5 : 1 + r() * .6; if (plant(pine ? r() < .55 ? 'firA' : 'firB' : r() < .5 ? 'oakA' : 'oakB', x, z, k, p, pine ? 1.5 : 4)) solid.push({ x, z, r: pine ? .26 * k + .03 : .12 * k, kind: 'tree' })
+    const pine = r() < .94 || e < 6, k = pine ? .42 + r() * .5 : 1 + r() * .6; if (plant(pine ? r() < .55 ? 'firA' : 'firB' : r() < .5 ? 'oakA' : 'oakB', x, z, k, p, pine ? 1.5 : 6)) solid.push({ x, z, r: pine ? .26 * k + .03 : .12 * k, kind: 'tree' })
   }
   // roadside: bushes, stones, broken rock on the cut faces
   const o = {}
@@ -185,9 +185,9 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   }
   const gm = new LeafMaterial({ side: THREE.DoubleSide }, vec3(1.25, 1.0, .55)), c0 = attribute('color', 'vec3'), c = vec3(c0.x, fract(c0.y), c0.z), rnd = varying(hash(instanceIndex))
   const wp = positionWorld.xz, big = varying(texture(T.noise, wp.mul(1 / 90)).level(0).g), k = varying(c.x)
-  const dry = mix(vec3(.14, .10, .045), vec3(.68, .54, .32), k.pow(.8)), green = mix(vec3(.07, .08, .03), vec3(.52, .52, .20), k.pow(.8))
+  const dry = mix(vec3(.24, .18, .09), vec3(.66, .53, .31), k.pow(.8)), green = mix(vec3(.07, .08, .03), vec3(.52, .52, .20), k.pow(.8))
   gm.colorNode = mix(dry, green, smoothstep(.45, .75, big).mul(.75).add(R.PLACE.green * .8).add(rnd.sub(.5).mul(.35)).clamp()).mul(mix(.75, 1.15, varying(c.y))).mul(mix(vec3(1), vec3(.41, .60, .33), R.PLACE.green))
-  const gn = normalize(varying(normalLocal)); gm.normalNode = rot(gn); gm.emissiveNode = gm.colorNode.mul(hemi(gn)).mul(k.mul(.65).add(.45))
+  const gn = normalize(varying(normalLocal)); gm.normalNode = rot(gn); gm.emissiveNode = gm.colorNode.mul(hemi(gn)).mul(k.mul(.65).add(.55)).mul(mix(vec3(1.16, 1, .74), vec3(1), R.PLACE.green))      /* in the shade dry grass stays the colour of its hill, not of the sky */
   const gust = sin(time.mul(2.1).add(wp.x.mul(.35)).add(wp.y.mul(.22))).add(sin(time.mul(5.3).add(rnd.mul(20))).mul(.35)).mul(.05).mul(c.x.mul(c.x))
   const fade = smoothstep(float(98 * reach), float(62 * reach), length(positionWorld.xz.sub(cameraPosition.xz)))
   const close = smoothstep(float(26 * reach), float(17 * reach), length(positionWorld.xz.sub(cameraPosition.xz))), stay = mix(float(1), close, c0.y.floor())
@@ -220,7 +220,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     const q = varying(attribute('q', 'vec2')), a = q.x.sub(q.x.div(4).round().mul(4)), z1 = mx_noise_float(vec3(q.x.mul(9), q.y.mul(60), 0)).mul(.5).add(.5), z2 = mx_noise_float(vec3(q.x.mul(.9), q.y.mul(7), 3)).mul(.5).add(.5), streak = mx_noise_float(vec3(q.x.mul(14), q.y.mul(1.5), 7)).mul(.5).add(.5)
     const bolt = (x, y, r) => length(vec2(abs(a).sub(x), q.y.sub(y))).sub(r), d = min(min(bolt(.10, .535, .015), bolt(.10, .700, .015)), min(bolt(.24, .535, .015), min(bolt(.24, .700, .015), bolt(0, .615, .022)))), head = smoothstep(.002, -.002, d), ring = smoothstep(.012, .001, d).mul(head.oneMinus()), seam = smoothstep(.005, .0015, abs(a.sub(.34)))
     const dirt = smoothstep(.45, .8, streak.mul(.5).add(z2.mul(.5))).mul(.55).add(smoothstep(.55, .46, q.y).mul(.35))
-    steel.colorNode = mix(vec3(.34, .335, .32), vec3(.25, .20, .145), dirt.clamp(0, .8)).mul(mix(.86, 1.10, z1)).mul(ring.mul(-.6).add(1)).mul(seam.mul(-.75).add(1)).mul(head.mul(.12).add(1)); steel.roughnessNode = mix(.40, .66, z2).add(dirt.mul(.3)).add(head.mul(-.08)); steel.metalnessNode = dirt.mul(-.6).add(.75).clamp(0, 1)
+    steel.colorNode = mix(vec3(.44, .455, .47), vec3(.27, .22, .165), dirt.clamp(0, .8)).mul(mix(.86, 1.10, z1)).mul(ring.mul(-.6).add(1)).mul(seam.mul(-.75).add(1)).mul(head.mul(.12).add(1)); steel.roughnessNode = mix(.40, .66, z2).add(dirt.mul(.3)).add(head.mul(-.08)); steel.metalnessNode = dirt.mul(-.35).add(.42).clamp(0, 1)
   }
   const rail = [], posts = []
   const prof = [[0, .47], [-.075, .505], [-.075, .56], [0, .60], [0, .63], [-.075, .67], [-.075, .725], [0, .76]]  // W-beam: offset toward the road, height

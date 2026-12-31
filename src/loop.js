@@ -111,7 +111,7 @@ export function land(x, z, far) {
   const out = smooth(620, 1900, R)
   if (out > 0) h += out * PLACE.peaks * (40 + 330 * ridge(x * .00105 + 1.7, z * .00105 + 4.2, 6) * smooth(700, 2600, R))
   if (PLACE.alps && far) { // snowy mountains all round, lower where the sun stands
-    const a = Math.atan2(z, x), sun = Math.exp(-((wrap(a - .172) / .34) ** 2)), d = smooth(1500, 3300, R), big = ridge(x * .00040 + 5.3, z * .00040 + 2.9, 4), long = .62 + .38 * Math.sin(a * 3 + 1.1) * Math.sin(a * 2 + 4); h += d * (120 + (1240 * big * (.35 + .65 * big) + 90 * (noise(x * .0031, z * .0031) - .5)) * long) * (1 - .62 * sun) }
+    const a = Math.atan2(z, x), sun = Math.exp(-((wrap(a - .172) / .34) ** 2)), d = smooth(1500, 3300, R), big0 = ridge(x * .00040 + 5.3, z * .00040 + 2.9, 4), big = (big0 < .62 ? big0 : .62 + .38 * (1 - Math.exp(-(big0 - .62) / .38 * .9)) * .62) + (ridge(x * .0019 + 1.1, z * .0019 + 6.4, 3) - .45) * .20 * smooth(.25, .6, big0) /* broad shoulders and broken crests, no single horn */, long = .62 + .38 * Math.sin(a * 3 + 1.1) * Math.sin(a * 2 + 4); h += d * (120 + (1240 * big * (.35 + .65 * big) + 90 * (noise(x * .0031, z * .0031) - .5)) * long) * (1 - .62 * sun) }
   if (!LAKE.r) return h
   const L = Math.hypot(x - LAKE.x, (z - LAKE.z) * 1.12) + (noise(x * .011, z * .011) - .5) * (LAKE.wild ?? 110), bowl = 1 - smooth(LAKE.r * (LAKE.deep ?? .62), LAKE.r * (LAKE.shore ?? 1.35), L)
   return lerp(h, WATER - 7, bowl)
