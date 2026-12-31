@@ -37,10 +37,8 @@ export const SPEED_DUST = 0
 /** Old jets come low over the Russian track. FIRST: seconds until the first ones, EVERY: seconds between two visits, about */
 export const JETS = true, FIRST = 14, EVERY = 75
 
-/** The card after a crash: drag through the last seconds and see the fall again from the side or from above, where it hurt, and your line with its grip. false: only the graph */
+/** The card after a crash: drag through the last seconds and see the fall again from above, where it hurt, and your line with its grip. false: only the graph */
 export const CRASH_REPLAY = true
-/** a small body beside the picture that shows every hit while you are still falling */
-export const CRASH_BODY = true
 
 /** The cloud when the wheel hits the ground and bounces, after a crash or a jump. 1 is a lot, .3 a little, 0 none */
 export const BOUNCE_DUST = 1

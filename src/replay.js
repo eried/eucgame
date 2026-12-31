@@ -1,7 +1,8 @@
-// The fall once more: the last seconds before it and the whole tumble are kept while you ride, about 200 kB. On the card after a crash you drag through them and look from the side or from above, see where it hurt, and how your line used the grip.
+// The fall once more: the last seconds before it and the whole tumble are kept while you ride, about 200 kB. On the card after a crash you drag through them and look from above, see where it hurt, and how your line used the grip.
 import * as THREE from 'three/webgpu'
 import * as R from './road.js'
 import { clamp, lerp } from './util.js'
+import { drawBody } from './hurt.js'
 
 const HZ = 30, BEFORE = 6 * HZ, AFTER = 9 * HZ, F = 110, BODY = 13
 /** where the numbers of a moment stand: its time (0 = the fall begins), 13 parts of the body, the wheel, then speed, PWM, asked grip / grip there is, road metre, metres beside the middle, lean, the grip of the ground, and the nearest car: its place, its heading, its number */
@@ -23,8 +24,8 @@ export class Tape {
   /** he falls: from here on the other half fills */
   crash(info) { this.down = true; this.m = 0; this.wait = 1; this.hits = []; this.info = info; for (let j = 0; j < this.n; j++) { const i = this.at(j); this.ride[i] = (j - this.n) / HZ } }
   at(j) { return ((this.k - this.n + j + BEFORE * 2) % BEFORE) * F }
-  /** a part meets the ground or a car */
-  hit(part, t, v) { this.hits.push({ part, t, v }) }
+  /** a part meets the ground or a car. n: the side of the part that was hit, in its own axes; z is his back */
+  hit(part, t, v, n) { this.hits.push({ part, t, v, n, back: n ? clamp(.5 + n.z * .8) : .5 }) }
   get count() { return this.n + this.m }
   /** [array, where] of moment j */
   row(j) { return j < this.n ? [this.ride, this.at(j)] : [this.fall, (j - this.n) * F] }
@@ -35,6 +36,9 @@ export class Tape {
   find(t) { let a = 0, b = this.count - 1; while (b - a > 1) { const m = (a + b) >> 1; this.time(m) <= t ? a = m : b = m } const t0 = this.time(a), t1 = this.time(b); return [a, t1 > t0 ? clamp((t - t0) / (t1 - t0)) : 0] }
   /** speed, PWM and so on at a time */
   num(t, k) { const [j, f] = this.find(t), [a, i] = this.row(j), [b, l] = this.row(Math.min(j + 1, this.count - 1)); return lerp(a[i + k], b[l + k], f) }
+  /** where the body and the wheel lie now, and back to it after looking at the fall */
+  keep(doll) { this.now = [...doll.b, doll.wheel].map(o => [o.p.clone(), o.q.clone(), o.v.clone(), o.w.clone()]) }
+  give(doll) { if (this.now) [...doll.b, doll.wheel].forEach((o, i) => { const [p, q, v, w] = this.now[i]; o.p.copy(p); o.q.copy(q); o.v.copy(v); o.w.copy(w) }); this.now = null }
   /** puts the ragdoll back to where everything was at that time */
   show(t, doll) {
     const [j, f] = this.find(t), [a, i] = this.row(j), [b, l] = this.row(Math.min(j + 1, this.count - 1)), set = (o, k, off) => { qa.fromArray(a, i + k + 3); qb.fromArray(b, l + k + 3); o.q.copy(qa).slerp(qb, f); va.copy(off).applyQuaternion(o.q); o.p.set(lerp(a[i + k], b[l + k], f), lerp(a[i + k + 1], b[l + k + 1], f), lerp(a[i + k + 2], b[l + k + 2], f)).sub(va); o.v.set(0, 0, 0); o.w.set(0, 0, 0) }
@@ -46,20 +50,11 @@ const va0 = new THREE.Vector3()
 // ------------------------------------------------------------------ what the card shows
 const INK = { teal: '#26c6da', orange: '#ffa726', red: '#ef5350', soft: '#ffe082', dim: '#aeb8cf', tile: '#ffffff0d', body: '#56617a' }
 const heat = v => v > 5 ? INK.red : v > 3.2 ? INK.orange : INK.soft
-/** [name, x, y] in a picture 120 wide and 214 high, seen from behind, so right is right */
-const SPOT = { head: ['Helmet', 60, 17], chest: ['Chest', 60, 58], pelvis: ['Hip', 60, 98], uarmR: ['Right shoulder', 86, 54], farmR: ['Right forearm', 97, 94], uarmL: ['Left shoulder', 34, 54], farmL: ['Left forearm', 23, 94], thighR: ['Right thigh', 72, 128], thighL: ['Left thigh', 48, 128], shinR: ['Right knee', 75, 160], shinL: ['Left knee', 45, 160], footR: ['Right foot', 77, 202], footL: ['Left foot', 43, 202] }
-let shape; const man = () => shape ||= ['M60 2c11 0 17 8 16 18-1 9-7 15-16 15S45 29 44 20C43 10 49 2 60 2Z', 'M44 40q16-6 32 0 13 3 16 14l13 45q1 7-5 8-5 0-7-6L82 66l-2 42H40l-2-42-11 35q-2 6-7 6-6-1-5-8l13-45q3-11 16-14Z', 'M40 110h39l5 86q3 10-2 13H69l-7-73h-4l-7 73H38q-5-3-2-13Z'].map(d => new Path2D(d))
+const SPOT = { head: 'Helmet', chest: 'Chest', pelvis: 'Hip', uarmR: 'Right shoulder', farmR: 'Right forearm', uarmL: 'Left shoulder', farmL: 'Left forearm', thighR: 'Right thigh', thighL: 'Left thigh', shinR: 'Right knee', shinL: 'Left knee', footR: 'Right foot', footL: 'Left foot' }
 const say = (g, t, x, y, size, color, a = 'left', w = 500) => { g.font = `${w} ${size}px Roboto, sans-serif`; g.textAlign = a; g.textBaseline = 'middle'; g.fillStyle = color; g.fillText(t, x, y) }
 const tile = (g, x, y, w, h) => { g.fillStyle = INK.tile; g.beginPath(); g.roundRect(x, y, w, h, 12); g.fill() }
 /** the hardest hit of every part up to a time */
 const worst = (tape, t) => { const o = {}; for (const h of tape.hits) if (SPOT[h.part] && h.t <= t && !(o[h.part]?.v >= h.v)) o[h.part] = h; return o }
-/** the body with its marks. t: the time, so a fresh one is larger for a moment */
-export function drawBody(g, x, y, h, tape, t) {
-  const k = h / 214; g.save(); g.translate(x, y); g.scale(k, k); g.fillStyle = INK.body; for (const p of man()) g.fill(p)
-  for (const q of Object.values(worst(tape, t))) { const [, a, b] = SPOT[q.part], new9 = Math.max(0, 1 - (t - q.t) / .35), r = 5 + Math.min(13, q.v * 1.3); g.fillStyle = heat(q.v); g.globalAlpha = .28 + .2 * new9; g.beginPath(); g.arc(a, b, r * (1.7 + new9 * 1.2), 0, 7); g.fill(); g.globalAlpha = 1; g.beginPath(); g.arc(a, b, r, 0, 7); g.fill() } g.restore()
-}
-/** the part that was hit last, for the picture during the fall */
-export const fresh = (tape, t) => { let b = null; for (const h of tape.hits) if (SPOT[h.part] && t - h.t < .5 && h.v > 1.8 && (!b || h.v > b.v)) b = h; return b && [SPOT[b.part][0], b.v] }
 
 /** the line of time: speed and PWM, the hits, and where you are. Returned: x of a time, for the finger */
 function strip(g, x0, y0, w, h, tape, t, thin, grip) {
@@ -71,6 +66,8 @@ function strip(g, x0, y0, w, h, tape, t, thin, grip) {
 }
 /** how fast the body goes, m/s: in the fall from where it was */
 const speedOf = (tape, j) => { const l = Math.min(j + 2, tape.count - 1), k = Math.max(tape.n, j - 2); if (l <= k) return 0; const [a, i] = tape.row(k), [b, q] = tape.row(l), dt = b[q] - a[i]; return dt > 0 ? Math.hypot(b[q + 1] - a[i + 1], b[q + 2] - a[i + 2], b[q + 3] - a[i + 3]) / dt : 0 }
+/** for the glow on the rider himself while you look back: call(part, side, how strong) */
+export const marks = (tape, t, call) => { for (const q of Object.values(worst(tape, t))) if (q.v > 1.2) call(q.part, q.n, clamp(q.v / 8.5) * (.55 + .8 * Math.exp((q.t - t) / .4))) }
 const at = (tape, t) => t > 0 ? speedOf(tape, tape.find(t)[0]) : tape.num(t, V)
 /** the road from above, your line coloured by how much of the grip it asked for */
 function drawLine(g, x0, y0, w, h, tape, t) {
@@ -90,8 +87,8 @@ export function drawCard(g, w, h, tab, tape, t, u) {
   g.clearRect(0, 0, w, h); const kmh = v => Math.round(u.show(v)), when = Math.abs(t) < .05 ? 'the fall begins' : Math.abs(t).toFixed(1) + (t < 0 ? ' s before' : ' s after')
   if (tab === 0) { strip(g, 0, 0, w, h, tape, t); say(g, kmh(at(tape, t)) + ' ' + u.units, 12, 14, 13, INK.teal, 'left', 700); if (t < .02) say(g, 'PWM ' + Math.round(clamp(tape.num(t, LOAD)) * 100) + '%', 92, 14, 13, INK.orange, 'left', 700); say(g, when, w - 12, 14, 12, INK.dim, 'right'); return }
   const S = 38, H = h - S - 8; strip(g, 0, h - S, w, S, tape, t, true, tab === 2)
-  if (tab === 1) { drawBody(g, 26, 2, H - 4, tape, t); const l = Object.values(worst(tape, t)).filter(q => q.v > 1.2).sort((a, b) => b.v - a.v).slice(0, 5), x = 26 + H * 120 / 214 + 28
-    if (!l.length) { say(g, t < 0 ? 'Still in one piece' : 'Nothing yet', x, H / 2 - 9, 15, '#fff'); say(g, when, x, H / 2 + 12, 13, INK.dim) } l.forEach((q, i) => { const y = 13 + i * Math.min(26, (H - 14) / 5); say(g, SPOT[q.part][0], x, y, 14, '#e6e9f2', 'left', 400); say(g, kmh(q.v) + ' ' + u.units, w - 10, y, 14, heat(q.v), 'right', 700) }); return }
+  if (tab === 1) { const all = worst(tape, t), l = Object.values(all).filter(q => q.v > 1.2).sort((a, b) => b.v - a.v), hb = H - 2, wb = hb * 640 / 460, x = wb + 4; drawBody(g, -6, 0, hb, l.map(q => ({ ...q, age: t - q.t })))
+    if (!l.length) { say(g, t < 0 ? 'Still in' : 'Nothing', x, H / 2 - 10, 14, '#fff'); say(g, t < 0 ? 'one piece' : 'yet', x, H / 2 + 9, 14, '#fff') } l.slice(0, Math.floor(H / 38)).forEach((q, i) => { const y = 12 + i * 38; say(g, SPOT[q.part], x, y, 13, '#c4cbdc', 'left', 400); say(g, kmh(q.v) + ' ' + u.units, x, y + 17, 15, heat(q.v), 'left', 700) }); return }
   drawLine(g, 0, 0, w, H - 26, tape, t); const y = H - 10, use = t > 0 ? 0 : tape.num(t, GRIP), have = tape.num(Math.min(t, 0), HOLD) || 1
   if (t > .02) { const a = tape.row(tape.n), b = tape.row(tape.find(t)[0]); say(g, 'Slid ' + (u.units === 'mph' ? Math.round(Math.hypot(b[0][b[1] + 1] - a[0][a[1] + 1], b[0][b[1] + 3] - a[0][a[1] + 3]) * 3.281) + ' ft' : Math.hypot(b[0][b[1] + 1] - a[0][a[1] + 1], b[0][b[1] + 3] - a[0][a[1] + 3]).toFixed(0) + ' m'), 2, y, 13, '#fff', 'left', 700) } else { say(g, `Asks ${(use * have).toFixed(2)} g`, 2, y, 13, use > .97 ? INK.red : use > .72 ? INK.orange : '#66bb6a', 'left', 700); say(g, `${GROUND[u.surf] || 'Ground'} holds ${have.toFixed(2)} g`, 92, y, 13, INK.dim) }
   const lean = Math.abs(tape.num(Math.min(t, 0), ROLL)); say(g, u.safe && u.safe < tape.num(-.1, V) ? `Bend holds ${kmh(u.safe)} ${u.units}` : `Lean ${Math.round(lean * 57.3)}° of ${Math.round(u.limit * 57.3)}°`, w - 2, y, 13, u.safe && u.safe < tape.num(-.1, V) ? INK.orange : lean > u.limit * .95 ? INK.red : INK.dim, 'right', 700)

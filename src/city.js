@@ -63,7 +63,7 @@ export function makeCity(o) {
   const strips = (w, z, a, b) => join(Array.from({ length: b - a }, (_, j) => { const i = a + j; const g = plane(4.5, .56, -w / 2 + 2.5 + i * 5, 3.42, z), U = g.attributes.uv; for (let k = 0; k < U.count; k++) U.setY(k, i * 5 + .02 + U.getY(k) * .96); return g }))
 
   // no name twice in one street: every house takes the row of names that is furthest from the same names on other houses, and from the same rooms
-  const KINDS = [9, 1, 15, 8, 6, 5, 2, 14, 3, 4, 14, 6, 6, 10, 1, 11, 4, 11, 11, 10, 12, 12, 13, 13, 3, 15, 15, 12, 6, 4, 15, 1], told = [], named = (P, shops, food) => P.map(p => { let best = 0, least = 1e9; const near = told.filter(t => Math.hypot(t.x - p.x, t.z - p.z) < 210)
+  const KINDS = [9, 1, 15, 8, 6, 5, 2, 14, 3, 4, 14, 6, 6, 10, 1, 11, 4, 11, 11, 10, 12, 12, 13, 13, 3, 15, 15, 12, 6, 4, 15, 1], told = [], named = (P, shops, food) => P.map(p => { let best = 0, least = 1e9; const near = told.filter(t => Math.hypot(t.x - p.x, t.z - p.z) < 460)
     for (let c = 0; c < 128; c++) { let bad = 0; const mine = []; for (let i = food; i < shops; i++) mine.push((i * 5 * ((c >> 5) * 2 + 1) + c % 32) % 32); const rooms = mine.map(n => KINDS[n]); bad += (rooms.length - new Set(rooms).size) * .03; for (const t of near) { const d = Math.hypot(t.x - p.x, t.z - p.z) + 12; for (const n of mine) { if (t.mine.includes(n)) bad += 3 / d; if (d < 75 && t.rooms.includes(KINDS[n])) bad += .16 / d } } if (bad < least) { least = bad; best = c; p.mine = mine; p.rooms = rooms } }
     told.push({ x: p.x, z: p.z, mine: p.mine, rooms: p.rooms }); return { ...p, y: Math.floor(p.y * 10) / 10 + (best + .5) / 1280 } })
 

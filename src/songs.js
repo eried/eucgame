@@ -15,6 +15,9 @@ export const SONGS = [
   { id: 'homelights', name: 'Home Lights', by: 'Siste Strøm', c: ['#ffb866', '#3a1c3c'] },
   { id: 'kalinka', name: 'Kalinka (1910)', by: 'Albert Janpolski', c: ['#d83a3a', '#40101a'] },
   { id: 'michele', name: 'Tarantella di San Michele', by: 'Orchestra Cantodinizio', c: ['#4fae6a', '#a02a20'] },
+  { id: 'williamtell', name: 'William Tell, the gallop', by: 'United States Marine Band', c: ['#e8b23a', '#7a1f2a'] },
+  { id: 'mountainking', name: 'Hall of the Mountain King', by: 'Grieg, Musopen Symphony', c: ['#7fb7d8', '#16283c'] },
+  { id: 'tarantella', name: 'Tarantella', by: 'United States Air Force Band', c: ['#f0c04a', '#2a5a8a'] },
   { id: 'funiculi', name: 'Funiculì, funiculà (1906)', by: 'Francesco Daddi', c: ['#ff8a3a', '#3a2a5a'] }
 ].filter(s => THERE[s.id]).map(s => ({ ...s, len: THERE[s.id] }))
 

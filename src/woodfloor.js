@@ -14,7 +14,7 @@ function tubes(lines, sides) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); return g
 }
 /** a trunk that fell years ago, 6 m along x */
-const log = seed => { const r = rng(seed), pts = Array.from({ length: 11 }, (_, i) => { const k = i * .6; return [-3 + k, .07 + Math.sin(k * 1.3 + seed) * .05 + r() * .02, Math.sin(k * 1.1 + seed) * .26 + r() * .06, .175 - k * .019 + r() * .035] }), l = [[pts, 9]]
+const log = seed => { const r = rng(seed), pts = Array.from({ length: 11 }, (_, i) => { const k = i * .6; return [-3 + k, .07 + r() * .012, Math.sin(k * .5 + seed) * .07 + r() * .015, .185 - k * .019 + r() * .012] /* a trunk is stiff: only a slight bow */ }), l = [[pts, 9]]
   for (let i = 0; i < 8; i++) { const k = .8 + r() * 8.6, p = pts[Math.floor(k)], a = r() * 3.6 - .25, L = .12 + r() * r() * .9; l.push([[[p[0], p[1], p[2], .022], [p[0] + .1 * L, p[1] + Math.sin(a) * L * .6 + .06, p[2] + Math.cos(a) * L * .6, .014], [p[0] + .3 * L, Math.max(.01, p[1] + Math.sin(a) * L), p[2] + Math.cos(a) * L, .005]], 3]) } return tubes(l) }
 /** a stump with its roots */
 const stump = seed => { const r = rng(seed), l = [[[[0, -.25, 0, .30], [0, .02, 0, .27], [0, .14, 0, .205], [.01, .30 + r() * .12, 0, .185]], 11]]; for (let i = 0; i < 6; i++) { const a = i * 1.05 + r() * .5, L = .42 + r() * .35, c = Math.cos(a), s = Math.sin(a); l.push([[[c * .13, .06, s * .13, .085], [c * L * .55, -.03, s * L * .55, .058], [c * L * .95, -.16, s * L * .95, .03]], 5]) } return tubes(l) }

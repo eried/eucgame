@@ -101,8 +101,8 @@ export function makeSun(scene, { near = 2048, far = 8192 } = {}, noise = null) {
   // just as big as the track needs, with 60 m of land on both sides: past its edge everything would count as lit
   if (!TOWN) { const f = {}, v = new THREE.Vector3(); for (let s = 0; s < R.N; s += 4) { R.frame(s, f); for (const l of [-60, 0, 60]) { v.set(f.x - f.tz * l, 0, f.z + f.tx * l); v.y = R.height(v.x, v.z); const a = v.dot(right), b = v.dot(up); reach[0] = Math.min(reach[0], a); reach[1] = Math.max(reach[1], a); reach[2] = Math.min(reach[2], b); reach[3] = Math.max(reach[3], b + 14) } } mid.addScaledVector(right, (reach[0] + reach[1]) / 2).addScaledVector(up, (reach[2] + reach[3]) / 2) }
   const nw = Math.round(near * .46) * 4, nh = Math.round(near * .1325) * 4, texel = 54 / near, HW = nw * texel / 2, HH = nh * texel / 2, N = mk(nw, nh, HW, HH, 1, 136), F = TOWN ? mk(far, fine ? far / 4 : far / 2, 210, 150, 1, 1300) : mk(far, fine ? far / 4 : far / 2, (reach[1] - reach[0]) / 2 + 4, (reach[3] - reach[2]) / 2 + 4, 1, 2600)
-  N.shadow.bias = -.00021; N.shadow.camera.layers.set(NEAR); N.shadow.normalBias = .02; N.shadow.radius = 1.6
-  F.shadow.bias = fine ? -.000154 : -.00021; F.shadow.normalBias = fine ? .10 : .12; F.shadow.radius = fine ? 1.4 : 1.2
+  N.shadow.bias = -.00021; N.shadow.camera.layers.set(NEAR); N.shadow.normalBias = .03; N.shadow.radius = 1.6
+  F.shadow.bias = fine ? -.000154 : -.00021; F.shadow.normalBias = fine ? .14 : .15; F.shadow.radius = fine ? 1.4 : 1.2
   F.shadow.camera.layers.set(STATIC); F.shadow.autoUpdate = false; F.shadow.needsUpdate = true
   if (TOWN) F.shadow.normalBias = .16
   F.position.copy(mid).addScaledVector(SUN, TOWN ? 650 : 1300); F.target.position.copy(mid); F.target.updateMatrixWorld(); F.updateMatrixWorld()
