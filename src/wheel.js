@@ -46,6 +46,14 @@ function tyre({ radius: R, width: W, knobby }, { rim: kr, hub: kh, spokes = 0, m
   const o = k.build('tire'); if (haze) o.add(haze); return o
 }
 
+/** What throws the shadow of a part: one rough shape in place of up to nine fine ones. Corners closer than 2 cm become one, finer than the shadow map can show. skip: groups that move by themselves */
+const plainly = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide })
+export function outline(group, layer, skip = []) {
+  group.updateWorldMatrix(true, true); const back = group.matrixWorld.clone().invert(), M = new THREE.Matrix4(), v = new THREE.Vector3(), P = [], I = [], ids = new Map(), seen = new Set(), C = .02
+  const walk = o => { if (skip.includes(o)) return; if (o.isMesh && o.castShadow) { o.castShadow = false; M.multiplyMatrices(back, o.matrixWorld); const g = o.geometry, p = g.attributes.position, n = g.index ? g.index.count : p.count, at = i => { v.fromBufferAttribute(p, g.index ? g.index.getX(i) : i).applyMatrix4(M); const k = Math.round(v.x / C) + ',' + Math.round(v.y / C) + ',' + Math.round(v.z / C); let q = ids.get(k); if (q === undefined) { ids.set(k, q = ids.size); P.push(v.x, v.y, v.z) } return q }
+      for (let i = 0; i < n; i += 3) { const a = at(i), b = at(i + 1), c = at(i + 2); if (a === b || b === c || a === c) continue; const k = [a, b, c].sort((x, y) => x - y).join(); if (!seen.has(k)) { seen.add(k); I.push(a, b, c) } } } for (const c of o.children) walk(c) }
+  walk(group); if (!I.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); const m = new THREE.Mesh(g, plainly); m.name = 'outline'; m.castShadow = true; m.layers.set(layer); group.add(m)
+}
 export function makeWheel(id, sp) {
   const root = new THREE.Group(), r = sp.tire.radius, fast = uniform(0), turned = uniform(0), dusty = uniform(.15), body = new THREE.Group(); let tire, glow = { value: 0 }, shocks = [], links = [], feet = []; root.name = id; root.userData.dusty = dusty
   if (sp.model) {
@@ -61,7 +69,7 @@ export function makeWheel(id, sp) {
   tire.position.y = r; root.add(tire, body)
   let spin = 0; const sag = sp.model ? 0 : sp.sag
   return {
-    id, root, tire, body, spec: sp,
+    id, root, tire, body, spec: sp, /** the shadow of the whole wheel in four plain shapes */ plain(layer) { const own = feet.map(f => f.hinge); for (const h of own) outline(h, layer); outline(body, layer, own); for (const c of [...root.children]) if (c !== body) outline(c, layer) },
     /** the pedals, right and left: 0 down, 1 folded up against the body */
     fold(a, b) { feet.forEach((f, i) => { f.hinge.rotation.z = f.s * f.most * (i ? b : a) }) },
     /** squash: suspension travel in metres from where it rests with a rider, + = compressed */

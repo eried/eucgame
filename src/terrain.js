@@ -8,6 +8,7 @@ import { BENDS } from './roadside.js'
 import { nearest, lampLight } from './lamps.js'
 import { onSquare } from './oldtown.js'
 import { LandMaterial } from './leaf.js'
+import { pack } from './pieces.js'
 import { paintAt, paintSheet, COLS, ROWS, WIDE, LONG } from './racepaint.js'
 
 /** what stands on the ground right now: p = x, z, sin and cos of its heading; b = half width, half length, height, how dark the ground under it gets */
@@ -120,22 +121,42 @@ export const groundLook = (T, w, N) => {
 }
 
 /** the shape of the land in tiles, finer near the road. It needs nothing that is loaded, so it can be worked out while the pictures come down */
-let made = null; const SEG = 48
+let made = null
+/** how far a coarser triangle may lie off the fine ones, at four distances: metres up or down, lean of the ground, metres of shoulder distance, forest */
+const EVEN = [[.06, .05, .5, .08], [.22, .11, 1.2, .15], [.60, .20, 2.5, .25], [1.6, .35, 5, .4]]
+/** Triangles for a square of n x n cells: large ones where the ground is even, small ones where it is not, none under the road and its verge. No cracks inside: a big one takes up every corner of its smaller neighbours.
+ *  Four versions one behind the other, for near and far: from[k] is where version k begins. */
+function weave(n, H, N, D, W, hid, ring) {
+  const M = n + 1, TOP = 16, at = (i, j) => j * M + i, sizes = [2, 4, 8, 16], E = {}
+  for (const s of sizes) { const q = n / s, h = s / 2, e = E[s] = new Float32Array(q * q * 4), low = E[h]
+    for (let b = 0; b < q; b++) for (let a = 0; a < q; a++) { const o = (b * q + a) * 4, A = b * s * M + a * s, B = A + s, C = A + s * M, F = C + s, m = A + h * M + h; let y = 0, l = 0, d = 0, w = 0
+      for (let k = 0; k < 5; k++) { const v = k === 0 ? m : k === 1 ? A + h : k === 2 ? C + h : k === 3 ? A + h * M : B + h * M, p = k === 2 ? C : k === 4 ? B : A, r = k === 1 ? B : k === 3 ? C : F      /* the middle of a side or of the square, and the two corners it lies between */
+        y = Math.max(y, Math.abs(H[v] - (H[p] + H[r]) / 2)); l = Math.max(l, Math.abs(N[v * 3] - (N[p * 3] + N[r * 3]) / 2), Math.abs(N[v * 3 + 2] - (N[p * 3 + 2] + N[r * 3 + 2]) / 2)); d = Math.max(d, Math.abs(D[v] - (D[p] + D[r]) / 2)); w = Math.max(w, Math.abs(W[v] - (W[p] + W[r]) / 2)) }
+      let y1 = 0, l1 = 0, d1 = 0, w1 = 0; if (low) for (let k = 0; k < 4; k++) { const u = ((b * 2 + (k >> 1)) * q * 2 + a * 2 + (k & 1)) * 4; y1 = Math.max(y1, low[u]); l1 = Math.max(l1, low[u + 1]); d1 = Math.max(d1, low[u + 2]); w1 = Math.max(w1, low[u + 3]) }
+      e[o] = Math.max(y, y1) + .4 * Math.min(y, y1); e[o + 1] = Math.max(l, l1) + .3 * Math.min(l, l1); e[o + 2] = Math.max(d, d1); e[o + 3] = Math.max(w, w1) } }
+  const gone = {}; for (const s of [1, ...sizes]) { const q = n / s, g = gone[s] = new Uint8Array(q * q), l = gone[s / 2]; for (let b = 0; b < q; b++) for (let a = 0; a < q; a++) g[b * q + a] = s === 1 ? hid[at(a, b)] & hid[at(a + 1, b)] & hid[at(a, b + 1)] & hid[at(a + 1, b + 1)] : l[b * 2 * q * 2 + a * 2] & l[b * 2 * q * 2 + a * 2 + 1] & l[(b * 2 + 1) * q * 2 + a * 2] & l[(b * 2 + 1) * q * 2 + a * 2 + 1] }
+  const V = M * M, skirt = new Map(ring.map((v, k) => [v, V + k])), idx = [], from = []
+  for (const tol of EVEN) { from.push(idx.length); const leaves = [], used = new Uint8Array(V)
+    const go = (i, j, s) => { const o = j / s * (n / s) + i / s; if (gone[s][o]) return; if (s === 1 || tol.every((t, k) => E[s][o * 4 + k] <= t)) { leaves.push([i, j, s]); used[at(i, j)] = used[at(i + s, j)] = used[at(i, j + s)] = used[at(i + s, j + s)] = 1; return } const h = s / 2; go(i, j, h); go(i + h, j, h); go(i, j + h, h); go(i + h, j + h, h) }
+    for (let j = 0; j < n; j += TOP) for (let i = 0; i < n; i += TOP) go(i, j, TOP)
+    for (const [i, j, s] of leaves) { if (s === 1 && i && j && i + 1 < n && j + 1 < n) { const a = at(i, j), b = a + 1, c = a + M, d = c + 1; (i + j) & 1 ? idx.push(a, c, b, b, c, d) : idx.push(a, c, d, a, d, b); continue } const p = []; for (let k = 0; k < s; k++) p.push(at(i, j + k)); for (let k = 0; k < s; k++) p.push(at(i + k, j + s)); for (let k = 0; k < s; k++) p.push(at(i + s, j + s - k)); for (let k = 0; k < s; k++) p.push(at(i + s - k, j))
+      const r = p.filter(v => used[v]), a = at(i, j), b = a + s, c = a + s * M, d = c + s
+      if (r.length === 4) s === 1 && (i + j) & 1 ? idx.push(a, c, b, b, c, d) : idx.push(a, c, d, a, d, b); else { const m = at(i + s / 2, j + s / 2); r.forEach((v, k) => idx.push(m, v, r[(k + 1) % r.length])) }
+      if (!i || !j || i + s === n || j + s === n) r.forEach((v, k) => { const w = r[(k + 1) % r.length], vi = v % M, wi = w % M, vj = (v - vi) / M, wj = (w - wi) / M; if (vi === wi && (vi === 0 || vi === n) || vj === wj && (vj === 0 || vj === n)) { const x = skirt.get(v), y = skirt.get(w); idx.push(w, v, y, v, x, y) } }) } }
+  from.push(idx.length); return { idx: V + ring.length > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), from }
+}
 export function landShape() {
   if (made) return made
-  const idx = []
-  for (let j = 0; j < SEG; j++) for (let i = 0; i < SEG; i++) { const a = j * (SEG + 1) + i, b = a + 1, c = a + SEG + 1, d = c + 1; (i + j) & 1 ? idx.push(a, c, b, b, c, d) : idx.push(a, c, d, a, d, b) }
-  const ring = []; for (let i = 0; i <= SEG; i++) ring.push(i); for (let j = 1; j <= SEG; j++) ring.push(j * (SEG + 1) + SEG); for (let i = SEG - 1; i >= 0; i--) ring.push(SEG * (SEG + 1) + i); for (let j = SEG - 1; j > 0; j--) ring.push(j * (SEG + 1))
-  const V = (SEG + 1) ** 2; ring.forEach((a, k) => { const b = ring[(k + 1) % ring.length], c = V + k, d = V + (k + 1) % ring.length; idx.push(a, b, c, b, d, c) })
+  const rings = {}, ringOf = n => rings[n] ||= (() => { const ring = []; for (let i = 0; i <= n; i++) ring.push(i); for (let j = 1; j <= n; j++) ring.push(j * (n + 1) + n); for (let i = n - 1; i >= 0; i--) ring.push(n * (n + 1) + i); for (let j = n - 1; j > 0; j--) ring.push(j * (n + 1)); return ring })()
 
-  const tiles = [], tile = (x0, z0, size) => {
-    const st = size / SEG, M = SEG + 3, H = new Float32Array(M * M), H0 = new Float32Array(M * M), D = new Float32Array(M * M)
+  const tiles = [], tile = (x0, z0, size, SEG) => {
+    const st = size / SEG, ring = ringOf(SEG), V = (SEG + 1) ** 2, hid = new Uint8Array(V), dd = new Float32Array(V), ww = new Float32Array(V), hh = new Float32Array(V), M = SEG + 3, H = new Float32Array(M * M), H0 = new Float32Array(M * M), D = new Float32Array(M * M)
     const mid = R.project(x0 + size / 2, z0 + size / 2), close = Math.abs(mid.lat) < size * .71 + 130
     for (let j = 0; j < M; j++) { let hint; for (let i = 0; i < M; i++) {
       const x = x0 + (i - 1) * st, z = z0 + (j - 1) * st, k = j * M + i
       if (close) {
         const p = R.project(x, z, hint !== undefined && st < 5 ? hint : undefined); hint = Math.abs(p.lat) < 12 ? p.s : undefined      /* further out the next leg of a hairpin may be the nearer one */
-        const e = Math.abs(p.lat) - p.f.half - R.SHOULDER; D[k] = e + 6 * p.f.path
+        const e = Math.abs(p.lat) - p.f.half - R.SHOULDER; D[k] = e + 6 * p.f.path; if (e < 11 && i > 0 && j > 0 && i < M - 1 && j < M - 1) hid[(j - 1) * (SEG + 1) + i - 1] = 1
         H0[k] = R.height(x, z, p); H[k] = H0[k] - (e < -.2 ? .35 : CITY && onSquare(x, z, 1.5) ? .6 : .02); if (e < 8.4 && st < 5) { for (const [u, w] of [[st, 0], [-st, 0], [0, st], [0, -st], [st, st], [-st, st], [st, -st], [-st, -st]]) H[k] = Math.min(H[k], R.height(x + u, z + w)); H[k] -= .35 } else if (e < 13.6 && st < 5) H[k] -= .3 * Math.min(1, (13.6 - e) / 3)      // the verge below lies on top of it here: no corner of a triangle may look out of a foot of a slope
       } else { D[k] = 999; H[k] = H0[k] = R.land(x, z) }
     } }
@@ -144,17 +165,17 @@ export function landShape() {
       const v = j * (SEG + 1) + i, k = (j + 1) * M + i + 1, x = x0 + i * st, z = z0 + j * st
       P[v * 3] = x; P[v * 3 + 1] = H[k]; P[v * 3 + 2] = z
       const nx = H0[k - 1] - H0[k + 1], nz = H0[k - M] - H0[k + M], l = Math.hypot(nx, 2 * st, nz); N[v * 3] = nx / l; N[v * 3 + 1] = 2 * st / l; N[v * 3 + 2] = nz / l
-      Wt[v * 2] = D[k]; Wt[v * 2 + 1] = R.forest(x, z)
+      Wt[v * 2] = D[k]; Wt[v * 2 + 1] = R.forest(x, z); hh[v] = H[k]; dd[v] = Math.min(D[k], 14); ww[v] = Wt[v * 2 + 1]
     }
-    ring.forEach((a, k) => { const v = V + k; for (let c = 0; c < 3; c++) { P[v * 3 + c] = P[a * 3 + c]; N[v * 3 + c] = N[a * 3 + c] } P[v * 3 + 1] -= size * .035; Wt[v * 2] = Wt[a * 2]; Wt[v * 2 + 1] = Wt[a * 2 + 1] })
-    tiles.push({ x0, z0, size, P, N, Wt })
+    ring.forEach((a, k) => { const v = V + k; for (let c = 0; c < 3; c++) { P[v * 3 + c] = P[a * 3 + c]; N[v * 3 + c] = N[a * 3 + c] } P[v * 3 + 1] -= 1 + st * 1.2; Wt[v * 2] = Wt[a * 2]; Wt[v * 2 + 1] = Wt[a * 2 + 1] })
+    tiles.push({ x0, z0, size, n: SEG, P, N, Wt, ...weave(SEG, hh, N, dd, ww, hid, ring) })
   }
   const split = (x, z, size) => {
     const d = Math.abs(R.project(x + size / 2, z + size / 2).lat)
-    if (size > 100 && d < size * .71 + (size > 200 ? 60 : 25)) { const h = size / 2; for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) split(x + i * h, z + j * h, h) } else tile(x, z, size)
+    if (size > 200 && d < size * .71 + 60) { const h = size / 2; for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) split(x + i * h, z + j * h, h) } else tile(x, z, size, size === 200 && d < 167 ? 96 : 48)
   }
   for (let i = -3; i < 3; i++) for (let j = -3; j < 3; j++) split(i * 400, j * 400, 400)
-  return made = { idx, tiles }
+  return made = { tiles }
 }
 
 /** metres beside the road at which the verge has a row of corners */
@@ -165,46 +186,46 @@ export function makeLand(scene, T) {
   m.colorNode = g.col; m.normalNode = toView(g.n); m.roughnessNode = g.rough || float(.96); m.sward = WINTER ? g.sward.mul(.3) : g.sward; m.aoNode = under(false).x
   m.envMapIntensity = 1; if (R.PLACE.snow) m.outputNode = vec4(output.rgb.mul(lampLight()), output.a)
 
-  const group = new THREE.Group(); group.name = 'land'; const { idx, tiles } = landShape(), index = new THREE.Uint16BufferAttribute(idx, 1)
-  for (const { P, N, Wt } of tiles) {
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3)); geo.setAttribute('w', new THREE.BufferAttribute(Wt, 2)); if (CITY) geo.setAttribute('lay', new THREE.BufferAttribute(new Float32Array(P.length / 3 * 4), 4)); if (R.PLACE.snow) geo.setAttribute('lamp', new THREE.BufferAttribute(nearest(P), 2)); geo.setIndex(index)
-    const mesh = new THREE.Mesh(geo, m); mesh.castShadow = mesh.receiveShadow = true; mesh.layers.enable(STATIC); mesh.matrixAutoUpdate = false; group.add(mesh);   }
+  const group = new THREE.Group(); group.name = 'land'; const { tiles } = landShape(), parts = []
+  for (const { P, N, Wt, idx, from, x0, z0, size } of tiles) {
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3)); geo.setAttribute('w', new THREE.BufferAttribute(Wt, 2)); if (CITY) geo.setAttribute('lay', new THREE.BufferAttribute(new Float32Array(P.length / 3 * 4), 4)); if (R.PLACE.snow) geo.setAttribute('lamp', new THREE.BufferAttribute(nearest(P), 2)); parts.push({ geo, idx, from, box: [x0, z0, size] }) }
 
   // the verge: the first metres beside the shoulder, cut exactly along the road. The big tiles are too coarse for the foot of a cut, they stood up to 70 cm out of the ground
-  const E = VERGE, CW = E.length, LEN = 94, fr = {}
+  const E = VERGE, CW = E.length, LEN = 188, fr = {}
   for (const side of [1, -1]) for (let s0 = 0; s0 < R.N; s0 += LEN) {
     const rows = [], end = Math.min(s0 + LEN, R.N), S = []; for (let s = s0; s < end; s += 1.45) S.push([s, 1]); S.push([end, 0]); for (const b of MITRE) if (b.s >= s0 && b.s < end) S.push([b.s, 0], [b.s, 1]); S.sort((a, b) => a[0] - b[0] || a[1] - b[1]); const Ly = []; for (const [st, late] of S) { R.frame(st, fr); if (CITY) for (const e of E) { const l = side * (fr.half + e); Ly.push(...laid(st, fr.x - fr.tz * l, fr.z + fr.tx * l, late)) } rows.push(E.map((e, k) => { const l = side * (fr.half + e), x = fr.x - fr.tz * l, z = fr.z + fr.tx * l, p = R.project(x, z, e > 7 ? undefined : st); return [x, R.height(x, z, p) - (k === CW - 1 ? 3 : k === 0 ? .12 : 0), z, Math.abs(p.lat) - p.f.half - R.SHOULDER + 6 * p.f.path] })) }
     const P = [], N = [], W2 = [], I = []
     rows.forEach((row, j) => row.forEach((v, k) => { const a = row[Math.max(0, Math.min(CW - 3, k - 1))], b = row[Math.min(CW - 2, k + 1)], c = rows[Math.max(0, j - 1)][k], d = rows[Math.min(rows.length - 1, j + 1)][k], ax = b[0] - a[0], ay = b[1] - a[1], az = b[2] - a[2], bx = d[0] - c[0], by = d[1] - c[1], bz = d[2] - c[2]
       let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx; let l = Math.hypot(nx, ny, nz) * Math.sign(ny || 1); nx /= l; ny /= l; nz /= l; P.push(v[0], v[1], v[2])
-      if (E[k] > 9) { const t = 100 / SEG, h = (u, w) => R.height(v[0] + u, v[2] + w, R.project(v[0] + u, v[2] + w)), gx = h(-t, 0) - h(t, 0), gz = h(0, -t) - h(0, t), g = Math.hypot(gx, 2 * t, gz), f = smooth(9, 14, E[k]); nx += (gx / g - nx) * f; ny += (2 * t / g - ny) * f; nz += (gz / g - nz) * f; l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l }      /* where the verge ends it leans like the tiles below it, so no edge shows */
+      if (E[k] > 9) { const t = 100 / 48, h = (u, w) => R.height(v[0] + u, v[2] + w, R.project(v[0] + u, v[2] + w)), gx = h(-t, 0) - h(t, 0), gz = h(0, -t) - h(0, t), g = Math.hypot(gx, 2 * t, gz), f = smooth(9, 14, E[k]); nx += (gx / g - nx) * f; ny += (2 * t / g - ny) * f; nz += (gz / g - nz) * f; l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l }      /* where the verge ends it leans like the tiles below it, so no edge shows */
       N.push(nx, ny, nz); W2.push(v[3], R.forest(v[0], v[2]))
       if (j < rows.length - 1 && k < CW - 1) { const q = j * CW + k; side > 0 ? I.push(q, q + 1, q + CW, q + 1, q + CW + 1, q + CW) : I.push(q, q + CW, q + 1, q + 1, q + CW, q + CW + 1) } }))
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); geo.setAttribute('w', new THREE.Float32BufferAttribute(W2, 2)); if (CITY) geo.setAttribute('lay', new THREE.Float32BufferAttribute(Ly, 4)); if (R.PLACE.snow) geo.setAttribute('lamp', new THREE.BufferAttribute(nearest(P), 2)); geo.setIndex(I)
-    const mesh = new THREE.Mesh(geo, m); mesh.castShadow = mesh.receiveShadow = true; mesh.layers.enable(STATIC); mesh.matrixAutoUpdate = false; group.add(mesh)
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); geo.setAttribute('w', new THREE.Float32BufferAttribute(W2, 2)); if (CITY) geo.setAttribute('lay', new THREE.Float32BufferAttribute(Ly, 4)); if (R.PLACE.snow) geo.setAttribute('lamp', new THREE.BufferAttribute(nearest(P), 2)); parts.push({ geo, idx: new Uint16Array(I) })
   }
+  pack(group, m, parts, o => { o.castShadow = o.receiveShadow = true; o.layers.enable(STATIC); o.renderOrder = .5 /* after all that stands on it */ })
 
   // mountains around: polar grid, each row one step further in and out than drawn, so slopes and hollows come from the neighbours
-  const [A, B] = T.fine ? [600, 72] : [400, 56], K = A + 1, rr = j => 1150 * Math.pow(6200 / 1150, j / (B - 1)), Y = new Float32Array(A * (B + 2)), P = new Float32Array(K * B * 3), N = new Float32Array(K * B * 3), C = new Float32Array(K * B), I = []
+  const [A, B] = T.fine ? [600, 72] : [400, 56], K = A + 1, rr = j => 1150 * Math.pow(6200 / 1150, j / (B - 1)), Y = new Float32Array(A * (B + 2)), P = new Float32Array(K * B * 3), N = new Float32Array(K * B * 3), C = new Float32Array(K * B)
   for (let j = -1; j <= B; j++) for (let i = 0, r = rr(j); i < A; i++) { const a = i / A * Math.PI * 2, x = Math.sin(a) * r, z = Math.cos(a) * r; Y[(j + 1) * A + i] = R.land(x, z, r > 1300) - (Math.max(Math.abs(x), Math.abs(z)) < 1210 ? 14 : 0) }
   for (let j = 0, v = 0; j < B; j++) for (let i = 0, r = rr(j); i <= A; i++, v++) {
     const a = i / A * Math.PI * 2, sa = Math.sin(a), ca = Math.cos(a), k = (j + 1) * A + i % A, l = (j + 1) * A + (i + A - 1) % A, q = (j + 1) * A + (i + 1) % A, y = Y[k]
     const across = (Y[q] - Y[l]) / (r * 4 * Math.PI / A), out = (Y[k + A] - Y[k - A]) / (rr(j + 1) - rr(j - 1)), nx = -(across * ca + out * sa), nz = -(out * ca - across * sa), len = Math.hypot(nx, 1, nz)
     P[v * 3] = sa * r; P[v * 3 + 1] = y; P[v * 3 + 2] = ca * r; N[v * 3] = nx / len; N[v * 3 + 1] = 1 / len; N[v * 3 + 2] = nz / len; C[v] = clamp(.5 + (y - (Y[l] + Y[q] + Y[k - A] + Y[k + A]) / 4) / (r * .012))
-    if (j < B - 1 && i < A) I.push(v, v + K, v + 1, v + 1, v + K, v + K + 1)
   }
-  const far = new THREE.BufferGeometry(); far.setAttribute('position', new THREE.BufferAttribute(P, 3)); far.setAttribute('normal', new THREE.BufferAttribute(N, 3)); far.setAttribute('c', new THREE.BufferAttribute(C, 1)); far.setIndex(I)
+  const far = new THREE.BufferGeometry(); far.setAttribute('position', new THREE.BufferAttribute(P, 3)); far.setAttribute('normal', new THREE.BufferAttribute(N, 3)); far.setAttribute('c', new THREE.BufferAttribute(C, 1)); 
   const nn = normalize(varying(normalLocal)), hollow = varying(attribute('c', 'float')), crag = smoothstep(.25, .45, float(1).sub(nn.y)), bn = texture(T.noise, positionWorld.xz.mul(1 / 900)), n2 = texture(T.noise, positionWorld.xz.mul(1 / 160))
   const mf = new THREE.MeshLambertNodeMaterial()
   mf.colorNode = mix(mix(mix(vec3(.30, .23, .12), vec3(.12, .17, .06), R.PLACE.green), vec3(.10, .13, .06), smoothstep(.42, .6, bn.r.add(n2.g.sub(.5).mul(.5)).add(hollow.sub(.5).mul(-.35)))), vec3(.27, .23, .19), crag).mul(hollow.mul(.7).add(.6))
   if (R.PLACE.alps) { const y = positionWorld.y.add(n2.g.sub(.5).mul(190)).add(bn.r.sub(.5).mul(260)), n3 = texture(T.noise, positionWorld.xz.mul(1 / 61).add(positionWorld.y.mul(1 / 140))), rib = nn.y.add(hollow.sub(.5).mul(-.9)).add(n2.b.sub(.5).mul(.75)).add(n3.r.sub(.5).mul(.55)) /* bare rock where it is steep or stands out, snow in the hollows */, snow = smoothstep(560, 760, y).mul(smoothstep(.50, .66, rib)), rock = smoothstep(380, 560, y); mf.colorNode = mix(mix(mf.colorNode, vec3(.25, .245, .25).mul(hollow.mul(.7).add(.6)).mul(n2.r.mul(.5).add(.75)), rock), vec3(.86, .89, .95).mul(hollow.mul(.35).add(.75)), snow) }
   mf.emissiveNode = mf.colorNode.mul(vec3(.34, .42, .55)).mul(nn.y.mul(.5).add(.5))
-  const ringMesh = new THREE.Mesh(far, mf); ringMesh.frustumCulled = false; ringMesh.receiveShadow = false; group.add(ringMesh)
+  /* in eight pieces, so that what lies behind you costs nothing */ const SLICE = 8, w8 = A / SLICE, ring8 = []; for (let k = 0; k < SLICE; k++) { const I8 = []; for (let j = 0; j < B - 1; j++) for (let i = k * w8; i < (k + 1) * w8; i++) { const v = j * K + i; I8.push(v, v + K, v + 1, v + 1, v + K, v + K + 1) }
+    const g = new THREE.BufferGeometry(); /* only its own corners */ const mine = [...new Set(I8)], to = new Map(mine.map((v, i) => [v, i])); for (const n of ['position', 'normal', 'c']) { const a = far.attributes[n], s = a.itemSize, b = new Float32Array(mine.length * s); mine.forEach((v, i) => { for (let c = 0; c < s; c++) b[i * s + c] = a.array[v * s + c] }); g.setAttribute(n, new THREE.BufferAttribute(b, s)) } ring8.push({ geo: g, idx: Uint16Array.from(I8, v => to.get(v)) }) }
+  pack(group, mf, ring8, o => { o.receiveShadow = false; o.renderOrder = .6 })
   scene.add(group)
   const at = new Map(), q = { y: 0, e: 0, f: 0, g: 0 }; for (const t of tiles) for (let x = t.x0; x < t.x0 + t.size; x += 100) for (let z = t.z0; z < t.z0 + t.size; z += 100) at.set(Math.floor(x / 100) * 1000 + Math.floor(z / 100), t)
   /** the land's tiles as drawn at x, z (the verge, up to 15 m beside the road, lies on top of them and has the exact height): height y, metres from the shoulder's edge e, forest f, steepness g. The object is used again by the next call */
   const ground = (x, z) => { const t = at.get(Math.floor(x / 100) * 1000 + Math.floor(z / 100)); if (!t) return null
-    const st = t.size / SEG, W = SEG + 1, u = (x - t.x0) / st, v = (z - t.z0) / st, i = Math.min(SEG - 1, u | 0), j = Math.min(SEG - 1, v | 0), f = u - i, g = v - j, a = j * W + i, b = a + 1, c = a + W, d = c + 1, h = n => t.P[n * 3 + 1]
+    const SEG = t.n, st = t.size / SEG, W = SEG + 1, u = (x - t.x0) / st, v = (z - t.z0) / st, i = Math.min(SEG - 1, u | 0), j = Math.min(SEG - 1, v | 0), f = u - i, g = v - j, a = j * W + i, b = a + 1, c = a + W, d = c + 1, h = n => t.P[n * 3 + 1]
     let A, B, C, k, l; if ((i + j) & 1) { if (f + g <= 1) { A = a; B = b; C = c; k = f; l = g } else { A = d; B = c; C = b; k = 1 - f; l = 1 - g } } else if (g >= f) { A = a; B = d; C = c; k = f; l = g - f } else { A = a; B = d; C = b; k = g; l = f - g }
     const o = 1 - k - l; q.y = h(A) * o + h(B) * k + h(C) * l; q.e = t.Wt[A * 2] * o + t.Wt[B * 2] * k + t.Wt[C * 2] * l; q.f = t.Wt[A * 2 + 1] * o + t.Wt[B * 2 + 1] * k + t.Wt[C * 2 + 1] * l; q.g = Math.hypot(h(b) + h(d) - h(a) - h(c), h(c) + h(d) - h(a) - h(b)) / (2 * st); return q }
   return { group, material: m, ground }
@@ -285,7 +306,7 @@ export function makeRoad(scene, T) {
   m.roughnessNode = mix((WET ? float(.80).sub(polish.mul(smoothstep(.3, .7, n1.a).mul(.18).add(.04))).sub(n1.g.mul(.1)) : float(.90).sub(polish.mul(.035)).sub(n1.g.mul(.06))).add(n2.g.sub(.48).mul(.10)).add(n3.a.sub(.49).mul(.06)).sub(yellow.add(white).mul(.12)).add(seal.mul(.06)) /* tar smoother than the road shone like a thread of gold against the sun */.clamp(.55, .95), float(1), max(gw, sand))
   if (WET) m.roughnessNode = mix(mix(m.roughnessNode, float(.34), film.mul(.9)), float(.05), pool).mul(gw.oneMinus()).add(gw.mul(CITY ? mix(float(.58), float(.36), gr.damp) : 1))
 
-  const L = 60, count = Math.ceil(R.N / L), o = {}, group = new THREE.Group(); group.name = 'road'
+  const L = 60, count = Math.ceil(R.N / L), parts = [], o = {}, group = new THREE.Group(); group.name = 'road'
   for (let c = 0; c < count; c++) {
     const P = [], N = [], Q = [], Tn = [], K = [], Bd = [], Pd = [], Wy = [], I = [], a = c * L, b = Math.min(R.N, a + L), heap = R.SAND.some(q => q.s + q.l * 1.6 > a && q.s - q.l * 1.6 < b), cols = heap ? [...across, ...Array.from({ length: 40 }, (_, i) => -5.5 + i * .282)].sort((x, y) => x - y) : across, W = cols.length
     for (let st = a; ; st = Math.min(b, st + (heap ? .4 : 1.5))) {
@@ -300,9 +321,9 @@ export function makeRoad(scene, T) {
     }
     const rows = P.length / 3 / W
     for (let j = 0; j < rows - 1; j++) for (let k = 0; k < W - 1; k++) { const v = j * W + k; I.push(v, v + 1, v + W, v + 1, v + W + 1, v + W) }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('q', new THREE.Float32BufferAttribute(Q, 3)); g.setAttribute('t', new THREE.Float32BufferAttribute(Tn, 3)); g.setAttribute('k', new THREE.Float32BufferAttribute(K, 2)); if (RACE) g.setAttribute('b', new THREE.Float32BufferAttribute(Bd, 1)); if (TRAIL) g.setAttribute('way', new THREE.Float32BufferAttribute(Wy, 2)); if (ART) g.setAttribute('d', new THREE.Float32BufferAttribute(Pd, 3)); if (RU) g.setAttribute('lamp', new THREE.BufferAttribute(nearest(P), 2)); g.setIndex(I)
-    const mesh = new THREE.Mesh(g, m); mesh.renderOrder = -1; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; group.add(mesh)
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('q', new THREE.Float32BufferAttribute(Q, 3)); g.setAttribute('t', new THREE.Float32BufferAttribute(Tn, 3)); g.setAttribute('k', new THREE.Float32BufferAttribute(K, 2)); if (RACE) g.setAttribute('b', new THREE.Float32BufferAttribute(Bd, 1)); if (TRAIL) g.setAttribute('way', new THREE.Float32BufferAttribute(Wy, 2)); if (ART) g.setAttribute('d', new THREE.Float32BufferAttribute(Pd, 3)); if (RU) g.setAttribute('lamp', new THREE.BufferAttribute(nearest(P), 2)); parts.push({ geo: g, idx: new Uint16Array(I) })
   }
+  pack(group, m, parts, o => { o.renderOrder = -1; o.receiveShadow = true })
   scene.add(group); return group
 }
 

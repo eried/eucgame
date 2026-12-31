@@ -6,6 +6,7 @@ import { loadGround, landShape, makeLand, makeRoad, makeLake, shades } from './t
 import { makeFlora } from './flora.js'
 import { LAMPS } from './pits.js'
 import { loadSpecs, makeWheel } from './wheel.js'
+import { choose, ready as ready9 } from './pieces.js'
 import { RIVALS } from './rivals.js'
 import { tidy, onTrack, bests } from './scores.js'
 import { TRACKS } from './tracks.js'
@@ -93,7 +94,7 @@ const athomeNow = () => { const c = courier(); return !D || !c.wheel || !!S.den 
 const S = { mode: 'menu', replay: null, date: -4, career: false, job: null, wheel: Q.get('wheel') || 'v14', clock: 0, slow: 1, foeT: 0, meT: 0, msg: 0, said: '', up: false, out: 0, rise: 0, cam: { yaw: 0, d: 4, h: 1.5, fov: 60, shake: 0, roll: 0, p: V(), t: V(), hard: true }, crashes: 0, t: 0, best: 0, auto: Q.has('auto'), link: null, intro: 1, trip: [], hudT: 0, hudN: 0, histT: 0, topV: 0, bank: 0, split: [], bestSplit: [], mute: !!saved('mute'), music: saved('tune') ?? true }
 
 async function boot() {
-  await renderer.init(); { const q = renderer.backend.device?.queue, put = q?.writeTexture; if (put) q.writeTexture = function (to, d, at, size) { const from = at.offset || 0, n = at.bytesPerRow * (at.rowsPerImage || size.height) * (size.depthOrArrayLayers || 1); return put.call(this, to, from && d.buffer && from + n <= d.byteLength ? new Uint8Array(d.buffer, d.byteOffset + from, n) : d, from && d.buffer && from + n <= d.byteLength ? { offset: 0, bytesPerRow: at.bytesPerRow, rowsPerImage: at.rowsPerImage } : at, size) } }   // one tile of the town: only its own bytes, not the whole sheet (some browsers copy all they are given)
+  await renderer.init(); ready9(renderer); { const q = renderer.backend.device?.queue, put = q?.writeTexture; if (put) q.writeTexture = function (to, d, at, size) { const from = at.offset || 0, n = at.bytesPerRow * (at.rowsPerImage || size.height) * (size.depthOrArrayLayers || 1); return put.call(this, to, from && d.buffer && from + n <= d.byteLength ? new Uint8Array(d.buffer, d.byteOffset + from, n) : d, from && d.buffer && from + n <= d.byteLength ? { offset: 0, bytesPerRow: at.bytesPerRow, rowsPerImage: at.rowsPerImage } : at, size) } }   // one tile of the town: only its own bytes, not the whole sheet (some browsers copy all they are given)
   renderer.onDeviceLost = i => { if (plainer('device lost: ' + (i?.message || ''))) return; renderer.setAnimationLoop(null); sound.c?.suspend(); stopped('The graphics stopped', 'Tap to load again'); $('load').onclick = () => location.reload() }; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap
   const tl = new THREE.TextureLoader(), got = {}, lite = u => u.replace(/^assets\/(.*)\.\w+$/, 'assets/low/$1.webp'), small = u => tier !== 'low' ? u : lite(u), fetch1 = u => tries(() => tl.loadAsync(small(u))).catch(e => { if (!/\.avif$/.test(small(u))) throw e; return tl.loadAsync(lite(u)) })      // a browser that cannot read AVIF takes the pictures for phones
   // unpacked beside the page (an ImageBitmap), or the page stands still for each one when the card gets it. Upside down, because three.js cannot turn these; not for pictures that are read here
@@ -112,7 +113,7 @@ async function boot() {
   me.mesh = new RiderMesh(scene, riderMaterials(cloth, LOOKS.black)); foe.mesh = new RiderMesh(scene, riderMaterials(cloth, LOOKS[RIVAL]), HE.build); if (HE.pack) foe.mesh.bones[1].add(makePack())
   if (D) { const marks = await load('assets/marks.webp', true); marks.anisotropy = 8; bag = makeBag(COMPANY, marks); bag.visible = false; me.mesh.bones[1].add(bag); ring = new Ring(scene); if (HANDOVER) film = new Handover(scene, COMPANY, cloth, marks); home = new Home(scene, await load('assets/room.webp')) }
   if (CAREER && R.TRACK === JOBS && begun === 'career') S.wheel = courier().wheel || 'one'; wheel(S.wheel)
-  $('gio').firstElementChild.textContent = HIM.toUpperCase(); foe.w = makeWheel(HE.wheel, { ...HIS(), livery: HE.livery, paint: HE.paint }); scene.add(foe.w.root)   // Gio always rides his own P6
+  $('gio').firstElementChild.textContent = HIM.toUpperCase(); foe.w = makeWheel(HE.wheel, { ...HIS(), livery: HE.livery, paint: HE.paint }); foe.w.plain(NEAR); scene.add(foe.w.root)   // Gio always rides his own P6
   await step('Charging the phone', .52, 1.2); await Promise.all([400, 500, 700].map(w => document.fonts.load(w + ' 20px Roboto')).concat(document.fonts.load('26px Russo'))).catch(() => {})
   if (phone && saved('steer') === 'tilt') input.mode = 'tilt'
   const radio = new Player(sound); radio.ready = () => { sound.start(); if (S.mute) { S.mute = false; keep({ mute: false }) } sound.mute(false) }; radio.say = () => { if (app) app.dirty = true }
@@ -207,7 +208,7 @@ $('pgo').onclick = () => { if (input.mode === 'tilt') input.tiltOn(); ridden(); 
 /** a wheel was tapped on the phone: link to it, then pull the camera back and ride. Runs inside the tap, so sound and the motion question are allowed */
 function connect(k) { if (input.mode === 'tilt') input.tiltOn(); sound.start(); voice.wake(); sound.mute(S.mute); sound.score(S.music); S.want = k; S.link = 0; keep({ wheel: k }); full() }
 /** a wheel is built the first time somebody picks it, while the phone says "Connecting" */
-const wheel = k => wheels[k] ||= (() => { const w = makeWheel(k, specs[k]); w.root.traverse(o => { if (o.isMesh && o.castShadow) o.layers.enable(NEAR) }); first(w.root); scene.add(w.root); S.fresh = 4; return w })()
+const wheel = k => wheels[k] ||= (() => { const w = makeWheel(k, specs[k]); w.plain(NEAR); first(w.root); scene.add(w.root); S.fresh = 4; return w })()
 /** what moves: marked for the blur, and drawn before the road and the land it hides */
 const heldMats = new Set(), lit = new Set()      // what has a sky of its own: it must get dark by hand
 const first = (o, order = true) => { tag(o); o.traverse(m => { const a = m.material; if (order && a?.isMeshStandardNodeMaterial && !a.envMap) { a.envMap = scene.environment; lit.add(a); a.envMapRotation.copy(scene.environmentRotation) } });   // riders get a third more sky light than the land, like a film crew's reflector
@@ -740,7 +741,7 @@ function grounded(r) {
 function draw(dt) {
   if (S.bakes && (!stock || !stock.open)) { S.bakes--; sun.rebake() }
   if (R.TOWN) grounded(me.ride)
-  if (R.TOWN) daylight(dt); const r = me.ride, f = foe.ride, p = me.doll ? me.doll.b[0].p : r; const A = me.doll ? 10 : 24; sun.follow(tmp2.set(p.x + Math.sin(r.heading) * A, p.y + (S.den ? LOFT : 0), p.z - Math.cos(r.heading) * A)); const bake = sun.F.shadow.needsUpdate; flora.cull(camera.position, bake ? 1e6 : TIER.reach, r.heading); flora.see(camera, sun, bake)   // the big shadow map is drawn once and needs every tree
+  if (R.TOWN) daylight(dt); const r = me.ride, f = foe.ride, p = me.doll ? me.doll.b[0].p : r; const A = me.doll ? 10 : 24; sun.follow(tmp2.set(p.x + Math.sin(r.heading) * A, p.y + (S.den ? LOFT : 0), p.z - Math.cos(r.heading) * A)); const bake = sun.F.shadow.needsUpdate; choose(camera, TIER.reach, bake); flora.cull(camera.position, bake ? 1e6 : TIER.reach, r.heading); flora.see(camera, sun, bake)   // the big shadow map is drawn once and needs every tree
   sky.dome.position.copy(camera.position)
   { const w = Math.tan(camera.fov * Math.PI / 360) / .7; me.mesh.level(camera.position, w); const g = foe.mesh; if (g.group.visible) { g.level(camera.position, w); const e = camera.matrixWorld.elements, on = (camera.position.x - f.x) * e[8] + (camera.position.z - f.z) * e[10] > -3; if (on !== S.rival) { S.rival = on; for (const o of [g.group, foe.w.root]) o.traverse(m => m.isMesh && m.layers[on ? 'enable' : 'disable'](0)) } } }      // no more triangles than can be seen; a rival behind the lens is only a shadow
   const vel = (q, h, r = .72) => ({ x: q.x, y: q.y, z: q.z, r, h, vx: Math.sin(q.heading) * q.v, vy: q.vy || 0, vz: -Math.cos(q.heading) * q.v }); mv.length = 0
