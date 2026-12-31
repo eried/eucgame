@@ -11,6 +11,7 @@ export { LeafMaterial }
 import { makeRoadside } from './roadside.js'
 import { makeSetting, taken, paved, AVENUE } from './setting.js'
 import { setback } from './city.js'
+import { KINDS } from './trees.js'
 
 /** sky light for leaves and grass: blue from above, warm bounce from below */
 export const hemi = n => mix(vec3(.30, .24, .16), vec3(.50, .62, .80), n.y.mul(.5).add(.5)).mul(.47)
@@ -38,7 +39,7 @@ export function herd(scene, items, parts, shade, small) {
   const n = items.length, A = new Float32Array(n * 16), M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3(), g0 = parts[0].geo; g0.computeBoundingSphere(); const cy = g0.boundingSphere.center.y, R0 = Math.max(g0.boundingSphere.radius, cy)
   items.forEach((it, i) => M.compose(v.set(it.x, it.y, it.z), q.setFromEuler(e.set(0, it.r, 0)), s.setScalar(it.s)).toArray(A, i * 16))
   const mk = (geo, mat, layer) => { const im = new THREE.InstancedMesh(geo, mat, n); im.count = 0; im.frustumCulled = im.matrixAutoUpdate = false; im.receiveShadow = !layer; im.castShadow = !!layer; im.layers.set(layer); im.userData.own = true; scene.add(im); return im }
-  const L = parts.map(p => mk(p.geo, p.mat, 0)), N = small ? shade.map(([g, m]) => mk(g, m, NEAR)) : [], B = shade.map(([g, m]) => { const im = mk(g, m, STATIC); im.instanceMatrix.array.set(A); im.count = n; return im }), at = new Int32Array(L.length)
+  const L = parts.map(p => mk(p.geo, p.mat, 0)), N = small ? shade.map(([g, m]) => mk(g, m, NEAR)) : [], B = shade.map(([near, m, g = near]) => { const im = mk(g, m, STATIC); im.instanceMatrix.array.set(A); im.count = n; return im }), at = new Int32Array(L.length)
   const copy = (im, i, k) => { const O = im.instanceMatrix.array; for (let j = 0, a = i * 16, b = k * 16; j < 16; j++) O[b + j] = A[a + j] }, sent = (im, k) => { im.count = k; im.visible = k > 0; if (k) { im.instanceMatrix.clearUpdateRanges(); im.instanceMatrix.addUpdateRange(0, k * 16); im.instanceMatrix.needsUpdate = true } }
   return { L, N, B, fill(eye, planes, box, scale, least = 0) {
     at.fill(0); let sh = 0
@@ -54,37 +55,37 @@ export function herd(scene, items, parts, shade, small) {
 
 export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 1, small = true, ground } = {}) {
   const tex = async (u, s) => { const t = await load(u, s); t.flipY = false; t.anisotropy = 4; return t }
-  const P = async (id, bark) => {
-    const [g, d, n, bd, bn] = await Promise.all([tries(() => gl.loadAsync(`assets/plants/${id}.glb`)), tex(`assets/plants/${id}_d.avif`, true), tex(`assets/plants/${id}_n.avif`), bark && tex(`assets/plants/${id}_bd.avif`, true), bark && tex(`assets/plants/${id}_bn.avif`)])
-        return { cards: mesh(g, 'cards'), trunk: mesh(g, 'trunk'), d, n, bd, bn, bark: { fir_a: [.03, .03, .30, .40, .42], fir_b: [.03, .03, .34, .38, .42], oak_a: [.05, .03, .20, .38, .34], oak_b: [.04, .03, .24, .34, .40] }[id] }
-  }
-  const [firA, firB, oakA, oakB, bushA, bushB, bushC] = await Promise.all([P('fir_a', 1), P('fir_b', 1), P('oak_a', 1), P('oak_b', 1), P('bush_a'), P('bush_b'), P('bush_c')])
+  // trees and bushes are grown here (trees.js); they share one picture of twigs and two kinds of bark
+  const pics = Promise.all([tex('assets/plants/twigs_d.avif', true), tex('assets/plants/fir_a_bd.avif', true), tex('assets/plants/fir_a_bn.avif'), tex('assets/plants/oak_a_bd.avif', true), tex('assets/plants/oak_a_bn.avif')]), shape = g => { const q = new THREE.BufferGeometry(); for (const [k, a, n] of [['position', g.P, 3], ['normal', g.N, 3], ['uv', g.U, 2], ['color', g.C, 3]]) if (a.length) q.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); q.setIndex(g.I); return q }
+  const [twigs, firD, firN, oakD, oakN] = await pics, P = k => { const near = KINDS[k](true), far = KINDS[k](false), fir = k[0] === 'f'; return { cards: shape(near.cards), trunk: shape(near.trunk), cards2: shape(far.cards), trunk2: far.trunk && shape(far.trunk), d: twigs, bd: fir ? firD : oakD, bn: fir ? firN : oakN, bark: fir ? [.03, .03, .30, .40, .42] : [.05, .03, .20, .38, .34] } }
+  const [firA, firB, oakA, oakB, bushA, bushB, bushC] = ['firA', 'firB', 'oakA', 'oakB', 'bushA', 'bushB', 'bushC'].map(P)
   const rocks = await Promise.all(['rock_a', 'rock_b', 'rock_c'].map(async id => { const [g, d, n] = await Promise.all([tries(() => gl.loadAsync(`assets/plants/${id}.glb`)), tex(`assets/plants/${id}_d.avif`, true), tex(`assets/plants/${id}_n.avif`)]); return { geo: mesh(g, 'rock'), d, n } }))
 
   const rot = q => cameraViewMatrix.transformDirection(q)
   const leafMat = (p, tint, through, sway, cut = .42, deepest = .42) => {
     // baked pictures are stored bottom-up in card space
-    const m = new LeafMaterial({ side: THREE.DoubleSide }, through), at = attribute('color', 'vec3'), t = texture(p.d, vec2(uv().x, uv().y.oneMinus())).bias(-.8)
+    const m = new LeafMaterial({ side: THREE.DoubleSide }, through), at = attribute('color', 'vec3'), t = texture(p.d, vec2(uv().x, uv().y.oneMinus())).bias(p.cards2 ? -1.2 : -.8)      // sharper than usual: the gaps between the leaves must not close further away
     const spot = referenceAttribute('instanceMatrix', 'mat4').element(3), deep = varying(at.x), rnd = varying(hash(spot.x.add(3000).mul(16).floor().add(spot.z.add(3000).mul(16).floor().mul(7919))))
     m.colorNode = vec4(t.rgb.mul(tint).mul(mix(deepest, 1.12, deep)).mul(mix(vec3(.82, .86, .8), vec3(1.2, 1.1, .92), rnd)), 1)
     m.opacityNode = saturate(t.a.sub(cut).div(max(fwidth(t.a), .06)).add(.5)).mul(smoothstep(1.6, 3.2, length(positionWorld.sub(cameraPosition)))); m.alphaTest = .02; m.alphaToCoverage = true
     m.maskShadowNode = texture(p.d, vec2(uv().x, uv().y.oneMinus())).a.greaterThan(interleavedGradientNoise(uv().mul(2048).floor()).mul(.7).add(.15))   // the shadow pass does not read opacityNode; without this every card casts a full rectangle
     const soft = normalize(varying(normalLocal)), nm = p.n && texture(p.n, vec2(uv().x, uv().y.oneMinus())).xyz.mul(2).sub(1)                 // crown direction, turned by the instance matrix
     m.normalNode = rot(nm ? normalize(mix(soft, nm, .35)) : soft)
-    m.emissiveNode = m.colorNode.rgb.mul(hemi(soft)).mul(mix(.75, 1, deep))
+    m.emissiveNode = m.colorNode.rgb.mul(hemi(soft)).mul(mix(.85, 1.15, deep))
     const w = sin(time.mul(1.7).add(positionWorld.x.mul(.21)).add(at.z.mul(6.28))).mul(sway).mul(at.y).mul(at.x.add(.2))
     m.positionNode = positionLocal.add(vec3(w, w.mul(.3), w.mul(.6)))
+    if (p.cards2) m.receivedShadowPositionNode = positionWorld.add(sunDir.mul(.7))                                          // light gets a little way into a crown
     return m
   }
   // bark: one clean piece of the scanned trunk, laid round every trunk from the sides and from above and mirrored where it ends. The scan's own places fitted the scan, not these simpler trunks
   const barkMat = (p, tint) => { const m = new THREE.MeshStandardNodeMaterial({ roughness: .95 }), n0 = varying(normalLocal), W0 = n0.abs().pow(4), W = W0.div(W0.x.add(W0.y).add(W0.z).max(1e-4)), q = positionWorld, [u0, v0, u1, v1, wide] = p.bark, at = c => { const t = abs(fract(c.div(vec2(wide * 2, wide * 2 * (v1 - v0) / (u1 - u0)))).mul(2).sub(1)); return t.mul(vec2(u1 - u0, v1 - v0)).add(vec2(u0, v0)) }, ax = at(q.zy), ay = at(q.xz), az = at(q.xy)
-    const col = texture(p.bd, ax).rgb.mul(W.x).add(texture(p.bd, ay).rgb.mul(W.y)).add(texture(p.bd, az).rgb.mul(W.z)), bx = texture(p.bn, ax).xy.mul(2).sub(1), bz = texture(p.bn, az).xy.mul(2).sub(1); m.normalNode = rot(normalize(normalize(n0).add(vec3(0, bx.y, bx.x).mul(W.x)).add(vec3(bz.x, bz.y, 0).mul(W.z)))); m.colorNode = col.mul(tint).mul(1.75); m.emissiveNode = m.colorNode.mul(hemi(normalize(varying(normalLocal)))).mul(.35); return m }
-  const kind = (p, tint, through, sway, bark, cut = .45) => [{ geo: p.cards, mat: leafMat(p, tint, through, sway, cut, p.trunk ? .66 : .8) }, ...(p.trunk ? [{ geo: p.trunk, mat: barkMat(p, bark), reach: 420 }] : [])]
-  const fir = vec3(.80, .92, .52), oak = R.WINTER ? vec3(.62, .40, .22) : vec3(1.02, .92, .44)
+    const col = texture(p.bd, ax).rgb.mul(W.x).add(texture(p.bd, ay).rgb.mul(W.y)).add(texture(p.bd, az).rgb.mul(W.z)), bx = texture(p.bn, ax).xy.mul(2).sub(1), bz = texture(p.bn, az).xy.mul(2).sub(1); m.normalNode = rot(normalize(normalize(n0).add(vec3(0, bx.y, bx.x).mul(W.x)).add(vec3(bz.x, bz.y, 0).mul(W.z)))); m.colorNode = col.mul(tint).mul(1.05); m.emissiveNode = m.colorNode.mul(hemi(normalize(varying(normalLocal)))).mul(.35); return m }
+  const kind = (p, tint, through, sway, bark, cut = .45) => { const mat = leafMat(p, tint, through, sway, cut, .58), wood = barkMat(p, bark); return [{ geo: p.cards, mat, reach: 38 }, { geo: p.trunk, mat: wood, reach: 38 }, { geo: p.cards2, mat, from: 38 }, ...(p.trunk2 ? [{ geo: p.trunk2, mat: wood, from: 38 }] : [])] }
+  const fir = vec3(1.02, 1.05, .86), oak = R.WINTER ? vec3(.62, .40, .22) : vec3(.96, 1.0, .82)
   const K = {
     firA: kind(firA, fir, vec3(.9, 1, .35), .05, vec3(.9, .78, .66), .5), firB: kind(firB, fir, vec3(.9, 1, .35), .05, vec3(.9, .78, .66), .5),
-    oakA: kind(oakA, oak, vec3(1.5, 1.35, .4), .05, vec3(.8, .72, .62), R.WINTER ? .93 : .45), oakB: kind(oakB, oak, vec3(1.5, 1.35, .4), .05, vec3(.8, .72, .62), R.WINTER ? .93 : .45),      // in winter a few brown leaves are left
-    bushA: kind(bushA, vec3(.95, .82, .42), vec3(1.5, 1.3, .4), .03), bushB: kind(bushB, vec3(1.0, .82, .5), vec3(1.5, 1.2, .4), .03), bushC: kind(bushC, vec3(4.9, 4.7, 3.7), vec3(1.05, .95, .5), .02)   // its picture is eight times darker than the others
+    oakA: kind(oakA, oak, vec3(1.2, 1.28, .45), .05, vec3(.8, .72, .62), R.WINTER ? .93 : .45), oakB: kind(oakB, oak, vec3(1.2, 1.28, .45), .05, vec3(.8, .72, .62), R.WINTER ? .93 : .45),      // in winter a few brown leaves are left
+    bushA: kind(bushA, vec3(1.05, .96, .62), vec3(1.4, 1.25, .45), .03, vec3(.8, .72, .62)), bushB: kind(bushB, vec3(1.18, .98, .62), vec3(1.4, 1.2, .45), .03, vec3(.8, .72, .62)), bushC: kind(bushC, vec3(1.15, 1.10, .85), vec3(1.2, 1.1, .55), .02, vec3(.8, .72, .62))
   }
 
   // ---- where things grow
@@ -156,14 +157,13 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     const m = new THREE.MeshStandardNodeMaterial({ roughness: .95 }), c = attribute('color', 'vec3').x, n = texture(T.noise, positionWorld.xz.mul(1.9)), n2 = texture(T.noise, positionWorld.xz.mul(.6)); m.colorNode = mix(mix(vec3(.060, .042, .028), vec3(.16, .10, .045), smoothstep(.50, .62, n.g)).mul(n2.r.mul(.7).add(.6)), vec3(.30, .29, .28).mul(n.r.mul(.4).add(.75)), c)
     all.push(...cells(scene, beds, 260, [{ geo: g, mat: m }], { cast: false, reach: 180 })) }
   // from ~400 m a tree is two crossed pictures: 4 triangles instead of 1400
-  const farT = await tex('assets/plants/trees_far.webp', true), thinB = new Uint16Array(await (await get('assets/plants/trunks_thin.bin')).arrayBuffer()), TILE = { firA: [0, 0, 128, 256], firB: [256, 0, 128, 256], oakA: [0, 256, 128, 128], oakB: [256, 256, 128, 128] }
+  const farT = await tex('assets/plants/trees_far.webp', true), TILE = { firA: [0, 0, 128, 256], firB: [256, 0, 128, 256], oakA: [0, 256, 128, 128], oakB: [256, 256, 128, 128] }
   const crossed = (cards, [x, y, w, h]) => { cards.computeBoundingBox(); const b = cards.boundingBox, hw = Math.max(-b.min.x, b.max.x, -b.min.z, b.max.z), t = b.max.y, P = [], N = [], U = [], C = [], I = []
     for (const v of [0, 1]) { for (const [a, c] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { P.push(v ? 0 : a * hw, c * t, v ? -a * hw : 0); N.push(v ? 0 : a * .8, .25 + c * .5, v ? -a * .8 : 0); U.push((x + v * w + (a + 1) / 2 * w) / 512, 1 - (y + (1 - c) * h) / 384); C.push(.7, c, 0) } const o = v * 4; I.push(o, o + 1, o + 2, o, o + 2, o + 3) }
     const g = new THREE.BufferGeometry(); for (const [k, a, n] of [['position', P, 3], ['normal', N, 3], ['uv', U, 2], ['color', C, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); g.setIndex(I); return g }
-  const farMat = (tint, thr) => { const m = leafMat({ d: farT }, tint, thr, 0, .35, 1.12); m.receivedShadowPositionNode = positionWorld.add(sunDir.mul(3)); return m }, fF = farMat(fir, vec3(.9, 1, .35)), fO = farMat(oak, vec3(1.5, 1.35, .4)); let at0 = 4
-  const thin = (g, n) => { const q = new THREE.BufferGeometry(); for (const k in g.attributes) q.setAttribute(k, g.attributes[k]); q.setIndex(new THREE.BufferAttribute(thinB.slice(at0, at0 += n), 1)); return q }
-  const herds = ['firA', 'firB', 'oakA', 'oakB'].map((k, i) => { const [c, t] = K[k]   // the picture stands in the middle of the crown, light is taken nearer the sun side
-    return herd(scene, L[k], [{ geo: c.geo, mat: c.mat, to: 400 }, { geo: t.geo, mat: t.mat, to: 60 }, { geo: thin(t.geo, thinB[i]), mat: t.mat, from: 60, to: 400 }, { geo: crossed(c.geo, TILE[k]), mat: i < 2 ? fF : fO, from: 400, to: 1e9 }], [[c.geo, c.mat], [t.geo, t.mat]], small) })
+  const farMat = (tint, thr) => { const m = leafMat({ d: farT }, tint, thr, 0, .35, 1.12); m.receivedShadowPositionNode = positionWorld.add(sunDir.mul(3)); return m }, fF = farMat(fir, vec3(.9, 1, .35)), fO = farMat(oak, vec3(1.2, 1.28, .45))
+  const herds = ['firA', 'firB', 'oakA', 'oakB'].map((k, i) => { const [c, t, c2, t2] = K[k], near = small ? 46 : 16   // the picture stands in the middle of the crown, light is taken nearer the sun side
+    return herd(scene, L[k], [{ geo: c.geo, mat: c.mat, to: near }, { geo: t.geo, mat: t.mat, to: near }, { geo: c2.geo, mat: c.mat, from: near, to: 400 }, { geo: t2.geo, mat: t.mat, from: near, to: 400 }, { geo: crossed(c.geo, TILE[k]), mat: i < 2 ? fF : fO, from: 400, to: 1e9 }], [[c.geo, c.mat, c2.geo], [t.geo, t.mat, t2.geo]], small) })
   for (const k of ['bushA', 'bushB', 'bushC']) all.push(...cells(scene, L[k], 120, K[k], { reach: 260 }))
   const rockMats = rocks.map(q => { const m = new THREE.MeshStandardNodeMaterial({ roughness: .95 }); m.map = q.d; m.normalMap = q.n; m.color.set(0xcdbca6); return m })
   ;['r0', 'r1', 'r2'].forEach((k, i) => all.push(...cells(scene, L[k], 160, [{ geo: rocks[i].geo, mat: rockMats[i] }], { reach: 320 })))
