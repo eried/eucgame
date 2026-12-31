@@ -98,7 +98,7 @@ export const groundLook = (T, w, N) => {
   const bare = mix(mix(grass, floor, R.PLACE.wide ? woods.mul(mix(float(.85), float(1), smoothstep(10, 6.4, w.x))) : woods.mul(.85)), vec3(.17, .155, .075).mul(mix(.7, 1.3, mid.r)), scrub.mul(far.mul(.42).add(.12))), soil = mix(WINTER ? mix(bare, vec3(.60, .64, .69), snowAt(T, p).mul(.85)) : bare, gravel, near)
   // rock from two sides, each in two sizes so the picture never lines up with itself; layers of older and younger stone run through it at a slant
   const q = positionWorld, wx = saturate(abs(N.x).sub(abs(N.z)).mul(3).add(.5)), swap = smoothstep(.40, .60, mid.a.mul(.6).add(big.r.mul(.4)))
-  const lay = q.y.add(p.x.mul(.11)).add(p.y.mul(.06)).add(mid.r.sub(.5).mul(2.4)), gx = dFdx(q).toVar(), gy = dFdy(q).toVar(), lx = dFdx(lay).toVar(), ly = dFdy(lay).toVar(), sw = swap.mul(.75).add(.12)
+  const lay = q.y.add(p.x.mul(.11)).add(p.y.mul(.06)).add(mid.r.sub(.5).mul(2.4)), gx = dFdx(q).toVar(), gy = dFdy(q).toVar(), lx = dFdx(lay).toVar(), ly = dFdy(lay).toVar(), sw = swap.mul(.75).add(.12).mul(smoothstep(9, 46, length(positionWorld.sub(cameraPosition))).mul(.86).add(.14))      /* close by the fine picture, the wide one is a blur there */
   const cliff = Fn(() => {
     const C = vec3(.3, .25, .2).toVar(), D = vec3(0).toVar()
     If(rockW.greaterThan(.002), () => {
@@ -107,11 +107,12 @@ export const groundLook = (T, w, N) => {
       If(wx.greaterThan(.01), () => face(A, a2, q.zy, gx.zy, gy.zy)); If(wx.lessThan(.99), () => face(B, b2, q.xy, gx.xy, gy.xy))
       const band = (f, y, o = 0) => { const c = texture(T.noise, vec2(lay.add(o).mul(f), y)); return T.fine ? c.grad(vec2(lx.mul(f), 0), vec2(ly.mul(f), 0)) : c.level(log2(max(abs(lx), abs(ly)).mul(f * 256).max(1))) }, layer = band(1 / 21, .31), thin = band(1 / 6.3, .77), ledge = thin.r.sub(band(1 / 6.3, .77, .22).r)
       const strata = mix(vec3(.80, .66, .56), vec3(1.26, 1.14, 1.02), smoothstep(.36, .64, layer.r.mul(.62).add(thin.g.mul(.38)))).mul(mix(vec3(1.10, .92, .80), vec3(.94, 1.0, 1.04), smoothstep(.4, .6, layer.b)))
-      C.assign(mix(B, A, wx).mul(mix(.75, 1.25, big.b)).mul(vec3(1.05, .95, .84)).mul(strata)); D.assign(mix(vec3(b2.x, b2.y, 0), vec3(0, a2.y, a2.x), wx).add(vec3(0, ledge.mul(3.2).clamp(-.8, .8), 0)))
+      C.assign(mix(B, A, wx).mul(mix(.75, 1.25, big.b)).mul(vec3(1.05, .95, .84)).mul(strata)); if (R.PLACE.green) { const grey = dot(C, vec3(.35, .45, .2)); C.assign(mix(C, grey.mul(vec3(1.05, .92, .74)), R.PLACE.green * .72)) }      /* brown earth and grey stone in green country, red rock in the desert */
+      D.assign(mix(vec3(b2.x, b2.y, 0), vec3(0, a2.y, a2.x), wx).add(vec3(0, ledge.mul(3.2).clamp(-.8, .8), 0)))
     })
     return mat3(C, D, vec3(0))
   })().toVar(), rock = cliff.element(0)
-  const nr = cliff.element(1), ng = nrm(T.strawN, p.mul(1 / 2.6), 1.1).add(vec2(mid.g.sub(texture(T.noise, p.add(vec2(.35, 0)).mul(1 / 17)).g), mid.g.sub(texture(T.noise, p.add(vec2(0, .35)).mul(1 / 17)).g)).mul(far.mul(1.5).add(.5)))
+  const nr = cliff.element(1), ng = nrm(T.strawN, p.mul(1 / 2.6), 1.1).add(vec2(mid.g.sub(texture(T.noise, p.add(vec2(.35, 0)).mul(1 / 17)).g), mid.g.sub(texture(T.noise, p.add(vec2(0, .35)).mul(1 / 17)).g)).mul(far.mul(1.5 - 1.2 * R.PLACE.green).add(.5)))
   const nf = mix(ng, gl.n, near); return { rough: CITY ? mix(float(.95), mix(float(.58), float(.36), gl.damp), near) : null, col: mix(soil, rock, rockW), n: normalize(N.add(mix(vec3(nf.x, 0, nf.y), nr, rockW))), rockW, near, sward: float(1).sub(rockW).mul(float(1).sub(near)).mul(float(1).sub(woods.mul(.7))).mul(away).mul(.38) }
 }
 
@@ -265,7 +266,7 @@ export function makeRoad(scene, T) {
     }); return mat3(C, D, vec3(tilt, 0, 0)) })().toVar(), sand = sandy.element(1).z
   m.colorNode = mix(mix(mix(painted, vec3(.024, .023, .022), seal.mul(.85)), gr.col.mul(mix(.40, 1, smoothstep(-.004, .085, edge).max(spill.mul(.8)).max(woody))), gw), sandy.element(0), sand)
   // winter: the whole road is damp, and water stands in the ruts, along the kerb and in every hollow, a millimetre or two deep
-  const low = texture(T.noise, vec2(lat.mul(.085).add(.4), s.mul(.028))), pool = WET ? smoothstep(.545, .60, low.r.mul(.55).add(low.g.mul(.25)).add(n2.r.mul(.12)).add(polish.mul(.055)).add(smoothstep(R.HALF - 1.1, R.HALF, al).mul(.10))).mul(smoothstep(.02, -.02, edge)).mul(mix(float(1), float(.3), smoothstep(14, 50, length(positionWorld.sub(cameraPosition))))).toVar() : null, film = WET ? smoothstep(.02, -.02, edge).mul(n1.g.mul(.25).add(.36)).max(pool).toVar() : null
+  const low = texture(T.noise, vec2(lat.mul(.085).add(.4), s.mul(.028))), pool = WET ? smoothstep(.535, .635, low.r.mul(.55).add(low.g.mul(.25)).add(n2.r.mul(.12)).add(polish.mul(.055)).add(smoothstep(R.HALF - 1.1, R.HALF, al).mul(.10))).mul(smoothstep(.02, -.02, edge)).mul(mix(float(1), float(.02), smoothstep(6, 21, length(positionWorld.sub(cameraPosition))))).toVar() : null, film = WET ? smoothstep(.02, -.02, edge).mul(n1.g.mul(.25).add(.36)).max(pool).toVar() : null
   if (WET) { m.colorNode = m.colorNode.mul(film.mul(-.36).add(1)); m.outputNode = vec4(output.rgb, film.add(1)) }
   const tn = mix(nrm(T.roadN, pr, CITY ? 1.25 : .75), crk.element(1).xy, crackW).mul(near.mul(.6).add(1)).mul(seal.mul(-.8).add(1)).mul(WET ? pool.mul(-.97).add(1) : 1).add(fall).add(WET ? wave.mul(pool.mul(-.97).add(1)) : wave), gn = gr.n, side = normalize(tan.cross(N))
   m.receivedShadowPositionNode = positionWorld.add(vec3(0, .05, 0)).sub(sunDir.mul(.065))       // a shadow only begins some centimetres behind what throws it, and the sun is low: the foot on the ground seemed to float. The road throws no shadow on itself, so it can be asked a little further back

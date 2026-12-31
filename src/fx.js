@@ -96,7 +96,7 @@ export class Debris {
   }
 }
 
-/** Seeds and insects hanging in the air, bright against the sun. They stand still in the world; the camera's speed draws them out */
+/** Seeds and insects hanging in the air, bright against the sun. They stand still in the world; the camera's speed draws them out a little. Only towards the sun do you notice them */
 export class Rush {
   constructor(scene, n = 130) {
     const g = quad(n), sd = new Float32Array(n * 4); for (let i = 0; i < sd.length; i++) sd[i] = Math.random(); g.setAttribute('seed', new THREE.InstancedBufferAttribute(sd, 4))
@@ -105,9 +105,9 @@ export class Rush {
     const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide })
     m.positionNode = Fn(() => { const d = vel.div(len), w = normalize(cross(d, look).add(vec3(1e-5, 0, 0))); return at.add(d.mul(positionGeometry.x.mul(len.add(thick)))).add(w.mul(positionGeometry.y.mul(thick))) })()
     const p = positionGeometry.xy.mul(2), soft = smoothstep(1, .2, p.y.abs()).mul(smoothstep(1, .35, p.x.abs())), g0 = glow(look.div(far))
-    m.colorNode = varying(vec3(.17, .18, .19).add(vec3(1.4, .95, .54).mul(lit).mul(g0.mul(1.3).add(.10)))); m.opacityNode = soft.mul(varying(amt.mul(min(size.mul(1.6).div(thick).add(.12), 1)).mul(lit.mul(.75).add(.25)).mul(smoothstep(.22, .6, far)).mul(smoothstep(4.4, 3, far)))); m.fog = false
+    m.colorNode = varying(vec3(.17, .18, .19).add(vec3(1.4, .95, .54).mul(lit).mul(g0.mul(1.3).add(.10)))); m.opacityNode = soft.mul(varying(amt.mul(min(size.mul(1.6).div(thick).add(.12), 1)).mul(lit.mul(.75).add(.25)).mul(smoothstep(.22, .6, far)).mul(smoothstep(4.4, 3, far)).mul(g0.mul(1.1).add(.10).min(1)))); m.fog = false
     const o = this.o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 21; o.visible = false; scene.add(o); this.t = 0; this.to = 1; this.warm = 2
   }
 /** v: speed, 0 = off */
-  step(cam, r, v, dt = 1 / 60) { this.o.visible = v > 5 || this.warm-- > 0; if (v <= 5) return; const c = cam.position; if ((this.t -= dt) <= 0) { this.t = .2; this.to = inSun(c.x, c.y, c.z) } this.lit.value += (this.to - this.lit.value) * (1 - Math.exp(-dt * 5)); this.amt.value = Math.min(1, (v - 5) / 14) * .42; this.vel.value.set(Math.sin(r.heading), 0, -Math.cos(r.heading)).multiplyScalar(v / 130); this.mid.value.copy(c).addScaledVector(this.vel.value.clone().normalize(), 3.4); this.mid.value.y += .35 }
+  step(cam, r, v, dt = 1 / 60) { this.o.visible = v > 5 || this.warm-- > 0; if (v <= 5) return; const c = cam.position; if ((this.t -= dt) <= 0) { this.t = .2; this.to = inSun(c.x, c.y, c.z) } this.lit.value += (this.to - this.lit.value) * (1 - Math.exp(-dt * 5)); this.amt.value = Math.min(1, (v - 5) / 14) * .42; this.vel.value.set(Math.sin(r.heading), 0, -Math.cos(r.heading)).multiplyScalar(v / 260); this.mid.value.copy(c).addScaledVector(this.vel.value.clone().normalize(), 3.4); this.mid.value.y += .35 }
 }

@@ -134,8 +134,8 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     const y = drawn(x, z, p); if (y < R.WATER + .3) continue
     const st = slope(x, z), n = noise(x * .05 + 9, z * .05)
     if (RACE && st <= .5 && roll >= .19 * (n + .4) * (R.PLACE.mow ? .12 : 1)) continue      // no loose rocks beside a race track
-    if (st > .5 && e < 22) { if (RACE) continue; if (st > .72) { if (roll < .22) { const s2 = .22 + r() * r() * .5; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .42 }) } }      // on a steep face only stones that sit in it: a boulder would have rolled down long ago
-      else if (roll < .07) { const s2 = .35 + r() * .55; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .58 }) } else if (roll < .3) put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, .3 + r() * r() * .7, { y, sink: .24 }) }
+    if (st > .5 && e < 22) { if (RACE) continue; if (st > .72) { if (roll < .07) { const s2 = .22 + r() * r() * .4; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .62 }) } }      // on a steep face only stones that sit in it: a boulder would have rolled down long ago
+      else if (roll < .05) { const s2 = .35 + r() * .5; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .62 }) } else if (roll < .17) { const s2 = .22 + r() * r() * .5; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .5 }) } }
     else if (st > .36) continue                               // too steep for a bush: half of it would hang in the air
     else if (roll < .19 * (n + .4) * (R.PLACE.mow ? .12 : 1)) { const k = r(), s2 = k < .4 ? .55 + r() * .55 : k < .7 ? .5 + r() * .5 : 1.2 + r() * 1.3; put(k < .4 ? 'bushA' : k < .7 ? 'bushB' : 'bushC', x, z, s2, { y, sink: .05 + st * s2 * .55 }) }
     else if (roll < .25 && n > .45) { const s2 = .15 + r() * r() * 1.0; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * (.18 + st * .6) }); if (s2 > .5) solid.push({ x, z, r: s2 * .7, kind: 'rock' }) }
@@ -169,7 +169,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   const herds = ['firA', 'firB', 'oakA', 'oakB'].map((k, i) => { const [c, t, c2, t2] = K[k], near = small ? 46 : 16   // the picture stands in the middle of the crown, light is taken nearer the sun side
     return herd(scene, L[k], [{ geo: c.geo, mat: c.mat, to: near }, { geo: t.geo, mat: t.mat, to: near }, { geo: c2.geo, mat: c.mat, from: near, to: 400 }, { geo: t2.geo, mat: t.mat, from: near, to: 400 }, { geo: crossed(c.geo, TILE[k]), mat: i < 2 ? fF : fO, from: 400, to: 1e9 }], [[c.geo, c.mat, c2.geo], [t.geo, t.mat, t2.geo]], small) })
   for (const k of ['bushA', 'bushB', 'bushC']) all.push(...cells(scene, L[k], 120, K[k], { reach: 260 }))
-  const rockMats = rocks.map(q => { const m = new THREE.MeshStandardNodeMaterial({ roughness: .95 }); m.normalMap = q.n; if (R.PLACE.paint === 'us') { m.map = q.d; m.color.set(0xcdbca6) } else { const c = texture(q.d).rgb, l = dot(c, vec3(.4, .4, .2)).add(.004).pow(.72); m.colorNode = mix(vec3(l), c.mul(l.div(dot(c, vec3(.4, .4, .2)).add(.004))), .18).mul(vec3(.80, .78, .73)) } return m })      // red rock in the desert, grey stone elsewhere
+  const rockMats = rocks.map(q => { const m = new THREE.MeshStandardNodeMaterial({ roughness: .95 }); m.normalMap = q.n; if (R.PLACE.paint === 'us') { m.map = q.d; m.color.setRGB(1.30, .98, .70) } else { const c = texture(q.d).rgb, l = dot(c, vec3(.4, .4, .2)).add(.004).pow(.72); m.colorNode = mix(vec3(l), c.mul(l.div(dot(c, vec3(.4, .4, .2)).add(.004))), .18).mul(vec3(.80, .78, .73)) } return m })      // red rock in the desert, grey stone elsewhere
   ;['r0', 'r1', 'r2'].forEach((k, i) => all.push(...cells(scene, L[k], 160, [{ geo: rocks[i].geo, mat: rockMats[i] }], { reach: 320 })))
 
   // ---- grass: clumps of bent blades. A blade is a line; the shader makes it 2 to 5 mm wide, and never thinner than a pixel, so far grass does not flicker
@@ -185,14 +185,14 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   }
   const gm = new LeafMaterial({ side: THREE.DoubleSide }, vec3(1.25, 1.0, .55)), c0 = attribute('color', 'vec3'), c = vec3(c0.x, fract(c0.y), c0.z), rnd = varying(hash(instanceIndex))
   const wp = positionWorld.xz, big = varying(texture(T.noise, wp.mul(1 / 90)).level(0).g), k = varying(c.x)
-  const dry = mix(vec3(.14, .10, .045), vec3(.98, .74, .38), k.pow(.8)), green = mix(vec3(.07, .08, .03), vec3(.52, .52, .20), k.pow(.8))
+  const dry = mix(vec3(.14, .10, .045), vec3(.80, .60, .31), k.pow(.8)), green = mix(vec3(.07, .08, .03), vec3(.52, .52, .20), k.pow(.8))
   gm.colorNode = mix(dry, green, smoothstep(.45, .75, big).mul(.75).add(R.PLACE.green * .8).add(rnd.sub(.5).mul(.35)).clamp()).mul(mix(.75, 1.15, varying(c.y))).mul(mix(vec3(1), vec3(.41, .60, .33), R.PLACE.green))
   const gn = normalize(varying(normalLocal)); gm.normalNode = rot(gn); gm.emissiveNode = gm.colorNode.mul(hemi(gn)).mul(k.mul(.65).add(.45))
   const gust = sin(time.mul(2.1).add(wp.x.mul(.35)).add(wp.y.mul(.22))).add(sin(time.mul(5.3).add(rnd.mul(20))).mul(.35)).mul(.05).mul(c.x.mul(c.x))
   const fade = smoothstep(float(98 * reach), float(62 * reach), length(positionWorld.xz.sub(cameraPosition.xz)))
   const close = smoothstep(float(26 * reach), float(17 * reach), length(positionWorld.xz.sub(cameraPosition.xz))), stay = mix(float(1), close, c0.y.floor())
   const eye = cameraPosition.sub(positionLocal), dist = length(eye), pixel = dist.div(cameraProjectionMatrix.element(1).element(1).mul(screenSize.y))                    // half a pixel, in metres
-  const half = max(mix(float(.0010), float(.0025), c.y), pixel.mul(.95)).mul(c.z).mul(mix(1.6, 1, close)).mul(stay), across = normalize(vec3(eye.z, 0, eye.x.negate()))
+  const half = max(mix(float(.0010), float(.0025), c.y), pixel.mul(.62)).mul(c.z).mul(mix(1.6, 1, close)).mul(stay), across = normalize(vec3(eye.z, 0, eye.x.negate()))
   gm.positionNode = positionLocal.sub(vec3(0, positionGeometry.y.mul(fade.mul(stay).oneMinus()).mul(1.4), 0)).add(vec3(gust, 0, gust.mul(.5))).add(across.mul(half))
   const G = [[], []], G2 = rng(5), G3 = rng(9)
   // weeds in the first metre beside the tarmac, in groups: they rush past the low lens
@@ -209,7 +209,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     const tall = lerp(.55, 1.25, noise(x * .06, z * .06 + 30)) * (1 - f * .45) * (e < 2.2 ? .55 : 1)
     if (!taken(x, z) && !paved(x, z)) G[G2() < .5 ? 0 : 1].push({ x, y: y - .03, z, r: G2() * 6.283, s: .75 + G2() * .6, sy: tall * (R.PLACE.mow || 1) })
   }
-  const gg = [[blades(26, .20, .52, 3, 11), blades(11, .20, .52, 3, 11)], [blades(22, .26, .68, 4, 9), blades(9, .26, .68, 4, 9)]]                       // full clumps near the eye, a third of the blades further out
+  const gg = [[blades(28, .36, .50, 3, 13), blades(13, .36, .50, 3, 13)], [blades(25, .46, .64, 4, 12), blades(12, .46, .64, 4, 12)]]                       // full clumps near the eye, a third of the blades further out
   G.forEach((l, i) => all.push(...cells(scene, l, 32, [{ geo: gg[i][0], mat: gm, reach: 26 }, { geo: gg[i][1], mat: gm, from: 26 }], { cast: false, still: false, reach: 100 })))
 
   // ---- guard rail and marker posts
