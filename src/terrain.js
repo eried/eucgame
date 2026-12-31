@@ -125,21 +125,21 @@ export function landShape() {
   const V = (SEG + 1) ** 2; ring.forEach((a, k) => { const b = ring[(k + 1) % ring.length], c = V + k, d = V + (k + 1) % ring.length; idx.push(a, b, c, b, d, c) })
 
   const tiles = [], tile = (x0, z0, size) => {
-    const st = size / SEG, M = SEG + 3, H = new Float32Array(M * M), D = new Float32Array(M * M)
+    const st = size / SEG, M = SEG + 3, H = new Float32Array(M * M), H0 = new Float32Array(M * M), D = new Float32Array(M * M)
     const mid = R.project(x0 + size / 2, z0 + size / 2), close = Math.abs(mid.lat) < size * .71 + 130
     for (let j = 0; j < M; j++) { let hint; for (let i = 0; i < M; i++) {
       const x = x0 + (i - 1) * st, z = z0 + (j - 1) * st, k = j * M + i
       if (close) {
         const p = R.project(x, z, hint !== undefined && st < 5 ? hint : undefined); hint = Math.abs(p.lat) < 60 ? p.s : undefined
         const e = Math.abs(p.lat) - p.f.half - R.SHOULDER; D[k] = e + 6 * p.f.path
-        H[k] = R.height(x, z, p) - (e < -.2 ? .35 : CITY && onSquare(x, z, 1.5) ? .6 : .02); if (e < 8.4 && st < 5) { for (const [u, w] of [[st, 0], [-st, 0], [0, st], [0, -st], [st, st], [-st, st], [st, -st], [-st, -st]]) H[k] = Math.min(H[k], R.height(x + u, z + w)); H[k] -= .35 }      // the verge below lies on top of it here: no corner of a triangle may look out of a foot of a slope
-      } else { D[k] = 999; H[k] = R.land(x, z) }
+        H0[k] = R.height(x, z, p); H[k] = H0[k] - (e < -.2 ? .35 : CITY && onSquare(x, z, 1.5) ? .6 : .02); if (e < 8.4 && st < 5) { for (const [u, w] of [[st, 0], [-st, 0], [0, st], [0, -st], [st, st], [-st, st], [st, -st], [-st, -st]]) H[k] = Math.min(H[k], R.height(x + u, z + w)); H[k] -= .35 } else if (e < 14 && st < 5) H[k] -= .3      // the verge below lies on top of it here: no corner of a triangle may look out of a foot of a slope
+      } else { D[k] = 999; H[k] = H0[k] = R.land(x, z) }
     } }
     const P = new Float32Array((V + ring.length) * 3), N = new Float32Array(P.length), Wt = new Float32Array((V + ring.length) * 2)
     for (let j = 0; j <= SEG; j++) for (let i = 0; i <= SEG; i++) {
       const v = j * (SEG + 1) + i, k = (j + 1) * M + i + 1, x = x0 + i * st, z = z0 + j * st
       P[v * 3] = x; P[v * 3 + 1] = H[k]; P[v * 3 + 2] = z
-      const nx = H[k - 1] - H[k + 1], nz = H[k - M] - H[k + M], l = Math.hypot(nx, 2 * st, nz); N[v * 3] = nx / l; N[v * 3 + 1] = 2 * st / l; N[v * 3 + 2] = nz / l
+      const nx = H0[k - 1] - H0[k + 1], nz = H0[k - M] - H0[k + M], l = Math.hypot(nx, 2 * st, nz); N[v * 3] = nx / l; N[v * 3 + 1] = 2 * st / l; N[v * 3 + 2] = nz / l
       Wt[v * 2] = D[k]; Wt[v * 2 + 1] = R.forest(x, z)
     }
     ring.forEach((a, k) => { const v = V + k; for (let c = 0; c < 3; c++) { P[v * 3 + c] = P[a * 3 + c]; N[v * 3 + c] = N[a * 3 + c] } P[v * 3 + 1] -= size * .035; Wt[v * 2] = Wt[a * 2]; Wt[v * 2 + 1] = Wt[a * 2 + 1] })
@@ -170,7 +170,9 @@ export function makeLand(scene, T) {
     const rows = [], end = Math.min(s0 + LEN, R.N), S = []; for (let s = s0; s < end; s += 1.45) S.push([s, 1]); S.push([end, 0]); for (const b of MITRE) if (b.s >= s0 && b.s < end) S.push([b.s, 0], [b.s, 1]); S.sort((a, b) => a[0] - b[0] || a[1] - b[1]); const Ly = []; for (const [st, late] of S) { R.frame(st, fr); if (CITY) for (const e of E) { const l = side * (fr.half + e); Ly.push(...laid(st, fr.x - fr.tz * l, fr.z + fr.tx * l, late)) } rows.push(E.map((e, k) => { const l = side * (fr.half + e), x = fr.x - fr.tz * l, z = fr.z + fr.tx * l, p = R.project(x, z, st); return [x, R.height(x, z, p) - (k === CW - 1 ? 3 : k === 0 ? .12 : 0), z, Math.abs(p.lat) - p.f.half - R.SHOULDER + 6 * p.f.path] })) }
     const P = [], N = [], W2 = [], I = []
     rows.forEach((row, j) => row.forEach((v, k) => { const a = row[Math.max(0, k - 1)], b = row[Math.min(CW - 2, k + 1)], c = rows[Math.max(0, j - 1)][k], d = rows[Math.min(rows.length - 1, j + 1)][k], ax = b[0] - a[0], ay = b[1] - a[1], az = b[2] - a[2], bx = d[0] - c[0], by = d[1] - c[1], bz = d[2] - c[2]
-      let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx; const l = Math.hypot(nx, ny, nz) * Math.sign(ny || 1); P.push(v[0], v[1], v[2]); N.push(nx / l, ny / l, nz / l); W2.push(v[3], R.forest(v[0], v[2]))
+      let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx; let l = Math.hypot(nx, ny, nz) * Math.sign(ny || 1); nx /= l; ny /= l; nz /= l; P.push(v[0], v[1], v[2])
+      if (E[k] > 9) { const t = 100 / SEG, h = (u, w) => R.height(v[0] + u, v[2] + w, R.project(v[0] + u, v[2] + w, S[j][0])), gx = h(-t, 0) - h(t, 0), gz = h(0, -t) - h(0, t), g = Math.hypot(gx, 2 * t, gz), f = smooth(9, 14, E[k]); nx += (gx / g - nx) * f; ny += (2 * t / g - ny) * f; nz += (gz / g - nz) * f; l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l }      /* where the verge ends it leans like the tiles below it, so no edge shows */
+      N.push(nx, ny, nz); W2.push(v[3], R.forest(v[0], v[2]))
       if (j < rows.length - 1 && k < CW - 1) { const q = j * CW + k; side > 0 ? I.push(q, q + 1, q + CW, q + 1, q + CW + 1, q + CW) : I.push(q, q + CW, q + 1, q + 1, q + CW, q + CW + 1) } }))
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); geo.setAttribute('w', new THREE.Float32BufferAttribute(W2, 2)); if (CITY) geo.setAttribute('lay', new THREE.Float32BufferAttribute(Ly, 4)); geo.setIndex(I)
     const mesh = new THREE.Mesh(geo, m); mesh.castShadow = mesh.receiveShadow = true; mesh.layers.enable(STATIC); mesh.matrixAutoUpdate = false; group.add(mesh)
@@ -259,7 +261,7 @@ export function makeRoad(scene, T) {
       const at = inside(T, pgx, pgy), w = texture(T.noise, sp).grad(sx, sy), g = at(T.noise, p.mul(1 / 1.3), 1 / 1.3), u = q.z.add(w.r.sub(.5).mul(.62).add(w.g.sub(.5).mul(.30)).add(g.r.sub(.5).mul(.16)).mul(smoothstep(0, .30, q.z)))
       const film = smoothstep(.02, .20, u.sub(z.mul(.045))), deep = smoothstep(.20, .36, u), c = at(T.sandD, p.mul(1 / 1.5), 1 / 1.5).rgb, c2 = at(T.sandD, p.mul(1 / 5.3), 1 / 5.3).rgb, n = at(T.sandN, p.mul(1 / 1.5), 1 / 1.5).xy.mul(2).sub(1)
       const calm = smoothstep(.060, .018, wide.max(tall.mul(.5))).mul(smoothstep(.34, .7, u)), f = lat.mul(54).add(g.g.mul(5)).add(w.b.mul(9)).add(sin(s.mul(2.3).add(w.a.mul(9))).mul(1.1)), wave = cos(f).add(cos(f.mul(2).add(.8)).mul(.35))
-      C.assign(c.mul(c2.g.div(.159).mul(.35).add(.65)).mul(vec3(1.8, 2.04, 2.32)).mul(mix(.80, 1.06, deep)).mul(sin(f).mul(calm).mul(.10).add(1))); D.assign(vec3(n.mul(.9), max(film.mul(.80), deep))); tilt.assign(wave.mul(calm).mul(.26))
+      C.assign(c.mul(c2.g.div(.159).mul(.35).add(.65)).mul(vec3(1.8, 2.04, 2.32)).mul(mix(.80, 1.06, deep)).mul(sin(f).mul(calm).mul(.10).add(1))); D.assign(vec3(n.mul(.9), max(film.mul(.80), deep))); tilt.assign(wave.mul(calm).mul(w.a.mul(.12).add(.06)))
     }); return mat3(C, D, vec3(tilt, 0, 0)) })().toVar(), sand = sandy.element(1).z
   m.colorNode = mix(mix(mix(painted, vec3(.024, .023, .022), seal.mul(.85)), gr.col.mul(mix(.40, 1, smoothstep(-.004, .085, edge).max(spill.mul(.8)).max(woody))), gw), sandy.element(0), sand)
   // winter: the whole road is damp, and water stands in the ruts, along the kerb and in every hollow, a millimetre or two deep

@@ -9,7 +9,7 @@ const one = async b => sharp(b).greyscale().raw().toBuffer(), R = await one(pic(
 
 // ---- the bare twig: forks that get thinner, the ends hang
 const L2 = [], S2 = []; const grow = (x, y, a, len, w, level) => { const n = Math.max(3, Math.round(len / 11)); for (let i = 0; i < n; i++) { const X = x + Math.cos(a) * len / n, Y = y + Math.sin(a) * len / n; if (X < 0 || X > 506 || Y < 6 || Y > 506) return; const k = i / n, W = Math.max(1.5, w * (1 - k * .6)); L2.push([x, y, X, Y, W, 60 + r() * 60 + (level > 1 ? 25 : 0)]); if (Math.abs(Math.cos(a)) > .55 && r() < .25) S2.push([x, y - W * .45, X, Y - W * .45, Math.max(1.3, W * .7)]); x = X; y = Y; a += (r() - .5) * .22 + (level ? (.30 - a) * .035 : 0)
-  if (level < 3 && i > (level ? 0 : 1) && r() < (level ? .34 : .8)) { const s = (i + level) % 2 ? 1 : -1; grow(x, y, a + s * (.42 + r() * .5), len * (.62 - level * .06) * (1 - k * .62) * (.7 + r() * .5), W * .62, level + 1) } } }
+  if (level < 3 && i > (level ? 0 : 1) && r() < (level ? .25 : .62)) { const s = (i + level) % 2 ? 1 : -1; grow(x, y, a + s * (.50 + r() * .55), len * (.72 - level * .06) * (1 - k * .62) * (.7 + r() * .5), W * .62, level + 1) } } }
 grow(0, 262, -.05, 470, 8, 0)
 // ---- the bough: side shoots with needles
 const L3 = [], S3 = []; const need = (x, y, X, Y, a, len) => { for (const s of [-1, 1]) for (let j = 0; j < 3; j++) { const t = r(), b = a + s * (.55 + r() * .6), l = len * (.7 + r() * .5), px = x + (X - x) * t, py = y + (Y - y) * t; L3.push([px, py, px + Math.cos(b) * l, py + Math.sin(b) * l, 3.4, 60 + r() * 130]) } }

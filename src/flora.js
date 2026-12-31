@@ -1,6 +1,6 @@
 // Trees, bushes, grass, rocks, guard rails, posts.
 import * as THREE from 'three/webgpu'
-import { Fn, float, vec2, vec3, vec4, attribute, texture, positionLocal, positionWorld, normalLocal, normalView, normalWorld, cameraViewMatrix, cameraPosition, positionViewDirection, normalize, dot, pow, max, min, mix, smoothstep, saturate, sin, cos, time, varying, length, uv, uniform, instanceIndex, diffuseColor, modelWorldMatrix, mat3, hash, fract, fwidth, interleavedGradientNoise, referenceAttribute, cameraProjectionMatrix, screenSize, positionGeometry, abs, mx_noise_float } from 'three/tsl'
+import { Fn, float, vec2, vec3, vec4, attribute, texture, positionLocal, positionWorld, normalLocal, normalView, normalWorld, cameraViewMatrix, cameraPosition, positionViewDirection, normalize, dot, pow, max, min, mix, smoothstep, saturate, sin, cos, time, varying, length, uv, uniform, instanceIndex, diffuseColor, modelWorldMatrix, mat3, hash, fract, fwidth, interleavedGradientNoise, referenceAttribute, cameraProjectionMatrix, screenSize, positionGeometry, abs, step as stepAt, mx_noise_float } from 'three/tsl'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as R from './road.js'
@@ -80,7 +80,8 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   // bark, laid round every trunk from the sides and from above. The relief also gives the colour: dark in the cracks, pale on the plates, a little green low down on the shady side
   const barkMat = (p, tint) => { const m = new THREE.MeshStandardNodeMaterial({ roughness: .95 }), n0 = varying(normalLocal), W0 = n0.abs().pow(4), W = W0.div(W0.x.add(W0.y).add(W0.z).max(1e-4)), q = positionWorld.mul(1 / p.wide), bx = texture(p.bn, q.zy), by = texture(p.bn, q.xz), bz = texture(p.bn, q.xy), t = bx.xyz.mul(W.x).add(by.xyz.mul(W.y)).add(bz.xyz.mul(W.z)), nx = bx.xy.mul(2).sub(1), nz = bz.xy.mul(2).sub(1), up = positionLocal.y, big = texture(T.noise, vec2(q.x.add(q.z), q.y.mul(.4)).mul(.13))
     m.normalNode = rot(normalize(normalize(n0).add(vec3(0, nx.y, nx.x).mul(W.x)).add(vec3(nz.x, nz.y, 0).mul(W.z))))
-    m.colorNode = mix(mix(tint.mul(.30), tint.mul(1.25), smoothstep(.12, .68, t.z)).mul(big.r.mul(.7).add(.65)), vec3(.075, .095, .035).mul(t.z.add(.4)), smoothstep(.52, .70, big.g).mul(smoothstep(2.6, .2, up)).mul(.7)); m.emissiveNode = m.colorNode.mul(hemi(normalize(varying(normalLocal)))).mul(t.z.mul(.6).add(.45)); return m }
+    const q2 = vec2(mix(q.x, q.z, stepAt(n0.z.abs(), n0.x.abs())), q.y.mul(.62)).mul(2.9), fine9 = texture(p.bn, q2), flake = smoothstep(.62, .80, fine9.z.mul(.6).add(big.b.mul(.5)))
+    m.colorNode = mix(mix(tint.mul(.24), tint.mul(1.12), smoothstep(.12, .68, t.z.mul(.62).add(fine9.z.mul(.38)))).mul(fine9.z.mul(.6).add(.68)).add(flake.mul(.035)).mul(big.r.mul(.7).add(.65)), vec3(.075, .095, .035).mul(t.z.add(.4)), smoothstep(.52, .70, big.g).mul(smoothstep(2.6, .2, up)).mul(.7)); m.emissiveNode = m.colorNode.mul(hemi(normalize(varying(normalLocal)))).mul(t.z.mul(.6).add(.45)); return m }
   const kind = (p, tint, through, sway, bark, cut = .45) => { const mat = leafMat(p, tint, through, sway, cut, .58), wood = barkMat(p, bark); return [{ geo: p.cards, mat, reach: 38 }, { geo: p.trunk, mat: wood, reach: 38 }, { geo: p.cards2, mat, from: 38 }, ...(p.trunk2 ? [{ geo: p.trunk2, mat: wood, from: 38 }] : [])] }
   const fir = vec3(1.30, 1.22, .95), oak = R.WINTER ? vec3(.62, .40, .22) : vec3(.96, 1.0, .82)
   const K = {
