@@ -127,7 +127,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   // a path through the woods: trunks close on both sides, thinner further in. They are solid. Pines, because oaks reach out over the path at head height
   if (R.PLACE.wide) for (let s = 0; s < R.N; s += .72 / trees) for (const side of [-1, 1]) {
     const q = R.frame(s + r(), {}), e = 1.05 + r() ** 1.6 * 13, u = r(); if (q.path < .6 || u > .8) continue; const l = side * (q.half + e), x = q.x - q.tz * l, z = q.z + q.tx * l, p = R.project(x, z), d = Math.abs(p.lat) - p.f.half; if (d < .6 || drawn(x, z, p) < R.WATER + .4 || slope(x, z) > .42) continue
-    const pine = r() < .94 || e < 6, k = pine ? .42 + r() * .5 : 1 + r() * .6; if (plant(pine ? r() < .55 ? 'firA' : 'firB' : r() < .5 ? 'oakA' : 'oakB', x, z, k, p, pine ? 1.5 : 6)) solid.push({ x, z, r: pine ? .26 * k + .03 : .12 * k, kind: 'tree' })
+    const pine = r() < .94 || e < 6, low9 = e < 3.4 /* beside the path only tall ones: their boughs start over a rider's head */, k = pine ? (low9 ? .64 : .42) + r() * (low9 ? .32 : .5) : 1 + r() * .6; if (plant(pine ? low9 || r() < .55 ? 'firA' : 'firB' : r() < .5 ? 'oakA' : 'oakB', x, z, k, p, pine ? 1.5 : 6)) solid.push({ x, z, r: pine ? .26 * k + .03 : .12 * k, kind: 'tree' })
   }
   // roadside: bushes, stones, broken rock on the cut faces
   const o = {}
@@ -136,7 +136,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     if (roll > .5) continue
     const p = R.project(x, z, s); if (Math.abs(p.lat) - p.f.half < 2.3 || taken(x, z, 1) || paved(x, z)) continue
     const y = drawn(x, z, p); if (y < R.WATER + .3) continue
-    const st = slope(x, z), n = noise(x * .05 + 9, z * .05)
+    const st = slope(x, z), n = noise(x * .05 + 9, z * .05); if (R.CITY && roll > .19 * (n + .4)) continue      // nobody leaves boulders in a town
     if (RACE && st <= .5 && roll >= .19 * (n + .4) * (R.PLACE.mow ? .12 : 1)) continue      // no loose rocks beside a race track
     if (st > .5 && e < 22) { if (RACE) continue; if (st > .72) { if (roll < .07) { const s2 = .22 + r() * r() * .4; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .62 }) } }      // on a steep face only stones that sit in it: a boulder would have rolled down long ago
       else if (roll < .05) { const s2 = .35 + r() * .5; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .62 }) } else if (roll < .17) { const s2 = .22 + r() * r() * .5; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .5 }) } }
@@ -145,7 +145,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     else if (roll < .25 && n > .45 && st < .42) { const s2 = .15 + r() * r() * 1.0; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * (.18 + st * .6) }); if (s2 > .5) solid.push({ x, z, r: s2 * .7, kind: 'rock' }) }
   }
   // the foot of every cut: scrub and fallen stone, in clumps, so the hill grows out of the ground instead of being stuck into it
-  for (let s = 0; s < R.N; s += .9) for (const side of [-1, 1]) {
+  if (!R.CITY) for (let s = 0; s < R.N; s += .9) for (const side of [-1, 1]) {
     R.frame(s, o); const at = l => { const x = o.x - o.tz * l * side, z = o.z + o.tx * l * side, p = R.project(x, z, s); return [x, z, R.height(x, z, p), Math.abs(p.lat) - p.f.half] }, u = r(), v = r(), w = r(), clump = smooth(.36, .62, noise(s * .09 + side * 31, 6.6))
     const a = at(o.half + 2.7), b = at(o.half + 4.2); if ((b[2] - a[2]) / 1.5 < .42) continue
     if (u < .52 * clump) { const [x, z, y, e] = at(o.half + 2.55 + v * v * 2.6); if (e < 2.4) continue; const k = r(), st = Math.min(1.2, slope(x, z)); if (st > .26) continue; put(k < .5 ? 'bushA' : k < .82 ? 'bushB' : 'bushC', x, z, k < .5 ? .40 + w * .55 : k < .82 ? .38 + w * .5 : .7 + w * .9, { y, sink: .08 + st * .6 }) }
@@ -212,7 +212,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   // weeds in the first metre beside the tarmac, in groups: they rush past the low lens
   for (let s = 0; s < R.N; s += .5 / Math.sqrt(grass)) for (const side of [-1, 1]) {
     const e = .10 + G3() ** 1.8 * 1.5, ss = s + G3() * .5; if (noise(ss * .13 + side * 40, e * .9) < (R.PLACE.snow ? .68 : .50) + (e > .9 ? .1 : 0)) continue
-    R.frame(ss, o); const l = side * (o.half + e), x = o.x - o.tz * l, z = o.z + o.tx * l; if (!R.CITY || G3() < .04) G[G3() < .5 ? 0 : 1].push({ x, y: R.height(x, z, { s: ss, lat: l, f: o }) - .02, z, r: G3() * 6.283, s: .25 + G3() * .30, sy: .8 + G3() * .4 })
+    R.frame(ss, o); const l = side * (o.half + e), x = o.x - o.tz * l, z = o.z + o.tx * l; if (!R.CITY) G[G3() < .5 ? 0 : 1].push({ x, y: R.height(x, z, { s: ss, lat: l, f: o }) - .02, z, r: G3() * 6.283, s: .25 + G3() * .30, sy: .8 + G3() * .4 })
   }
   for (let s = 0; s < R.N; s += .25 / grass) for (const side of [-1, 1]) for (let j = 0; j < 9; j++) {
     const e = 1.25 + Math.pow(G2(), 1.5) * 26, ss = s + G2() * .5; R.frame(ss, o); const l = side * (o.half + e), x = o.x - o.tz * l, z = o.z + o.tx * l

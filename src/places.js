@@ -15,7 +15,7 @@ const corners = ([start, ...P]) => {
 }
 // Lake loop, parts of the lap: where the path runs, and where on it there is room for one only
 const PATHS = [[.17, .36], [.47, .67], [.77, .94]], SINGLE = [[.235, .275], [.55, .60], [.835, .87]], ramp = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }, within = (l, t, w) => Math.max(...l.map(([a, b]) => ramp(a, a + w, t) * (1 - ramp(b - w, b, t))))
-const woods = t => within(PATHS, t, .02), trail = t => ({ path: within(PATHS, t, .008), half: 4.6 + (1.75 - 4.6) * within(PATHS, t, .008) - .65 * within(SINGLE, t, .008) })
+const woods = t => within(PATHS, t, .02), trail = t => ({ path: within(PATHS, t, .008), half: 4.6 + (1.75 - 4.6) * Math.max(...PATHS.map(([a, b]) => ramp(a - .013, a + .004, t) * (1 - ramp(b - .004, b + .013, t)))) /* the tarmac grows narrow first */ - .65 * within(SINGLE, t, .008) })
 /** the paths climb over the ridge between road and lake: one long hill each, with short steep ups and downs on it, no two alike. Metres above the shore road */
 const HILLS = [[9, 4.4, 1.9], [12, 6.2, 2.1], [8, 4.6, 2.0]], hilly = t => PATHS.reduce((h, [a, b], i) => { if (t <= a || t >= b) return h; const p = (t - a) / (b - a), [top, n, wave] = HILLS[i], edge = ramp(0, .16, p) * (1 - ramp(.84, 1, p)); return h + top * sin(p * PI) ** 1.5 * (.86 + .14 * cos(p * 9 + i)) + wave * edge * sin(p * PI * 2 * n + i * 2) * (.8 + .3 * sin(p * 14 + i)) }, 0)
 export const PLACES = {

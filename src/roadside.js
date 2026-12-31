@@ -27,7 +27,7 @@ export function makeRoadside(scene, cells, solid, all, plain = false, sheet) {
   const poles = [], RU = R.PLACE.kind === 'russia', wired = R.DESERT || RU
   if (wired) for (let s = 20; s < R.N - 20; s += POLE) {
     // on the flattest ground there is beside the road at this place: the crest or the foot of a cut, never the middle of its face
-    let best = null, least = 1e9; for (const l of RU ? [9.6] : [10.6, 11.6, 12.5, 13.5, 14.5, 9.4, 8.7]) { R.frame(s, o); const x = o.x - o.tz * l, z = o.z + o.tx * l, y = R.height(x, z); if (y < R.WATER + .4 || Math.abs(R.project(x, z).lat) < 8.6) continue; const steep = Math.max(.35, Math.hypot(R.height(x + .8, z) - R.height(x - .8, z), R.height(x, z + .8) - R.height(x, z - .8))) + Math.abs(l - 10.6) * .02; if (steep < least) { least = steep; best = { x, y, z } } }
+    let best = null, least = 1e9; for (const ds of RU ? [0] : [0, 5, -5, 10, -10]) for (const l of RU ? [9.6] : [10.6, 11.6, 12.5, 13.5, 14.5, 16.5, 18.5, 9.4, 8.7]) { R.frame(s + ds, o); const x = o.x - o.tz * l, z = o.z + o.tx * l, y = R.height(x, z); if (y < R.WATER + .4 || Math.abs(R.project(x, z).lat) < 8.6) continue; const steep = Math.max(.35, Math.hypot(R.height(x + .8, z) - R.height(x - .8, z), R.height(x, z + .8) - R.height(x, z - .8))) + Math.abs(l - 10.6) * .02 + Math.abs(ds) * .008; if (steep < least) { least = steep; best = { x, y, z } } }
     if (best) poles.push({ ...best, s, r: -Math.atan2(o.tz, o.tx), rx: (r() - .5) * (RU ? .15 : .05), rz: (r() - .5) * (RU ? .11 : .05) })
   }
   const wood = new THREE.MeshLambertNodeMaterial(), grain = mx_noise_float(positionGeometry.mul(vec3(26, 1.4, 26))).mul(.5).add(.5)
