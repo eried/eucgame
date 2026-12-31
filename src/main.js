@@ -454,7 +454,8 @@ function tick(dt) {
     const things = riding && !r.crash ? flora.near(r.x, r.z, r.y) : null; for (let i = 0; i < n; i++) {
       if (riding && !r.crash) {
         r.step(h, inp); if (!r.crash) { const c = S.empty ? null : traffic.hit(r); if (c && !lean2(r, c, h)) { c.hurt = true; r.fall('car', { cv: V(c.vx, 0, c.vz), c }) } }
-        if (!r.crash) { const out = Math.abs(r.lat) > R.WIDE[Math.floor(r.s) % R.N] + (R.PATH[Math.floor(r.s) % R.N] > .3 ? .05 : .8); for (const q of things) if ((out || q.what) && !q.gone && Math.hypot(q.x - r.x, q.z - r.z) < q.r + .28) { if (q.kind === 'post') { if (r.v > 2.5 && clip(r, q)) break; continue } if (q.deer) flora.deer.touched(q.deer, r.v, r.x, r.z); if (nudge(r, q, h)) continue; r.fall(q.kind, { what: q.what || (q.house ? 'house' : '') }); break } }
+        if (!r.crash) { const out = Math.abs(r.lat) > R.WIDE[Math.floor(r.s) % R.N] + (R.PATH[Math.floor(r.s) % R.N] > .3 ? .05 : .8); for (const q of things) if (q.what && !q.gone && !q.deer) { const dx = r.x - q.x, dz = r.z - q.z, l = Math.hypot(dx, dz) || 1e-6, side = (-dx * Math.cos(r.heading) - dz * Math.sin(r.heading)) * r.side / l, need = q.r + .37 + .17 * Math.max(0, side) * r.foot - l; if (need > 0) { const k = Math.min(need, h * 1.1); r.x += dx / l * k; r.z += dz / l * k } }      // room for a knee and a foot that is down
+          for (const q of things) if ((out || q.what) && !q.gone && Math.hypot(q.x - r.x, q.z - r.z) < q.r + .28) { if (q.kind === 'post') { if (r.v > 2.5 && clip(r, q)) break; continue } if (q.deer) flora.deer.touched(q.deer, r.v, r.x, r.z); if (nudge(r, q, h)) continue; r.fall(q.kind, { what: q.what || (q.house ? 'house' : '') }); break } }
       }
       if (!f.crash && !S.job && !R.TOWN) f.step(h, foeIn)
     }
@@ -687,8 +688,14 @@ function daylight(dt) {
   const q = renderer.domElement, n = sky.light(el, camera, dt, q.width, q.height), k = 1 - .74 * n; S.night = n; if (S.den) { if (S.dusk === 1) return; S.dusk = 1; for (const a of lit) if (!heldMats.has(a)) a.envMapIntensity = 1; return }
   S.sunny = smooth(-2, 8, el); sun.sun.intensity = S.day * (1 - .82 * n) + 7.4 * smooth(-1, 12, el); if (Math.abs(k - (S.dusk ?? 1)) < .004) return; S.dusk = k; for (const a of lit) a.envMapIntensity = k
 }
+/** the dark under what moves in the town: cars and their tyres, the wheel, a foot, a body */
+function grounded(r) {
+  if (S.den) return; const d = me.doll, w = d ? d.wheel.p : r, q = flora.contacts; for (const c of traffic.cars) if (c.o.visible && Math.hypot(c.x - camera.position.x, c.z - camera.position.z) < 90) { q.put(c.x, c.y, c.z, c.h, c.hw - .16, c.hl - .25, .42, .86); for (const a of [-1, 1]) for (const b of [-.58, .58]) q.put(c.x + Math.cos(c.h) * a * (c.hw - .14) + Math.sin(c.h) * b * c.hl, c.y, c.z + Math.sin(c.h) * a * (c.hw - .14) - Math.cos(c.h) * b * c.hl, c.h, .08, .12, .16, .7) }
+    const up = r.airborne ? .3 : 1; q.put(w.x, d ? R.height(w.x, w.z) : r.y, w.z, r.heading, .035, .09, .13, d ? .5 : .85 * up); if (d) for (const b of d.b.slice(0, 2)) q.put(b.p.x, R.height(b.p.x, b.p.z), b.p.z, 0, .12, .12, .30, .62 * (1 - smooth(.25, 1.1, b.p.y - R.height(b.p.x, b.p.z)))); else { q.put(r.x, r.y, r.z, r.heading, .10, .10, .34, .42 * up); const a = r.heading + r.footA; if (r.foot > .02) q.put(r.x + Math.cos(a) * r.side * .36, r.y, r.z + Math.sin(a) * r.side * .36, a + r.side * .24, .035, .11, .10, r.foot * (1 - r.lift) * .85) }
+}
 function draw(dt) {
   if (S.bakes && (!stock || !stock.open)) { S.bakes--; sun.rebake() }
+  if (R.TOWN) grounded(me.ride)
   if (R.TOWN) daylight(dt); const r = me.ride, f = foe.ride, p = me.doll ? me.doll.b[0].p : r; const A = me.doll ? 10 : 24; sun.follow(tmp2.set(p.x + Math.sin(r.heading) * A, p.y + (S.den ? LOFT : 0), p.z - Math.cos(r.heading) * A)); const bake = sun.F.shadow.needsUpdate; flora.cull(camera.position, bake ? 1e6 : TIER.reach, r.heading); flora.see(camera, sun, bake)   // the big shadow map is drawn once and needs every tree
   sky.dome.position.copy(camera.position)
   { const w = Math.tan(camera.fov * Math.PI / 360) / .7; me.mesh.level(camera.position, w); const g = foe.mesh; if (g.group.visible) { g.level(camera.position, w); const e = camera.matrixWorld.elements, on = (camera.position.x - f.x) * e[8] + (camera.position.z - f.z) * e[10] > -3; if (on !== S.rival) { S.rival = on; for (const o of [g.group, foe.w.root]) o.traverse(m => m.isMesh && m.layers[on ? 'enable' : 'disable'](0)) } } }      // no more triangles than can be seen; a rival behind the lens is only a shadow

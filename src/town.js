@@ -5,6 +5,7 @@ import * as R from './streets.js'
 import { NEAR, STATIC, GREEN, DIM, DAY, LIT } from './sky.js'
 import { SNOW, LEAF, GOLD, GRASS, YULE, CLOUD, season } from './season.js'
 import { LeafMaterial } from './leaf.js'
+import { contactMaterial, contactGeometry, Contacts } from './contact.js'
 import { makeDeer, FUR } from './deer.js'
 
 const LAMP = 2.2       // how bright the street lamps make the ground
@@ -91,10 +92,11 @@ export async function makeTown(scene, tex, { reach = 1, load } = {}) {
   const water = new THREE.MeshStandardNodeMaterial({ metalness: 0 }), near0 = new THREE.MeshStandardNodeMaterial({ metalness: 0 }), mid0 = uniform(new THREE.Vector2(1e6, 0)); { const q = positionWorld.xz, f = smoothstep(260, 20, far), n1 = texture(tex.noise, q.mul(1 / 13).add(time.mul(vec2(.012, .02)))), n2 = texture(tex.noise, q.mul(1 / 3.7).sub(time.mul(vec2(.05, .02)))); const wet = m => { m.colorNode = vec3(.028, .045, .055); m.roughnessNode = float(.30); m.normalNode = view(normalize(vec3(n1.r.sub(.5).mul(.5).add(n2.g.sub(.5).mul(.3).mul(f)), 1, n1.b.sub(.5).mul(.5).add(n2.b.sub(.5).mul(.3).mul(f))))) }; wet(water); wet(near0); water.colorNode = Fn(() => { Discard(max(abs(q.x.sub(mid0.x)), abs(q.y.sub(mid0.y))).lessThan(T * (FAR + .5))); return vec3(.028, .045, .055) })(); near0.colorNode = Fn(() => { Discard(both.g.lessThan(.25)); return vec3(.028, .045, .055) })() }      // near by it comes in squares like the land, cut open where a street goes down below it
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000, 8, 8).rotateX(-Math.PI / 2), water); sea.frustumCulled = false; sea.receiveShadow = false; scene.add(sea)
 
+  const touch = contactMaterial(), contacts = new Contacts(scene, touch, R.ground)
   const fine = netIndex(NX), coarse = netIndex(NX / 4), group = new THREE.Group(); group.name = 'land'; scene.add(group)
   const tiles = new Map(), free = Array.from({ length: MAX }, (_, i) => i), ready = []; let busy = 0, awake = false, ci = 1e9, cj = 1e9, gone = null; const stats = { made: 0, ms: 0, most: 0 }
   const job = new Worker(new URL('./townwork.js', import.meta.url), { type: 'module', name: document.baseURI }), up = new Promise((ok, no) => { job.onerror = e => no(gone = Error('The town could not be built: ' + (e.message || 'no worker'))); job.onmessage = ({ data }) => { if (data.ready) { awake = true; ok(); return } busy--; ready.push(data) } })
-  const drop = t => { for (const m of [t.land, t.solid, t.sea, t.leaf]) if (m) { group.remove(m); m.geometry.dispose() } if (t.layer !== undefined) free.push(t.layer); unstop(t) }
+  const drop = t => { for (const m of [t.land, t.solid, t.sea, t.leaf, t.dark]) if (m) { group.remove(m); m.geometry.dispose() } if (t.layer !== undefined) free.push(t.layer); unstop(t) }
   const mesh = (g, m, t) => { const o = new THREE.Mesh(g, m); o.static = true; o.matrixAutoUpdate = false; o.receiveShadow = true; o.layers.enable(NEAR); o.layers.enable(STATIC); group.add(o); return o }
   function put(r) {
     const t = tiles.get(r.i + ',' + r.j); if (!t) return false; t.asked = false; const n = NX / r.by, V = (n + 1) * (n + 5), g = new THREE.BufferGeometry(), mid = new THREE.Vector3((r.i + .5) * T, 0, (r.j + .5) * T); stats.made++; stats.ms += r.ms; stats.most = Math.max(stats.most, r.ms)
@@ -104,6 +106,7 @@ export async function makeTown(scene, tex, { reach = 1, load } = {}) {
     if (r.w?.length) { const s = new THREE.BufferGeometry(), n = r.w.length / 3, up = new Float32Array(r.w.length); for (let k = 1; k < up.length; k += 3) up[k] = 1; s.setAttribute('position', new THREE.BufferAttribute(r.w, 3)); s.setAttribute('normal', new THREE.BufferAttribute(up, 3)); s.setAttribute('layer', new THREE.BufferAttribute(new Float32Array(n).fill(t.layer), 1)); s.computeBoundingSphere(); t.sea = mesh(s, near0) }
     if (r.s) stops(t, r.s.hard)
     if (r.s?.i.length) { const s = new THREE.BufferGeometry(); s.setAttribute('position', new THREE.BufferAttribute(r.s.p, 3)); s.setAttribute('normal', new THREE.BufferAttribute(r.s.n, 3)); s.setAttribute('a', new THREE.BufferAttribute(r.s.a, 4)); { const n = r.s.p.length / 3, q = new Float32Array(n * 3); for (let k = 0; k < n; k++) { q[k * 3] = t.layer; q[k * 3 + 1] = r.i * T; q[k * 3 + 2] = r.j * T } s.setAttribute('spot', new THREE.BufferAttribute(q, 3)) } s.setIndex(new THREE.BufferAttribute(r.s.i, 1)); s.computeBoundingSphere(); t.solid = mesh(s, solid); t.solid.castShadow = true }
+    if (r.s?.dark) { const l = r.s.dark, s = contactGeometry(l.p, l.c, l.e), o = t.dark = new THREE.Mesh(s, touch); s.computeBoundingSphere(); o.static = true; o.matrixAutoUpdate = false; o.renderOrder = 1; group.add(o) }
     if (r.s?.leaves) { const s = new THREE.BufferGeometry(), l = r.s.leaves, n = l.p.length / 12, ix = new Uint32Array(n * 6); for (let k = 0; k < n; k++) ix.set([0, 1, 2, 0, 2, 3].map(v => v + k * 4), k * 6); s.setAttribute('position', new THREE.BufferAttribute(l.p, 3)); s.setAttribute('normal', new THREE.BufferAttribute(l.n, 3)); s.setAttribute('o', new THREE.BufferAttribute(l.o, 4)); s.setIndex(new THREE.BufferAttribute(ix, 1)); s.computeBoundingSphere(); t.leaf = mesh(s, leafM); t.leaf.castShadow = true; t.leaf.visible = leafy } return true
   }
   /** the time of the year for everything that stands here */
@@ -127,5 +130,5 @@ export async function makeTown(scene, tex, { reach = 1, load } = {}) {
 
   const s0 = R.START, x0 = R.X[s0], z0 = R.Z[s0]; await up; want(x0, z0)
   await new Promise((ok, no) => { const t0 = performance.now(), go = () => { while (ready.length) put(ready.shift()); want(x0, z0); if (gone) return no(gone); [...tiles.values()].every(t => t.by) || performance.now() - t0 > 12000 ? ok() : setTimeout(go, 8) }; go() })
-  return { land: group, all: [], herds: [], near: nearAll, deer, dress, stats, tiles, post: { geo: new THREE.BoxGeometry(.04, 1, .11), mat: solid }, snap() { }, mend() { }, see() { }, cull(eye) { deer.show(eye, this.whole); leafed(this.whole); sea.position.set(eye.x, 0, eye.z); while (ready.length && !put(ready.shift())); want(eye.x, eye.z) } }
+  return { land: group, all: [], herds: [], near: nearAll, deer, contacts, dress, stats, tiles, post: { geo: new THREE.BoxGeometry(.04, 1, .11), mat: solid }, snap() { }, mend() { }, see() { }, cull(eye) { deer.show(eye, this.whole); deer.prints(eye, contacts); contacts.show(this.whole); for (const t of tiles.values()) if (t.dark) t.dark.visible = this.whole || Math.hypot((t.i + .5) * T - eye.x, (t.j + .5) * T - eye.z) < 100 + T * .72; leafed(this.whole); sea.position.set(eye.x, 0, eye.z); while (ready.length && !put(ready.shift())); want(eye.x, eye.z) } }
 }
