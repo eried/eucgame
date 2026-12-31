@@ -10,6 +10,7 @@ import { LeafMaterial } from './leaf.js'
 export { LeafMaterial }
 import { makeRoadside } from './roadside.js'
 import { makeSetting, taken, before, paved, plan, AVENUE } from './setting.js'
+import { nearPipe } from './kvartal.js'
 import { setback, onWay } from './city.js'
 import { KINDS, spruce } from './trees.js'
 import { bareTree, bareBark } from './bare.js'
@@ -104,7 +105,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   // a tree stands on its whole foot: the lowest ground under the flare of its roots counts, so no root hangs in the air on a slope
   const TREE = { firA, firB, oakA, oakB }, foot = Object.fromEntries(Object.entries(TREE).map(([k, t]) => { const g = t.trunk.attributes.position, v = new THREE.Vector3(); let low = 1e9, w = 0; for (let i = 0; i < g.count; i++) low = Math.min(low, g.getY(i)); for (let i = 0; i < g.count; i++) { v.fromBufferAttribute(g, i); if (v.y < low + .12) w = Math.max(w, Math.hypot(v.x, v.z)) } return [k, w] }))
   const near2 = new Map(), cell = (x, z) => Math.floor(x / 4) + ',' + Math.floor(z / 4), clear = (x, z, m) => { const a = Math.floor(x / 4), b = Math.floor(z / 4); for (let i = -2; i < 3; i++) for (let j = -2; j < 3; j++) for (const t of near2.get((a + i) + ',' + (b + j)) || []) if (Math.hypot(t[0] - x, t[1] - z) < Math.max(m, t[2])) return false; return true }
-  const plant = (k, x, z, s, p, gap = 1.6) => { const w = foot[k] * s * .7, crown = (k[0] === 'f' ? 2.6 : 1.9) * s; if (!clear(x, z, gap) || (R.DESERT && p.lat > 9.4 - crown && p.lat < 16 + crown)) return null;      /* the strip under the power line is kept free */ let lo = drawn(x, z, p), hi = lo; for (let i = 0; i < 6; i++) { const X = x + Math.cos(i * 1.047) * w, Z = z + Math.sin(i * 1.047) * w, y = drawn(X, Z, R.project(X, Z, p.s)); lo = Math.min(lo, y); hi = Math.max(hi, y) }
+  const plant = (k, x, z, s, p, gap = 1.6) => { const w = foot[k] * s * .7, crown = (k[0] === 'f' ? 2.6 : 1.9) * s; if (!clear(x, z, gap) || (R.DESERT && p.lat > 9.4 - crown && p.lat < 16 + crown) || (R.PLACE.kind === 'russia' && ((p.lat > 8.4 - crown && p.lat < 11 + crown) || nearPipe(p, crown)))) return null;      /* the strip under the power line is kept free */ let lo = drawn(x, z, p), hi = lo; for (let i = 0; i < 6; i++) { const X = x + Math.cos(i * 1.047) * w, Z = z + Math.sin(i * 1.047) * w, y = drawn(X, Z, R.project(X, Z, p.s)); lo = Math.min(lo, y); hi = Math.max(hi, y) }
     if (hi - lo > .45 + w * .8) return null; near2.set(cell(x, z), [...near2.get(cell(x, z)) || [], [x, z, gap]]); const b = noise(x * .37 + 5, z * .37 + 60), c = noise(x * .29 + 80, z * .29 + 3), fir = k[0] === 'f'; return put(k, x, z, s, { extra: { w: 1 + (b - (fir ? .38 : .5)) * (fir ? .62 : .4), rx: (c - .5) * (fir ? .05 : .12), rz: (b - .5) * (fir ? .05 : .12) }, y: lo, sink: (k[0] === 'f' ? .06 + .30 * s : .10 * s) + (hi - lo) * .35 }) }
   const RACE = R.PLACE.paint === 'race'                       // nothing grows between the track and its tyre walls, or before a stand
   // forest and groves: near the road every tree, further out whole groves instead of single trees far apart; pines keep to the forest, oaks stand in the grass
@@ -138,11 +139,11 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     const y = drawn(x, z, p); if (y < R.WATER + .3) continue
     const st = slope(x, z), n = noise(x * .05 + 9, z * .05); if (R.CITY && roll > .19 * (n + .4)) continue      // nobody leaves boulders in a town
     if (RACE && st <= .5 && roll >= .19 * (n + .4) * (R.PLACE.mow ? .12 : 1)) continue      // no loose rocks beside a race track
-    if (st > .5 && e < 22) { if (RACE) continue; if (st > .58) { if (st < .8 && roll < .05) { const s2 = .14 + r() * r() * .22; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .7 }) } }      // on a steep face only stones that sit in it: a boulder would have rolled down long ago
+    if (st > .5 && e < 22) { if (RACE || R.CITY) continue; if (st > .58) { if (st < .8 && roll < .05) { const s2 = .14 + r() * r() * .22; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .7 }) } }      // on a steep face only stones that sit in it: a boulder would have rolled down long ago
       else if (roll < .05) { const s2 = .35 + r() * .5; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .62 }) } else if (roll < .17) { const s2 = .22 + r() * r() * .5; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * .5 }) } }
     else if (st > .24 || R.PLACE.snow) continue                               // too steep for a bush: half of it would hang in the air
     else if (roll < .19 * (n + .4) * (R.PLACE.mow ? .12 : 1)) { if (!clear(x, z, 1.1) || p.f.path > .3 && Math.abs(p.lat) - p.f.half < 3.8) continue; const k = r(), s2 = k < .4 ? .55 + r() * .55 : k < .7 ? .5 + r() * .5 : 1.2 + r() * 1.3; put(k < .4 ? 'bushA' : k < .7 ? 'bushB' : 'bushC', x, z, s2, { y, sink: .06 + s2 * .13 + st * s2 * 1.35 }) }
-    else if (roll < .25 && n > .45 && st < .42) { const s2 = .15 + r() * r() * 1.0; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * (.18 + st * .6) }); if (s2 > .5) solid.push({ x, z, r: s2 * .7, kind: 'rock' }) }
+    else if (!R.CITY && roll < .25 && n > .45 && st < .42) { const s2 = .15 + r() * r() * 1.0; put(['r0', 'r1', 'r2'][r() * 3 | 0], x, z, s2, { y, sink: s2 * (.18 + st * .6) }); if (s2 > .5) solid.push({ x, z, r: s2 * .7, kind: 'rock' }) }
   }
   // the foot of every cut: scrub and fallen stone, in clumps, so the hill grows out of the ground instead of being stuck into it
   if (!R.CITY) for (let s = 0; s < R.N; s += .9) for (const side of [-1, 1]) {
@@ -261,7 +262,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   if (marks.length) all.push(...cells(scene, marks, 300, [{ geo: mg, mat: mm }], { reach: 260 })); for (const q of marks) solid.push(q.solid = { x: q.x, z: q.z, r: .05, kind: 'post', mark: q })
   const broken = [], none = new THREE.Matrix4().makeScale(0, 0, 0)
 
-  makeSetting(scene, cells, solid, all, R.CITY ? await load('assets/signs.webp', true) : R.PLACE.kind === 'circuit' ? await load('assets/ring.webp', true) : R.PLACE.kind === 'russia' ? await load('assets/kvartal.webp', true) : null, ground, reach < .7, R.CITY ? await load('assets/shops.avif', true) : null, T); const fly = makeRoadside(scene, cells, solid, all, reach < .7, await load(`assets/road-${R.PLACE.signs === 'eu' ? 'eu' : 'us'}.webp`, true))
+  makeSetting(scene, cells, solid, all, R.CITY ? await load('assets/signs.webp', true) : R.PLACE.kind === 'circuit' ? await load('assets/ring.webp', true) : R.PLACE.kind === 'russia' ? await load('assets/kvartal.webp', true) : null, ground, reach < .7, R.CITY ? await load('assets/shops.avif', true) : null, T); const fly = makeRoadside(scene, cells, solid, all, reach < .7, await load(`assets/road-${R.PLACE.signs === 'eu' ? 'eu' : 'us'}.webp`, true), taken)
 
   // hits: small hash of solid things
   const H = new Map(); for (const q of solid) { const kx = Math.floor(q.x / 8), kz = Math.floor(q.z / 8); (H.get(kx + ',' + kz) || H.set(kx + ',' + kz, []).get(kx + ',' + kz)).push(q) }

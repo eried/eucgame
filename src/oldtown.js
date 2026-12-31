@@ -13,7 +13,7 @@ const axis = s => { const f = R.frame(s, {}); return { ...f, at: (a, l) => ({ x:
 const [A, C, D] = R.CITY ? [axis(3602), axis(3787), axis(3976)] : []
 const LIMEN = [0xcdc79c, 0xb3a593, 0xcf9c4a, 0xdabda5, 0xc79a85, 0xb06a4c, 0x84382f, 0xe2d6bc, 0xc3c6ae, 0xceae74, 0xdcc8b2, 0x9f5c47], TILES = [0x93492f, 0x9c5236, 0x7f3f2d, 0xa4623f]
 
-const houses = []
+const houses = [], CAFES = () => [[A, -1, -70, 0], [A, -1, 30, 1], [D, 1, 20, 0], [D, -1, -46, 2]]      // where tables stand under parasols: street, side, metre, colour. No awning hangs over them
 /** the square between the streets, seen from the middle one: along it and away from it */
 export const onSquare = (x, z, m = 0) => { if (!C) return false; const dx = x - C.x, dz = z - C.z, a = dx * C.tx + dz * C.tz, l = dz * C.tx - dx * C.tz; return l > -26 - m && l < DEEP + m && Math.abs(l) > 4 && Math.abs(a) < 75 + m && Math.abs(R.project(x, z).lat) > R.HALF }
 
@@ -80,7 +80,7 @@ function house(M, h) {
     for (const x of n > 3 ? [-1.3, 1.3] : [0]) W.quad(p, [x - .55, H + .5, z + .03], [x + .55, H + .5, z + .03], [x + .55, H + 2.1, z + .03], [x - .55, H + 2.1, z + .03], [...PALE.slice(0, 3), 0], [1.1, h.seed, 1.6, PANE]); W.quad(p, [-.45, H + 3, z + .03], [.45, H + 3, z + .03], [.45, H + 4.2, z + .03], [-.45, H + 4.2, z + .03], [...PALE.slice(0, 3), 0], [.9, h.seed, 1.2, PANE])
     for (const s of [1, -1]) T.quad(p, ...(s > 0 ? [[w / 2 + .15, H - .1, z - .2], [w / 2 + .15, H - .1, -z - .3], [0, r - .5, -z - .3], [0, r - .5, z - .2]] : [[-w / 2 - .15, H - .1, -z - .3], [-w / 2 - .15, H - .1, z - .2], [0, r - .5, z - .2], [0, r - .5, -z - .3]]), tile, [0, h.seed, 0, 0]); W.quad(p, [w / 2, H, -z], [-w / 2, H, -z], [0, r - .6, -z], [0, r - .6, -z], blank, wall(BARE)); chimney(w * .25, H + 1.5, -2, 3.6) }
   // an awning and a lantern on the wall
-  if (h.cafe) { const c = [[.32, .03, .03, 0], [.05, .10, .07, 0], [.56, .50, .38, 0], [.10, .07, .05, 0]][h.seed * 97 % 4 | 0], a = w * .72, y = 3.35; S.quad(p, [-a / 2, y - .75, z + 1.7], [a / 2, y - .75, z + 1.7], [a / 2, y + .15, z + .05], [-a / 2, y + .15, z + .05], c, MATT); S.quad(p, [a / 2, y - .76, z + 1.7], [-a / 2, y - .76, z + 1.7], [-a / 2, y + .14, z + .05], [a / 2, y + .14, z + .05], c, MATT); S.box(p, a, .26, .02, 0, y - 1.0, z + 1.7, c, MATT, 'fb') }
+  if (h.cafe && !CAFES().some(([F, side, a]) => { const q = F.at(a + 2, side * (WALK + 2)); return Math.hypot(q.x - h.x, q.z - h.z) < w / 2 + 8 })) { const c = [[.32, .03, .03, 0], [.05, .10, .07, 0], [.56, .50, .38, 0], [.10, .07, .05, 0]][h.seed * 97 % 4 | 0], a = (n > 3 ? n - 2 : n) * BAY - .1, y = 3.35; S.quad(p, [-a / 2, y - .75, z + 1.7], [a / 2, y - .75, z + 1.7], [a / 2, y + .15, z + .05], [-a / 2, y + .15, z + .05], c, MATT); S.quad(p, [a / 2, y - .76, z + 1.7], [-a / 2, y - .76, z + 1.7], [-a / 2, y + .14, z + .05], [a / 2, y + .14, z + .05], c, MATT); S.box(p, a, .26, .02, 0, y - 1.0, z + 1.7, c, MATT, 'fb') }
 }
 
 /** a baroque spire: onion, open lantern, small onion, needle */
@@ -137,7 +137,7 @@ function square(M, post, r) {
     for (const [x, z] of [[-.95, .9], [.95, -.9]]) { S.box(p, .7, .04, .7, x, .72, z, wood, MATT, 'frbltu'); S.box(p, .06, .72, .06, x, 0, z, IRON, MATT, 'frbl'); for (const s of [-1, 1]) { S.box(p, .4, .05, .4, x + s * .72, .44, z, wood, MATT, 'frbltu'); S.box(p, .04, .45, .4, x + s * .9, .46, z, wood, MATT, 'frblt'); for (const u of [-.16, .16]) S.box(p, .03, .44, .03, x + s * .72 + u, 0, z + u, IRON, MATT, 'frbl') } } }
   const fence = (F, a, l, side, w) => { const p = at(F, a, l, side); S.box(p, w, .55, .4, 0, 0, 0, [.06, .05, .04, 0], MATT); for (let x = -w / 2 + .1; x < w / 2; x += .13) for (const zz of [-.12, .1]) { const k = .13 + r() * .08, y = .5 + r() * .2; S.turn(p, [[k * .7, y - .1], [k, y + .05], [k * .75, y + .17], [0, y + .24]], 6, x, zz + r() * .06, [.022 + r() * .02, .05 + r() * .03, .016, 0], MATT, r()) } }
   for (const [a0, k] of [[-46, cloth], [-24, [.60, .58, .54, 0]], [18, cloth], [42, [.42, .05, .05, 0]]]) { for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) { const p = at(C, a0 + i * 3.8 - 5.7, DEEP - 6 - j * 3.8); sun(p, k); post(p.x, p.z, .9) } fence(C, a0, DEEP - 12.2, 1, 15) }
-  for (const [F, side, a, k] of [[A, -1, -70, cloth], [A, -1, 30, [.42, .05, .05, 0]], [D, 1, 20, cloth], [D, -1, -46, [.05, .13, .09, 0]]]) for (let i = 0; i < 2; i++) { const p = at(F, a + i * 3.9, side * (WALK - 2.05), side); sun(p, k); post(p.x, p.z, .4) }
+  for (const [F, side, a, k] of CAFES().map(([F, side, a, k]) => [F, side, a, [cloth, [.42, .05, .05, 0], [.05, .13, .09, 0]][k]])) for (let i = 0; i < 2; i++) { const p = at(F, a + i * 3.9, side * (WALK - 2.05), side); sun(p, k); post(p.x, p.z, .4) }
 }
 /** street lamps of cast iron with two lanterns; returns where they shine */
 export function lanterns(S, spots, post) { const shine = []; for (const p of spots) { S.turn(p, [[.24, 0], [.24, .35], [.13, .6], [.1, 1.2], [.065, 1.3], [.05, 4.1], [.09, 4.2], [.03, 4.9], [0, 5]], 8, 0, 0, IRON, METAL); S.box(p, 1.5, .05, .05, 0, 4.0, 0, IRON, METAL, 'frbltu'); for (const x of [-.72, .72]) { S.turn(p, [[.1, 3.62], [.17, 4.02]], 4, x, 0, [1, .74, .42, 5], [.4, 0, 0, 0], .5); S.turn(p, [[.22, 4.02], [.06, 4.24], [0, 4.4]], 4, x, 0, IRON, METAL, .5); const c = Math.cos(p.r), s = Math.sin(p.r); shine.push([p.x + c * x, p.y + 3.85, p.z - s * x]) } post(p.x, p.z, .16) } return shine }

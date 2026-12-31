@@ -21,13 +21,15 @@ const board = (w, h, y, [u, v, uw, vh], turn = 0) => {
   return g.rotateZ(turn).translate(0, y, .034)
 }
 
-export function makeRoadside(scene, cells, solid, all, plain = false, sheet) {
+export function makeRoadside(scene, cells, solid, all, plain = false, sheet, taken = () => false) {
   const r = rng(77), o = {}, M4 = new THREE.Matrix4()
   // ---- power line on the right, some way off the road
   const poles = [], RU = R.PLACE.kind === 'russia', wired = R.DESERT || RU
+  // in the district: not in the heating pipe, not in a playground, and no wire through a house
+  const blocked = (x, z, last) => { let k = solid.some(q => Math.abs(q.x - x) < 4 && Math.hypot(q.x - x, q.z - z) < q.r + 1.1) ? 2 : 0; if (taken(x, z, 1.5)) k += 3; if (last) for (let i = 1; i < 16; i++) if (taken(last.x + (x - last.x) * i / 16, last.z + (z - last.z) * i / 16, 1.6)) k += .5; return k }
   if (wired) for (let s = 20; s < R.N - 20; s += POLE) {
     // on the flattest ground there is beside the road at this place: the crest or the foot of a cut, never the middle of its face
-    let best = null, least = 1e9; for (const ds of RU ? [0] : [0, 5, -5, 10, -10]) for (const l of RU ? [9.6] : [10.6, 11.6, 12.5, 13.5, 14.5, 16, 9.4, 8.7]) { R.frame(s + ds, o); const x = o.x - o.tz * l, z = o.z + o.tx * l, y = R.height(x, z); if (y < R.WATER + .4 || Math.abs(R.project(x, z).lat) < 8.6) continue; const steep = Math.max(.35, Math.hypot(R.height(x + .8, z) - R.height(x - .8, z), R.height(x, z + .8) - R.height(x, z - .8))) + Math.abs(l - 10.6) * .02 + Math.abs(ds) * .008; if (steep < least) { least = steep; best = { x, y, z } } }
+    let best = null, least = 1e9; for (const ds of [0, 5, -5, 10, -10]) for (const l of RU ? [9.6, 8.8, 10.6, 12, 13.4] : [10.6, 11.6, 12.5, 13.5, 14.5, 16, 9.4, 8.7]) { R.frame(s + ds, o); const x = o.x - o.tz * l, z = o.z + o.tx * l, y = R.height(x, z); if (y < R.WATER + .4 || Math.abs(R.project(x, z).lat) < 8.6) continue; const steep = Math.max(.35, Math.hypot(R.height(x + .8, z) - R.height(x - .8, z), R.height(x, z + .8) - R.height(x, z - .8))) + Math.abs(l - (RU ? 9.6 : 10.6)) * .02 + Math.abs(ds) * .008 + (RU ? blocked(x, z, poles[poles.length - 1]) : 0); if (steep < least) { least = steep; best = { x, y, z } } }
     if (best) poles.push({ ...best, s, r: -Math.atan2(o.tz, o.tx), rx: (r() - .5) * (RU ? .15 : .05), rz: (r() - .5) * (RU ? .11 : .05) })
   }
   const wood = new THREE.MeshLambertNodeMaterial(), grain = mx_noise_float(positionGeometry.mul(vec3(26, 1.4, 26))).mul(.5).add(.5)

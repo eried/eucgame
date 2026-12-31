@@ -31,6 +31,9 @@ export const CRASH_SLOWMO = true
 /** from: only above this speed, m/s (6 = 13 mph). speed: 1 is real time. start, hold: real seconds before it begins, and how long it lasts */
 export const SLOWMO = { from: 6, speed: .2, start: .1, hold: 1.7 }
 
+/** Specks of dust that fly past the camera when you ride fast. They showed as thin pale lines over the road and the sky. 0 none, 1 as strong as before */
+export const SPEED_DUST = 0
+
 /** Old jets come low over the Russian track. FIRST: seconds until the first ones, EVERY: seconds between two visits, about */
 export const JETS = true, FIRST = 14, EVERY = 75
 
