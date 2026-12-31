@@ -16,7 +16,7 @@ export const SUN = new THREE.Vector3(Math.cos(EL) * Math.cos(AZ), Math.sin(EL), 
 export const sunDir = uniform(SUN)
 const FIRST = SUN.clone(), RAD = Math.PI / 180
 /** where the light comes from in the town, by the height and the direction of the sun in degrees; null: at home, the light of the pictures. Below the horizon it stays a soft light from where the sun is */
-export function setSun(el, az) { if (el === null) return SUN.copy(FIRST); const e = Math.max(el, 6 + 7.5 * THREE.MathUtils.smoothstep(-el, -2, 4)) * RAD, a = az * RAD; return SUN.set(Math.cos(e) * Math.sin(a), Math.sin(e), -Math.cos(e) * Math.cos(a)) }
+export function setSun(el, az) { if (el === null) return SUN.copy(FIRST); const e = Math.max(el, 6 + 44 * THREE.MathUtils.smoothstep(-el, -1, 4)) * RAD, a = az * RAD; return SUN.set(Math.cos(e) * Math.sin(a), Math.sin(e), -Math.cos(e) * Math.cos(a)) }
 export const STATIC = 2 // layer of everything that never moves
 export const NEAR = 3 // layer of what the small, sharp shadow map draws: not the land, the big map has it
 
