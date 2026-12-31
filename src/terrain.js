@@ -5,6 +5,7 @@ import * as R from './road.js'
 import { clamp, smooth, noise, fbm } from './util.js'
 import { STATIC, sunDir, hazeColor } from './sky.js'
 import { BENDS } from './roadside.js'
+import { nearest, lampLight } from './lamps.js'
 import { onSquare } from './oldtown.js'
 import { LandMaterial } from './leaf.js'
 import { paintAt, paintSheet, COLS, ROWS, WIDE, LONG } from './racepaint.js'
@@ -156,19 +157,21 @@ export function landShape() {
   return made = { idx, tiles }
 }
 
+/** metres beside the road at which the verge has a row of corners */
+export const VERGE = [1.5, 1.9, 2.25, 2.6, 3.1, 3.8, 4.8, 6.2, 8, 10, 12.4, 15, 16.4]
 export function makeLand(scene, T) {
   const m = new LandMaterial({ roughness: 1, metalness: 0 })
   const w = varying(attribute('w', 'vec2')), g = groundLook(T, w, normalize(varying(normalLocal)))
   m.colorNode = g.col; m.normalNode = toView(g.n); m.roughnessNode = g.rough || float(.96); m.sward = WINTER ? g.sward.mul(.3) : g.sward; m.aoNode = under(false).x
-  m.envMapIntensity = 1
+  m.envMapIntensity = 1; if (R.PLACE.snow) m.outputNode = vec4(output.rgb.mul(lampLight()), output.a)
 
   const group = new THREE.Group(); group.name = 'land'; const { idx, tiles } = landShape(), index = new THREE.Uint16BufferAttribute(idx, 1)
   for (const { P, N, Wt } of tiles) {
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3)); geo.setAttribute('w', new THREE.BufferAttribute(Wt, 2)); if (CITY) geo.setAttribute('lay', new THREE.BufferAttribute(new Float32Array(P.length / 3 * 4), 4)); geo.setIndex(index)
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3)); geo.setAttribute('w', new THREE.BufferAttribute(Wt, 2)); if (CITY) geo.setAttribute('lay', new THREE.BufferAttribute(new Float32Array(P.length / 3 * 4), 4)); if (R.PLACE.snow) geo.setAttribute('lamp', new THREE.BufferAttribute(nearest(P), 2)); geo.setIndex(index)
     const mesh = new THREE.Mesh(geo, m); mesh.castShadow = mesh.receiveShadow = true; mesh.layers.enable(STATIC); mesh.matrixAutoUpdate = false; group.add(mesh);   }
 
   // the verge: the first metres beside the shoulder, cut exactly along the road. The big tiles are too coarse for the foot of a cut, they stood up to 70 cm out of the ground
-  const E = [1.5, 1.9, 2.25, 2.6, 3.1, 3.8, 4.8, 6.2, 8, 10, 12.4, 15, 16.4], CW = E.length, LEN = 94, fr = {}
+  const E = VERGE, CW = E.length, LEN = 94, fr = {}
   for (const side of [1, -1]) for (let s0 = 0; s0 < R.N; s0 += LEN) {
     const rows = [], end = Math.min(s0 + LEN, R.N), S = []; for (let s = s0; s < end; s += 1.45) S.push([s, 1]); S.push([end, 0]); for (const b of MITRE) if (b.s >= s0 && b.s < end) S.push([b.s, 0], [b.s, 1]); S.sort((a, b) => a[0] - b[0] || a[1] - b[1]); const Ly = []; for (const [st, late] of S) { R.frame(st, fr); if (CITY) for (const e of E) { const l = side * (fr.half + e); Ly.push(...laid(st, fr.x - fr.tz * l, fr.z + fr.tx * l, late)) } rows.push(E.map((e, k) => { const l = side * (fr.half + e), x = fr.x - fr.tz * l, z = fr.z + fr.tx * l, p = R.project(x, z, e > 7 ? undefined : st); return [x, R.height(x, z, p) - (k === CW - 1 ? 3 : k === 0 ? .12 : 0), z, Math.abs(p.lat) - p.f.half - R.SHOULDER + 6 * p.f.path] })) }
     const P = [], N = [], W2 = [], I = []
@@ -177,7 +180,7 @@ export function makeLand(scene, T) {
       if (E[k] > 9) { const t = 100 / SEG, h = (u, w) => R.height(v[0] + u, v[2] + w, R.project(v[0] + u, v[2] + w)), gx = h(-t, 0) - h(t, 0), gz = h(0, -t) - h(0, t), g = Math.hypot(gx, 2 * t, gz), f = smooth(9, 14, E[k]); nx += (gx / g - nx) * f; ny += (2 * t / g - ny) * f; nz += (gz / g - nz) * f; l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l }      /* where the verge ends it leans like the tiles below it, so no edge shows */
       N.push(nx, ny, nz); W2.push(v[3], R.forest(v[0], v[2]))
       if (j < rows.length - 1 && k < CW - 1) { const q = j * CW + k; side > 0 ? I.push(q, q + 1, q + CW, q + 1, q + CW + 1, q + CW) : I.push(q, q + CW, q + 1, q + 1, q + CW, q + CW + 1) } }))
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); geo.setAttribute('w', new THREE.Float32BufferAttribute(W2, 2)); if (CITY) geo.setAttribute('lay', new THREE.Float32BufferAttribute(Ly, 4)); geo.setIndex(I)
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); geo.setAttribute('w', new THREE.Float32BufferAttribute(W2, 2)); if (CITY) geo.setAttribute('lay', new THREE.Float32BufferAttribute(Ly, 4)); if (R.PLACE.snow) geo.setAttribute('lamp', new THREE.BufferAttribute(nearest(P), 2)); geo.setIndex(I)
     const mesh = new THREE.Mesh(geo, m); mesh.castShadow = mesh.receiveShadow = true; mesh.layers.enable(STATIC); mesh.matrixAutoUpdate = false; group.add(mesh)
   }
 
@@ -274,7 +277,7 @@ export function makeRoad(scene, T) {
   m.colorNode = mix(mix(mix(dusty, vec3(.024, .023, .022), seal.mul(.85)), (RU ? mix(gr.col.mul(.45), mix(vec3(.36, .37, .39), mix(vec3(.13, .12, .11), vec3(.42, .43, .45), n4.r.mul(.5).add(n2.g.mul(.5))), smoothstep(.7, 1.6, edge.add(n2.b.sub(.5).mul(.9)))) /* it goes over into the snow of the land beyond, or a straight line stays between them */, smoothstep(.36, .62, n2.g.mul(.5).add(n4.r.mul(.3)).add(edge.mul(.22)).add(texture(T.noise, vec2(lat.mul(.09), s.mul(.021))).r.sub(.5).mul(1.1)))) : gr.col).mul(mix(.40, 1, smoothstep(-.004, .085, edge).max(spill.mul(.8)).max(woody))), gw), sandy.element(0), sand)
   // winter: the whole road is damp, and water stands in the ruts, along the kerb and in every hollow, a millimetre or two deep
   const low = texture(T.noise, vec2(lat.mul(.085).add(.4), s.mul(.028))), pool = WET ? smoothstep(.535, .635, low.r.mul(.55).add(low.g.mul(.25)).add(n2.r.mul(.12)).add(polish.mul(.055)).add(smoothstep(R.HALF - 1.1, R.HALF, al).mul(.10))).mul(smoothstep(.02, -.02, edge)).mul(mix(float(1), float(.02), smoothstep(6, 21, length(positionWorld.sub(cameraPosition))))).mul(packed.oneMinus()).mul(RU ? smoothstep(.50, .62, n3.b.mul(.5).add(n1.b.mul(.5))).mul(.8) : 1).max(holes.mul(slush.mul(-.8).add(1)).mul(smoothstep(8, 26, length(positionWorld.sub(cameraPosition))).mul(-.72).add(.92))).toVar() : null, film = WET ? smoothstep(.02, -.02, edge).mul(n1.g.mul(.25).add(RU ? .16 : .36)).mul(packed.mul(-.85).add(1)).max(pool).toVar() : null
-  if (WET) { m.colorNode = m.colorNode.mul(film.mul(-.36).add(1)); m.outputNode = vec4(RU ? output.rgb.mul(holes.mul(slush.oneMinus()).mul(T.fine ? .60 : .4).mul(smoothstep(42, 12, length(positionWorld.sub(cameraPosition)))) /* far off a hole is a damp patch, no black disc */.mul(smoothstep(2.5, 8, length(positionWorld.sub(cameraPosition)))).mul(smoothstep(.62, .22, cameraPosition.sub(positionWorld).normalize().y)) /* looking down into it one sees mud, no mirror */.oneMinus()) : output.rgb, film.add(1)) }      // a hole mirrors the houses and the blue sky of this picture (post.js), not the grey day of the light it is lit with
+  if (WET) { m.colorNode = m.colorNode.mul(film.mul(-.36).add(1)); m.outputNode = vec4(RU ? output.rgb.mul(lampLight()).mul(holes.mul(slush.oneMinus()).mul(T.fine ? .60 : .4).mul(smoothstep(42, 12, length(positionWorld.sub(cameraPosition)))) /* far off a hole is a damp patch, no black disc */.mul(smoothstep(2.5, 8, length(positionWorld.sub(cameraPosition)))).mul(smoothstep(.62, .22, cameraPosition.sub(positionWorld).normalize().y)) /* looking down into it one sees mud, no mirror */.oneMinus()) : output.rgb, film.add(1)) }      // a hole mirrors the houses and the blue sky of this picture (post.js), not the grey day of the light it is lit with
   const tn = mix(nrm(T.roadN, pr, CITY ? 1.25 : .75), crk.element(1).xy, crackW).mul(near.mul(.6).add(1)).mul(seal.mul(-.8).add(1)).mul(WET ? pool.mul(-.97).add(1) : 1).add(fall).add(WET ? wave.mul(pool.mul(-.97).add(1)) : wave), gn = gr.n, side = normalize(tan.cross(N))
   m.receivedShadowPositionNode = positionWorld.add(vec3(0, .05, 0)).sub(sunDir.mul(.065))       // a shadow only begins some centimetres behind what throws it, and the sun is low: the foot on the ground seemed to float. The road throws no shadow on itself, so it can be asked a little further back
   const sh = under(true); m.aoNode = sh.x; m.receivedShadowNode = Fn(([lit]) => lit.mul(sh.y))
@@ -297,7 +300,7 @@ export function makeRoad(scene, T) {
     }
     const rows = P.length / 3 / W
     for (let j = 0; j < rows - 1; j++) for (let k = 0; k < W - 1; k++) { const v = j * W + k; I.push(v, v + 1, v + W, v + 1, v + W + 1, v + W) }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('q', new THREE.Float32BufferAttribute(Q, 3)); g.setAttribute('t', new THREE.Float32BufferAttribute(Tn, 3)); g.setAttribute('k', new THREE.Float32BufferAttribute(K, 2)); if (RACE) g.setAttribute('b', new THREE.Float32BufferAttribute(Bd, 1)); if (TRAIL) g.setAttribute('way', new THREE.Float32BufferAttribute(Wy, 2)); if (ART) g.setAttribute('d', new THREE.Float32BufferAttribute(Pd, 3)); g.setIndex(I)
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('q', new THREE.Float32BufferAttribute(Q, 3)); g.setAttribute('t', new THREE.Float32BufferAttribute(Tn, 3)); g.setAttribute('k', new THREE.Float32BufferAttribute(K, 2)); if (RACE) g.setAttribute('b', new THREE.Float32BufferAttribute(Bd, 1)); if (TRAIL) g.setAttribute('way', new THREE.Float32BufferAttribute(Wy, 2)); if (ART) g.setAttribute('d', new THREE.Float32BufferAttribute(Pd, 3)); if (RU) g.setAttribute('lamp', new THREE.BufferAttribute(nearest(P), 2)); g.setIndex(I)
     const mesh = new THREE.Mesh(g, m); mesh.renderOrder = -1; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; group.add(mesh)
   }
   scene.add(group); return group

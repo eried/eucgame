@@ -4,6 +4,7 @@ import { Fn, float, vec2, vec3, vec4, attribute, texture, positionLocal, positio
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as R from './road.js'
+import { VERGE } from './terrain.js'
 import { rng, clamp, lerp, smooth, noise, tries, get } from './util.js'
 import { STATIC, NEAR, sunDir } from './sky.js'
 import { LeafMaterial } from './leaf.js'
@@ -106,7 +107,8 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   /** a bush stands square to its slope, or one half of it hangs in the air: how far it leans, for its turn a */
   const lean = (x, z, a) => { const e = .7, gx = (R.height(x + e, z) - R.height(x - e, z)) / (2 * e), gz = (R.height(x, z + e) - R.height(x, z - e)) / (2 * e), c = Math.cos(a), s = Math.sin(a), nx = -gx * c + gz * s, nz = -gx * s - gz * c; return { r: a, extra: { rx: clamp(Math.atan(nz), -.5, .5), rz: clamp(-Math.atan(nx), -.5, .5) } } }
   /** height of what is really drawn here: beside the road the verge, further out the land's coarser triangles */
-  const drawn = (x, z, p) => { return Math.abs(p.lat) - p.f.half < 14.9 ? R.height(x, z, p) : ground(x, z)?.y ?? R.height(x, z, p) }
+  const drawn = (x, z, p) => { const e = Math.abs(p.lat) - p.f.half; if (e >= 14.9) return ground(x, z)?.y ?? R.height(x, z, p); if (e < 6.2 || !p.lat) return R.height(x, z, p)
+    const k = VERGE.findIndex(v => v > e), a = VERGE[k - 1], b = VERGE[k], cx = x - p.f.x, cz = z - p.f.z, at = v => { const q = (p.f.half + v) / Math.abs(p.lat); return R.height(p.f.x + cx * q, p.f.z + cz * q) }; return at(a) + (at(b) - at(a)) * (e - a) / (b - a) }
   // a tree stands on its whole foot: the lowest ground under the flare of its roots counts, so no root hangs in the air on a slope
   const TREE = { firA, firB, oakA, oakB }, foot = Object.fromEntries(Object.entries(TREE).map(([k, t]) => { const g = t.trunk.attributes.position, v = new THREE.Vector3(); let low = 1e9, w = 0; for (let i = 0; i < g.count; i++) low = Math.min(low, g.getY(i)); for (let i = 0; i < g.count; i++) { v.fromBufferAttribute(g, i); if (v.y < low + .12) w = Math.max(w, Math.hypot(v.x, v.z)) } return [k, w] }))
   const near2 = new Map(), cell = (x, z) => Math.floor(x / 4) + ',' + Math.floor(z / 4), clear = (x, z, m) => { const a = Math.floor(x / 4), b = Math.floor(z / 4); for (let i = -2; i < 3; i++) for (let j = -2; j < 3; j++) for (const t of near2.get((a + i) + ',' + (b + j)) || []) if (Math.hypot(t[0] - x, t[1] - z) < Math.max(m, t[2])) return false; return true }
