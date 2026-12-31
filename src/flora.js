@@ -9,8 +9,8 @@ import { STATIC, NEAR, sunDir } from './sky.js'
 import { LeafMaterial } from './leaf.js'
 export { LeafMaterial }
 import { makeRoadside } from './roadside.js'
-import { makeSetting, taken, paved, AVENUE } from './setting.js'
-import { setback } from './city.js'
+import { makeSetting, taken, paved, plan, AVENUE } from './setting.js'
+import { setback, onWay } from './city.js'
 import { KINDS } from './trees.js'
 
 /** sky light for leaves and grass: blue from above, warm bounce from below */
@@ -118,7 +118,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   for (const [a, b] of AVENUE) for (let s = a; s < b; s += 13) for (const side of [-1, 1]) { const q = R.frame(s + r() * 1.5, {}), l = side * (R.HALF + 3.6 + r() * .5), x = q.x - q.tz * l, z = q.z + q.tx * l; if (r() < .1 || taken(x, z, 3) || Math.abs(q.curv) > .006) continue; const s2 = 1.5 + r() * .8; put(r() < .5 ? 'oakA' : 'oakB', x, z, s2, { sink: .2 }); solid.push({ x, z, r: .3, kind: 'tree' }) }
   // the wide streets of the city: a row of trees on the lawn; on the pavement each stands in a square of earth with a stone rim
   const beds = []
-  if (R.CITY) for (let s = 6; s < R.N; s += 11) for (const side of [-1, 1]) { const b = setback(s, side); if (b < 6) continue; const q = R.frame(s + r() * 2, {}), l = side * (R.HALF + (b > 12 ? 11.5 : 7.2) + r() * .6), x = q.x - q.tz * l, z = q.z + q.tx * l; if (r() < .12 || taken(x, z, 2.2) || Math.abs(R.project(x, z).lat) < R.HALF + 6.4) continue; if (plant(r() < .5 ? 'oakA' : 'oakB', x, z, 1.1 + r() * .7, R.project(x, z), 3)) { solid.push({ x, z, r: .25, kind: 'tree' }); if (paved(x, z)) beds.push({ x, z, y: R.height(x, z), r: Math.atan2(-q.tx, -q.tz), s: 1 }) } }
+  if (R.CITY) for (let s = 6; s < R.N; s += 11) for (const side of [-1, 1]) { const b = setback(s, side); if (b < 6) continue; const q = R.frame(s + r() * 2, {}), l = side * (R.HALF + (b > 12 ? 11.5 : 7.2) + r() * .6), x = q.x - q.tz * l, z = q.z + q.tx * l; if (r() < .12 || taken(x, z, 2.2) || onWay(plan, x, z) || Math.abs(R.project(x, z).lat) < R.HALF + 6.4) continue; if (plant(r() < .5 ? 'oakA' : 'oakB', x, z, 1.1 + r() * .7, R.project(x, z), 3)) { solid.push({ x, z, r: .25, kind: 'tree' }); if (paved(x, z)) beds.push({ x, z, y: R.height(x, z), r: Math.atan2(-q.tx, -q.tz), s: 1 }) } }
   // a path through the woods: trunks close on both sides, thinner further in. They are solid. Pines, because oaks reach out over the path at head height
   if (R.PLACE.wide) for (let s = 0; s < R.N; s += .72 / trees) for (const side of [-1, 1]) {
     const q = R.frame(s + r(), {}), e = 1.05 + r() ** 1.6 * 13, u = r(); if (q.path < .6 || u > .8) continue; const l = side * (q.half + e), x = q.x - q.tz * l, z = q.z + q.tx * l, p = R.project(x, z), d = Math.abs(p.lat) - p.f.half; if (d < .6 || drawn(x, z, p) < R.WATER + .4 || slope(x, z) > .42) continue
@@ -244,7 +244,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   if (marks.length) all.push(...cells(scene, marks, 300, [{ geo: mg, mat: mm }], { reach: 260 })); for (const q of marks) solid.push(q.solid = { x: q.x, z: q.z, r: .05, kind: 'post', mark: q })
   const broken = [], none = new THREE.Matrix4().makeScale(0, 0, 0)
 
-  makeSetting(scene, cells, solid, all, R.CITY ? await load('assets/signs.webp', true) : R.PLACE.kind === 'circuit' ? await load('assets/ring.webp', true) : null, ground, reach < .7); const fly = makeRoadside(scene, cells, solid, all, reach < .7, await load(`assets/road-${R.PLACE.signs === 'eu' ? 'eu' : 'us'}.webp`, true))
+  makeSetting(scene, cells, solid, all, R.CITY ? await load('assets/signs.webp', true) : R.PLACE.kind === 'circuit' ? await load('assets/ring.webp', true) : null, ground, reach < .7, R.CITY ? await load('assets/shops.avif', true) : null); const fly = makeRoadside(scene, cells, solid, all, reach < .7, await load(`assets/road-${R.PLACE.signs === 'eu' ? 'eu' : 'us'}.webp`, true))
 
   // hits: small hash of solid things
   const H = new Map(); for (const q of solid) { const kx = Math.floor(q.x / 8), kz = Math.floor(q.z / 8); (H.get(kx + ',' + kz) || H.set(kx + ',' + kz, []).get(kx + ',' + kz)).push(q) }
