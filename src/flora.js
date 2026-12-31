@@ -11,8 +11,9 @@ export { LeafMaterial }
 import { makeRoadside } from './roadside.js'
 import { makeSetting, taken, before, paved, plan, AVENUE } from './setting.js'
 import { setback, onWay } from './city.js'
-import { KINDS } from './trees.js'
+import { KINDS, spruce } from './trees.js'
 import { bareTree, bareBark } from './bare.js'
+import { woodFloor } from './woodfloor.js'
 
 /** sky light for leaves and grass: blue from above, warm bounce from below */
 export const hemi = n => mix(vec3(.30, .24, .16), vec3(.50, .62, .80), n.y.mul(.5).add(.5)).mul(.47)
@@ -38,7 +39,7 @@ function cells(scene, items, size, parts, { cast = true, still = true, reach = 1
 /** trees: one list per plant part, refilled with what the picture and the small shadow map really see. parts: [{ geo, mat, from, to }], shade: [[geo, mat]] */
 export function herd(scene, items, parts, shade, small) {
   const n = items.length, A = new Float32Array(n * 16), M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3(), g0 = parts[0].geo; g0.computeBoundingSphere(); const cy = g0.boundingSphere.center.y, R0 = Math.max(g0.boundingSphere.radius, cy)
-  items.forEach((it, i) => M.compose(v.set(it.x, it.y, it.z), q.setFromEuler(e.set(0, it.r, 0)), s.setScalar(it.s)).toArray(A, i * 16))
+  items.forEach((it, i) => M.compose(v.set(it.x, it.y, it.z), q.setFromEuler(e.set(it.rx || 0, it.r, it.rz || 0, 'YXZ')), s.set(it.s * (it.w || 1), it.s, it.s * (it.w || 1))).toArray(A, i * 16))
   const mk = (geo, mat, layer) => { const im = new THREE.InstancedMesh(geo, mat, n); im.count = 0; im.frustumCulled = im.matrixAutoUpdate = false; im.receiveShadow = !layer; im.castShadow = !!layer; im.layers.set(layer); im.userData.own = true; scene.add(im); return im }
   const L = parts.map(p => mk(p.geo, p.mat, 0)), N = small ? shade.map(([g, m]) => mk(g, m, NEAR)) : [], B = shade.map(([near, m, g = near]) => { const im = mk(g, m, STATIC); im.instanceMatrix.array.set(A); im.count = n; return im }), at = new Int32Array(L.length)
   const copy = (im, i, k) => { const O = im.instanceMatrix.array; for (let j = 0, a = i * 16, b = k * 16; j < 16; j++) O[b + j] = A[a + j] }, sent = (im, k) => { im.count = k; im.visible = k > 0; if (k) { im.instanceMatrix.clearUpdateRanges(); im.instanceMatrix.addUpdateRange(0, k * 16); im.instanceMatrix.needsUpdate = true } }
@@ -103,7 +104,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   const TREE = { firA, firB, oakA, oakB }, foot = Object.fromEntries(Object.entries(TREE).map(([k, t]) => { const g = t.trunk.attributes.position, v = new THREE.Vector3(); let low = 1e9, w = 0; for (let i = 0; i < g.count; i++) low = Math.min(low, g.getY(i)); for (let i = 0; i < g.count; i++) { v.fromBufferAttribute(g, i); if (v.y < low + .12) w = Math.max(w, Math.hypot(v.x, v.z)) } return [k, w] }))
   const near2 = new Map(), cell = (x, z) => Math.floor(x / 4) + ',' + Math.floor(z / 4), clear = (x, z, m) => { const a = Math.floor(x / 4), b = Math.floor(z / 4); for (let i = -2; i < 3; i++) for (let j = -2; j < 3; j++) for (const t of near2.get((a + i) + ',' + (b + j)) || []) if (Math.hypot(t[0] - x, t[1] - z) < Math.max(m, t[2])) return false; return true }
   const plant = (k, x, z, s, p, gap = 1.6) => { const w = foot[k] * s * .7, crown = (k[0] === 'f' ? 2.6 : 1.9) * s; if (!clear(x, z, gap) || (R.DESERT && p.lat > 9.4 - crown && p.lat < 14.5 + crown)) return null;      /* the strip under the power line is kept free */ let lo = drawn(x, z, p), hi = lo; for (let i = 0; i < 6; i++) { const X = x + Math.cos(i * 1.047) * w, Z = z + Math.sin(i * 1.047) * w, y = drawn(X, Z, R.project(X, Z, p.s)); lo = Math.min(lo, y); hi = Math.max(hi, y) }
-    if (hi - lo > .45 + w * .8) return null; near2.set(cell(x, z), [...near2.get(cell(x, z)) || [], [x, z, gap]]); return put(k, x, z, s, { y: lo, sink: (k[0] === 'f' ? .06 + .30 * s : .10 * s) + (hi - lo) * .35 }) }
+    if (hi - lo > .45 + w * .8) return null; near2.set(cell(x, z), [...near2.get(cell(x, z)) || [], [x, z, gap]]); const b = noise(x * .37 + 5, z * .37 + 60), c = noise(x * .29 + 80, z * .29 + 3), fir = k[0] === 'f'; return put(k, x, z, s, { extra: { w: 1 + (b - .5) * (fir ? .75 : .4), rx: (c - .5) * (fir ? .05 : .12), rz: (b - .5) * (fir ? .05 : .12) }, y: lo, sink: (k[0] === 'f' ? .06 + .30 * s : .10 * s) + (hi - lo) * .35 }) }
   const RACE = R.PLACE.paint === 'race'                       // nothing grows between the track and its tyre walls, or before a stand
   // forest and groves: near the road every tree, further out whole groves instead of single trees far apart; pines keep to the forest, oaks stand in the grass
   const step = 7.2 / Math.sqrt(trees)
@@ -157,6 +158,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     if (r() < (RACE ? 0 : .10)) put(['r0', 'r1', 'r2'][r() * 3 | 0], px, pz, .4 + r() * r() * 1.6, { y: q.y, sink: .25 }); else put(noise(px * .011 + 3, pz * .011) > .5 ? 'bushA' : 'bushB', px, pz, .5 + r() * r() * .9, { y: q.y, sink: .1 + st * .5 })
   }
   const all = []
+  if (!R.CITY && !R.PLACE.snow && !RACE) for (const [l, parts, how] of woodFloor({ young: (g => [{ geo: shape(g.cards), mat: K.firB[0].mat }, { geo: shape(g.trunk), mat: K.firB[1].mat }])(spruce({ seed: 91, tall: 2.3, from: .10, wide: .78 }, false)), berries: [{ geo: bushC.cards2, mat: K.bushC[0].mat }], bark: c => barkMat(firB, vec3(...c)), drawn, slope, taken, paved, clear, few: !T.fine })) all.push(...cells(scene, l, 60, parts, how))
   if (beds.length) { const P = [], N = [], I = [], C = [], quad = (a, n, c) => { const o = P.length / 3; for (const v of a) { P.push(...v); N.push(...n); C.push(c, c, c) } I.push(o, o + 1, o + 2, o, o + 2, o + 3) }, h = .055, w = .86, i = .74, turn = ([x, y, z], k) => { for (let j = 0; j < k; j++) [x, z] = [z, -x]; return [x, y, z] }
     quad([[-i, .022, i], [i, .022, i], [i, .022, -i], [-i, .022, -i]], [0, 1, 0], 0); for (let k = 0; k < 4; k++) { const t = l => l.map(v => turn(v, k)); quad(t([[-w, h, w], [w, h, w], [i, h, i], [-i, h, i]]), [0, 1, 0], 1); quad(t([[-w, -.1, w], [w, -.1, w], [w, h, w], [-w, h, w]]), turn([0, 0, 1], k), 1); quad(t([[i, 0, i], [-i, 0, i], [-i, h, i], [i, h, i]]), turn([0, 0, -1], k), 1) }
     const g = new THREE.BufferGeometry(); for (const [k, a] of [['position', P], ['normal', N], ['color', C]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, 3)); g.setIndex(I)
