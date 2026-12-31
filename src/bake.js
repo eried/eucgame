@@ -1,5 +1,6 @@
 // Every sound that is baked, no files. Runs in a worker while the page loads (audio.js starts it), or on the spot when there is no worker.
 import { lerp } from './util.js'
+import { homeSounds } from './homesounds.js'
 export const SR = 24000, GSR = 44100, LEN = 2.5
 const rnd = (a, b) => a + Math.random() * (b - a)
 /** struck things. drop: falling sines [Hz, to Hz, decay s, level]; ring: [Hz, decay s, level]; slap: noise [low Hz, high Hz, decay s, level]; loose: gear that settles [ticks, within s, Hz, level]; db: loudness; heft: a heavy part strikes harder at the same speed */
@@ -81,7 +82,7 @@ export function echo(sr) {
 }
 
 export function bake() {
-  const o = { hits: {}, rubs: {}, panes: {}, eve: evening() }
+  const o = { hits: {}, rubs: {}, panes: {}, eve: evening(), home: homeSounds(SR) }
   for (const k in HITS) o.hits[k] = [0, 1, 2].map(() => [strike(HITS[k])]); for (const k in RUBS) o.rubs[k] = k === 'air' || k === 'rush' ? [rub(RUBS[k]), rub(RUBS[k])] : [rub(RUBS[k])]; for (const k in PANES) o.panes[k] = shatter(PANES[k]); return o
 }
 if (typeof WorkerGlobalScope !== 'undefined') onmessage = () => { const o = bake(), t = []; (function dig(x) { if (x.buffer) t.push(x.buffer); else for (const k in x) dig(x[k]) })(o); postMessage(o, t) }

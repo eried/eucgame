@@ -18,7 +18,7 @@ export class Sound {
     // everything -> limiter -> master. The bed (ride, wind, cars) sinks under a crash, a scrape sinks under each hit
     this.master = gain(1, c.destination); const lim = this.out = c.createDynamicsCompressor(); lim.threshold.value = -7; lim.knee.value = 5; lim.ratio.value = 14; lim.attack.value = .002; lim.release.value = .14; const top = c.createWaveShaper(); top.curve = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh((i / 512 - 1) * .76)); lim.connect(top).connect(this.master)   // rounds off what the limiter is too slow for; .76 takes back the make-up gain browsers add
     this.bed = gain(1, lim); this.muffle = lp(18000, this.bed); this.dip = gain(1, lim); const mix = this.mix = {}; for (const k in MIX) mix[k] = gain(dB(MIX[k]), k === 'hit' || k === 'ui' || k === 'echo' || k === 'eve' ? lim : k === 'scrape' || k === 'grind' ? this.dip : this.muffle)
-    this.hits = {}; for (const k in raw.hits) this.hits[k] = raw.hits[k].map(d => buf(d)); this.panes = {}; for (const k in raw.panes) this.panes[k] = buf(raw.panes[k], GSR); const rubs = {}; for (const k in raw.rubs) rubs[k] = buf(raw.rubs[k])
+    this.home = { hum: buf(raw.home.hum), door: raw.home.door.map(d => buf(d)) }; this.hits = {}; for (const k in raw.hits) this.hits[k] = raw.hits[k].map(d => buf(d)); this.panes = {}; for (const k in raw.panes) this.panes[k] = buf(raw.panes[k], GSR); const rubs = {}; for (const k in raw.rubs) rubs[k] = buf(raw.rubs[k])
     this.echo = c.createConvolver(); this.echo.buffer = buf(echo(c.sampleRate), c.sampleRate); this.echo.connect(mix.echo); mix.hit.connect(this.echo); mix.grind.connect(this.echo)                                  // rail, rock wall, forest
     { const s = c.createBufferSource(); s.buffer = buf(raw.eve); s.loop = true; const g = gain(0, mix.eve); s.connect(g); s.start(); this.eve = g.gain }
     const loop = (k, to) => { const s = c.createBufferSource(), g = gain(0, to), f = lp(2000, g); s.buffer = rubs[k]; s.loop = true; s.connect(f); s.start(0, Math.random() * LEN); return { r: s.playbackRate, f: f.frequency, g: g.gain, b: s.buffer } }
@@ -155,28 +155,17 @@ export class Sound {
   /** one note: partials [times, loudness, seconds], struck at t */
   note(f, t, loud, parts, to = this.out) { const c = this.c; for (const [k, l, d] of parts) { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = f * k; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(loud * l, t + .004); g.gain.exponentialRampToValueAtTime(1e-4, t + d); o.connect(g).connect(to); o.start(t); o.stop(t + d + .02) } }
   /** inside a house you hear nothing of the street */
-  inside(on) { if (this.c && on !== !!this.shut) { this.shut = on; for (const k in this.mix) if (!/ui|hit|echo/.test(k)) this.mix[k].gain.setTargetAtTime(on ? 0 : dB(MIX[k]), this.c.currentTime, on ? .05 : .4) } }
-  /** the clock in the living room. n: which second; tick and tock differ. Wood, then the wall across the room */
-  tock(n) {
-    const c = this.c; if (!c) return; const t = c.currentTime + .01, odd = n % 2; if (!this.wood) { const b = this.wood = c.createBuffer(1, c.sampleRate * .05 | 0, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / c.sampleRate / .0045) }
-    for (const [at, l] of [[0, 1], [.019, .30], [.043, .17], [.071, .08]]) { const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = this.wood; f.type = 'bandpass'; f.frequency.value = odd ? 1450 : 1950; f.Q.value = 2.2; g.gain.value = .85 * l; p.pan.value = .55 - at * 9; s.connect(f).connect(g).connect(p).connect(this.out); s.start(t + at) }
-    this.note(odd ? 172 : 205, t, .11, [[1, 1, .10], [2.6, .4, .05]])
-  }
+  inside(on) { if (this.c && on !== !!this.shut) { this.shut = on; this.hums(on); for (const k in this.mix) if (!/ui|hit|echo/.test(k)) this.mix[k].gain.setTargetAtTime(on ? 0 : dB(MIX[k]), this.c.currentTime, on ? .05 : .4) } }
   /** a night at home, sped up: crickets in the dark, birds when it gets light */
   night() {
     const c = this.c; if (!c) return; const t = c.currentTime, f = c.createBiquadFilter(), sing = (at, a, b, len, l, pan) => { const o = c.createOscillator(), g = c.createGain(), p = c.createStereoPanner(); o.frequency.setValueAtTime(a, t + at); o.frequency.exponentialRampToValueAtTime(b, t + at + len); g.gain.setValueAtTime(0, t + at); g.gain.linearRampToValueAtTime(l, t + at + len * .3); g.gain.linearRampToValueAtTime(0, t + at + len); p.pan.value = pan; o.connect(g).connect(p).connect(f); o.start(t + at); o.stop(t + at + len + .02) }; f.type = 'lowpass'; f.frequency.value = 5200; f.connect(this.out)
     for (let i = 0; i < 13; i++) for (let k = 0; k < 3; k++) sing(1.75 + i * .115 + k * .022, 4300 + (i % 2) * 260, 4250 + (i % 2) * 260, .017, .020, i % 2 ? .6 : -.5)
     for (const [at, n, hz, pan] of [[3.35, 3, 2700, -.4], [3.72, 5, 3300, .5], [4.12, 2, 2350, -.2], [4.36, 4, 3050, .3]]) for (let k = 0; k < n; k++) sing(at + k * .078, hz * (1.25 - k * .03), hz * (.86 + (k % 2) * .3), .058, .035, pan); setTimeout(() => f.disconnect(), 7000)
   }
-  /** it strikes, once, far down in its case */
-  gong() { if (this.c) this.note(155.6, this.c.currentTime + .02, .10, [[1, 1, 4.5], [2.01, .55, 3.2], [2.76, .5, 2.4], [5.4, .22, .9], [8.9, .08, .35]]) }
-  /** the bell at the door: a hammer strikes two metal bars, ding, dong. You hear it from the hall, so the top is dull and the walls answer */
-  bell() {
-    const c = this.c; if (!c) return; const t = c.currentTime + .02, hall = c.createBiquadFilter(), wet = c.createGain(), room = c.createConvolver(), n = c.sampleRate * .9 | 0, b = c.createBuffer(2, n, c.sampleRate); hall.type = 'lowpass'; hall.frequency.value = 3600; hall.Q.value = .4; wet.gain.value = .55
-    for (const ch of [0, 1]) { const d = b.getChannelData(ch); let lp = 0; for (let i = 0; i < n; i++) { lp += ((Math.random() * 2 - 1) - lp) * .35; d[i] = i < c.sampleRate * .009 ? 0 : lp * Math.exp(-i / c.sampleRate / .19) } } room.buffer = b; hall.connect(this.out); hall.connect(room).connect(wet).connect(this.out)
-    for (const [at, f, l] of [[0, 659.3, .15], [.66, 523.3, .17]]) { for (const k of [.9988, 1.0011]) this.note(f * k, t + at, l / 2, [[1, 1, 2.2], [2.756, .20, .75], [5.404, .11, .22], [8.933, .05, .07]], hall); this.note(148, t + at, .05, [[1, 1, .05], [3.3, .6, .025]], hall) }
-    setTimeout(() => { hall.disconnect(); wet.disconnect() }, 6000)
-  }
+  /** somebody is at the door: hard knocks, three knocks or the buzzer, never the same twice in a row */
+  door() { const c = this.c; if (!c) return; const n = this.home.door.length; this.came = this.came === undefined ? Math.random() * n | 0 : (this.came + 1 + (Math.random() * (n - 1) | 0)) % n; const s = c.createBufferSource(); s.buffer = this.home.door[this.came]; s.connect(this.out); s.start() }
+  /** the fridge hums in the kitchen as long as you are at home */
+  hums(on) { const c = this.c, t = c.currentTime; if (on) { const s = c.createBufferSource(), g = c.createGain(); s.buffer = this.home.hum; s.loop = true; g.gain.value = 0; g.gain.setTargetAtTime(1, t, .4); s.connect(g).connect(this.out); s.start(); this.kitchen = { s, g } } else if (this.kitchen) { const { s, g } = this.kitchen; this.kitchen = null; g.gain.setTargetAtTime(0, t, .15); s.stop(t + 1); s.onended = () => g.disconnect() } }
   /** a small triumph, our own: a run on a harp, three chords of brass, bells on top */
   fanfare() {
     const c = this.c; if (!c) return; const t = c.currentTime + .03, bus = c.createGain(), f = c.createBiquadFilter(), hz = n => 440 * 2 ** ((n - 69) / 12); bus.gain.value = .9; bus.connect(this.out); f.type = 'lowpass'; f.Q.value = .6; f.connect(bus); f.frequency.setValueAtTime(700, t); f.frequency.linearRampToValueAtTime(3400, t + 1.05); f.frequency.setTargetAtTime(1300, t + 1.4, .7)
