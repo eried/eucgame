@@ -25,7 +25,7 @@ export class Ride {
   reset(s, lat = R.LANE, v = 0) {
     const f = R.frame(s); Object.assign(this, { x: f.x - f.tz * lat, z: f.z + f.tx * lat, y: f.y, v, vy: 0, heading: Math.atan2(f.tx, -f.tz), s: f.s, lat, dist: 0, odo: 0,
       lean: 0, acc: 0, roll: 0, rollV: 0, rollA: 0, flick: 0, steer: 0, hold: 0, wheelRoll: 0, wheelYaw: 0, pitch: 0, pitchV: 0, was: 0, yawRate: 0, gaze: 0, squash: 0, squashV: 0, bump: 0, spin: 0,
-      load: 0, over: 0, tilt: 0, fight: 0, spike: 0, soft: 0, wobble: 0, wobPhase: 0, scrape: 0, scraping: false, slip: 0, grip: 0, need: 0, rub: 0, knock: 0, airborne: false, air: 0, surf: 'road', soc: this.soc ?? 1, ground: { x: 0, y: 1, z: 0 }, event: null, crash: null,
+      load: 0, over: 0, tilt: 0, fight: 0, spike: 0, soft: 0, wobble: 0, wobPhase: 0, scrape: 0, scraping: false, slip: 0, grip: 0, have: 1, need: 0, rub: 0, knock: 0, airborne: false, air: 0, surf: 'road', soc: this.soc ?? 1, ground: { x: 0, y: 1, z: 0 }, event: null, crash: null,
       side: this.side || 1, plant: v < STAND.slow, foot: v < STAND.slow ? 1 : 0, footA: 0, footH: 0, lift: 0, stepT: 0, stepDir: 0 })      // side: the foot that goes down, 1 right, -1 left
     { const n = R.normalAt(this.x, this.z, this.s, this.ground); this.vy = -(Math.sin(this.heading) * n.x - Math.cos(this.heading) * n.z) * v / n.y }
     this.scrapeAt = Math.atan((this.spec.pedal.height - .02) / (this.spec.pedal.x + .062)) / 1.10; return this   // .02: a bend presses the suspension down; 1.10: the wheel leans more than the rider
@@ -79,7 +79,7 @@ export class Ride {
     const ar = Math.abs(this.roll), grip = lerp(off && f.path > .5 && surf === 'gravel' ? lerp(fe.grip[1], fe.grip[0], .75) : fe.grip[off ? surf === 'gravel' ? 1 : 2 : 0], sp.tire.knobby ? .52 : .43, smooth(.08, .45, dig)); if (dig > .1 && !this.airborne) this.rollV += (noise(this.odo * .8, 3) + noise(this.odo * 2.3, 7) - 1) * 26 * dig * smooth(3, 14, this.v) * dt      // sand: the wheel goes its own way
     this.yawRate = this.airborne ? this.yawRate * .98 : this.v > 2.2 ? G * Math.tan(this.roll) / this.v : lerp(this.steer * 1.9, G * Math.tan(this.roll) / 2.2, this.v / 2.2)
     this.heading += this.yawRate * dt
-    const push = Math.hypot(Math.tan(ar), Math.min(0, this.acc) / G * 1.35); this.grip = push / grip      // leaning and braking share the same grip
+    this.have = grip; const push = Math.hypot(Math.tan(ar), Math.min(0, this.acc) / G * 1.35); this.grip = push / grip      // leaning and braking share the same grip
     if (this.v > 4 && push > grip && !this.airborne) { this.slip += dt; if (this.slip > .3) return this.fall(dig > .12 ? 'sand' : 'washout', { braking: this.acc < -2.5 }) } else this.slip = Math.max(0, this.slip - dt)
     this.scraping = ar > this.scrapeAt && this.v > 2 && !this.airborne; this.scrape = this.scraping ? this.scrape + dt * (1 + (ar - this.scrapeAt) * 14) : Math.max(0, this.scrape - dt * 2)
     if (this.scraping) this.v -= dt * 1.6; if (this.scrape > .85) return this.fall('scrape', { fast: need > 1.02 })

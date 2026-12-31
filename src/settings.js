@@ -31,6 +31,11 @@ export const CRASH_SLOWMO = true
 /** from: only above this speed, m/s (6 = 13 mph). speed: 1 is real time. start, hold: real seconds before it begins, and how long it lasts */
 export const SLOWMO = { from: 6, speed: .2, start: .1, hold: 1.7 }
 
+/** The card after a crash: drag through the last seconds and see the fall again from the side or from above, where it hurt, and your line with its grip. false: only the graph */
+export const CRASH_REPLAY = true
+/** a small body beside the picture that shows every hit while you are still falling */
+export const CRASH_BODY = true
+
 /** The cloud when the wheel hits the ground and bounces, after a crash or a jump. 1 is a lot, .3 a little, 0 none */
 export const BOUNCE_DUST = 1
 
