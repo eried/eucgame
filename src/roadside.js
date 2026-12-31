@@ -26,12 +26,12 @@ export function makeRoadside(scene, cells, solid, all, plain = false, sheet) {
   // ---- power line on the right, some way off the road
   const poles = [], wired = R.DESERT
   if (wired) for (let s = 20; s < R.N - 20; s += POLE) {
-    for (const l of [10.6, 12.5, 14.5, 9.4]) { R.frame(s, o); const x = o.x - o.tz * l, z = o.z + o.tx * l, y = R.height(x, z); if (y < R.WATER + .4 || Math.abs(R.project(x, z).lat) < 8.6) continue; poles.push({ x, y, z, s, r: -Math.atan2(o.tz, o.tx), rx: (r() - .5) * .05, rz: (r() - .5) * .05 }); break }
+    for (const l of [10.6, 12.5, 14.5, 9.4]) { R.frame(s, o); const x = o.x - o.tz * l, z = o.z + o.tx * l, y = R.height(x, z); if (y < R.WATER + .4 || Math.abs(R.project(x, z).lat) < 8.6 || l !== 9.4 && Math.hypot(R.height(x + .8, z) - R.height(x - .8, z), R.height(x, z + .8) - R.height(x, z - .8)) > .85) continue;      /* not in the middle of a steep face */ poles.push({ x, y, z, s, r: -Math.atan2(o.tz, o.tx), rx: (r() - .5) * .05, rz: (r() - .5) * .05 }); break }
   }
   const wood = new THREE.MeshLambertNodeMaterial(), grain = mx_noise_float(positionGeometry.mul(vec3(26, 1.4, 26))).mul(.5).add(.5)
   wood.colorNode = mix(vec3(.085, .062, .044), vec3(.21, .165, .125), grain).mul(mix(.6, 1, smoothstep(0, 1.6, positionGeometry.y))); wood.emissiveNode = vec3(.024, .022, .020)
   const glass = new THREE.MeshStandardNodeMaterial({ color: 0x56483c, roughness: .25 })
-  const arm = new THREE.BoxGeometry(.10, .12, 2.5).translate(.14, TOP - .1, 0), brace = s => new THREE.BoxGeometry(.03, .04, 1.0).rotateX(s * .72).translate(.17, TOP - .42, s * .42)
+  const arm = new THREE.BoxGeometry(.10, .12, 2.5).translate(.14, TOP - .1, 0), brace = s => new THREE.BoxGeometry(.03, .04, 1.0).rotateX(-s * .72).translate(.17, TOP - .42, s * .42)
   const pg = mergeGeometries([new THREE.CylinderGeometry(.105, .155, TOP + 1.6, 9).translate(0, TOP / 2 - .3, 0), arm, brace(1), brace(-1)].map(g => g.index ? g.toNonIndexed() : g))
   const ig = mergeGeometries([-1.13, -.45, 1.13].map(z => new THREE.CylinderGeometry(.035, .05, .16, 7).translate(.14, TOP + .04, z)))
   all.push(...cells(scene, poles.map(p => ({ ...p, s: 1 })), 240, [{ geo: pg, mat: wood }, { geo: ig, mat: glass, reach: 60 }], { reach: 520 }))

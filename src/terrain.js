@@ -87,7 +87,7 @@ const laid = (st, x, z, late) => { let b = null, best = 45; for (const q of MITR
 /** colour + world normal of the open ground; w = (road distance, forest) */
 export const groundLook = (T, w, N) => {
   const p = positionWorld.xz, big = texture(T.noise, p.mul(1 / 90)), mid = texture(T.noise, p.mul(1 / 17))
-  const slope = float(1).sub(N.y), rockW = smoothstep(.16, .34, slope.add(mid.r.sub(.5).mul(.22))).mul(R.PLACE.wide ? smoothstep(.35, .8, w.y.add(mid.b.sub(.5).mul(.5))).mul(-.92).add(1) : 1)      // in the woods needles and moss lie on the banks too
+  const slope = float(1).sub(N.y), ragged = texture(T.noise, p.mul(1 / 2.3)).b.sub(.5).mul(.15).add(texture(T.noise, p.mul(1 / .7)).g.sub(.5).mul(.07)), rockW = smoothstep(.205, .275, slope.add(mid.r.sub(.5).mul(.22)).add(ragged)).mul(R.PLACE.wide ? smoothstep(.35, .8, w.y.add(mid.b.sub(.5).mul(.5))).mul(-.92).add(1) : 1)      // in the woods needles and moss lie on the banks too
   const woods = saturate(w.y.add(mid.g.sub(.5).mul(.7))), near = CITY ? smoothstep(7.5, 7.3, w.x) : smoothstep(3.4, .6, w.x.add(mid.b.sub(.5).mul(3.4))).mul(float(1).sub(smoothstep(.05, .17, slope.add(mid.r.sub(.5).mul(.10))).mul(.85)))
   const straw = mix(texture(T.strawD, p.mul(1 / 2.6)).rgb, texture(T.strawD, p.yx.mul(1 / 9.7)).rgb, .4)
   // dry gold on top, greener in the dips
@@ -133,7 +133,7 @@ export function landShape() {
       if (close) {
         const p = R.project(x, z, hint !== undefined && st < 5 ? hint : undefined); hint = Math.abs(p.lat) < 60 ? p.s : undefined
         const e = Math.abs(p.lat) - p.f.half - R.SHOULDER; D[k] = e + 6 * p.f.path
-        H0[k] = R.height(x, z, p); H[k] = H0[k] - (e < -.2 ? .35 : CITY && onSquare(x, z, 1.5) ? .6 : .02); if (e < 8.4 && st < 5) { for (const [u, w] of [[st, 0], [-st, 0], [0, st], [0, -st], [st, st], [-st, st], [st, -st], [-st, -st]]) H[k] = Math.min(H[k], R.height(x + u, z + w)); H[k] -= .35 } else if (e < 14 && st < 5) H[k] -= .3      // the verge below lies on top of it here: no corner of a triangle may look out of a foot of a slope
+        H0[k] = R.height(x, z, p); H[k] = H0[k] - (e < -.2 ? .35 : CITY && onSquare(x, z, 1.5) ? .6 : .02); if (e < 8.4 && st < 5) { for (const [u, w] of [[st, 0], [-st, 0], [0, st], [0, -st], [st, st], [-st, st], [st, -st], [-st, -st]]) H[k] = Math.min(H[k], R.height(x + u, z + w)); H[k] -= .35 } else if (e < 13.6 && st < 5) H[k] -= .3 * Math.min(1, (13.6 - e) / 3)      // the verge below lies on top of it here: no corner of a triangle may look out of a foot of a slope
       } else { D[k] = 999; H[k] = H0[k] = R.land(x, z) }
     } }
     const P = new Float32Array((V + ring.length) * 3), N = new Float32Array(P.length), Wt = new Float32Array((V + ring.length) * 2)
@@ -170,7 +170,7 @@ export function makeLand(scene, T) {
   for (const side of [1, -1]) for (let s0 = 0; s0 < R.N; s0 += LEN) {
     const rows = [], end = Math.min(s0 + LEN, R.N), S = []; for (let s = s0; s < end; s += 1.45) S.push([s, 1]); S.push([end, 0]); for (const b of MITRE) if (b.s >= s0 && b.s < end) S.push([b.s, 0], [b.s, 1]); S.sort((a, b) => a[0] - b[0] || a[1] - b[1]); const Ly = []; for (const [st, late] of S) { R.frame(st, fr); if (CITY) for (const e of E) { const l = side * (fr.half + e); Ly.push(...laid(st, fr.x - fr.tz * l, fr.z + fr.tx * l, late)) } rows.push(E.map((e, k) => { const l = side * (fr.half + e), x = fr.x - fr.tz * l, z = fr.z + fr.tx * l, p = R.project(x, z, st); return [x, R.height(x, z, p) - (k === CW - 1 ? 3 : k === 0 ? .12 : 0), z, Math.abs(p.lat) - p.f.half - R.SHOULDER + 6 * p.f.path] })) }
     const P = [], N = [], W2 = [], I = []
-    rows.forEach((row, j) => row.forEach((v, k) => { const a = row[Math.max(0, k - 1)], b = row[Math.min(CW - 2, k + 1)], c = rows[Math.max(0, j - 1)][k], d = rows[Math.min(rows.length - 1, j + 1)][k], ax = b[0] - a[0], ay = b[1] - a[1], az = b[2] - a[2], bx = d[0] - c[0], by = d[1] - c[1], bz = d[2] - c[2]
+    rows.forEach((row, j) => row.forEach((v, k) => { const a = row[Math.max(0, Math.min(CW - 3, k - 1))], b = row[Math.min(CW - 2, k + 1)], c = rows[Math.max(0, j - 1)][k], d = rows[Math.min(rows.length - 1, j + 1)][k], ax = b[0] - a[0], ay = b[1] - a[1], az = b[2] - a[2], bx = d[0] - c[0], by = d[1] - c[1], bz = d[2] - c[2]
       let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx; let l = Math.hypot(nx, ny, nz) * Math.sign(ny || 1); nx /= l; ny /= l; nz /= l; P.push(v[0], v[1], v[2])
       if (E[k] > 9) { const t = 100 / SEG, h = (u, w) => R.height(v[0] + u, v[2] + w, R.project(v[0] + u, v[2] + w, S[j][0])), gx = h(-t, 0) - h(t, 0), gz = h(0, -t) - h(0, t), g = Math.hypot(gx, 2 * t, gz), f = smooth(9, 14, E[k]); nx += (gx / g - nx) * f; ny += (2 * t / g - ny) * f; nz += (gz / g - nz) * f; l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l }      /* where the verge ends it leans like the tiles below it, so no edge shows */
       N.push(nx, ny, nz); W2.push(v[3], R.forest(v[0], v[2]))
@@ -230,7 +230,7 @@ export function makeRoad(scene, T) {
   const loose = smoothstep(-1, 0, edge).mul(smoothstep(.44, .70, n4.g.mul(.6).add(n2.r.mul(.4)))), spill = smoothstep(0, .12, gr.h.add(loose.mul(.95)).sub(1)), gw = CITY ? smoothstep(-.006, .010, edge) : max(max(smoothstep(-.006, .010, edge), spill), woody)   // single stones lie on the tarmac
   const pr = vec2(lat, s).mul(1 / 3.2), pc = vec2(lat.mul(1 / 4.1).add(.37), s.mul(1 / 4.1)), crackW = smoothstep(.5, .62, n3.r).mul(RACE ? .15 : 1)
   const cg = [dFdx(pc).toVar(), dFdy(pc).toVar()], crk = Fn(() => { const C = vec3(.095).toVar(), D = vec3(0).toVar(); If(crackW.greaterThan(.002), () => { const at = inside(T, ...cg); C.assign(at(T.crackD, pc, 1).rgb); D.assign(vec3(at(T.crackN, pc, 1).xy.mul(2).sub(1), 0)) }); return mat3(C, D, vec3(0)) })().toVar()
-  const rd = texture(T.roadD, pr).rgb, ck = crk.element(0), z = mix(rd.g.sub(.216).mul(14), ck.g.sub(.095).mul(16), crackW).clamp(-1.6, 1.6)   // z: how far a stone in the tarmac stands out
+  const rd0 = texture(T.roadD, pr).rgb, rd = RACE ? mix(rd0, vec3(.238, .221, .208), smoothstep(6, 26, length(positionWorld.sub(cameraPosition))).mul(.65)) : rd0 /* new tarmac: from further off the repeat of the picture would show as squares */, ck = crk.element(0), z = mix(rd.g.sub(.216).mul(14), ck.g.sub(.095).mul(16), crackW).clamp(-1.6, 1.6)   // z: how far a stone in the tarmac stands out
   const grit = T.fine ? mix(float(1), texture(T.roadD, pr.yx.mul(3.7).add(.21)).g.div(.216), near.mul(.6)) : float(1), tar = mix(rd.mul(vec3(.40, .385, .37)), ck.mul(vec3(.92, .88, .84)), crackW.mul(.85)).mul(grit)
   const u = abs(al.sub(R.LANE)).sub(.78), rut = u.mul(exp(u.mul(u).div(-.09))).mul(-.10).mul(sign(al.sub(R.LANE))).mul(sign(lat)), wave = vec2(n3.a.sub(.49).mul(.024).add(rut), n1.r.sub(.51).mul(.017))   // ruts a few millimetres deep where tyres run, so the low sun does not lie on it as on a table
   const polish = smoothstep(.42, .12, abs(abs(al.sub(R.LANE)).sub(.78)))                             // where car tyres run
@@ -242,7 +242,7 @@ export function makeRoad(scene, T) {
   const keep = smoothstep(-.4, .4, wear.mul(1.7).sub(.38).sub(z.mul(.30))).mul(.80).add(.16).mul(mix(1, smoothstep(.02, .055, ck.g), crackW)), grain = z.mul(.10).add(1)
   const dash = cover(fract(s.div(6)).sub(.5).mul(6), 1, tall), yellow = US ? line(float(.115), float(.056)).mul(keep) : float(0), rim = line(float(US ? 3.62 : R.HALF - (RACE ? .82 : .30)), float(.059)).mul(keep).mul(CITY ? 0 : 1), white = US || RACE ? rim : max(rim, line(float(0), float(.06)).mul(dash).mul(keep))
   // a race track: red and white kerbs inside and outside the bends
-  const kerb = RACE ? cover(al.sub(R.HALF - .40), .33, wide).mul(smoothstep(.004, .008, varying(attribute('b', 'float')))) : float(0), pair = mix(step(.5, fract(s.div(2))), float(.5), smoothstep(.4, 1.6, tall)), kerbs = mix(vec3(.50, .022, .018), vec3(.70, .69, .66), pair).mul(wear.mul(.22).add(.80))
+  const kerb = RACE ? cover(al.sub(R.HALF - .40), .33, wide).mul(smoothstep(.0057, .0063, varying(attribute('b', 'float')))) : float(0), pair = mix(step(.5, fract(s.div(2))), float(.5), smoothstep(.4, 1.6, tall)), kerbs = mix(vec3(.50, .022, .018), vec3(.70, .69, .66), pair).mul(wear.mul(.22).add(.80))
   // black tyre marks where cars brake for the bends: attribute k holds how much, per lane
   const k = varying(attribute('k', 'vec2')), kk = mix(k.y, k.x, step(0, lat)), wob = wv.x.sub(.5).mul(1.5), skid = smoothstep(.115, .05, abs(abs(al.sub(R.LANE).add(wob)).sub(.74)))
     .add(smoothstep(.10, .05, abs(abs(al.sub(R.LANE).add(wv.y.sub(.5).mul(1.8)).add(.22)).sub(.70))).mul(.6)).mul(smoothstep(.34, .52, mix(wv.z, wv.w, step(0, lat)))).mul(mix(.6, 1, n2.r)).mul(kk).clamp(0, 1)
