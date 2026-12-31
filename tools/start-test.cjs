@@ -1,10 +1,10 @@
 // Does the published game start, ride and fall? Builds, serves the build, opens it like a player would (no test flags). Needs Playwright.
 // Also: do the cards (a fall, a lap, the crew pass, the best laps) fit on every screen?
-// node tools/start-test.cjs [phone|desk|career]      career: the nightly on a phone, from the empty purse at home to the first order on the road, given back on the phone      SHOTS=dir keeps a picture of every card
+// node tools/start-test.cjs [phone|desk|career]      career: a phone, from the empty purse at home to the first order on the road, given back on the phone      SHOTS=dir keeps a picture of every card
 const { chromium } = require('playwright'), { execSync } = require('node:child_process'), http = require('node:http'), fs = require('node:fs'), path = require('node:path'), os = require('node:os')
 const phone = process.argv[2] !== 'desk', out = fs.mkdtempSync(path.join(os.tmpdir(), 'euc-')), T = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.jpg': 'image/jpeg' }
 const career = process.argv[2] === 'career'
-execSync(`npx vite build ${career ? '--mode nightly' : ''} --outDir ${out} --emptyOutDir`, { stdio: 'ignore' })
+execSync(`npx vite build --outDir ${out} --emptyOutDir`, { stdio: 'ignore' })
 const srv = http.createServer((q, r) => { const p = path.join(out, decodeURIComponent(new URL(q.url, 'http://x').pathname)); fs.readFile(p.endsWith(path.sep) ? p + 'index.html' : p, (e, d) => e ? r.writeHead(404).end() : r.writeHead(200, { 'content-type': T[path.extname(p)] || (p.endsWith(path.sep) ? 'text/html' : 'application/octet-stream') }).end(d)) }).listen(0, async () => {
   const b = await chromium.launch({ channel: 'chromium', args: ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--use-angle=swiftshader'] }), bad = []
   const p = await (await b.newContext(phone ? { viewport: { width: 240, height: 480 }, hasTouch: true, isMobile: true } : { viewport: { width: 320, height: 180 } })).newPage(); if (phone) await p.addInitScript(() => { // phones lack these: a picture that needs them must fail here, not on the phone

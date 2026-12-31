@@ -2,6 +2,8 @@
 import { clamp, lerp, noise } from './util.js'
 import { BEEP } from './euc.js'
 import { bake, echo, HITS, PART, SR, GSR, LEN } from './bake.js'
+/** phones: a longer buffer, so that a busy processor leaves no holes in the sound, and a shorter echo that cars do without */
+const PHONE = !!globalThis.matchMedia?.('(pointer: coarse)').matches
 const dB = x => Math.pow(10, x / 20), rnd = (a, b) => a + Math.random() * (b - a)
 /** level of every layer in dB: the one place to balance the game */
 const MIX = { wind: -5.5, rush: -8, tyre: -13.5, knob: -31, dirt: -13, motor: -22, car: -6, scrape: -11, grind: -13, hit: 6, ui: -18, eve: -15, echo: -4 }
@@ -13,19 +15,21 @@ export class Sound {
   start() {
     if (this.c) { this.c.resume(); return }
     const raw = this.raw || bake(); this.raw = null; try { if (navigator.audioSession) navigator.audioSession.type = 'playback' } catch { /* old */ }                // iPhones: play with the ring switch on silent
-    const c = this.c = new (window.AudioContext || window.webkitAudioContext)(), gain = (v, to) => { const g = c.createGain(); g.gain.value = v; g.connect(to); return g }, lp = (f, to) => { const b = c.createBiquadFilter(); b.type = 'lowpass'; b.frequency.value = f; b.Q.value = .5; b.connect(to); return b }
+    const c = this.c = new (window.AudioContext || window.webkitAudioContext)(PHONE ? { latencyHint: .04 } : {}), gain = (v, to) => { const g = c.createGain(); g.gain.value = v; g.connect(to); return g }, lp = (f, to) => { const b = c.createBiquadFilter(); b.type = 'lowpass'; b.frequency.value = f; b.Q.value = .5; b.connect(to); return b }
+    // a voice that is silent leaves the graph, see set(): it would cost as much as a loud one
+    this.taps = []; const tap = to => { const g = c.createGain(); g.gain.value = 0; g.gain.tap = { g, to, live: false, off: 0 }; this.taps.push(g.gain.tap); return g }
     const buf = (ch, sr = SR) => { const b = c.createBuffer(ch.length, ch[0].length, sr); ch.forEach((d, i) => b.getChannelData(i).set(d)); return b }
     // everything -> limiter -> master. The bed (ride, wind, cars) sinks under a crash, a scrape sinks under each hit
     this.master = gain(1, c.destination); const lim = this.out = c.createDynamicsCompressor(); lim.threshold.value = -7; lim.knee.value = 5; lim.ratio.value = 14; lim.attack.value = .002; lim.release.value = .14; const top = c.createWaveShaper(); top.curve = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh((i / 512 - 1) * .76)); lim.connect(top).connect(this.master)   // rounds off what the limiter is too slow for; .76 takes back the make-up gain browsers add
     this.bed = gain(1, lim); this.muffle = lp(18000, this.bed); this.dip = gain(1, lim); const mix = this.mix = {}; for (const k in MIX) mix[k] = gain(dB(MIX[k]), k === 'hit' || k === 'ui' || k === 'echo' || k === 'eve' ? lim : k === 'scrape' || k === 'grind' ? this.dip : this.muffle)
     this.home = { hum: buf(raw.home.hum), door: raw.home.door.map(d => buf(d)) }; this.hits = {}; for (const k in raw.hits) this.hits[k] = raw.hits[k].map(d => buf(d)); this.panes = {}; for (const k in raw.panes) this.panes[k] = buf(raw.panes[k], GSR); const rubs = {}; for (const k in raw.rubs) rubs[k] = buf(raw.rubs[k])
-    this.echo = c.createConvolver(); this.echo.buffer = buf(echo(c.sampleRate), c.sampleRate); this.echo.connect(mix.echo); mix.hit.connect(this.echo); mix.grind.connect(this.echo)                                  // rail, rock wall, forest
-    { const s = c.createBufferSource(); s.buffer = buf(raw.eve); s.loop = true; const g = gain(0, mix.eve); s.connect(g); s.start(); this.eve = g.gain }
-    const loop = (k, to) => { const s = c.createBufferSource(), g = gain(0, to), f = lp(2000, g); s.buffer = rubs[k]; s.loop = true; s.connect(f); s.start(0, Math.random() * LEN); return { r: s.playbackRate, f: f.frequency, g: g.gain, b: s.buffer } }
+    this.echo = c.createConvolver(); this.echo.buffer = buf(echo(c.sampleRate, PHONE ? .6 : 1.3), c.sampleRate); this.echo.connect(PHONE ? gain(1.47, mix.echo) : mix.echo); mix.hit.connect(this.echo); mix.grind.connect(this.echo)                                  // rail, rock wall, forest
+    { const s = c.createBufferSource(); s.buffer = buf(raw.eve); s.loop = true; const g = tap(mix.eve); s.connect(g); s.start(); this.eve = g.gain }
+    const loop = (k, to) => { const s = c.createBufferSource(), g = tap(to), f = lp(2000, g); s.buffer = rubs[k]; s.loop = true; s.connect(f); s.start(0, Math.random() * LEN); return { r: s.playbackRate, f: f.frequency, g: g.gain, b: s.buffer } }
     const side = to => { const p = c.createStereoPanner(); p.connect(to); return p }; this.head = side(mix.wind); this.wind = loop('air', this.head); this.gust = this.wind.b; this.vent = side(mix.rush); this.rush = loop('rush', this.vent); this.tyre = loop('road', mix.tyre); this.away = side(mix.grind); this.dirt = loop('stones', mix.dirt); this.cloth = loop('cloth', mix.scrape); this.grass = loop('grass', mix.scrape); this.grind = loop('grind', this.away); this.skid = loop('skid', this.away); this.guard = loop('guard', mix.scrape)
-    const osc = (wave, to) => { const o = c.createOscillator(), g = gain(0, to); o.setPeriodicWave(c.createPeriodicWave(new Float32Array(wave.length), new Float32Array(wave))); o.connect(g); o.start(); return { f: o.frequency, g: g.gain } }
+    const osc = (wave, to) => { const o = c.createOscillator(), g = tap(to); o.setPeriodicWave(c.createPeriodicWave(new Float32Array(wave.length), new Float32Array(wave))); o.connect(g); o.start(); return { f: o.frequency, g: g.gain } }
     // three cars at a time, each with its own place, tyres, engine, locked wheels and a horn of two notes
-    this.voices = [0, 1, 2].map(() => { const pan = side(mix.car), wet = gain(.3, this.echo), HORN = [0, .5, .7, .75, .85, 1, 1, .9, .7, .5, .35, .25, .15]; pan.connect(wet); return { car: null, pan, road: loop('road', pan), engine: osc([0, 1, .8, .5, .6, .3, .35, .2, .2, .1, .12], lp(700, pan)), skid: loop('skid', pan), horn: [osc(HORN, pan), osc(HORN, pan)] } })
+    this.voices = [0, 1, 2].map(() => { const pan = side(mix.car), HORN = [0, .5, .7, .75, .85, 1, 1, .9, .7, .5, .35, .25, .15]; if (!PHONE) pan.connect(gain(.3, this.echo)); return { car: null, pan, road: loop('road', pan), engine: osc([0, 1, .8, .5, .6, .3, .35, .2, .2, .1, .12], lp(700, pan)), skid: loop('skid', pan), horn: [osc(HORN, pan), osc(HORN, pan)] } })
     this.knob = osc([0, 1, .5, .35, .22, .12], mix.knob); this.am = gain(1, mix.motor); this.lfo = osc([0, 1], this.am.gain)
     const f = lp(900, this.am); this.tone = f.frequency; this.hum = osc([0, 1, .45, .55, .12, .28, .08, .16], f); this.whine = osc([0, 1, .25, .10], this.am)
     this.next = this.clock = this.fall = this.spin = this.heat = this.heatAt = this.live = 0; this.last = {}; this.snaps = 0; this.snapAt = this.paneAt = 0; this.smashAt = -9
@@ -46,12 +50,13 @@ export class Sound {
     if (k === 'open') { air(t, 500, 2600, .24, .5, .9, .09); tone(t + .19, 150, 70, .10, .35) } else if (k === 'on') { click(t, 2600); click(t + .045, 3300, .6) } else if (k === 'off') { click(t, 2300); click(t + .045, 1500, .6) } else if (k === 'go') { air(t, 700, 4200, .40, .6, .8, .22); tone(t + .02, 90, 190, .32, .4) }
   }
   /** a change nobody can hear is not sent */
-  set(p, v, t = .06) { if (p.to === undefined || (v ? Math.abs(p.to - v) > Math.abs(v) * .004 : p.to !== v)) { p.to = v; p.setTargetAtTime(v, this.c.currentTime, t) } }
+  set(p, v, t = .06) { const q = p.tap; if (q) { if (v) { q.off = 0; if (!q.live) { q.live = true; q.g.connect(q.to) } } else if (q.live && !q.off) q.off = this.c.currentTime + t * 9 } if (p.to === undefined || (v ? Math.abs(p.to - v) > Math.abs(v) * .004 : p.to !== v)) { p.to = v; p.setTargetAtTime(v, this.c.currentTime, t) } }
   put(l, g, rate, cut, t) { this.set(l.g, g, t); if (g) { this.set(l.r, rate); this.set(l.f, cut) } }
   /** dt: game time. game: { slow: S.slow, doll, surf: body -> 'road' | 'gravel' | 'grass' } */
   frame(r, on, cars, slide, dt = 1 / 60, game = {}) {
     if (!this.c) return
     if (this.drone && !game.doll) this.film(false)      // up again before it was over
+    for (const q of this.taps) if (q.off && this.c.currentTime > q.off) { q.off = 0; q.live = false; q.g.disconnect() }
     const D = game.doll, at = D ? D.b[0].p : r, v = on ? r.v : D ? D.b[0].v.length() : 0, slow = clamp(2 - 2 * (game.slow ?? 1)), hot = on || D, road = r.surf === 'road', T = this.clock += dt, load = clamp(Math.abs(r.lean) * .6 + Math.max(0, r.load - .4) * .9)
     const deaf = Math.exp(-(this.c.currentTime - this.smashAt) / .7); this.set(this.bed.gain, (D ? lerp(.7, .28, slow) : 1) * (1 - .85 * deaf), .09); this.set(this.eve, clamp(1 - v / 7) * (D ? .5 + .5 * clamp(this.fall - 2) : 1), .5); this.set(this.muffle.frequency, 18000 * Math.pow(.07, slow), .09)
     // wind: gusts of a second or two, faster flutter on top, a rattle at speed. Air hisses through the vents. A turned head has one ear in the wind
@@ -62,7 +67,7 @@ export class Sound {
     this.put(this.dirt, on && !road && !r.airborne ? clamp(v / 10) : 0, .5 + v / 22, r.surf === 'grass' ? 900 : r.surf === 'sand' ? 2300 : 6000, .04)
     // motor: hum at the electrical frequency (30 pole pairs), whine at six times that, both beat with the turning wheel. In a fall you hear the loose wheel race, bite and run out
     const turn = 6.283 * r.spec.tire.radius; if (on) { this.spin = v; this.fall = 0 } else { this.fall += dt; this.spin = D ? lerp(Math.abs(D.spin) * r.spec.tire.radius, this.spin, Math.exp(-dt / .05)) : 0 }
-    const run = on ? clamp(v / 2) : D ? (D.motor ? 1.7 : .6) * clamp(this.spin / 3) / (1 + Math.hypot(D.wheel.p.x - at.x, D.wheel.p.z - at.z) / 9) : 0, f = Math.max(12, this.spin / turn * 30), tm = run ? .05 : .012; this.set(this.hum.f, f, .03); this.set(this.whine.f, f * (5.4 + 1.8 * zoom) * (1 + .006 * (noise(T * 5, 1) - .5)), .03); this.set(this.lfo.f, f / 15, .03); this.set(this.lfo.g, .22)
+    const run = on ? clamp(v / 2) : D ? (D.motor ? 1.7 : .6) * clamp(this.spin / 3) / (1 + Math.hypot(D.wheel.p.x - at.x, D.wheel.p.z - at.z) / 9) : 0, f = Math.max(12, this.spin / turn * 30), tm = run ? .05 : .012; this.set(this.hum.f, f, .03); this.set(this.whine.f, f * (5.4 + 1.8 * zoom) * (1 + .006 * (noise(T * 5, 1) - .5)), .03); this.set(this.lfo.f, f / 15, .03); this.set(this.lfo.g, run ? .22 : 0)
     this.set(this.hum.g, run * (.45 + .55 * load) * (1.1 - .3 * zoom), tm); this.set(this.whine.g, run * (.05 + .28 * load) * (.65 + 1.05 * zoom) * clamp(this.spin / 8), tm); this.set(this.tone, 350 + 450 * zoom + this.spin * 35 + load * 1500)
     // rubbing: the body on road or grass, the wheel's shell on the road, a pedal in a deep lean
     const soft = D && game.surf ? game.surf(D.b[0]) !== 'road' : 0, n = D ? D.b.reduce((n, b) => n + (b.contact > .5), 0) : 0, rubG = D ? clamp((slide - .7) / 13) ** .7 * (.55 + .45 * clamp(n / 4)) : 0, q = slide / 20, ts = rubG ? .012 : .06

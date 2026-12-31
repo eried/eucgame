@@ -3,8 +3,8 @@
 /** the test page, eucgame.ried.no/nightly/: its own memory, nothing goes to EUC Stats */
 export const NIGHTLY = import.meta.env?.MODE === 'nightly', STORE = NIGHTLY ? 'euc-nightly' : 'euc'
 
-/** Career, the food courier: open on the nightly page and while developing, a padlock on the public game. true: open everywhere */
-export const CAREER = NIGHTLY || !!import.meta.env?.DEV
+/** Career, the food courier. false: a padlock in the menu */
+export const CAREER = true
 
 /** The northern lights over Tromsø at night, and their green on the snow. 1 is spectacular, .4 a quiet night, 0 none */
 export const AURORA = 1

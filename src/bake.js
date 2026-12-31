@@ -74,8 +74,8 @@ function evening() {
     for (let i = 0; i < 600; i++) { const t = i / 600; w[i] = w[i] * t + w[N - 600 + i] * (1 - t) } return d.map((v, i) => v * .28 + w[i] * .22) })
 }
 /** how a mountain road answers: rail and trees at once, the rock wall a moment later, then the forest. [when s, level, side] */
-export function echo(sr) {
-  const n = sr * 1.3 | 0, out = [new Float32Array(n), new Float32Array(n)]
+export function echo(sr, len = 1.3) {
+  const n = sr * len | 0, out = [new Float32Array(n), new Float32Array(n)]
   for (const [t, l, s] of [[.013, .5, 1], [.027, .38, 0], [.041, .30, 1], [.083, .42, 0], [.091, .34, 1], [.152, .26, 1], [.171, .22, 0]]) { let y = 0; const at = t * sr | 0, m = .004 * sr | 0; for (let i = 0; i < m; i++) { y += (rnd(-1, 1) - y) * .5; out[s][at + i] += y * l * (1 - i / m); out[1 - s][Math.min(n - 1, at + i + 14)] += y * l * .45 * (1 - i / m) } }
   for (const d of out) { let y = 0; for (let i = .03 * sr | 0; i < n; i++) { const t = i / sr; y += (rnd(-1, 1) - y) * Math.max(.05, .5 * Math.exp(-t * 2.4)); d[i] += y * .055 * Math.min(1, (t - .03) / .08) * Math.exp(-t / .24) } }
   return out
