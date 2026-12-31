@@ -13,6 +13,7 @@ const LINES = {
   car: ['The car had lights, a horn and right of way.', 'The car is fine. Thanks for asking.', 'You looked. Just not at the car.', 'That will not buff out.'],
   tree: ['Tree hugger.', 'That tree has been standing there for 80 years.'],
   house: ['Nobody was at home. Now they are.', 'You knocked. Loudly.', 'The house was there first. Since 1904.'],
+  reindeer: ['The reindeer is fine. It has right of way.', 'It was here before the road.', 'Rudolf says watch the road.'],
   pole: ['The pole did not see you either.', 'One pole in the whole street. You found it.'],
   lamp: ['It was even lit.', 'The lamp post saw everything.'],
   block: ['Stairs are for feet.', 'That was solid. Good to know.'],

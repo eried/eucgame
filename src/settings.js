@@ -9,6 +9,9 @@ export const CAREER = NIGHTLY || !!import.meta.env?.DEV
 /** The northern lights over Tromsø at night, and their green on the snow. 1 is spectacular, .4 a quiet night, 0 none */
 export const AURORA = 1
 
+/** Reindeer by the road in Tromsø, near the bridge and out of town. Cars wait for them */
+export const REINDEER = true
+
 /** Tromsø has a day that runs: so many real seconds are one hour there. In December it is dark after five minutes */
 export const HOUR = 60
 

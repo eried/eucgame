@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu'
 import { Fn, If, Discard, abs, atan, log2, sign, select, sin, attribute, cameraPosition, cameraViewMatrix, color, cos, cross, dot, float, uniform, floor, fract, hash, length, max, min, mix, mod, normalize, normalWorld, positionWorld, smoothstep, step, texture, time, varying, vec2, vec3, vec4 } from 'three/tsl'
 import * as R from './streets.js'
 import { NEAR, GREEN, DIM } from './sky.js'
+import { makeDeer } from './deer.js'
 
 const LAMP = 2.2       // how bright the street lamps make the ground
 const T = R.TILE, NX = T / R.STEP, PX = 512, view = n => cameraViewMatrix.transformDirection(n)
@@ -13,7 +14,7 @@ function netIndex(n) {
   ;[k => k, k => n * V + k, k => k * V, k => k * V + n].forEach((f, e) => { const o = V * V + e * V; for (let k = 0; k < n; k++) { const a = f(k), b = f(k + 1), c = o + k, d = c + 1; e === 0 || e === 3 ? l.push(a, b, c, b, d, c) : l.push(a, c, b, b, c, d) } }); return new THREE.BufferAttribute(new Uint16Array(l), 1)
 }
 
-export async function makeTown(scene, tex, { reach = 1 } = {}) {
+export async function makeTown(scene, tex, { reach = 1, load } = {}) {
   const FAR = reach < .7 ? 2 : 3, MAX = (FAR * 2 + 2) ** 2, data = new Uint8Array(PX * PX * 2 * MAX).fill(255), sheet = new THREE.DataArrayTexture(data, PX, PX, MAX); sheet.format = THREE.RGFormat; sheet.magFilter = sheet.minFilter = THREE.LinearFilter; sheet.needsUpdate = true
 
   // ---- the ground: tarmac, kerb, pavement and old snow, told apart by how far the next street is
@@ -96,7 +97,11 @@ export async function makeTown(scene, tex, { reach = 1 } = {}) {
   /** what is within 9 m. y: how high he is: a house over a tunnel and a pier under a bridge are not in his way */
   const near = (x, z, y) => { const here = [], i = Math.floor(x / W), j = Math.floor(z / W); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const q of cells.get((i + a) + ',' + (j + b)) || []) if (Math.abs(q.x - x) < 9 && Math.abs(q.z - z) < 9 && (y === undefined || (q.hi > y - .3 && q.lo < y + 1.9))) here.push(q); return here }
 
+  /** how bright a street lamp is at a place, 0 to 1: the same as the ground shows */
+  const lampAt = (x, z) => { const t = tiles.get(Math.floor(x / T) + ',' + Math.floor(z / T)); if (t?.layer === undefined) return 0; const g = data[(t.layer * PX * PX + Math.floor((z / T - Math.floor(z / T)) * PX) * PX + Math.floor((x / T - Math.floor(x / T)) * PX)) * 2 + 1] / 255; return g < .38 ? 0 : Math.min(1, (1 - g) / .608) }
+  const deer = makeDeer(scene, load, lampAt, reach < .7), nearAll = (x, z, y) => deer.near(x, z, near(x, z, y))
+
   const s0 = R.START, x0 = R.X[s0], z0 = R.Z[s0]; await up; want(x0, z0)
   await new Promise((ok, no) => { const t0 = performance.now(), go = () => { while (ready.length) put(ready.shift()); want(x0, z0); if (gone) return no(gone); [...tiles.values()].every(t => t.by) || performance.now() - t0 > 12000 ? ok() : setTimeout(go, 8) }; go() })
-  return { land: group, all: [], herds: [], near, stats, tiles, post: { geo: new THREE.BoxGeometry(.04, 1, .11), mat: solid }, snap() { }, mend() { }, see() { }, cull(eye) { sea.position.set(eye.x, 0, eye.z); while (ready.length && !put(ready.shift())); want(eye.x, eye.z) } }
+  return { land: group, all: [], herds: [], near: nearAll, deer, stats, tiles, post: { geo: new THREE.BoxGeometry(.04, 1, .11), mat: solid }, snap() { }, mend() { }, see() { }, cull(eye) { deer.show(eye, this.whole); sea.position.set(eye.x, 0, eye.z); while (ready.length && !put(ready.shift())); want(eye.x, eye.z) } }
 }
