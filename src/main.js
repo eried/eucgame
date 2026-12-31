@@ -654,7 +654,7 @@ function room(c, x, z, me, dt) {
   }
   c.ox = damp(c.ox || 0, ox, 11, dt); c.oz = damp(c.oz || 0, oz, 11, dt)
   // a trunk or the corner of a house between the lens and the rider: the lens steps aside until it looks past it, and only comes closer where there is something on both sides
-  x += c.ox; z += c.oz; let lo = 0, hi = 0; const dx = x - me.x, dz = z - me.z, l = Math.hypot(dx, dz) || 1; if (me.v < 7 && !S.den) for (const q of flora.near(x, z, me.y)) { if (q.gone) continue; const t = ((q.x - me.x) * dx + (q.z - me.z) * dz) / l, e = ((q.x - me.x) * dz - (q.z - me.z) * dx) / l, m = q.r + .38 - Math.abs(e); if (t > .3 && t < l + q.r + .3 && m > 0) { const w = Math.min(1.5, m * Math.min(2, l / t)); if (e > 0) lo = Math.max(lo, w); else hi = Math.max(hi, w) } }
+  x += c.ox; z += c.oz; let lo = 0, hi = 0; const dx = x - me.x, dz = z - me.z, l = Math.hypot(dx, dz) || 1; if (me.v < 7 && !S.den) for (const q of flora.near(x, z, me.y)) { if (q.gone) continue; const t = ((q.x - me.x) * dx + (q.z - me.z) * dz) / l, e = ((q.x - me.x) * dz - (q.z - me.z) * dx) / l, m = q.r + .30 + .55 * clamp(t / l, 0, 1) /* a trunk right before the lens hides more than one beside him */ - Math.abs(e); if (t > .3 && t < l + q.r + .3 && m > 0) { const w = Math.min(1.7, m * Math.min(2, l / t)); if (e > 0) lo = Math.max(lo, w); else hi = Math.max(hi, w) } }
   const both = lo && hi ? 1 : 0; c.aside = damp(c.aside || 0, both ? 0 : hi - lo, 5, dt); c.pull = damp(c.pull ?? 1, both ? .62 : 1, 5, dt)
   return { x: me.x + dx * c.pull + dz / l * c.aside, z: me.z + dz * c.pull - dx / l * c.aside }
 }

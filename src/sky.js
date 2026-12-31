@@ -33,7 +33,7 @@ export const hazeColor = Fn(([dir]) => {
 const AIR = !!globalThis.location && new URLSearchParams(location.search).has('air')
 export const hazeAmount = Fn(([p]) => {
   if (AIR) return float(0)
-  if (TOWN) { const l = length(p.sub(cameraPosition)), t = mix(l, l.sub(3000).div(.15).add(3000), step(3000, l)), y = cameraPosition.y.add(p.y.sub(cameraPosition.y).mul(t.div(l.max(1)))), a = min(cameraPosition.y, y).max(0), b = max(max(cameraPosition.y, y), a.add(1)), thin = exp(a.div(-110)).sub(exp(b.div(-110))).mul(110).div(b.sub(a)); return float(1).sub(exp(t.sub(10).max(0).mul(thin.mul(-.0012).sub(.00002)))) }      // frost lies over the water, the mountains stand out of it. Beyond 3 km things are drawn closer than they are (farland.js)
+  if (TOWN) { const l = length(p.sub(cameraPosition)), t = mix(l, l.sub(3000).div(.15).add(3000), step(3000, l)), y = cameraPosition.y.add(p.y.sub(cameraPosition.y).mul(t.div(l.max(1)))), a = min(cameraPosition.y, y).max(0), b = max(max(cameraPosition.y, y), a.add(1)), thin = exp(a.div(-110)).sub(exp(b.div(-110))).mul(110).div(b.sub(a)); return float(1).sub(exp(t.sub(10).max(0).mul(thin.mul(-.00078).sub(.00002)))) }      // frost lies over the water, the mountains stand out of it. Beyond 3 km things are drawn closer than they are (farland.js)
   if (WINTER) return float(1).sub(exp(length(p.sub(cameraPosition)).sub(10).max(0).mul(-.0017)))                               // cold clear air with a little frost in it
   const d = length(p.sub(cameraPosition)), h = p.y.add(cameraPosition.y).mul(.5).sub(12).max(0)
   const glow = pow(saturate(dot(normalize(p.sub(cameraPosition)), sunDir)), 3)                       // air lights up toward the sun

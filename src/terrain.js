@@ -74,17 +74,18 @@ const CITY = R.CITY, WINTER = R.WINTER, WET = R.WET
 /** what is left of the last snow, 0 to 1 */
 const snowAt = (T, p) => { const a = texture(T.noise, p.mul(1 / 23)), b = texture(T.noise, p.mul(1 / 3.1)); return smoothstep(.50, .60, a.r.mul(.6).add(a.b.mul(.15)).add(b.g.mul(.25))) }
 /** a laid city pavement. at: metres along the street and across it, dir: the way of the street. Square concrete slabs with bevelled edges, none quite level; bands of small dark setts divide them; bricks: the strip of narrow pavers along the kerb */
-const slabs = (T, p, at, dir, bricks = false) => {
+const slabs = (T, p, at0, dir0, bricks = false) => {
+  /* the way of the street is as long as the place is far from a mitre, 1 = ten metres: there the slabs of two streets meet on a strip of small setts, and the dark bands end before it */ const far9 = length(dir0).max(.01), dir = dir0.div(far9), infill = bricks ? float(0) : step(far9, .23), at = bricks ? at0 : mix(at0, p, infill), bands = bricks ? float(0) : step(.42, far9)
   const px = length(vec2(dFdx(p.x), dFdy(p.x))).max(length(vec2(dFdx(p.y), dFdy(p.y)))), rnd = (v, k) => fract(sin(dot(v, vec2(12.9898, 78.233)).add(k)).mul(43758.5453))
-  const v = abs(at.y), sett = bricks ? float(0) : max(step(4.5, v).mul(step(v, 5)), step(fract(at.x.div(6)), .5 / 6)), size = bricks ? vec2(.20, .10) : mix(vec2(.5), vec2(.1), sett), g0 = at.div(size), row = floor(g0.y), g = bricks ? vec2(g0.x.add(row.mod(2).mul(.5)), g0.y) : g0, id = floor(g), f = fract(g).mul(size), b = size.sub(f), e = min(min(f.x, b.x), min(f.y, b.y))
+  const v = abs(at.y), sett = bricks ? float(0) : max(step(4.5, v).mul(step(v, 5)), step(fract(at.x.div(6)), .5 / 6)).mul(bands).max(infill), size = bricks ? vec2(.20, .10) : mix(vec2(.5), vec2(.1), sett), g0 = at.div(size), row = floor(g0.y), g = bricks ? vec2(g0.x.add(row.mod(2).mul(.5)), g0.y) : g0, id = floor(g), f = fract(g).mul(size), b = size.sub(f), e = min(min(f.x, b.x), min(f.y, b.y))
   const seen = smoothstep(.35, .06, px.div(size.y)), wide = px.max(.0035), joint = smoothstep(wide.mul(1.5).add(.002), wide.mul(.4), e).mul(seen).mul(float(.0055).div(wide).min(1)), own = rnd(id, 0), rim = x => smoothstep(.016, .003, x), near = smoothstep(.02, .004, px)
   const tilt = vec2(own, rnd(id, 7)).sub(.5).mul(mix(.045, .12, sett)).mul(seen), n = vec2(rim(b.x).sub(rim(f.x)), rim(b.y).sub(rim(f.y))).mul(.55).mul(near).add(tilt)
-  const a = texture(T.noise, p.mul(1 / 7)), fine = texture(T.noise, p.mul(2.1)), damp = smoothstep(.22, .82, a.g.mul(.7).add(fine.r.mul(.3))), tone = bricks ? mix(vec3(.20, .165, .15), vec3(.235, .215, .20), rnd(id, 3)) : mix(vec3(.225, .222, .213), vec3(.105, .106, .112), sett)
+  const a = texture(T.noise, p.mul(1 / 7)), fine = texture(T.noise, p.mul(2.1)), damp = smoothstep(.22, .82, a.g.mul(.7).add(fine.r.mul(.3))), tone = bricks ? mix(vec3(.20, .165, .15), vec3(.235, .215, .20), rnd(id, 3)) : mix(vec3(.225, .222, .213), mix(vec3(.105, .106, .112), vec3(.150, .148, .146), infill), sett)
   return { n: vec2(dir.x.mul(n.x).sub(dir.y.mul(n.y)), dir.y.mul(n.x).add(dir.x.mul(n.y))), col: tone.mul(mix(float(1), own.mul(.34).add(.82), seen)).mul(fine.g.mul(.30).add(.85)).mul(damp.mul(-.28).add(1)).mul(joint.mul(-.72).add(1)), damp } }
 
 /** the middles of the bends. Slabs are laid street by street: they run straight on into the corner and meet the other street's on a mitre */
 const MITRE = CITY ? BENDS.map(b => { const m = R.frame((b.a + b.e) / 2, {}); return { s: (b.a + b.e) / 2, m, a: R.frame(b.a - 3, {}), e: R.frame(b.e + 3, {}) } }) : []
-const laid = (st, x, z, late) => { let b = null, best = 45; for (const q of MITRE) { const d = Math.abs(st - q.s); if (d < best) { best = d; b = q } } const h = b ? (x - b.m.x) * b.m.tx + (z - b.m.z) * b.m.tz : 0, f = !b ? R.frame(st, {}) : (Math.abs(h) < .01 ? late : h > 0) ? b.e : b.a, dx = x - f.x, dz = z - f.z; return [f.s + dx * f.tx + dz * f.tz, dz * f.tx - dx * f.tz - Math.sign(dz * f.tx - dx * f.tz) * R.HALF, f.tx, f.tz] }
+const laid = (st, x, z, late) => { let b = null, best = 45; for (const q of MITRE) { const d = Math.abs(st - q.s); if (d < best) { best = d; b = q } } const h = b ? (x - b.m.x) * b.m.tx + (z - b.m.z) * b.m.tz : 0, f = !b ? R.frame(st, {}) : (Math.abs(h) < .01 ? late : h > 0) ? b.e : b.a, dx = x - f.x, dz = z - f.z; const g = b ? Math.min(1, Math.max(.05, Math.abs(h) / 10)) : 1; return [f.s + dx * f.tx + dz * f.tz, dz * f.tx - dx * f.tz - Math.sign(dz * f.tx - dx * f.tz) * R.HALF, f.tx * g, f.tz * g] }
 
 /** colour + world normal of the open ground; w = (road distance, forest) */
 export const groundLook = (T, w, N) => {
@@ -117,7 +118,7 @@ export const groundLook = (T, w, N) => {
   const nr = cliff.element(1), ng = nrm(T.strawN, p.mul(1 / 2.6), 1.1).add(vec2(mid.g.sub(texture(T.noise, p.add(vec2(.35, 0)).mul(1 / 17)).g), mid.g.sub(texture(T.noise, p.add(vec2(0, .35)).mul(1 / 17)).g)).mul(far.mul(1.5 - 1.2 * R.PLACE.green).add(.5)))
   // what crumbles off a cut lies at its foot as loose earth, in tongues over grass and gravel: without it the grass ran along the wall like a painted band
   const talus = CITY || SNOWY ? float(0) : smoothstep(.40, .62, mid.b.mul(.55).add(texture(T.noise, p.mul(1 / 4.7)).r.mul(.45)).add(ragged)).mul(smoothstep(.012, .07, slope)).mul(smoothstep(8, 4.5, w.x)).mul(smoothstep(1, 2.2, w.x)).mul(R.PLACE.wide ? float(1).sub(woods.mul(.9)) : 1).mul(.85), foot9 = mix(vec3(.33, .185, .105), vec3(.23, .185, .125), R.PLACE.green).mul(texture(T.noise, p.mul(1 / .9)).g.mul(.55).add(.68)).mul(mid.r.mul(.4).add(.8))
-  const nf = mix(ng, gl.n, near); return { rough: CITY ? mix(float(.95), mix(float(.58), float(.36), gl.damp), near) : null, col: mix(CITY || SNOWY ? soil : mix(soil, foot9, talus), rock, rockB), n: normalize(N.add(mix(vec3(nf.x, 0, nf.y), nr, rockB))), rockW: rockB, near, sward: float(1).sub(rockW).mul(float(1).sub(near)).mul(float(1).sub(woods.mul(.7))).mul(away).mul(.38) }
+  const nf = mix(ng, gl.n, near); return { rough: CITY ? mix(float(.95), mix(float(.64), float(.50), gl.damp), near) /* low sun between leaves burnt white holes into anything smoother */ : null, col: mix(CITY || SNOWY ? soil : mix(soil, foot9, talus), rock, rockB), n: normalize(N.add(mix(vec3(nf.x, 0, nf.y), nr, rockB))), rockW: rockB, near, sward: float(1).sub(rockW).mul(float(1).sub(near)).mul(float(1).sub(woods.mul(.7))).mul(away).mul(.38) }
 }
 
 /** the shape of the land in tiles, finer near the road. It needs nothing that is loaded, so it can be worked out while the pictures come down */
@@ -305,7 +306,7 @@ export function makeRoad(scene, T) {
   const sh = under(true); m.aoNode = sh.x; m.receivedShadowNode = Fn(([lit]) => lit.mul(sh.y))
   m.normalNode = toView(normalize(N.add(mix(mix(side.mul(tn.x).add(tan.mul(tn.y)), vec3(gn.x, 0, gn.y), gw), vec3(sandy.element(1).x, 0, sandy.element(1).y).add(side.mul(sandy.element(2).x)), sand))))
   m.roughnessNode = mix((WET ? float(.80).sub(polish.mul(smoothstep(.3, .7, n1.a).mul(.18).add(.04))).sub(n1.g.mul(.1)) : float(.90).sub(polish.mul(.035)).sub(n1.g.mul(.06))).add(n2.g.sub(.48).mul(.10)).add(n3.a.sub(.49).mul(.06)).sub(yellow.add(white).mul(.12)).add(seal.mul(.06)) /* tar smoother than the road shone like a thread of gold against the sun */.clamp(.55, .95), float(1), max(gw, sand))
-  if (WET) m.roughnessNode = mix(mix(m.roughnessNode, float(.34), film.mul(.9)), float(.05), pool).mul(gw.oneMinus()).add(gw.mul(CITY ? mix(float(.58), float(.36), gr.damp) : 1))
+  if (WET) m.roughnessNode = mix(mix(m.roughnessNode, float(.34), film.mul(.9)), float(.05), pool).mul(gw.oneMinus()).add(gw.mul(CITY ? mix(float(.62), float(.46), gr.damp) : 1))
 
   const L = 60, count = Math.ceil(R.N / L), parts = [], o = {}, group = new THREE.Group(); group.name = 'road'
   for (let c = 0; c < count; c++) {
