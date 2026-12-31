@@ -88,6 +88,8 @@ export class Sound {
   }
   /** the phone: there is an order */
   order() { if (this.c) for (const [i, f] of [1180, 1570, 1180, 1570].entries()) setTimeout(() => this.beep(f, .08), i * 125 + (i > 1 ? 130 : 0)) }
+  /** the start of a race: a short beep for every red light, a long high one for green */
+  light(go) { const c = this.c; if (!c) return; const t = c.currentTime + .01, f = go ? 1320 : 660, d = go ? .62 : .15; for (const [k, wave, l] of [[1, 'square', .075], [1, 'sine', .20], [2, 'sine', .07]]) { const o = c.createOscillator(), g = c.createGain(); o.type = wave; o.frequency.value = f * k; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(l, t + .006); g.gain.setValueAtTime(l, t + d); g.gain.linearRampToValueAtTime(0, t + d + .05); o.connect(g).connect(this.out); o.start(t); o.stop(t + d + .08) } }
   beep(f, d) { const c = this.c, o = c.createOscillator(), g = c.createGain(); o.type = 'square'; o.frequency.value = f; o.connect(g).connect(this.mix.ui); o.start(); g.gain.setTargetAtTime(0, c.currentTime + d, .006); o.stop(c.currentTime + d + .05) }
   /** air slapped aside by a car that passes close; k 0..1 */
   pass(k) {
