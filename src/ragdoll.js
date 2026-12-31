@@ -53,10 +53,11 @@ function limit(b0, b1, n, a, b, lo, hi, comp, h) { // keep the angle a->b about 
 // joint limits and muscle strength (N m/rad at full effort)
 const J = { chest: [.55, 420], head: [.75, 90], uarmR: [1.9, 85], uarmL: [1.9, 85], thighR: [1.35, 260], thighL: [1.35, 260], farmR: ['e', 60], farmL: ['e', 60], shinR: ['k', 170], shinL: ['k', 170], footR: [.55, 60], footL: [.55, 60] }
 const sa = Math.sin(40 * Math.PI / 180), ca = Math.cos(40 * Math.PI / 180), rel = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ')), eu = new THREE.Euler(0, 0, 0, 'YXZ'), qt = new THREE.Quaternion(), turned = (x, y, z) => qt.setFromEuler(eu.set(x, y, z))
-const TW = { chest: .6, head: 1.15, uarmR: 1.2, uarmL: 1.2, thighR: .6, thighL: .6, footR: .35, footL: .35 }
+const TW = { chest: .6, head: 1.15, uarmR: 2, uarmL: 2, thighR: .6, thighL: .6, footR: .35, footL: .35 }
 // parts that must not pass through each other: chest 1, head 2, right arm 3 4, left arm 5 6, right leg 7 8 9, left leg 10 11 12
 const TOUCH = [[4, 1], [6, 1], [4, 0], [6, 0], [4, 2], [6, 2], [4, 6], [3, 6], [5, 4], [4, 7], [4, 10], [6, 7], [6, 10], [7, 10], [8, 11], [8, 10], [11, 7], [9, 11], [12, 8], [9, 12], [8, 1], [11, 1], [8, 4], [11, 6]]
-const SPLIT = .52                                                                 // how far a leg opens to the side, rad
+// Every pose in POSES must stay inside TW: a muscle that wants more than its joint allows shakes the whole body
+const SPLIT = .30                                                                 // how far a leg opens to the side, rad
 const e1 = V(), e2 = V(), er = V(), g1 = V(), g2 = V()
 /** nearest points of two segments (a, a+d), written to o0 and o1 */
 function nearest(a, da, b, db, o0, o1) {
@@ -90,8 +91,9 @@ export class Ragdoll {
   constructor(spec, box) {
     this.spec = spec
     this.b = PARTS.map(p => {
-      const d = V(p.b[0] - p.a[0], p.b[1] - p.a[1], p.b[2] - p.a[2]), L = d.length() + p.r, com = V(p.a[0] + p.b[0], p.a[1] + p.b[1], p.a[2] + p.b[2]).multiplyScalar(.5), across = p.m * (L * L / 12 + p.r * p.r / 4) * 1.5, along = p.m * p.r * p.r * .9, u = d.clone().normalize()
-      const I = [u.x, u.y, u.z].map(c => lerp(across, along, c * c)), b = new Body(p.m, I, com); b.name = p.n; b.mu = SLIDE[p.n]; b.r = p.r; b.s0 = V(...p.a).sub(com); b.sd = d.clone(); b.half = d.length() / 2 + p.r; b.e0 = V(); b.ed = V()
+      const limb = /arm|shin|thigh|foot/.test(p.n), m = p.m * (limb ? 1.3 : 1), d = V(p.b[0] - p.a[0], p.b[1] - p.a[1], p.b[2] - p.a[2]), L = d.length() + p.r, com = V(p.a[0] + p.b[0], p.a[1] + p.b[1], p.a[2] + p.b[2]).multiplyScalar(.5), across = p.m * (L * L / 12 + p.r * p.r / 4) * (limb ? 2.4 : 1.5),      // arms and legs are heavier and slower to turn than the scale says: light ones flutter
+         along = p.m * p.r * p.r * .9, u = d.clone().normalize()
+      const I = [u.x, u.y, u.z].map(c => lerp(across, along, c * c)), b = new Body(m, I, com); b.name = p.n; b.mu = SLIDE[p.n]; b.r = p.r; b.s0 = V(...p.a).sub(com); b.sd = d.clone(); b.half = d.length() / 2 + p.r; b.e0 = V(); b.ed = V()
       const add = (x, y, z, r) => b.c.push({ o: V(x, y, z).sub(com), r })
       if (p.n === 'chest') { add(.17, 1.41, .012, .072); add(-.17, 1.41, .012, .072); add(0, 1.34, .05, .12); add(0, 1.10, -.06, .11); add(0, 1.30, -.04, .11); add(.07, 1.15, 0, .11); add(-.07, 1.15, 0, .11)
         if (box) { const [x, y, z] = box.at, [w, h, d] = box.half, r = .035; for (const i of [-1, 1]) for (const j of [-1, 1]) { add(x + i * (w - r), p.a[1] + y + j * (h - r), p.a[2] + z + d - r, r); add(x + i * (w - r), p.a[1] + y + j * (h - r), p.a[2] + z, r) } add(x, p.a[1] + y, p.a[2] + z + d - .13, .13) } }
@@ -103,6 +105,7 @@ export class Ragdoll {
     })
     this.joints = PARTS.map((p, i) => p.p < 0 ? null : { i, p: p.p, n: p.n, a0: V(...p.a).sub(this.b[p.p].com), a1: V(...p.a).sub(this.b[i].com), lim: J[p.n][0], k: J[p.n][1], axis: /farm/.test(p.n) ? V(ca, p.n.endsWith('R') ? sa : -sa, 0) : V(1, 0, 0), dir: V(p.b[0] - p.a[0], p.b[1] - p.a[1], p.b[2] - p.a[2]).normalize() }).filter(Boolean)
     for (const j of this.joints) { j.hinge = typeof j.lim === 'string'; j.elbow = j.lim === 'e'; j.rest = /thigh/.test(j.n) ? V(0, -.80, -.60) : /uarm/.test(j.n) ? V(j.dir.x * .8, -.35, -.75).normalize() : j.dir; j.tq = new THREE.Quaternion(); if (!j.hinge) j.cos = Math.cos(j.lim); j.tw = TW[j.n]; j.leg = /thigh/.test(j.n) ? (j.n.endsWith('R') ? 1 : -1) : 0 }
+    { const end = i => this.b[i].s0.clone().add(this.b[i].sd), on = (i, x, y, z) => [1, -1].map(s => V(x * s, y, z).sub(this.b[i].com)); this.grip = { knee: end(7).setX(0), hand: end(4).setX(0), helmet: on(1, .15, 1.66, -.02), lap: on(0, .05, .93, -.17) } }
     // the wheel: a heavy disc with a boxy body
     const r = spec.tire.radius, H = spec.size.height, w = new Body(spec.mass, [spec.mass * .055, spec.mass * .045, spec.mass * .035], V(0, r + .10, 0)); w.wheel = true
     for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; w.c.push({ o: V(0, r + Math.sin(a) * (r - .035), Math.cos(a) * (r - .035)).sub(w.com), r: .035, tyre: true }) }
@@ -189,14 +192,15 @@ export class Ragdoll {
     W.reach = air * near * (1 - ball * .5) * (1 - rear); W.cradle = rear * smooth(2.2, 4.5, sp) * (air * smooth(1.2, .6, land) * 3 + this.gr * 2); W.side = flat * Math.max(0, 1 - pr - su) + air * (1 - near) * .35; W.prone = flat * pr; W.supine = flat * su; W.ball = this.gr * ball + air * ball * .4; W.limp = this.stun * 1.5 + .001; W.hug = this.kind === 'post' ? 4 * this.cup : 0
     // the arms, in this order: out to the ground; after a knock, between the legs; once he is down (and rolling), over the helmet
     const down = this.lay !== undefined, hurtBy = this.struck !== undefined; if (down && this.roll0 === undefined && (!hurtBy || (this.t - this.struck > .45 && (turn > 4.5 || this.t - this.lay > .7)) || this.t - this.struck > 3)) this.roll0 = this.t
-    const quick = 1 - Math.exp(-14 * dt); this.guard += ((this.roll0 !== undefined ? 1 : 0) - this.guard) * quick; this.cup += ((hurtBy && this.roll0 === undefined ? 1 : 0) - this.cup) * quick
-    const rx = tv(1, 0, 0).applyQuaternion(c.q), tip = clamp(-rx.y * 1.3, -1, 1), aside = down || hurtBy ? 0 : smooth(.30, .65, Math.abs(tip)) * smooth(1.05, .65, land) * air; W.reach = Math.max(W.reach, aside * (1 - rear))       // tip: over to his right (+) or left (-)
+    const rx = tv(1, 0, 0).applyQuaternion(c.q), tuck = down || hurtBy ? 0 : smooth(.42, .72, Math.abs(rx.y)) * smooth(1.05, .65, land) * air      // over to one side: the arms go round the head before he is down. Forward: the hands stay out in front until he has slid on them
+    const quick = 1 - Math.exp(-14 * dt), ahead = this.roll0 !== undefined && pr > .5 && turn < 4.5 && this.t - this.lay < .45; this.guard += (Math.max(this.roll0 !== undefined && !ahead ? 1 : 0, tuck) - this.guard) * quick; this.cup += ((hurtBy && this.roll0 === undefined ? 1 : 0) - this.cup) * quick
+    W.reach *= 1 - tuck
     const live = 1 - this.settle
     this.effort = lerp(.10, 1, smooth(.4, 4, sp)) * (1 - .92 * this.stun) * live * live
     if (this.t < .11) return
     this.ph += dt; const ph = this.ph, D = tv(), lo = q => q.copy(c.q).conjugate(), q = q2, sum = q3, go = tv(c.v.x, 0, c.v.z).multiplyScalar(1 / Math.max(1, Math.hypot(c.v.x, c.v.z)))
     for (const j of this.joints) {
-      const n = j.n, R = n.endsWith('R') ? 1 : -1, k = 1 - Math.exp(-RATE[n] * (/arm/.test(n) ? 1 + aside * .8 : 1) * dt), wob = Math.sin(ph * (n.length % 3 + 2.1) + j.i * 1.7) * .10 * live
+      const n = j.n, R = n.endsWith('R') ? 1 : -1, k = 1 - Math.exp(-RATE[n] * (/arm/.test(n) ? 1 + tuck * .8 : 1) * dt), wob = Math.sin(ph * (n.length % 3 + 2.1) + j.i * 1.7) * .10 * live
       if (this.settle > .3) { q1.copy(this.b[j.p].q).conjugate().multiply(this.b[j.i].q); const s = Math.min(1, dt * 20 * this.settle); if (j.hinge) { let a = 2 * Math.atan2(q1.x * j.axis.x + q1.y * j.axis.y, q1.w); if (a > Math.PI) a -= 2 * Math.PI; else if (a < -Math.PI) a += 2 * Math.PI; this.T[n] += (a - this.T[n]) * s } else this.T[n].slerp(q1, s); if (this.settle > .8) continue }      // no wish left but to stay as he lies
       if (j.hinge) { let a = 0, m = 0; for (const p in W) { a += POSES[p][n] * W[p]; m += W[p] } a = a / m + wob * (j.elbow ? 1 : -1)
         if (air > .5 && near < 1 && !W.hug && W.cradle < .5) a = lerp(a, j.elbow ? .7 + .5 * Math.sin(ph * 9 + R) : -.8 - .55 * Math.sin(ph * 8 + R * 1.5), (1 - near) * .7 * (1 - this.stun))
@@ -204,7 +208,7 @@ export class Ragdoll {
         this.T[n] += (a - this.T[n]) * k; continue }
       sum.set(0, 0, 0, 0); for (const p in W) { q.copy(POSES[p][n]); const w = W[p] * (q.w < 0 ? -1 : 1); sum.x += q.x * w; sum.y += q.y * w; sum.z += q.z * w; sum.w += q.w * w } sum.normalize()
       if (n.startsWith('uarm')) {
-        if (W.reach > .05 && !W.hug) { D.set(go.x * .75, -.8, go.z * .75).multiplyScalar(1 - aside * .6).addScaledVector(rx, R * .35 * (1 - aside)); D.x += rx.x * tip * aside * 1.1; D.z += rx.z * tip * aside * 1.1; D.normalize().applyQuaternion(lo(q)); const most = lerp(.1, R * tip > 0 ? -.15 : -.5, aside); if (D.z > most) D.z = most; D.normalize(); q.setFromUnitVectors(j.dir, D); sum.slerp(q, Math.min(1, W.reach * 1.2) * (1 - this.stun)) }            // hands go where the ground is coming from
+        if (W.reach > .05 && !W.hug) { D.set(go.x * .75, -.8, go.z * .75).addScaledVector(rx, R * .35); D.normalize().applyQuaternion(lo(q)); if (D.z > .1) D.z = .1; D.normalize(); q.setFromUnitVectors(j.dir, D); sum.slerp(q, Math.min(1, W.reach * 1.2) * (1 - this.stun)) }            // hands go where the ground is coming from
         if (air > .5 && near < 1 && !W.hug && W.cradle < .5) { q.copy(turned(1.0 + .75 * Math.sin(ph * 9 + R * .9), 0, R * (.8 + .35 * Math.cos(ph * 9 + R * .9)))); sum.slerp(q, (1 - near) * .8 * (1 - this.stun)) }                   // long in the air: he paddles
         if (this.cup > .01) sum.slerp(POSES.hug[n], this.cup); if (this.guard > .01) sum.slerp(POSES.cradle[n], this.guard)
       } else if (n.startsWith('thigh')) { if (air > .5 && near < 1 && !W.hug && W.cradle < .5) { q.copy(turned(.55 + .45 * Math.sin(ph * 8 + R * 1.5), 0, R * .15)); sum.slerp(q, (1 - near) * .7 * (1 - this.stun)) } }
@@ -234,16 +238,17 @@ export class Ragdoll {
       if (j.hinge) { const x0 = tv().copy(j.axis).applyQuaternion(b0.q); pair(b0, b1, a4.crossVectors(x0, tv().copy(j.axis).applyQuaternion(b1.q)), 0, h)
         limit(b0, b1, x0.copy(j.axis).applyQuaternion(b0.q), tv().copy(j.dir).applyQuaternion(b0.q), tv().copy(j.dir).applyQuaternion(b1.q), j.elbow ? .02 : -2.45, j.elbow ? 2.5 : -.02, 0, h) }
       else { const d0 = tv().copy(j.rest).applyQuaternion(b0.q), d1 = tv().copy(j.dir).applyQuaternion(b1.q); if (d0.dot(d1) < j.cos) { const x = tv().crossVectors(d0, d1); if (x.lengthSq() > 1e-8) limit(b0, b1, x.normalize(), d0, d1, -j.lim, j.lim, 0, h) }
-        if (j.leg) { const x = tv(j.leg, 0, 0).applyQuaternion(b0.q), out = Math.asin(clamp(d1.dot(x), -1, 1)), over = out - clamp(out, -.30, SPLIT); if (over) { const n = tv().crossVectors(x, d1); if (n.lengthSq() > 1e-6) pair(b0, b1, a4.copy(n.normalize()).multiplyScalar(-clamp(over, -.12, .12)), 0, h) } }   // hips are no hinges: legs open sideways only so far
-        q1.copy(b0.q).conjugate().multiply(b1.q); let tw = 2 * Math.atan2(q1.x * j.dir.x + q1.y * j.dir.y + q1.z * j.dir.z, q1.w); if (tw > Math.PI) tw -= 2 * Math.PI; else if (tw < -Math.PI) tw += 2 * Math.PI; const over = tw - clamp(tw, -j.tw, j.tw); if (over) pair(b0, b1, a4.copy(j.dir).applyQuaternion(b1.q).multiplyScalar(clamp(over, -.2, .2)), 0, h) }   // sleeves do not wring
+        if (j.leg) { const x = tv(j.leg, 0, 0).applyQuaternion(b0.q), out = Math.asin(clamp(d1.dot(x), -1, 1)), over = out - clamp(out, -.30, SPLIT); if (over) { const n = tv().crossVectors(x, d1); if (n.lengthSq() > 1e-6) pair(b0, b1, a4.copy(n.normalize()).multiplyScalar(-clamp(over * .3, -.04, .04)), 0, h) } }   // hips are no hinges: legs open sideways only so far
+        q1.copy(b0.q).conjugate().multiply(b1.q); let tw = 2 * Math.atan2(q1.x * j.dir.x + q1.y * j.dir.y + q1.z * j.dir.z, q1.w); if (tw > Math.PI) tw -= 2 * Math.PI; else if (tw < -Math.PI) tw += 2 * Math.PI; const sure = smooth(.12, .5, q1.w * q1.w + (q1.x * j.dir.x + q1.y * j.dir.y + q1.z * j.dir.z) ** 2), over = tw - clamp(tw, -j.tw, j.tw); if (over && sure) pair(b0, b1, a4.copy(j.dir).applyQuaternion(b1.q).multiplyScalar(clamp(over, -.2, .2) * .06 * sure), 0, h) }   // sleeves do not wring
       const p0 = b0.at(j.a0, tv()), p1 = b1.at(j.a1, tv()); pair(b0, b1, a4.subVectors(p1, p0), 0, h, p0, p1)
     }
+    this.draw(h)
     // contacts
     // the body against itself, and against the wheel
     for (const b of this.b) { b.at(b.s0, b.e0); b.ed.copy(b.sd).applyQuaternion(b.q) }
     for (const [i, k] of TOUCH) { const b0 = this.b[i], b1 = this.b[k], m = b0.half + b1.half; if (b0.p.distanceToSquared(b1.p) > m * m) continue; nearest(b0.e0, b0.ed, b1.e0, b1.ed, e1, e2); g1.subVectors(e1, e2); const l = g1.length(), d = (b0.r + b1.r) * .88 - l; if (d > 0 && l > 1e-4) pair(b0, b1, g1.multiplyScalar(Math.min(d, push) / l), 0, h, g2.copy(e1), e2) }
     if (this.t > .15) { const w = this.wheel, hub = w.at(this.hub, tv()), inv = tv(), at = tv(), n = tv(), on = tv(), R0 = this.spec.tire.radius; q2.copy(w.q).conjugate()   // boots stay on this side of the tyre
-      for (const b of this.b) if (b.p.distanceToSquared(hub) < (R0 + b.half) ** 2) for (const c of b.c) { b.at(c.o, at); inv.subVectors(at, hub).applyQuaternion(q2); const k = Math.min(1, (R0 - .05) / Math.max(Math.sqrt(inv.y * inv.y + inv.z * inv.z), 1e-4)), x = clamp(inv.x, -.06, .06), px = inv.x - x, py = inv.y - inv.y * k, pz = inv.z - inv.z * k, l = Math.sqrt(px * px + py * py + pz * pz), d = c.r + .05 - l; if (d > 0 && l > 1e-4) pair(b, w, n.set(px, py, pz).multiplyScalar(Math.min(d, push * 1.5) / l).applyQuaternion(w.q), 0, h, at, on.set(x, inv.y * k, inv.z * k).applyQuaternion(w.q).add(hub)) } }
+      for (const b of this.b) if (b.p.distanceToSquared(hub) < (R0 + b.half) ** 2) for (const c of b.c) { b.at(c.o, at); inv.subVectors(at, hub).applyQuaternion(q2); const k = Math.min(1, (R0 - .05) / Math.max(Math.sqrt(inv.y * inv.y + inv.z * inv.z), 1e-4)), x = clamp(inv.x, -.06, .06), px = inv.x - x, py = inv.y - inv.y * k, pz = inv.z - inv.z * k, l = Math.sqrt(px * px + py * py + pz * pz), d = c.r + .05 - l; if (d > 0 && l > 1e-4) pair(b, w, n.set(px, py, pz).multiplyScalar(Math.min(d, push * 1.5 * smooth(.15, .55, this.t)) / l).applyQuaternion(w.q), 0, h, at, on.set(x, inv.y * k, inv.z * k).applyQuaternion(w.q).add(hub)) } }
     const list = this.list; list.length = 0
     for (const b of this.all) for (const c of b.c) {
       const w = b.at(c.o, wb), t = corners(w.x, w.z, b.s), s = b.s = GD[t + 2] | 0, gy = mixed(0), lat = mixed(1), hard = Math.abs(lat) < R.HALF + .1
@@ -255,7 +260,7 @@ export class Ragdoll {
     for (const b of this.all) {
       b.v.subVectors(b.p, b.pp).multiplyScalar(1 / h); q1.copy(b.q).multiply(q2.copy(b.pq).conjugate()); const g = q1.w < 0 ? -2 / h : 2 / h; b.w.set(q1.x * g, q1.y * g, q1.z * g)
     }
-    for (const j of this.joints) { const b0 = this.b[j.p], b1 = this.b[j.i]; a4.subVectors(b1.w, b0.w).multiplyScalar(Math.min(1, h * (5 + 10 * ef + 60 * ease))); pair(b0, b1, a4, 0, h, null, null, true) }
+    for (const j of this.joints) { const b0 = this.b[j.p], b1 = this.b[j.i]; a4.subVectors(b1.w, b0.w).multiplyScalar(Math.min(1, h * (16 + 10 * ef + 60 * ease))); pair(b0, b1, a4, 0, h, null, null, true) }
     for (const k of list) { // friction and bounce on velocities
       const b = k.b, r = tv().subVectors(k.at, b.p), u = tv().crossVectors(b.w, r).add(b.v); if (k.cv) u.sub(k.cv)
       if (k.grip) { const l = u.length(); if (l > 1e-6) { u.multiplyScalar(1 / l); const w = b.give(u, k.at, r0); b.move(u, r0, l * (Math.exp(-k.grip * h) - 1) / w, k.at, true) } if (b.v.y > 4) b.v.y = 4; continue }   // shredded glass and wire: takes the speed out of what is stuck in it
@@ -268,6 +273,14 @@ export class Ragdoll {
       const e = k.vn < -1.2 ? (k.tyre ? .58 : b.wheel ? .45 : .12) : 0, dn = -vn + Math.max(-e * k.vn, 0); if (dn > 0 || vn > 0) { const w = b.give(k.n, k.at, r0); b.move(k.n, r0, dn / w, k.at, true) }
       if (k.vn < -1.8) { const o = this.hits.find(o => o.b === b); if (o) { if (-k.vn > o.v) { o.v = -k.vn; o.p.copy(k.at); o.tyre = k.tyre; o.car = !!k.cv } } else if (!(b.quiet > this.t)) { b.quiet = this.t + .12; this.hits.push({ b, p: k.at.clone(), v: -k.vn, part: b.wheel ? 'wheel' : b.name, tyre: !!k.tyre, car: !!k.cv }) } }   // the hardest touch of each part
     }
+  }
+  /** what he holds on to: knees to each other, hands to the helmet or between the legs. Springs, never stronger than he is; they only pull, so nothing is pushed out of place */
+  draw(h) {
+    const live = 1 - this.settle; if (live < .05) return
+    const pull = (b0, l0, b1, l1, free, k) => { const p0 = b0.at(l0, tv()), p1 = b1.at(l1, tv()), l = a4.subVectors(p1, p0).length(); if (l > free) pair(b0, b1, a4.multiplyScalar(Math.min(l - free, .25) / l), 1 / (k * live), h, p0, p1) }
+    pull(this.b[7], this.grip.knee, this.b[10], this.grip.knee, .24, 900)
+    if (this.t < .11) return
+    for (const [i, s] of [[4, 0], [6, 1]]) { if (this.guard > .05) pull(this.b[i], this.grip.hand, this.b[1], this.grip.helmet[s], .06, 420 * this.guard); if (this.cup > .05 && this.guard < .5) pull(this.b[i], this.grip.hand, this.b[0], this.grip.lap[s], .05, 420 * this.cup) }
   }
   touch(list, b, w, n, d, r, mu, h, cv, tyre) {
     const at = tv().copy(w).addScaledVector(n, -r), v = tv().subVectors(at, b.p); v.crossVectors(b.w, v).add(b.v); if (cv) v.sub(cv); const vn = v.dot(n)

@@ -29,7 +29,19 @@ if (!only || only === 'keys') for (const w in specs) {
   check(!r.crash && off < 4 && t < LATE, 'keys ' + w, `${t.toFixed(1)} s, off road ${off.toFixed(1)} s${r.crash ? ', crash: ' + r.crash.why + ' at ' + (r.dist | 0) + ' m, ' + (r.mph | 0) + ' mph' : ''}`)
 }
 
-if (only !== 'laps' && only !== 'rival' && only !== 'keys') for (const k in CASES) {
+// how he falls: the legs stay together, and nothing jerks (a pose that asks for more than a joint allows shakes the whole body)
+if (!only || only === 'legs') for (const why of ['wobble', 'cutout', 'washout', 'tree', 'landing']) {
+  const open = [], jerks = [], V = (...a) => new THREE.Vector3(...a), chance = Math.random; let seed = 7; Math.random = () => (seed = seed * 16807 % 2147483647) / 2147483647
+  for (let n = 0; n < 16; n++) {
+    const r = new Ride(specs[n % 2 ? 'v14' : 'p6']), po = new Poser(), last = {}; r.reset(100 + n * 90, R.LANE, 6 + n % 8 * 1.6); for (let i = 0; i < 60; i++) po.update(r, 1 / 60); r.wheelQ ||= new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -r.heading, 0))
+    const d = new Ragdoll(r.spec), b = n => d.b.find(b => b.name === n), side = n => b(n).sd.clone().normalize().applyQuaternion(b(n).q).dot(V(1, 0, 0).applyQuaternion(b('pelvis').q)); d.start(po, r, { why, side: 1, into: 3 }); let most = 0, jerk = 0
+    for (let t = 0; t < 4; t += 1 / 60) { d.step(1 / 60, [], []); most = Math.max(most, (Math.asin(side('thighR')) - Math.asin(side('thighL'))) * 57.3); if (t > 1) for (const n of ['shinR', 'shinL', 'thighR', 'thighL', 'farmR', 'farmL']) { const w = b(n).w; if (last[n]?.distanceTo(w) > 6) jerk++; last[n] = w.clone() } }
+    open.push(most); jerks.push(jerk)
+  }
+  Math.random = chance; const mid = a => a.sort((a, b) => a - b)[a.length >> 1]; check(mid(open) < 40 && mid(jerks) < 40, 'legs ' + why, `open ${mid(open).toFixed(0)} degrees (most ${open.at(-1).toFixed(0)}), jerks ${mid(jerks)} (most ${jerks.at(-1)})`)
+}
+
+if (only !== 'laps' && only !== 'rival' && only !== 'keys' && only !== 'legs') for (const k in CASES) {
   if (only && only !== k) continue
   const { wheel: w, s, v, f, lat = R.LANE, cars } = CASES[k], r = new Ride(specs[w]), p = new Pilot({ skill: .8, lane: k === 'scrape' ? R.LANE : lat, calm: false }), po = new Poser(), T = cars ? new Traffic(new THREE.Scene(), 7) : null; r.reset(s, lat, v); T?.reset(s); let t = 0
   for (; !r.crash && t < 60; t += dt) { r.step(dt, f(r, t, p.drive(r, dt, []))); if (Math.round(t / dt) % 2) { po.update(r, 1 / 60); T?.step(1 / 60, r, [], false) } const c = T?.hit(r); if (c && !r.crash) c.hurt = true, r.fall('car', { cv: new THREE.Vector3(c.vx, 0, c.vz), c }) }
