@@ -79,6 +79,7 @@ const POSES = {
 const RATE = { chest: 7, head: 9, uarmR: 13, uarmL: 13, farmR: 15, farmL: 15, thighR: 9, thighL: 9, shinR: 10, shinL: 10, footR: 8, footL: 8 }  // 1/s, how fast each muscle follows
 const SLIDE = { chest: .50, pelvis: .55, head: .32, uarmR: .50, uarmL: .50, farmR: .40, farmL: .40, thighR: .56, thighL: .56, shinR: .38, shinL: .38, footR: .60, footL: .60 }   // shells and guards slide, cloth and soles drag
 
+const LET = .55                                                      // s until the joints of a fall have closed to what they allow
 const SINK = .15, GRAB = 75                                          // how deep the glass gives way, how hard it holds
 // a car that brings no outline of its own: [z, y] from nose to tail as part of half length and height. Hood, windscreen, roof, rear window
 const BOX = [[-1, .50], [-.45, .655], [-.15, 1], [.45, .97], [.72, .70], [1, .66]], shape = q => q.K?.top ? q.K : q.form ||= { top: BOX.map(([z, y]) => [z * q.hl, y * q.hh]), glass: [1, 3], belt: q.hh * .66, cab: [q.hw * .92, q.hw * .72] }
@@ -104,7 +105,7 @@ export class Ragdoll {
       return b
     })
     this.joints = PARTS.map((p, i) => p.p < 0 ? null : { i, p: p.p, n: p.n, a0: V(...p.a).sub(this.b[p.p].com), a1: V(...p.a).sub(this.b[i].com), lim: J[p.n][0], k: J[p.n][1], axis: /farm/.test(p.n) ? V(ca, p.n.endsWith('R') ? sa : -sa, 0) : V(1, 0, 0), dir: V(p.b[0] - p.a[0], p.b[1] - p.a[1], p.b[2] - p.a[2]).normalize() }).filter(Boolean)
-    for (const j of this.joints) { j.hinge = typeof j.lim === 'string'; j.elbow = j.lim === 'e'; j.rest = /thigh/.test(j.n) ? V(0, -.80, -.60) : /uarm/.test(j.n) ? V(j.dir.x * .8, -.35, -.75).normalize() : j.dir; j.tq = new THREE.Quaternion(); if (!j.hinge) j.cos = Math.cos(j.lim); j.tw = TW[j.n]; j.leg = /thigh/.test(j.n) ? (j.n.endsWith('R') ? 1 : -1) : 0 }
+    for (const j of this.joints) { j.hinge = typeof j.lim === 'string'; j.elbow = j.lim === 'e'; j.rest = /thigh/.test(j.n) ? V(0, -.80, -.60) : /uarm/.test(j.n) ? V(j.dir.x * .8, -.35, -.75).normalize() : j.dir; j.tq = new THREE.Quaternion(); j.off = new THREE.Quaternion(); j.off0 = new THREE.Quaternion(); j.axis1 = j.axis.clone(); j.dir1 = j.dir.clone(); j.wide0 = j.open0 = j.wring0 = 0; if (!j.hinge) j.cos = Math.cos(j.lim); j.tw = TW[j.n]; j.leg = /thigh/.test(j.n) ? (j.n.endsWith('R') ? 1 : -1) : 0 }
     { const end = i => this.b[i].s0.clone().add(this.b[i].sd), on = (i, x, y, z) => [1, -1].map(s => V(x * s, y, z).sub(this.b[i].com)); this.grip = { knee: end(7).setX(0), hand: end(4).setX(0), helmet: on(1, .15, 1.66, -.02), lap: on(0, .05, .93, -.17) } }
     // the wheel: a heavy disc with a boxy body
     const r = spec.tire.radius, H = spec.size.height, w = new Body(spec.mass, [spec.mass * .055, spec.mass * .045, spec.mass * .035], V(0, r + .10, 0)); w.wheel = true
@@ -114,15 +115,16 @@ export class Ragdoll {
     // tyre, rim and rotor turn on their own inside the body: spin in rad/s (+ rolls forward), roll in metres for the drawing
     this.hub = V(0, r, 0).sub(w.com); this.It = spec.mass * .30 * r * r; this.free = spec.freeSpinMph * .447 / r; this.spin = this.roll = this.scrub = 0; this.motor = false; this.down = 0
   }
-  /** start from the riding pose; dt is the time between the two poses */
-  start(poser, ride, crash) {
+  /** start from the riding pose; dt is the time between the two poses. seed: the same one gives the same fall */
+  start(poser, ride, crash, seed = Math.random() * 2 ** 31 | 0) {
+    this.seed = seed; this.ticks = 0; const dice = this.dice = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 2 ** 32 }
     GX.fill(1e9)      // the ground is asked for again: the same spot can lie on a bridge or under it
     const { p, q } = poser.pose, pr = poser.prev, dt = Math.max(poser.dt, 1e-3), base = V(Math.sin(ride.heading) * ride.v, ride.vy, -Math.cos(ride.heading) * ride.v), fw = V(Math.sin(ride.heading), 0, -Math.cos(ride.heading)), rt = V(Math.cos(ride.heading), 0, Math.sin(ride.heading))
     this.b.forEach((b, i) => { const off = V().copy(b.com).sub(V(...PARTS[i].a)); b.q.copy(q[i]); b.p.copy(off).applyQuaternion(b.q).add(p[i]); const old = off.applyQuaternion(pr.q[i]).add(pr.p[i]); b.v.copy(b.p).sub(old).multiplyScalar(1 / dt).clampLength(0, ride.v + 6); if (b.v.distanceTo(base) > 5) b.v.copy(base); b.w.set(0, 0, 0) })
     const w = this.wheel; w.q.copy(ride.wheelQ); w.p.copy(w.com).applyQuaternion(w.q).add(V(ride.x, ride.y, ride.z)); w.v.copy(base); w.w.set(0, 0, 0); this.spin = ride.v / ride.spec.tire.radius; this.roll = ride.spin; this.motor = crash.why !== 'cutout'; this.down = 0   // a cutout means no more power, else the board keeps trying to stand the wheel up
-    const all = f => this.b.forEach(f), y0 = ride.y, side = Math.sign(ride.roll) || (Math.random() < .5 ? -1 : 1), wild = clamp((crash.cv ? V().subVectors(base, crash.cv).length() : ride.v) / NUDGE.full, .3, 1)      // a slow fall is a small one
+    const all = f => this.b.forEach(f), y0 = ride.y, side = Math.sign(ride.roll) || (dice() < .5 ? -1 : 1), wild = clamp((crash.cv ? V().subVectors(base, crash.cv).length() : ride.v) / NUDGE.full, .3, 1)      // a slow fall is a small one
     this.clack = 0; for (const f of this.feet) { f.a = f.v = f.stop = 0; this.hinge(f) } (this.wv ||= V()).copy(w.v)
-    this.kind = crash.why; this.t = 0; this.lay = this.roll0 = undefined; this.struck = HIT.has(crash.why) ? 0 : undefined; this.guard = this.cup = 0; this.sling = null; this.effort = 1; this.settle = this.lain = 0; this.still = this.calm = 0; this.hits = []; this.glass = []; this.dents = []; this.prey = null; this.slide = 0; this.stun = 0; this.gr = 0; this.hi = 1; this.v0 = ride.v; this.ph = Math.random() * 9; this.T = {}; for (const j of this.joints) { q1.copy(this.b[j.p].q).conjugate().multiply(this.b[j.i].q); this.T[j.n] = j.hinge ? 2 * Math.atan2(q1.x * j.axis.x + q1.y * j.axis.y, q1.w) : q1.clone() }   // the first tenth of a second he is still riding
+    this.kind = crash.why; this.t = 0; this.lay = this.roll0 = undefined; this.struck = HIT.has(crash.why) ? 0 : undefined; this.guard = this.cup = 0; this.sling = null; this.effort = 1; this.settle = this.lain = 0; this.still = this.calm = 0; this.hits = []; this.glass = []; this.dents = []; this.prey = null; this.slide = 0; this.stun = 0; this.gr = 0; this.hi = 1; this.v0 = ride.v; this.ph = dice() * 9; this.T = {}; for (const j of this.joints) { q1.copy(this.b[j.p].q).conjugate().multiply(this.b[j.i].q); this.T[j.n] = j.hinge ? 2 * Math.atan2(q1.x * j.axis.x + q1.y * j.axis.y, q1.w) : q1.clone(); this.over(j, q1) }   // the first tenth of a second he is still riding
     for (const b of this.all) b.railSide = -1
     const spinBody = (axis, rate, about) => all(b => { b.w.addScaledVector(axis, rate); b.v.add(V().crossVectors(axis, V().subVectors(b.p, about)).multiplyScalar(rate)) }), foot = V(ride.x, ride.y + .2, ride.z)
     switch (crash.why) {
@@ -132,10 +134,17 @@ export class Ragdoll {
       case 'rail': all(b => { if (b.p.y - y0 < .9) b.v.multiplyScalar(.45) }); spinBody(rt, -1.5, foot); spinBody(fw, crash.side * Math.min(2.6, .6 + crash.into * .35), foot); w.v.multiplyScalar(.35).addScaledVector(rt, -crash.side * 2.2).y += .8; w.w.addScaledVector(rt, -4).addScaledVector(fw, crash.side * 3); break  // over the rail
       case 'tree': case 'rock': case 'bank': all(b => b.v.multiplyScalar(crash.why === 'tree' ? .85 : 1)); spinBody(rt, -1.8 * wild, foot); w.v.multiplyScalar(-.15); w.w.addScaledVector(rt, 4 * wild).addScaledVector(fw, 3 * wild); break
       case 'post': all(b => b.v.multiplyScalar(.86)); spinBody(rt, -1.3 - ride.v * .05, foot); w.v.multiplyScalar(.55).addScaledVector(rt, side * 1.6).y += 1 + ride.v * .06; w.w.addScaledVector(rt, -5 - ride.v * .3).addScaledVector(fw, side * 4); break
-      case 'car': { const close = V().subVectors(base, crash.cv).length(), q = crash.c, o = q ? (ride.x - q.x) * rt.x + (ride.z - q.z) * rt.z : 0, f = R.frame(ride.s), sd = Math.abs(o) > .6 ? Math.sign(o) : -Math.sign(ride.lat * (f.tx * rt.z - f.tz * rt.x)) || side, off = Math.min(close * .7, Math.max(close * (.30 + Math.random() * .25), q ? (q.hw + .4 - sd * o) / .17 : 0)); w.v.copy(crash.cv).multiplyScalar(.9).addScaledVector(fw, 1).addScaledVector(rt, sd * off).y += 2.2 * wild + close * .07; w.w.set(Math.random() * 8 - 4, Math.random() * 8 - 4, 5).multiplyScalar(wild).addScaledVector(fw, sd * close * .25); this.sling = fw.clone().multiplyScalar(close * (.35 + Math.random() * .25)) }   // the wheel glances off, to the middle of the road unless he hit a corner, and once it is clear of the bumper it goes on alone
+      case 'car': { const close = V().subVectors(base, crash.cv).length(), q = crash.c, o = q ? (ride.x - q.x) * rt.x + (ride.z - q.z) * rt.z : 0, f = R.frame(ride.s), sd = Math.abs(o) > .6 ? Math.sign(o) : -Math.sign(ride.lat * (f.tx * rt.z - f.tz * rt.x)) || side, off = Math.min(close * .7, Math.max(close * (.30 + dice() * .25), q ? (q.hw + .4 - sd * o) / .17 : 0)); w.v.copy(crash.cv).multiplyScalar(.9).addScaledVector(fw, 1).addScaledVector(rt, sd * off).y += 2.2 * wild + close * .07; w.w.set(dice() * 8 - 4, dice() * 8 - 4, 5).multiplyScalar(wild).addScaledVector(fw, sd * close * .25); this.sling = fw.clone().multiplyScalar(close * (.35 + dice() * .25)) }   // the wheel glances off, to the middle of the road unless he hit a corner, and once it is clear of the bumper it goes on alone
         if (crash.c) this.aim(crash.c, base); break
     }
-    all(b => { b.w.x += Math.random() - .5; b.w.z += Math.random() - .5 }); w.w.x += (Math.random() - .5) * 2; w.w.y += (Math.random() - .5) * 2; w.w.z += (Math.random() - .5) * 2
+    all(b => { b.w.x += dice() - .5; b.w.z += dice() - .5 }); w.w.x += (dice() - .5) * 2; w.w.y += (dice() - .5) * 2; w.w.z += (dice() - .5) * 2
+  }
+  /** a deep lean opens a hip or turns a knee further than the joints of a fall allow. They start where he is and close within LET seconds: shut at once they threw the legs apart. q: how the part is turned against the one it hangs on */
+  over(j, q) {
+    j.off.identity(); j.wide = j.open = j.wring = 0
+    if (j.hinge) { let a = this.T[j.n]; if (a > Math.PI) a -= 2 * Math.PI; else if (a < -Math.PI) a += 2 * Math.PI; this.T[j.n] = a; j.off0.setFromAxisAngle(j.axis, -a).multiply(q); if (j.off0.w < 0) j.off0.set(-j.off0.x, -j.off0.y, -j.off0.z, -j.off0.w); return }
+    a4.copy(j.dir).applyQuaternion(q); j.wide0 = Math.max(0, a3.copy(j.rest).normalize().angleTo(a4) - j.lim); if (j.leg) { const o = Math.asin(clamp(a4.x * j.leg, -1, 1)); j.open0 = Math.max(0, Math.abs(o) - SPLIT) }
+    let tw = 2 * Math.atan2(q.x * j.dir.x + q.y * j.dir.y + q.z * j.dir.z, q.w); if (tw > Math.PI) tw -= 2 * Math.PI; else if (tw < -Math.PI) tw += 2 * Math.PI; j.wring0 = Math.max(0, Math.abs(tw) - j.tw)
   }
   /** a head-on: the bumper sweeps the legs away and the upper body comes down on the glass. For the first quarter second head and chest are led to the middle of the screen, so it never sails over the roof */
   aim(q, base) {
@@ -150,10 +159,10 @@ export class Ragdoll {
   }
   /** cars: [{x,y,z,h,hw,hl,hh,vx,vz}] boxes near the crash; solids: trees and rocks */
   step(dt, cars, solids) {
-    const n = clamp(Math.round(dt * 720), 1, 24), h = dt / n; this.t += dt; this.hits.length = this.glass.length = this.dents.length = 0; for (const q of cars) if (q.smashT >= 0) q.smashT += dt
+    const n = clamp(Math.round(dt * 720), 1, 24), h = dt / n; this.t += dt; this.ticks++; this.hits.length = this.glass.length = this.dents.length = 0; for (const q of cars) if (q.smashT >= 0) q.smashT += dt
     if (this.rest(dt, cars)) return
     if (this.sling && this.t > .1) { this.wheel.v.addScaledVector(this.sling, Math.min(1, dt / .2)); if (this.t > .3) this.sling = null }
-    const sp = this.b[0].v.length(); this.still = sp < .35 ? this.still + dt : 0; this.ease(dt, sp); this.reflex(dt, sp); for (const j of this.joints) { if (j.hinge) j.tq.setFromAxisAngle(j.axis, this.T[j.n]); else j.tq.copy(this.T[j.n]) }
+    const sp = this.b[0].v.length(); this.still = sp < .35 ? this.still + dt : 0; this.ease(dt, sp); this.reflex(dt, sp); const let9 = 1 - smooth(0, LET, this.t); for (const j of this.joints) { if (j.hinge) { j.off.identity().slerp(j.off0, let9); j.tq.setFromAxisAngle(j.axis, this.T[j.n]).multiply(j.off); q1.copy(j.off).conjugate(); j.axis1.copy(j.axis).applyQuaternion(q1); j.dir1.copy(j.dir).applyQuaternion(q1) } else { j.tq.copy(this.T[j.n]); j.wide = j.wide0 * let9; j.open = j.open0 * let9; j.wring = j.wring0 * let9; j.cos = Math.cos(Math.min(3.1, j.lim + j.wide)) } }
     for (const b of this.all) b.contact = Math.max(0, b.contact - dt * 6); if (this.prey) this.lead(dt)
     // only what can be reached in this step
     const at = this.b[0].p, wp = this.wheel.p, by = (q, far) => Math.min((q.x - at.x) ** 2 + (q.z - at.z) ** 2, (q.x - wp.x) ** 2 + (q.z - wp.z) ** 2) < far * far; cars = cars.filter(c => by(c, c.hl + 3)); for (const c of cars) { c.sin = Math.sin(c.h); c.cos = Math.cos(c.h); c.shape = shape(c); c.cv ||= V(); c.cv.set(c.vx, 0, c.vz) } solids = solids.filter(q => by(q, q.r + 2.5))
@@ -166,7 +175,7 @@ export class Ragdoll {
   flap(dt) {
     const w = this.wheel, q = q1.copy(w.q).conjugate(), pull = tv().subVectors(w.v, this.wv).multiplyScalar(-1 / Math.max(dt, 1e-3)).clampLength(0, 120); this.wv.copy(w.v); pull.y -= 9.81; pull.applyQuaternion(q); this.clack = 0; const knock = this.hits.find(k => k.b === w)
     for (const f of this.feet) {
-      const a = f.a * 1.35; if (knock) f.v += Math.min(26, knock.v * (2.2 + Math.random() * 2.4)); if (f.push) { if (f.a < .97) f.v = Math.max(f.v, 7); f.push = false } const from = f.stop
+      const a = f.a * 1.35; if (knock) f.v += Math.min(26, knock.v * (2.2 + this.dice() * 2.4)); if (f.push) { if (f.a < .97) f.v = Math.max(f.v, 7); f.push = false } const from = f.stop
       const shut = f.a > .93 && Math.abs(f.v) < 5; f.v += (f.x * -Math.sin(a) * pull.x + Math.cos(a) * pull.y) * (shut ? .1 : 1) / .11 * dt * .5; f.v *= Math.exp(-dt * (shut ? 30 : 2.5)); f.a += f.v / 1.35 * dt
       if (f.a > 1 || f.a < 0) { f.stop = +(f.a > 1); if (f.stop !== from) this.clack = Math.max(this.clack, Math.abs(f.v)); f.a = f.stop; f.v *= -.28 } this.hinge(f)
     }
@@ -235,11 +244,11 @@ export class Ragdoll {
       // muscle: pull toward the wanted relative rotation
       q1.copy(b0.q).multiply(j.tq); q3.copy(b1.q).conjugate(); q1.multiply(q3); if (q1.w < 0) q1.set(-q1.x, -q1.y, -q1.z, -q1.w)
       const s = Math.sqrt(q1.x * q1.x + q1.y * q1.y + q1.z * q1.z); if (s > 1e-5) { const ang = 2 * Math.atan2(s, q1.w); a4.set(q1.x, q1.y, q1.z).multiplyScalar(-ang / s); pair(b0, b1, a4, 1 / (j.k * ef + 2.5), h) }
-      if (j.hinge) { const x0 = tv().copy(j.axis).applyQuaternion(b0.q); pair(b0, b1, a4.crossVectors(x0, tv().copy(j.axis).applyQuaternion(b1.q)), 0, h)
-        limit(b0, b1, x0.copy(j.axis).applyQuaternion(b0.q), tv().copy(j.dir).applyQuaternion(b0.q), tv().copy(j.dir).applyQuaternion(b1.q), j.elbow ? .02 : -2.45, j.elbow ? 2.5 : -.02, 0, h) }
-      else { const d0 = tv().copy(j.rest).applyQuaternion(b0.q), d1 = tv().copy(j.dir).applyQuaternion(b1.q); if (d0.dot(d1) < j.cos) { const x = tv().crossVectors(d0, d1); if (x.lengthSq() > 1e-8) limit(b0, b1, x.normalize(), d0, d1, -j.lim, j.lim, 0, h) }
-        if (j.leg) { const x = tv(j.leg, 0, 0).applyQuaternion(b0.q), out = Math.asin(clamp(d1.dot(x), -1, 1)), over = out - clamp(out, -.30, SPLIT); if (over) { const n = tv().crossVectors(x, d1); if (n.lengthSq() > 1e-6) pair(b0, b1, a4.copy(n.normalize()).multiplyScalar(-clamp(over * .3, -.04, .04)), 0, h) } }   // hips are no hinges: legs open sideways only so far
-        q1.copy(b0.q).conjugate().multiply(b1.q); let tw = 2 * Math.atan2(q1.x * j.dir.x + q1.y * j.dir.y + q1.z * j.dir.z, q1.w); if (tw > Math.PI) tw -= 2 * Math.PI; else if (tw < -Math.PI) tw += 2 * Math.PI; const sure = smooth(.12, .5, q1.w * q1.w + (q1.x * j.dir.x + q1.y * j.dir.y + q1.z * j.dir.z) ** 2), over = tw - clamp(tw, -j.tw, j.tw); if (over && sure) pair(b0, b1, a4.copy(j.dir).applyQuaternion(b1.q).multiplyScalar(clamp(over, -.2, .2) * .06 * sure), 0, h) }   // sleeves do not wring
+      if (j.hinge) { const x0 = tv().copy(j.axis).applyQuaternion(b0.q); pair(b0, b1, a4.crossVectors(x0, tv().copy(j.axis1).applyQuaternion(b1.q)), 0, h)
+        limit(b0, b1, x0.copy(j.axis).applyQuaternion(b0.q), tv().copy(j.dir).applyQuaternion(b0.q), tv().copy(j.dir1).applyQuaternion(b1.q), j.elbow ? .02 : -2.45, j.elbow ? 2.5 : -.02, 0, h) }
+      else { const d0 = tv().copy(j.rest).applyQuaternion(b0.q), d1 = tv().copy(j.dir).applyQuaternion(b1.q); if (d0.dot(d1) < j.cos) { const x = tv().crossVectors(d0, d1); if (x.lengthSq() > 1e-8) limit(b0, b1, x.normalize(), d0, d1, -j.lim - j.wide, j.lim + j.wide, 0, h) }
+        if (j.leg) { const x = tv(j.leg, 0, 0).applyQuaternion(b0.q), out = Math.asin(clamp(d1.dot(x), -1, 1)), over = out - clamp(out, -.30 - j.open, SPLIT + j.open); if (over) { const n = tv().crossVectors(x, d1); if (n.lengthSq() > 1e-6) pair(b0, b1, a4.copy(n.normalize()).multiplyScalar(-clamp(over * .3, -.04, .04)), 0, h) } }   // hips are no hinges: legs open sideways only so far
+        q1.copy(b0.q).conjugate().multiply(b1.q); let tw = 2 * Math.atan2(q1.x * j.dir.x + q1.y * j.dir.y + q1.z * j.dir.z, q1.w); if (tw > Math.PI) tw -= 2 * Math.PI; else if (tw < -Math.PI) tw += 2 * Math.PI; const sure = smooth(.12, .5, q1.w * q1.w + (q1.x * j.dir.x + q1.y * j.dir.y + q1.z * j.dir.z) ** 2), over = tw - clamp(tw, -j.tw - j.wring, j.tw + j.wring); if (over && sure) pair(b0, b1, a4.copy(j.dir).applyQuaternion(b1.q).multiplyScalar(clamp(over, -.2, .2) * .06 * sure), 0, h) }   // sleeves do not wring
       const p0 = b0.at(j.a0, tv()), p1 = b1.at(j.a1, tv()); pair(b0, b1, a4.subVectors(p1, p0), 0, h, p0, p1)
     }
     this.draw(h)

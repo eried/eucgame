@@ -1,7 +1,7 @@
 // Rides without a screen: a lap in traffic on each wheel, a lap on a keyboard, then every way to crash. One part: npm test laps | laps v14 | rival | keys | cutout ...
 import { readFileSync } from 'node:fs'
 globalThis.self ??= globalThis
-const THREE = await import('three/webgpu'), R = await import('../src/road.js'), { Ride, Pilot } = await import('../src/euc.js'), { Ragdoll } = await import('../src/ragdoll.js'), { Poser } = await import('../src/rider.js'), { Traffic } = await import('../src/traffic.js'), { keySteer } = await import('../src/input.js'), { CASES } = await import('../src/tour.js')
+const THREE = await import('three/webgpu'), R = await import('../src/road.js'), { Ride, Pilot } = await import('../src/euc.js'), { Ragdoll } = await import('../src/ragdoll.js'), { Poser, FORMS } = await import('../src/rider.js'), { Traffic } = await import('../src/traffic.js'), { keySteer } = await import('../src/input.js'), { CASES } = await import('../src/tour.js'), { take, give, text, read } = await import('../src/fallnote.js')
 const specs = JSON.parse(readFileSync(new URL('../public/wheels/wheels.json', import.meta.url))), dt = 1 / 120, only = process.argv[2], one = process.argv[3]
 let bad = 0; const check = (ok, name, info) => { if (!ok) bad++; console.log((ok ? 'ok   ' : 'FAIL ') + name.padEnd(16) + info) }
 
@@ -45,6 +45,16 @@ if (!only || only === 'legs') for (const why of ['wobble', 'cutout', 'washout', 
   }
   Math.random = chance; const mid = a => a.sort((a, b) => a - b)[a.length >> 1]; check(mid(open) < 40 && mid(jerks) < 40, 'legs ' + why, `open ${mid(open).toFixed(0)} degrees (most ${open.at(-1).toFixed(0)}), jerks ${mid(jerks)} (most ${jerks.at(-1)})`)
 }
+
+// the first 0.12 s, from a deep lean: nothing but the fall itself moves him yet, so no limb may shoot off on its own
+if (!only || only === 'legs') { const fast = []
+  for (const why of ['washout', 'scrape', 'cutout', 'wobble']) for (const f of Object.values(FORMS)) for (const kmh of [30, 50, 75]) for (const steer of [-1, 1]) {
+    const r = new Ride(specs.v14), po = new Poser(); r.form = f; r.reset(300, R.LANE, kmh / 3.6); for (let i = 0; i < 120; i++) { r.step(dt, { punch: 0, brake: i > 90 ? .6 : 0, steer: i < 40 ? 0 : steer }); if (i % 2) po.update(r, 1 / 60) }
+    const d = new Ragdoll(r.spec), hip = d.b[0]; d.start(po, r, { why, v: r.v }, 7); const was = d.b.map(b => b.v.distanceTo(hip.v)); let m = 0; for (let i = 0; i < 14; i++) { d.step(dt, [], []); d.b.forEach((b, j) => { m = Math.max(m, b.v.distanceTo(hip.v) - was[j]) }) } fast.push(m) }
+  fast.sort((a, b) => a - b); check(fast.at(-1) < 5.5 && fast[fast.length >> 1] < 2, 'legs in a lean', `a limb gains ${fast[fast.length >> 1].toFixed(1)} m/s against the hips in 0.12 s, at most ${fast.at(-1).toFixed(1)}`)
+  const r = new Ride(specs.v14), po = new Poser(); r.reset(300, R.LANE, 12); for (let i = 0; i < 120; i++) { r.step(dt, { punch: 0, brake: 0, steer: i < 40 ? 0 : 1 }); if (i % 2) po.update(r, 1 / 60) }
+  const c = { why: 'washout', v: r.v }, o = read(text('', 0, take(po, r, c, 77, [], []))), g = give(o, r.spec), A = new Ragdoll(r.spec), B = new Ragdoll(r.spec); A.start(po, r, c, 77); B.start(g.poser, g.ride, g.crash, o.seed); for (let i = 0; i < 60; i++) { A.step(dt, [], []); B.step(dt, [], []) }
+  const far = Math.max(...A.b.map((b, i) => b.p.distanceTo(B.b[i].p))) * 100; check(far < 30, 'a copied fall', `${far.toFixed(1)} cm from the first one after half a second`) }
 
 if (only !== 'laps' && only !== 'rival' && only !== 'keys' && only !== 'legs') for (const k in CASES) {
   if (only && only !== k) continue

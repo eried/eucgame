@@ -40,6 +40,7 @@ A gamepad works too. Esc or the phone's back key opens the small menu: ride on, 
 - `npm run assets`: rebuilds `art/` and `public/assets` from polyhaven.com. Needs Playwright for the plants.
 - `src/trees.js`: grows the trees and bushes from a few numbers each (`KINDS`). `node tools/bake-twigs.mjs` draws the twigs on them and the trees far away; run it after every change in `KINDS`.
 - `art/` holds the originals of the ground and plant pictures, the sky and the riders. `node tools/pack-art.mjs [tex|plants|sky|rider]` makes the small files the game loads: AVIF for computers, half-size WebP for phones. Change a picture there, never in `public/assets`.
+- `node tools/fall.mjs report.txt`: plays a fall again. In nightly the card after a fall has a "Copy" button that copies the fall as text (`src/fallnote.js`); save that text as the file.
 - `tools/hear.cjs`: records the game's sound to a WAV file, for checking it without speakers.
 - `src/settings.js`: switches to change by hand, such as slow motion in a crash.
 
