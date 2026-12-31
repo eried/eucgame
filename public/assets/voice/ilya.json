@@ -3,26 +3,26 @@
     { "text": "In Russia, road rides you.", "file": "ilya-start1.mp3" },
     { "text": "Try not to fall in hole. Is deep.", "file": "ilya-start2.mp3" },
     { "text": "Cold? This is summer.", "file": "ilya-start3.mp3" },
-    { "text": "My grandmother starts faster.", "file": "ilya-start4.mp3" },
+    { "text": "My grandmother is ready. Are you?", "file": "ilya-start4.mp3" },
     { "text": "Road was repaired in spring. Nobody knows which.", "file": "ilya-start5.mp3" }
   ],
   "passed": [
     { "text": "Okay. Now I am awake.", "file": "ilya-passed1.mp3" },
     { "text": "Go, go. Holes are waiting for you.", "file": "ilya-passed2.mp3" },
-    { "text": "Battery is cold. Only reason.", "file": "ilya-passed3.mp3" },
-    { "text": "Go. There is nothing there also.", "file": "ilya-passed4.mp3" }
+    { "text": "Battery is cold. Only reason.", "file": "ilya-passed3.mp3" }
   ],
   "pass": [
     { "text": "Excuse me. Important business.", "file": "ilya-pass1.mp3" },
     { "text": "Is not race. Is Tuesday.", "file": "ilya-pass2.mp3" },
-    { "text": "You are parked very nicely.", "file": "ilya-pass3.mp3" }
+    { "text": "You are parked very nicely.", "file": "ilya-pass3.mp3" },
+    { "text": "My grandmother rides faster.", "file": "ilya-pass4.mp3" }
   ],
   "fall": [
     { "text": "Good snow. Soft. You are welcome.", "file": "ilya-fall1.mp3" },
     { "text": "Road says hello.", "file": "ilya-fall2.mp3" },
-    { "text": "You found the hole. Everybody finds it.", "file": "ilya-fall3.mp3" },
+    { "text": "You found the hole. Everybody finds it.", "file": "ilya-fall3.mp3", "when": "hole" },
     { "text": "Stand up. It is only minus twenty.", "file": "ilya-fall4.mp3" },
-    { "text": "This hole is older than me. We give it birthday cake.", "file": "ilya-fall5.mp3" }
+    { "text": "This hole is older than me. We give it birthday cake.", "file": "ilya-fall5.mp3", "when": "hole" }
   ],
   "fallahead": [
     { "text": "Nice sledge. Where is wheel?", "file": "ilya-fallahead1.mp3" },
@@ -51,12 +51,10 @@
   "near": [
     { "text": "You are close. Do you need warm?", "file": "ilya-near1.mp3" },
     { "text": "I hear your teeth. Tak-tak-tak.", "file": "ilya-near2.mp3" },
-    { "text": "Do not look at planes. Look at road.", "file": "ilya-near3.mp3" },
-    { "text": "This smell is normal. Is the river.", "file": "ilya-near4.mp3" }
+    { "text": "Do not look at planes. Look at road.", "file": "ilya-near3.mp3", "when": "jets" }
   ],
   "home": [
     { "text": "Last corner. Then soup.", "file": "ilya-home1.mp3" },
-    { "text": "I smell the soup. Bye.", "file": "ilya-home2.mp3" },
-    { "text": "Hot water comes back in August.", "file": "ilya-home3.mp3" }
+    { "text": "I smell the soup. Bye.", "file": "ilya-home2.mp3" }
   ]
 }

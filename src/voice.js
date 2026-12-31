@@ -10,9 +10,9 @@ export class Voice {
   /** a new race: he may say everything again, but begins with what you have not heard yet */
   race() { this.count = {}; this.said = new Set(); this.free = -99 }
   /** key: what happened. far: metres between you, pan: -1 left .. 1 right. end: the race is over, this one always comes */
-  say(key, { far = 0, pan = 0, must = false, end = false, mute = false } = {}) {
+  say(key, { far = 0, pan = 0, must = false, end = false, mute = false, now = {} } = {}) {
     const all = this.lines[key], kind = key.slice(0, 4); if (!all || (!end && (this.t < this.free + (must ? SOON : REST) || (this.count[kind] || 0) >= MOST || this.said.size >= ALL))) return false
-    const id = l => l.file || l.text, heard = this.mem.get() || {}, left = all.filter(l => !this.said.has(id(l))), old = Math.min(...left.map(l => heard[id(l)] || 0)), pick = left.filter(l => (heard[id(l)] || 0) === old); if (!pick.length) return false
+    const id = l => l.file || l.text, heard = this.mem.get() || {}, left = all.filter(l => !this.said.has(id(l)) && (!l.when || now[l.when])) /* when: only fits then */, old = Math.min(...left.map(l => heard[id(l)] || 0)), pick = left.filter(l => (heard[id(l)] || 0) === old); if (!pick.length) return false
     const l = pick[Math.random() * pick.length | 0], loud = Math.min(1, Math.max(.12, 1.15 - far / 38)); this.said.add(id(l)); this.mem.put({ ...heard, [id(l)]: Math.max(0, ...Object.values(heard)) + 1 }); this.count[kind] = (this.count[kind] || 0) + 1; this.free = this.t; this.until = this.t + 1.2 + l.text.length * .065; this.el.lastElementChild.textContent = l.text; this.el.className = 'on'
     const b = this.clips[l.file]; if (b?.duration) { this.until = this.t + b.duration + .5; if (!mute) { this.quiet(); this.now = this.sound.clip(b, loud * 2.2, pan) } } return true
   }

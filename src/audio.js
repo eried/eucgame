@@ -144,14 +144,16 @@ export class Sound {
   /** short music for the big moments. on: the player wants it. The files are fetched only then. own: a track's own piece in place of the usual one, { start: file } */
   score(on) {
     this.scored = on; if (!on) this.still(); if (!on || !this.c || this.cues) return; this.cues = {}
-    for (const k of ['menu', 'start', 'pass', 'passed', 'crash', 'close', 'won', 'lost', 'best']) fetch(`assets/music/${this.own?.[k] || k}.mp3`).then(r => r.arrayBuffer()).then(b => this.c.decodeAudioData(b)).then(b => { this.cues[k] = b; if (this.due?.k === k && this.c.currentTime < this.due.t) this.cue(k) }).catch(() => {})
+    for (const k of ['menu', 'start', 'pass', 'passed', 'crash', 'close', 'won', 'lost', 'best']) fetch(`assets/music/${this.own?.[k] || k}.mp3`).then(r => r.arrayBuffer()).then(b => this.c.decodeAudioData(b)).then(b => { this.cues[k] = b; const d = this.due, t = this.c.currentTime; if (d?.k === k && t < d.t) d.at === undefined ? this.cue(k) : this.cue(k, d.at - t, 0, Math.max(0, d.low - t)) }).catch(() => {})
   }
-  /** menu and close play until something else does or still() ends them, so asking again is harmless. wait: seconds from now. rest: seconds before the same one may play again */
-  cue(k, wait = 0, rest = 0) {
+  /** menu and close play until something else does or still() ends them, so asking again is harmless. wait: seconds from now. rest: seconds before the same one may play again. low: this one belongs to a moment, so if it comes late it joins in where it should be; and it stays low for that many seconds, while somebody speaks */
+  cue(k, wait = 0, rest = 0, low) {
     if (this.radio?.on && LOOP[k]) return void this.still()                                          // a song from the phone is playing (songs.js)
-    this.due = null; const c = this.c; if (!c || !this.scored || (LOOP[k] && this.song?.k === k)) return; const t = c.currentTime, b = this.cues?.[k]; if (!b) { this.still(); this.due = { k, t: LOOP[k] ? Infinity : t + 1.5 }; return } if (rest && t < (this.played?.[k] ?? -99) + rest) return; (this.played ||= {})[k] = t; this.still()
-    const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; if (LOOP[k]) { s.loop = true; s.loopStart = .1; s.loopEnd = LOOP[k] } g.gain.value = dB(LOUD[k] ?? -7); s.connect(g).connect(this.out); s.start(t + wait); s.onended = () => g.disconnect(); this.song = { s, g, k }; this.radio?.duck(wait + b.duration)
+    this.due = null; const c = this.c; if (!c || !this.scored || (LOOP[k] && this.song?.k === k)) return; const t = c.currentTime, b = this.cues?.[k]; if (!b) { this.still(); this.due = low === undefined ? { k, t: LOOP[k] ? Infinity : t + 1.5 } : { k, t: t + 5, at: t + wait, low: t + low }; return } if (rest && t < (this.played?.[k] ?? -99) + rest) return; (this.played ||= {})[k] = t; this.still()
+    const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; if (LOOP[k]) { s.loop = true; s.loopStart = .1; s.loopEnd = LOOP[k] } const l = dB(LOUD[k] ?? -7); g.gain.value = l; if (low > .1) { g.gain.setValueAtTime(l * .4, t); g.gain.setValueAtTime(l * .4, t + low); g.gain.linearRampToValueAtTime(l, t + low + .25) } else if (wait < 0) { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(l, t + .08) } s.connect(g).connect(this.out); s.start(t + Math.max(0, wait), Math.max(0, -wait)); s.onended = () => g.disconnect(); this.song = { s, g, k, from: t + wait }; this.radio?.duck(wait + b.duration)
   }
+  /** how many seconds of this piece have played, or null */
+  played9(k) { return this.song?.k === k && this.c.state === 'running' ? this.c.currentTime - this.song.from : null }
   /** the music fades out. k: only if it is this one */
   still(k) { const q = this.song; if (k && q?.k !== k && this.due?.k !== k) return; this.song = this.due = null; if (q) { const t = this.c.currentTime; const f = k ? .5 : .12; q.g.gain.setTargetAtTime(0, t, f); q.s.stop(t + f * 5) } }
   /** one note: partials [times, loudness, seconds], struck at t */
