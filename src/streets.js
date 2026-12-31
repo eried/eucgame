@@ -130,7 +130,7 @@ const into = (m, x, z, v) => { const k = key(Math.floor(x / TILE), Math.floor(z 
 /** the trees of a square: those of the map, and a birch in every second garden. [x, z, how big, 0 to 1] */
 export const trunks = key => { const l = (TREES.get(key) || []).filter(([x, z]) => { const q = project(x, z); return Math.abs(q.lat) > WIDE[clamp(Math.round(q.s), 0, N - 1)] + .9 }).map(([x, z]) => [x, z, Math.abs(x * 7.3 + z * 3.1) % 1]); for (const h of HOUSES.get(key) || []) if (h.k < 3 && h.id % 5 < 2) { const [x, z, u, w] = h.p, d = Math.hypot(u - x, w - z) || 1, X1 = x - (u - x) / d * 2.6 + (w - z) / d * 2.6, Z1 = z - (w - z) / d * 2.6 - (u - x) / d * 2.6, q = project(X1, Z1); if (Math.abs(q.lat) > WIDE[clamp(Math.round(q.s), 0, N - 1)] + 2.8) l.push([X1, Z1, h.id % 10 / 10]) } return l }
 /** does a street lamp stand at metre i of the long line, k metres into its street? How far beside the middle, or 0 */
-export const lampAt = (i, k) => LEVEL[i] >= 0 && KIND[i] < 8 && k % 34 === 17 && !crossing(i, 5) ? (k % 68 === 17 ? 1 : -1) * (WIDE[i] + (LEVEL[i] ? 1 : .8)) : 0
+export const lampAt = (i, k) => LEVEL[i] >= 0 && KIND[i] < 8 && k % 34 === 17 && !crossing(i, 5) ? (k % 68 === 17 ? 1 : -1) * (WIDE[i] + (LEVEL[i] ? 1 : .4)) : 0
 /** the metre of a street with this name that is nearest to a place */
 export function find(name, x = 0, z = 0) { const n = NAMES.indexOf(name); let b = -1, d = 1e18; for (const r of ROADS) for (let i = r.a; i <= r.b; i += 3) if (NAME[i] === n) { const q = (X[i] - x) ** 2 + (Z[i] - z) ** 2; if (q < d) { d = q; b = i } } return b }
 export const START = (() => { const p = FOOD.find(f => /Stortorget/.test(f[2])); return Math.max(0, find('Storgata', p?.[0], p?.[1])) })()

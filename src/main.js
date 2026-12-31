@@ -145,7 +145,7 @@ function supply() {
 /** draw everything once, on the road too, so the first launch does not wait for shaders. One picture per refresh, or three.js skips it */
 async function warm() {
   const cut = [], vis = []; scene.traverse(o => { if (o.isMesh && o.frustumCulled) { o.frustumCulled = false; cut.push(o) } }); for (const w of [wheels, { p6: foe.w }]) for (const k in w) { vis.push([w[k].root, w[k].root.visible]); w[k].root.visible = true }
-  S.mode = 'ride'; S.intro = 1; mode(''); rush.warm = flora.whole = true; S.up = true; S.out = 1; S.solo = !!R.TOWN; if (ring) ring.o.visible = true; S.career = !!bag; film?.warm(true); home?.warm(true, me.ride); me.mesh.bare(true); tick(1 / 60); await one(); film?.warm(false); home?.warm(false); me.mesh.bare(false); S.up = false; S.out = 0; S.intro = .5; tick(1 / 60); await one(); rush.warm = flora.whole = false; ring?.hide(); for (const o of cut) o.frustumCulled = true; for (const [o, v] of vis) o.visible = v; toMenu(); tick(1 / 60); await one()
+  S.mode = 'ride'; S.intro = 1; mode(''); rush.warm = flora.whole = true; S.up = true; S.out = 1; S.solo = !!R.TOWN; if (ring) ring.o.visible = true; S.career = S.pack = !!bag; film?.warm(true); home?.warm(true, me.ride); me.mesh.bare(true); tick(1 / 60); await one(); film?.warm(false); home?.warm(false); me.mesh.bare(false); S.up = false; S.out = 0; S.intro = .5; tick(1 / 60); await one(); rush.warm = flora.whole = S.pack = false; ring?.hide(); for (const o of cut) o.frustumCulled = true; for (const [o, v] of vis) o.visible = v; toMenu(); tick(1 / 60); await one()
 }
 /** phones: the picture is drawn smaller than the canvas and sharpened */
 const fit = () => { if (post && TIER.inner) { post.base = Math.min(1, TIER.inner / renderer.getPixelRatio()); post.scale() } }
