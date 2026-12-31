@@ -100,14 +100,14 @@ export class Post {
       const px = vec2(1).div(vec2(dep.size(0))), air = [[.8, .3], [-.3, .8], [-.8, -.3], [.3, -.8]].reduce((a, [x, y]) => { const p = uv().add(px.mul(vec2(x, y))); return a.add(float(1).sub(getViewPosition(p, dep.sample(p).r, pInv).z.mul(1 / 22).exp())) }, float(0)).mul(.25)
       out = out.add(vec3(1, .70, .40).mul(r).mul(air).mul(.20))
     }
-    // the sun in the lens: a warm veil, a small star, a thin streak and a few ghosts. Hills, trees and the rider's head cover it
+    // the sun in the lens: a warm veil, a small star, a thin streak and two large soft ghosts (small ones look like things on the road). Hills, trees and the rider's head cover it
     const spot = rad => rtt(Fn(() => { const s = float(0).toVar(), c = this.sun.xy; Loop(20, ({ i }) => { const f = float(i).add(.5).div(20).sqrt().mul(rad), a = float(i).mul(2.39996), p = c.add(vec2(cos(a).div(aspect), sin(a)).mul(f)); s.addAssign(step(7500, V.sample(p.clamp(.002, .998)).w)) }); const o = max(abs(c.x.sub(.5)), abs(c.y.sub(.5))).sub(.5); return vec4(s.div(20).mul(smoothstep(.22, 0, o)).mul(this.sun.z), 0, 0, 1) })(), 1, 1)
     const wide = spot(.07), tight = spot(.014), flare = Fn(() => {
       const q = uv(), c = this.sun.xy, p = q.sub(c).mul(vec2(aspect, 1)), r = length(p), w = wide.sample(vec2(.5)).r, t = tight.sample(vec2(.5)).r, a = atan(p.y, p.x)
       const veil = vec3(1, .66, .36).mul(r.mul(-2.1).exp().mul(.15)).add(vec3(1, .80, .56).mul(r.mul(-8).exp().mul(.42))).mul(w)
       const star = abs(cos(a.mul(4).add(.35))).pow(90).add(abs(cos(a.mul(3).add(1.1))).pow(240).mul(.7)).mul(r.mul(-7).exp()).mul(smoothstep(0, .03, r)).mul(.55), streak = abs(p.y).mul(-210).exp().mul(abs(p.x).mul(-2.4).exp()).mul(.22)
       const o = veil.add(vec3(1, .82, .60).mul(star.add(streak)).mul(t)).toVar(), ax = vec2(.5).sub(c)
-      for (const [k, rad, col, e] of [[.62, .030, [1, .55, .25], .10], [1.28, .052, [.45, .9, .55], .045], [1.52, .020, [.6, .75, 1], .12], [1.86, .105, [1, .62, .34], .035], [2.25, .165, [.55, .60, 1], .022]]) { const d = length(q.sub(c.add(ax.mul(k))).mul(vec2(aspect, 1))).div(rad); o.addAssign(vec3(...col).mul(smoothstep(1, .84, d).mul(smoothstep(.1, 1, d).mul(.7).add(.3)).mul(e).mul(t))) }
+      for (const [k, rad, col, e] of [[1.86, .12, [1, .62, .34], .030], [2.25, .18, [.55, .60, 1], .020]]) { const d = length(q.sub(c.add(ax.mul(k))).mul(vec2(aspect, 1))).div(rad); o.addAssign(vec3(...col).mul(smoothstep(1, .45, d).mul(e).mul(t))) }
       return o.mul(this.glare)
     })
     // lines of speed: short strokes that fly outward from where the road goes, in the outer part of the picture and behind the rider

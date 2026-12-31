@@ -8,16 +8,16 @@ const line = (to, x, y, X, Y, w, c) => to.push(`<path d="M${n1(x)} ${n1(y)}L${n1
 
 // ---- spruce: a bough lying from left to right, flat side shoots with shoots of their own, needles on all of them
 for (const [ox, oy] of [[0, 0], [1024, 0], [0, 512], [1024, 512]]) {
-  const shoot = (x, y, a, len, w, level) => { // bends a little; needles stand forward on both sides
-    const n = Math.max(2, Math.round(len / 5)), bend = (r() - .5) * .5; let X = x, Y = y, A = a
-    for (let i = 0; i < n; i++) { const k = i / n, nx = X + Math.cos(A) * len / n, ny = Y + Math.sin(A) * len / n; if (nx < ox + 6 || nx > ox + 1016 || ny < oy + 8 || ny > oy + 504) return; line(out.bark, X, Y, nx, ny, Math.max(1.1, w * (1 - k * .8)), hsl(24 + r() * 8, 30, 17 + r() * 8))
-      if (level || k > .22) for (const s of [-1, 1]) for (let j = 0; j < (level ? 2 : 5); j++) { const t = r(), N = (level ? 14 : 19) * (.75 + r() * .5) * (k > .85 ? .8 : 1), b = A + s * (.55 + r() * .5), px = X + (nx - X) * t, py = Y + (ny - Y) * t, tip = k > .7 && level ? 6 : 0; line(r() < .5 ? out.back : out.front, px, py, px + Math.cos(b) * N, py + Math.sin(b) * N, 1.7 + r() * .9, hsl(70 + r() * 26, 15 + r() * 13, 25 + r() * 17 + tip)) }
-      X = nx; Y = ny; A += bend / n }
-  }
+  const curve = x => oy + 256 + Math.sin(x / 985 * 5 + ox) * 9, turn = (x, dx = 6) => Math.atan2(curve(x + dx) - curve(x - dx), 2 * dx)      // the way the bough itself takes
+  const needles = (X, Y, nx, ny, A, k, level, dark) => { for (const s of [-1, 1]) for (let j = 0; j < (level === 0 ? 4 : 2); j++) { const t = r(), N = (level === 0 ? 14 : level === 1 ? 12.5 : 11) * (.7 + r() * .5) * (k > .85 ? .75 : 1), b = A + s * (.50 + r() * .55), px = X + (nx - X) * t, py = Y + (ny - Y) * t; line(r() < .5 ? out.back : out.front, px, py, px + Math.cos(b) * N, py + Math.sin(b) * N, 1.25 + r() * .75, hsl(82 + r() * 28, 17 + r() * 13, (18 + r() * 19) * (1 - dark * .34) + (k > .7 && level ? 7 : 0))) } }
+  const shoot = (x, y, a, len, w, level, dark) => { // bends a little, towards the tip of the bough; needles stand forward on both sides
+    const n = Math.max(2, Math.round(len / 4.2)), bend = (r() - .5) * .5 - Math.sign(a) * .28; let X = x, Y = y, A = a, on = []
+    for (let i = 0; i < n; i++) { const k = i / n, nx = X + Math.cos(A) * len / n, ny = Y + Math.sin(A) * len / n; if (nx < ox + 6 || nx > ox + 1016 || ny < oy + 8 || ny > oy + 504) return on; line(out.bark, X, Y, nx, ny, Math.max(1, w * (1 - k * .8)), hsl(24 + r() * 8, 30, 15 + r() * 8)); needles(X, Y, nx, ny, A, k, level, dark * (1 - k)); on.push([X, Y, A]); X = nx; Y = ny; A += bend / n }
+    return on }
   const main = 985; let sd = 1
-  for (let x = 40; x < main; x += 15 + r() * 9) { sd = -sd; const k = x / main, len = 232 * Math.min(1, .35 + k * 2.4) * Math.pow(1 - k, .62) * (.72 + r() * .45) + 14, a = sd * (1.02 - k * .40 + (r() - .5) * .24), y = oy + 256 + Math.sin(k * 5 + ox) * 7
-    shoot(ox + x, y, a, len, 3.4, 1); for (let q = 26 + r() * 14; q < len * .86; q += 24 + r() * 14) for (const s of [-1, 1]) { const l = (len - q) * .46 * (.6 + r() * .6); if (l > 12) shoot(ox + x + Math.cos(a) * q, y + Math.sin(a) * q, a + s * (.62 + r() * .2), l, 1.8, 2) } }
-  shoot(ox + 4, oy + 256, 0, main, 9, 0)
+  for (let x = 40; x < main; x += 17 + r() * 13) { sd = -sd; const k = x / main, len = 238 * Math.min(1, .35 + k * 2.4) * Math.pow(1 - k, .60) * (.48 + r() * .62) + 14, a = sd * (1.0 - k * .42 + (r() - .5) * .30) + turn(x), on = shoot(ox + x, curve(x), a, len, 3, 1, 1)
+    for (let q = 7 + r() * 4, s = r() < .5 ? -1 : 1; q < on.length * .84; q += 4.2 + r() * 4.5) { s = -s; const [X, Y, A] = on[q | 0], l = (1 - q / on.length) * len * .44 * (.45 + r() * .75); if (l > 11) shoot(X, Y, A + s * (.62 + r() * .25), l, 1.5, 2, .5) } }      // side shoots stand apart: light and sky come through between them
+  for (let x = 4; x < main; x += 5) { const k = x / main; line(out.bark, ox + x, curve(x), ox + x + 5, curve(x + 5), Math.max(1.2, 8 * (1 - k * .85)), hsl(24 + r() * 8, 30, 16 + r() * 8)); if (k > .30 && (k > .6 || r() < (k - .2) * 2)) needles(ox + x, curve(x), ox + x + 5, curve(x + 5), turn(x), k, 0, .6) }
 }
 // ---- leaves: shoots growing upwards, each leaf with lobes, a rib and its own turn in the light
 for (const [i, [ox, oy]] of [[0, 1024], [512, 1024], [1024, 1024], [1536, 1024]].entries()) {
