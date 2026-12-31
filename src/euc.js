@@ -26,6 +26,8 @@ export function feel(sp) {
   const hold = sp.feel?.hold || Math.max(9.2 * sp.peak / (sp.freeSpinMph * MPH), sp.torque / sp.tire.radius / .55), top = Math.min(45.5, sp.topMph * MPH * 1.08), need = air(top) + m * G * .014      // every wheel holds 8 % more than its real top speed on the flat before PWM reaches 100; a hill adds to that
   return { v0: Math.max(sp.freeSpinMph * MPH, top / (1 - need / hold)), top, power: sp.peak * .85, extra: Math.max(0, need * top * 1.35 - sp.peak * .85), wobble: Math.max(sp.wobbleMph, sp.topMph * .62) * MPH, push, brake: 5.6 + (push - 4.1) * .67, turn: clamp((.229 / sp.tire.radius) ** 2.2 * (39 / sp.mass) ** .5, .55, 1.35), spring, damp: 13 * Math.sqrt(spring / 330), hold, grip: sp.tire.knobby ? [1.16, .62, .66] : [1.22, .54, .54], ...sp.feel }
 }
+/** how much deeper than the pedals allow a rider hangs into a bend, radians: the wheel stays off the ground, the body goes on. Only from 10 to 60 km/h (design), and only on something firm */
+export const HANG = .23, hang = v => HANG * smooth(2, 4.2, v) * (1 - smooth(11.5, 16.7, v))
 /** where that foot stands, metres to the side and behind the tyre's contact */
 export const FOOT = { x: .36, z: .03 }
 export class Ride {
@@ -33,7 +35,7 @@ export class Ride {
   reset(s, lat = R.LANE, v = 0) {
     const f = R.frame(s); Object.assign(this, { x: f.x - f.tz * lat, z: f.z + f.tx * lat, y: f.y, v, vy: 0, heading: Math.atan2(f.tx, -f.tz), s: f.s, lat, dist: 0, odo: 0,
       lean: 0, acc: 0, roll: 0, rollV: 0, rollA: 0, flick: 0, steer: 0, hold: 0, wheelRoll: 0, wheelYaw: 0, pitch: 0, pitchV: 0, was: 0, yawRate: 0, gaze: 0, squash: 0, squashV: 0, bump: 0, spin: 0,
-      load: 0, over: 0, tilt: 0, fight: 0, spike: 0, soft: 0, wobble: 0, wobPhase: 0, scrape: 0, scraping: false, slip: 0, grip: 0, have: 1, need: 0, rub: 0, knock: 0, airborne: false, air: 0, surf: 'road', soc: this.soc ?? 1, ground: { x: 0, y: 1, z: 0 }, event: null, crash: null,
+      load: 0, over: 0, tilt: 0, fight: 0, spike: 0, soft: 0, wobble: 0, wobPhase: 0, scrape: 0, scraping: false, more: 0, out: 0, lim: .3, most: .3, slip: 0, grip: 0, have: 1, need: 0, rub: 0, knock: 0, airborne: false, air: 0, surf: 'road', soc: this.soc ?? 1, ground: { x: 0, y: 1, z: 0 }, event: null, crash: null,
       side: this.side || 1, plant: v < STAND.slow, foot: v < STAND.slow ? 1 : 0, footA: 0, footH: 0, lift: 0, stepT: 0, stepDir: 0 })      // side: the foot that goes down, 1 right, -1 left
     { const n = R.normalAt(this.x, this.z, this.s, this.ground); this.vy = -(Math.sin(this.heading) * n.x - Math.cos(this.heading) * n.z) * v / n.y }
     this.scrapeAt = Math.atan((this.spec.pedal.height - .02) / (this.spec.pedal.x + .062)) / 1.10; return this   // .02: a bend presses the suspension down; 1.10: the wheel leans more than the rider
@@ -75,21 +77,22 @@ export class Ride {
     // --- turning: lean the wheel, the curve follows
     const st = still ? 0 : clamp(inp.steer, -1, 1); this.steer += clamp(st - this.steer, -dt * 9, dt * 9)
     this.hold = Math.abs(st) > .9 && Math.sign(st) === Math.sign(this.roll || st) ? this.hold + dt : 0
-    const base = this.scrapeAt - .06, need = Math.abs(this.v * this.v * f.curv / G) / Math.tan(base), into = Math.abs(this.lat) < f.half && f.curv * (this.steer || this.roll) > 0   // need > 1: faster than this bend allows
-    this.need = need; const deep = Math.max(smooth(2, 3.8, this.hold), into ? smooth(1.02, 1.30, need) : 0) * .24, lim = Math.min(this.scrapeAt - .06 + deep, Math.atan(this.v * this.v / (G * 3.2)) + .10)
+    const grip = lerp(off && f.path > .5 && surf === 'gravel' ? lerp(fe.grip[1], fe.grip[0], .75) : fe.grip[off ? surf === 'gravel' ? 1 : 2 : 0], sp.tire.knobby ? .52 : .43, smooth(.08, .45, dig))
+    const flat = this.scrapeAt - .06, more = Math.min(hang(this.v) * clamp(1.25 - off * 2.8 - dig * 4), Math.max(0, Math.atan(grip * .9) - flat)), base = flat + more, need = Math.abs(this.v * this.v * f.curv / G) / Math.tan(base), into = Math.abs(this.lat) < f.half && f.curv * (this.steer || this.roll) > 0   // need > 1: faster than this bend allows
+    this.more = Math.max(more, damp(this.more, more, 4, dt)); this.need = need; const deep = Math.max(smooth(2, 3.8, this.hold) * lerp(1, smooth(7, 13, this.v), clamp(more / .05)), into ? smooth(1.02, 1.30, need) : 0) * .24, near = Math.atan(this.v * this.v / (G * lerp(3.2, 2.1, clamp(more / .1)))) + .10, lim0 = this.lim = Math.min(flat, near), lim = this.most = Math.min(base + deep, near)      // on the road you can slowly go round and round
     const track = Math.abs(this.lat) < f.half + .8 ? Math.atan(this.v * this.v * f.curv / G) * (this.help ?? HELP) : 0      // design: a little help to follow the bend
     // after a carve the wheel straightens itself for two seconds; it never steers a bend for you
     this.after = Math.abs(this.steer) > .12 ? 1 : Math.max(0, (this.after || 0) - dt / 2.2); let back = 0
     if (this.eyes && this.after && Math.abs(this.lat) < f.half + .8) { let rel = wrapAngle(this.heading - Math.atan2(f.tx, -f.tz)); if (Math.abs(rel) > Math.PI / 2) rel = wrapAngle(rel + Math.PI); back = clamp(Math.atan(-rel * 1.5 * this.v / G), -.17, .17) * (1 - smooth(.04, .32, Math.abs(this.steer))) * smooth(3, 6, this.v) * smooth(1.05, .7, Math.abs(rel)) * smooth(0, .4, this.after) }
-    const tgt = lerp(clamp(this.steer * lim + track * (1 - Math.abs(this.steer) * .8) + back, -lim, lim), this.side * STAND.tip, this.foot)
+    const tgt = lerp(clamp(this.steer * lerp(lim0, lim, this.steer * this.steer) + track * (1 - Math.abs(this.steer) * .8) + back, -lim, lim), this.side * STAND.tip, this.foot)
     const stiff = lerp(98, 46, smooth(5, 30, this.v)) * fe.turn; this.rollA = (tgt - this.roll) * stiff - this.rollV * 1.8 * Math.sqrt(stiff); this.rollV += this.rollA * dt; this.flick = damp(this.flick, clamp(this.rollA, -8, 8) * .009, 14, dt)      // the spinning wheel resists more with speed
     this.rollV = clamp(this.rollV, -2.6, 2.6); this.roll += this.rollV * dt
-    const ar = Math.abs(this.roll), grip = lerp(off && f.path > .5 && surf === 'gravel' ? lerp(fe.grip[1], fe.grip[0], .75) : fe.grip[off ? surf === 'gravel' ? 1 : 2 : 0], sp.tire.knobby ? .52 : .43, smooth(.08, .45, dig)); if (dig > .1 && !this.airborne) this.rollV += (noise(this.odo * .8, 3) + noise(this.odo * 2.3, 7) - 1) * 26 * dig * smooth(3, 14, this.v) * dt      // sand: the wheel goes its own way
+    const ar = Math.abs(this.roll); if (dig > .1 && !this.airborne) this.rollV += (noise(this.odo * .8, 3) + noise(this.odo * 2.3, 7) - 1) * 26 * dig * smooth(3, 14, this.v) * dt      // sand: the wheel goes its own way
     this.yawRate = this.airborne ? this.yawRate * .98 : this.v > 2.2 ? G * Math.tan(this.roll) / this.v : lerp(this.steer * 1.9, G * Math.tan(this.roll) / 2.2, this.v / 2.2)
     this.heading += this.yawRate * dt
     this.have = grip; const push = Math.hypot(Math.tan(ar), Math.min(0, this.acc) / G * 1.35); this.grip = push / grip      // leaning and braking share the same grip
     if (this.v > 4 && push > grip && !this.airborne) { this.slip += dt; if (this.slip > .3) return this.fall(dig > .12 ? 'sand' : 'washout', { braking: this.acc < -2.5 }) } else this.slip = Math.max(0, this.slip - dt)
-    this.scraping = ar > this.scrapeAt && this.v > 2 && !this.airborne; this.scrape = this.scraping ? this.scrape + dt * (1 + (ar - this.scrapeAt) * 14) : Math.max(0, this.scrape - dt * 2)
+    const edge = this.scrapeAt + this.more; this.scraping = ar > edge && this.v > 2 && !this.airborne; this.scrape = this.scraping ? this.scrape + dt * (1 + (ar - edge) * 14) : Math.max(0, this.scrape - dt * 2)
     if (this.scraping) this.v -= dt * 1.6; if (this.scrape > .85) return this.fall('scrape', { fast: need > 1.02 })
 
     // --- wobble: grows on a fast straight line and under hard brakes; a carve or gentle braking clears it
@@ -110,7 +113,7 @@ export class Ride {
     // --- suspension: the body hangs on the axle. Punch, brakes and carves make it heavier (shown 2.5x), a sudden lean stamps on the pedals, then it springs back. Dips its nose on punch, its tail on brakes
     const tr = sp.travel, g1 = this.airborne ? 0 : Math.hypot(1, this.acc / G) / Math.max(.5, Math.cos(this.roll)), stamp = Math.min(4, Math.abs(this.lean - this.was) / dt); this.was = this.lean
     this.squashV += ((g1 - 1) * 25 + stamp * 3.6 - this.squash * fe.spring - this.squashV * fe.damp - Math.max(0, this.squash - tr * .42) * 2600) * dt; this.squash += this.squashV * dt; { const q = clamp(this.squash, -tr * .35, tr * .66); if (q !== this.squash) { this.squash = q; this.squashV = 0 } }
-    this.pitchV += ((clamp(this.lean * (this.lean > 0 ? .15 : .17) - this.tilt * .24 + this.over * .5, -.3, .3) - this.pitch) * 150 - this.pitchV * 11) * dt; this.pitch += this.pitchV * dt; this.wheelRoll = this.roll * 1.10 - this.flick * smooth(3, 8, this.v) + Math.sin(this.wobPhase + 1) * wa * .10
+    this.pitchV += ((clamp(this.lean * (this.lean > 0 ? .15 : .17) - this.tilt * .24 + this.over * .5, -.3, .3) - this.pitch) * 150 - this.pitchV * 11) * dt; this.pitch += this.pitchV * dt; this.out = Math.sign(this.roll) * clamp(ar - this.scrapeAt + .06, 0, this.more); this.wheelRoll = (this.roll - this.out) * 1.10 * (1 - .48 * clamp(this.more / .12) * smooth(.18, .55, ar) * (1 - smooth(edge - .05, edge + .04, ar))) - this.flick * smooth(3, 8, this.v) + Math.sin(this.wobPhase + 1) * wa * .10
 
     // --- things to hit
     const al = Math.abs(this.lat), side = Math.sign(this.lat)
@@ -151,8 +154,8 @@ export class Ride {
 
 /** the next bend that asks for less speed: { d metres to it, v safe speed, dir -1 left 1 right, over = speed now / safe speed there } */
 export function bendAhead(r, o = {}) {
-  const f = {}, k = G * Math.tan(r.scrapeAt - .06) * .86, far = 40 + r.v * 4.5; let best = null
-  for (let d = 0; d < far; d += 4) { const c = R.frame(r.s + d, f).curv, v = Math.sqrt(k / Math.max(1e-5, Math.abs(c))); if (v > r.spec.topMph * MPH * .92) { if (best) break; continue } if (!best) best = Object.assign(o, { d, v, dir: Math.sign(c) }); else if (Math.sign(c) !== best.dir) break; else if (v < best.v) best.v = v }
+  const f = {}, flat = r.scrapeAt - .06, room = Math.max(0, Math.atan((r.have ?? 1) * .9) - flat), k = G * Math.tan(flat) * .86, far = 40 + r.v * 4.5; let best = null
+  for (let d = 0; d < far; d += 4) { const c = R.frame(r.s + d, f).curv, c1 = Math.max(1e-5, Math.abs(c)); let v = Math.sqrt(k / c1); if (v < 17) for (let i = 0; i < 5; i++) v = (v + Math.sqrt(G * Math.tan(flat + Math.min(room, hang(v))) * .86 / c1)) / 2; if (v > r.spec.topMph * MPH * .92) { if (best) break; continue } if (!best) best = Object.assign(o, { d, v, dir: Math.sign(c) }); else if (Math.sign(c) !== best.dir) break; else if (v < best.v) best.v = v }
   if (best) best.over = r.v / best.v; return best
 }
 
@@ -185,8 +188,8 @@ export class Pilot {
       extra = this.sw * (own.sweep || 0) * Math.sin(this.beat) + this.cut * (own.cut || 0) }
     const by = this.pass && Math.abs(gapTo(this.pass) - 3) < 11, tgt = (this.want + extra) * R.frame(r.s + Math.max(3, r.v * .5), f).half / R.HALF + (this.weave > 0 && !by ? Math.sin(r.odo * .16) * 1.0 : 0), look = Math.max(5, r.v * this.ahead), q = R.frame(r.s + look, f)
     const tx = q.x - q.tz * tgt, tz = q.z + q.tx * tgt, e = wrapAngle(Math.atan2(tx - r.x, -(tz - r.z)) - r.heading), yr = 2 * r.v * Math.sin(e) / look
-    const roll = Math.atan(r.v * yr / 9.81), lim = Math.min(r.scrapeAt - .06, Math.atan(r.v * r.v / (9.81 * 3.2)) + .10), c0 = R.frame(r.s, f).curv, track = Math.atan(r.v * r.v * c0 / 9.81) * HELP
-    o.steer = clamp(r.v < 2.5 ? e * 2 : (roll - track * .6) / lim, -.88, .88); if (r.dig > .1) o.steer = clamp(o.steer, -.62, .62)      // soft hands on sand
+    const roll = Math.atan(r.v * yr / 9.81), c0 = R.frame(r.s, f).curv, track = Math.atan(r.v * r.v * c0 / 9.81) * HELP
+    const ask = roll - track * .6, st = clamp(ask / r.lim, -1, 1); o.steer = clamp(r.v < 2.5 ? e * 2 : ask / lerp(r.lim, r.most, st * st), -.88, .88); if (r.dig > .1) o.steer = clamp(o.steer, -.62, .62)      // soft hands on sand
     const dv = vmax - r.v; o.punch = r.load > .87 ? 0 : clamp(dv * .5); o.brake = clamp(-dv * .35 - .22); if (r.wobble > .5 && this.calm) { o.punch = 0; o.brake = .35 }
     return o
   }

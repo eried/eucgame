@@ -25,6 +25,7 @@ Touch is the default. Tilt: iOS asks permission for motion sensors after a tap, 
 - Hard braking at speed shakes the wheel into a wobble. Hard braking downhill also uses up the margin.
 - The push fades with speed: the motor gives its peak power, no more (85 % reaches the road, a guess). Hills slow the wheel down or push it on.
 - The wheel leans slower at speed: its spin resists (feel, not measured).
+- Between 10 and 60 km/h the rider hangs further into a bend than the pedals allow, up to 13 degrees more: `hang()` in `src/euc.js`, the body in `LEANS` in `src/rider.js`.
 - 100 % PWM is a fall, at once. Leaning into tiltback for more than a second gets there.
 - Bends: the strip at the top shows the next bend and its safe speed. Too fast, the picture and the phone shake; no words. A little over it, the wheel leans deeper; about 15 % over, the pedal digs in and the rider goes down.
 - Leaning and braking share the tire's grip. Braking hard in a deep lean slides the tire away: brake first, then turn.

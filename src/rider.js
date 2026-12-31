@@ -243,8 +243,14 @@ function reach(a, c, l1, l2, pole, mid) {
 }
 // arm shapes in degrees: out from the body, forward, elbow bend, forearm turned in, wrist bend toward the palm
 const REL = [20, -8, 42, 8, 5], FAST = [25, -20, 40, 14, 6], STOP = [40, 60, 10, 10, -14], IN = [46, 16, 20, 0, -10], OUT = [62, -20, 52, 22, -10], SUPER = [22, 98, 16, 38, -6], BACK = [27, -46, 16, -6, 10], REACH = [92, 12, 8, 0, -6], CROSS = [16, 84, 52, 44, -8], LOW = [64, 4, 6, 0, -4], CALM = [13, -5, 16, 6, 4], FILM = [30, 58, 34, 12, 4]
-/** how a rider stands. hero: arms ahead at speed, fold: chest down with them, tip: leans forward as one straight piece, calm: arms hang still, side: hangs into a bend more than the wheel does, squat: sinks in a bend, arms: the arm on the inside of a bend and the other one, stick: the right hand holds a selfie stick out in front */
-export const FORMS = { plain: {}, hero: { hero: 1, fold: .30 }, carve: { side: .34, squat: .35, arms: [REACH, CROSS] }, plank: { tip: .19, calm: .9 }, low: { side: .16, squat: 1.15, arms: [LOW, CROSS], stick: 1 } }
+/** how a rider stands. hero: arms ahead at speed, fold: chest down with them, tip: leans forward as one straight piece, calm: arms hang still, side: hangs into a bend more than the wheel does, squat: sinks in a bend, arms: the arm on the inside of a bend and the other one, stick: the right hand holds a selfie stick out in front, leans: which of LEANS */
+export const FORMS = { plain: {}, hero: { hero: 1, fold: .30 }, carve: { side: .34, squat: .35, arms: [REACH, CROSS] }, plank: { tip: .19, calm: .9, leans: 'balance' }, low: { side: .16, squat: 1.15, arms: [LOW, CROSS], stick: 1, leans: 'low' } }
+/** how the body goes with a deep lean at 10 to 60 km/h. race: seen on photos of real races, the hips hang far inside a wheel that hardly tilts, the outer thigh lies over it, one hand goes out, the other to the middle. hip: metres into the bend, pelvis, chest, head: how much of the lean they take, sink: deeper knees, bow: chest down, knee: how far the inner and the outer knee open, arms: the inner and the outer one */
+export const LEANS = {
+  race: { hip: -.05, pelvis: .65, chest: .28, head: .08, sink: .04, bow: .46, knee: [.10, .75], arms: [[46, 8, 72, -8, -8], [35, 6, 44, 40, -8]] },
+  balance: { hip: -.09, pelvis: .35, chest: -.05, head: -.10, sink: .02, bow: 0, knee: [.34, .10], arms: [[86, 6, 16, 4, -12], [92, 0, 18, 6, -12]] },
+  low: { hip: .08, pelvis: .95, chest: .65, head: -.10, sink: .40, bow: .30, knee: [.30, .60], arms: [[52, 20, 4, 0, -4], [44, -8, 44, 10, -10]] }
+}
 const STIFF = [9.5, 9.5, 7, 7.5, 13], LOOSE = [.52, .55, .50, .7, .35], KR = .98, KH = .85, KT = 1.35, KL = 1.12   // the elbow follows the shoulder, the hand follows the elbow
 const E = new THREE.Euler(), Q = (q, x, y, z, o = 'YXZ') => q.setFromEuler(E.set(x, y, z, o))
 
@@ -264,6 +270,7 @@ export class Poser {
     s.swayV += ((r.roll - s.sway) * 70 - s.swayV * 9) * dt; s.sway += s.swayV * dt
     s.aloft = r.airborne ? Math.min(.45, (s.aloft || 0) + dt * 2.2) : Math.max(0, (s.aloft || 0) - dt); s.fl = damp(s.fl, r.airborne ? 1 : 0, 8, dt); const fly = s.poise = damp(s.poise || 0, s.aloft > .12 ? 1 : 0, r.airborne ? 11 : 5, dt)
     s.hero = damp(s.hero, (form.hero || 0) * going, 3, dt)                          // Gio flies: both arms ahead, chest low
+    const LN = LEANS[r.leans || form.leans] || LEANS.race, u = (s.slow = damp(s.slow || 0, smooth(1.8, 3.6, r.v) * (1 - smooth(12, 16.7, r.v)) * (r.airborne || r.foot ? 0 : 1), 6, dt)) * smooth(.14, .62, Math.abs(s.roll)), sg = Math.sign(s.roll)      // u: how much of a deep, slow lean it is
     const shake = wob * wob * .10, w1 = Math.sin(r.wobPhase), w2 = Math.sin(r.wobPhase - 1.1)
 
     const yaw = this.yaw ||= new THREE.Quaternion(); Q(yaw, 0, -r.heading, 0)
@@ -279,29 +286,29 @@ export class Poser {
     const down = smooth(0, 1, r.foot || 0), side = r.side || 1, turn = Q(new THREE.Quaternion(), 0, -(r.footA || 0), 0), arc = Math.sin(Math.PI * clamp(r.foot || 0))
     if (down) { const an = side > 0 ? anR : anL; an.lerp(L(side * .36, 0, .03 + .045).applyQuaternion(turn).add(L(0, (r.footH || 0) + .087 + (r.lift || 0) * .085, 0)), down); an.x += side * arc * .07; an.y += arc * .05 }
     // hips: over the pedals along the lean, back and low when braking
-    const broll = s.roll * (KR + (form.side || 0) * going) * (1 - down * .75) + w2 * shake * .5, h = lerp(.925, .60, clamp(s.crouch)) - s.dip + s.fl * .05 + (r.squash - s.sq) * .8
-    const hip = L(0, h, .015 + s.sit * .30 + s.hero * (form.fold || 0) * .4).applyQuaternion(Q(new THREE.Quaternion(), -s.lean * KH - tip, 0, -broll)).add(mid)
+    const broll = s.roll * (KR + (form.side || 0) * going) * (1 - down * .75) + w2 * shake * .5, h = lerp(.925, .60, clamp(s.crouch + u * LN.sink)) - s.dip + s.fl * .05 + (r.squash - s.sq) * .8
+    const hip = L(0, h, .015 + s.sit * .30 + s.hero * (form.fold || 0) * .4).applyQuaternion(Q(new THREE.Quaternion(), -s.lean * KH - tip, 0, -broll)).add(mid); hip.x += sg * u * LN.hip * Math.cos(broll); hip.y -= u * LN.hip * Math.sin(Math.abs(broll))
     if (down) hip.lerp(L(side * .125, (r.footH || 0) * .55 + .895 - (r.lift || 0) * .015, .02).applyQuaternion(Q(new THREE.Quaternion(), 0, -(r.footA || 0) * .35, 0)), down)
-    const tor = clamp(.06 + s.lean * KT + s.sit * .62 + k * .10 + s.crouch * .18 + s.hero * (.26 + (form.fold || 0)) * (1 - clamp(s.sit)) + tip, 0, 1.25), twist = s.look * .45 + s.roll * .30 + (noise(this.t * .5, 3) - .5) * .06
-    const qp = Q(P.q[0], -(tor * .42), -twist * .4, -broll * .9), qc = Q(P.q[1], -tor, -twist, -(broll * .55 - (s.roll - s.sway) * .6) + w1 * shake * .6)
+    const tor = clamp(.06 + s.lean * KT + s.sit * .62 + k * .10 + s.crouch * .18 + u * LN.bow + s.hero * (.26 + (form.fold || 0)) * (1 - clamp(s.sit)) + tip, 0, 1.25), twist = s.look * .45 + s.roll * .30 + (noise(this.t * .5, 3) - .5) * .06
+    const qp = Q(P.q[0], -(tor * .42), -twist * .4, -broll * lerp(.9, LN.pelvis, u)), qc = Q(P.q[1], -tor, -twist, -(broll * lerp(.55, LN.chest, u) - (s.roll - s.sway) * .6) + w1 * shake * .6)
     P.p[0].copy(hip)
     const waist = L(0, .13, .008).applyQuaternion(qp).add(hip); P.p[1].copy(waist)
     const on = (q, i, o) => L(PARTS[i].a[0] - o[0], PARTS[i].a[1] - o[1], PARTS[i].a[2] - o[2]).applyQuaternion(q), ca0 = PARTS[1].a
-    P.p[2].copy(on(qc, 2, ca0).add(waist)); Q(P.q[2], clamp(-tor * .22 - .05, -.5, .3) - this.hold * .42, -s.look - twist * .1, -broll * .20)
+    P.p[2].copy(on(qc, 2, ca0).add(waist)); Q(P.q[2], clamp(-tor * .22 - .05, -.5, .3) - this.hold * .42, -s.look - twist * .1, -broll * lerp(.20, LN.head, u))
     // legs
     for (const [i, sd, an] of [[7, 1, anR], [10, -1, anL]]) {
       const a = P.p[i].copy(L(PARTS[i].a[0], PARTS[i].a[1] - PARTS[0].a[1], 0).applyQuaternion(qp).add(hip)), knee = L(0, 0, 0), into = s.roll * sd
-      reach(a, an, LEN.th, LEN.sh, L(sd * (.24 + s.sit * .18 + clamp(into, 0, 1) * .30), .1, -1), knee)
+      reach(a, an, LEN.th, LEN.sh, L(sd * (.24 + s.sit * .18 + clamp(into, 0, 1) * .30 + u * LN.knee[into > 0 ? 0 : 1]), .1, -1), knee)
       P.p[i + 1].copy(knee); P.p[i + 2].copy(an)
       const fwd = L(sd * .15, 0, -1).applyQuaternion(qp); aim(P.q[i], i, L(0, 0, 0).subVectors(knee, a).normalize(), fwd); aim(P.q[i + 1], i + 1, L(0, 0, 0).subVectors(an, knee).normalize(), fwd)
       P.q[i + 2].copy(wl).multiply(Q(new THREE.Quaternion(), 0, -sd * .10, 0)); if (down && sd === side) P.q[i + 2].slerp(Q(new THREE.Quaternion(), -(arc + (r.lift || 0)) * .28, -(r.footA || 0) - sd * .24, 0), down)
     }
     // arms: joint angles mixed from a few shapes; every joint hangs on its own spring, the far ones slower, so the swing runs out to the hand
-    const c = smooth(.10, .50, Math.abs(s.roll)), hard = smooth(.5, .9, acc) * (1 - c * .7), body = Q(new THREE.Quaternion(), -tor * .35, -twist, -broll * .5)
+    const c = smooth(.10, .50, Math.abs(s.roll)), hard = smooth(.5, .9, acc) * (1 - c * .7), body = Q(new THREE.Quaternion(), -tor * .35, -twist, -broll * lerp(.5, LN.chest, u))
     for (const [i, sd] of [[3, 1], [5, -1]]) {
       const n = sd > 0 ? 0 : 1, a = P.p[i].copy(on(qc, i, ca0).add(waist)), into = form.arms ? form.arms[s.roll * sd > 0 ? 0 : 1] : s.roll * sd > 0 ? IN : OUT, g = (y, f) => noise(this.t * f + n * 31, y) - .5, x = this.a[n], v = this.av[n], hot = clamp(s.throw * 3)
-      for (let j = 0; j < 5; j++) { let to = REL[j]; to = lerp(to, FAST[j], k); to = lerp(to, SUPER[j], s.hero); to = lerp(to, STOP[j], clamp(s.sit)); to = lerp(to, SUPER[j] * hot + BACK[j] * (1 - hot), hard * (1 - s.hero)); to = lerp(to, into[j], c * (1 - s.hero * .65)); to = lerp(to, CALM[j], (form.calm || 0) * going * (1 - clamp(s.sit))); if (form.stick && sd > 0) to = lerp(to, FILM[j], .94)
-        if (j === 0) { to += wob * 34 + s.fl * 14 + fly * (11 + 5 * sd * Math.sin(this.t * 7)) + w1 * shake * 200 * sd + g(1, .45) * 9 + s.dipV * 22; v[0] += (s.rv - rv0) * sd * 28 } else if (j === 1) to += g(5, .38) * 14 + g(9, 5) * 6 * k; else if (j === 2) to += g(7, .5) * 12 + fly * 8; else if (j === 4) to += v[0] * .04
+      for (let j = 0; j < 5; j++) { let to = REL[j]; to = lerp(to, FAST[j], k); to = lerp(to, SUPER[j], s.hero); to = lerp(to, STOP[j], clamp(s.sit)); to = lerp(to, SUPER[j] * hot + BACK[j] * (1 - hot), hard * (1 - s.hero)); to = lerp(to, into[j], c * (1 - s.hero * .65)); if (!form.arms) to = lerp(to, LN.arms[s.roll * sd > 0 ? 0 : 1][j], u * (1 - s.hero * .5)); to = lerp(to, CALM[j], (form.calm || 0) * going * (1 - clamp(s.sit))); if (form.stick && sd > 0) to = lerp(to, FILM[j], .94)
+        if (j === 0) { to += wob * 34 + s.fl * 14 + fly * (11 + 5 * sd * Math.sin(this.t * 7)) + w1 * shake * 200 * sd + g(1, .45) * 9 + g(3, 1.1) * 12 * u + s.dipV * 22; v[0] += (s.rv - rv0) * sd * 28 } else if (j === 1) to += g(5, .38) * 14 + g(9, 5) * 6 * k; else if (j === 2) to += g(7, .5) * 12 + fly * 8; else if (j === 4) to += v[0] * .04
         const w = STIFF[j] * (1 + hard * .35), e = Math.exp(-2 * LOOSE[j] * w * dt); if (this.new) { x[j] = to; v[j] = 0 } v[j] = (v[j] + (to - x[j]) * w * w * dt) * e; x[j] += v[j] * dt }
       const D = Math.PI / 180, ab = Math.max(6, x[0]) * D, fl = x[1] * D, el = clamp(x[2], 6, 130) * D, tw = x[3] * D, so = Math.sin(ab), co = Math.cos(ab), sf = Math.sin(fl), cf = Math.cos(fl)
       const d = L(sd * so, -co * cf, -co * sf), po = L(-sd * co * Math.sin(tw), sf * Math.cos(tw) - so * cf * Math.sin(tw), -cf * Math.cos(tw) - so * sf * Math.sin(tw))

@@ -13,8 +13,8 @@ const tight = R.TOWN ? 0 : (() => { let m = 0, at = 0; for (let s = 0; s < R.N; 
 export const CASES = {
   cutout: { wheel: 'v14', s: straight, v: 8, f: (r, t, p) => ({ steer: p.steer, punch: 1, brake: 0 }) },
   wobble: { wheel: 'v14', s: straight, v: 19, f: (r, t, p) => ({ steer: p.steer * .8, punch: r.load < .84 ? p.punch : 0, brake: 0 }) },
-  scrape: { wheel: 'v14', s: straight, v: 4.8, lat: 3.9, f: r => ({ punch: r.v < 4.8 ? .5 : 0, brake: 0, steer: -1 }) },
-  washout: { wheel: 'v14', s: open, v: 9, f: r => ({ punch: r.v < 9 ? .4 : 0, brake: 0, steer: r.lat < 7 && !r.turned ? .35 : (r.turned = 1) }) },
+  scrape: { wheel: 'v14', s: tight, v: 14, f: (r, t, p) => ({ steer: p.steer, punch: r.v < 14 ? .3 : 0, brake: 0 }) },
+  washout: { wheel: 'v14', s: open, v: 9, f: r => ({ punch: r.v < 9 ? .4 : 0, brake: 0, steer: r.lat < 6 && !r.turned ? .35 : (r.turned = 1) }) },
   sand: { wheel: 'v14', s: (R.SAND[0]?.s ?? 200) - 60, v: 16, f: (r, t, p) => ({ ...p, punch: r.dig > .3 ? 0 : p.punch, brake: r.dig > .3 ? 1 : 0 }) },
   bank: { wheel: 'v14', s: cut, v: 9, f: r => ({ punch: r.v < 9 ? .4 : 0, brake: 0, steer: .75 }) },
   rail: { wheel: 'v14', s: railed, v: 12, f: (r, t) => ({ punch: .3, brake: 0, steer: t < .5 ? .8 : 0 }) },
