@@ -1,11 +1,12 @@
 // Trees, bushes, grass, rocks, guard rails, posts.
 import * as THREE from 'three/webgpu'
-import { Fn, float, vec2, vec3, vec4, attribute, texture, positionLocal, positionWorld, normalLocal, normalView, normalWorld, cameraViewMatrix, cameraPosition, positionViewDirection, normalize, dot, pow, max, min, mix, smoothstep, saturate, sin, cos, time, varying, length, uv, uniform, instanceIndex, diffuseColor, modelWorldMatrix, mat3, hash, fract, fwidth, interleavedGradientNoise, referenceAttribute, cameraProjectionMatrix, screenSize, positionGeometry, abs, step as stepAt, mx_noise_float } from 'three/tsl'
+import { Fn, cross, dFdx, dFdy, float, vec2, vec3, vec4, attribute, texture, positionLocal, positionWorld, normalLocal, normalView, normalWorld, cameraViewMatrix, cameraPosition, positionViewDirection, normalize, dot, pow, max, min, mix, smoothstep, saturate, sin, cos, time, varying, length, uv, uniform, instanceIndex, diffuseColor, modelWorldMatrix, mat3, hash, fract, fwidth, interleavedGradientNoise, referenceAttribute, cameraProjectionMatrix, screenSize, positionGeometry, abs, step as stepAt, mx_noise_float } from 'three/tsl'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as R from './road.js'
 import { VERGE } from './terrain.js'
 import { rng, clamp, lerp, smooth, noise, tries, get } from './util.js'
+import { contactMaterial, contactGeometry } from './contact.js'
 import { STATIC, NEAR, sunDir } from './sky.js'
 import { LeafMaterial } from './leaf.js'
 export { LeafMaterial }
@@ -71,7 +72,8 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     const m = new LeafMaterial({ side: THREE.DoubleSide }, through), at = attribute('color', 'vec3'), t = texture(p.d, vec2(uv().x, uv().y.oneMinus())).bias(p.cards2 ? -1.2 : -.8)      // sharper than usual: the gaps between the leaves must not close further away
     const spot = referenceAttribute('instanceMatrix', 'mat4').element(3), deep = varying(at.x), rnd = varying(hash(spot.x.add(3000).mul(16).floor().add(spot.z.add(3000).mul(16).floor().mul(7919))))
     m.colorNode = vec4(t.rgb.mul(tint).mul(mix(deepest, 1.12, deep)).mul(mix(vec3(.82, .86, .8), vec3(1.2, 1.1, .92), rnd)), 1)
-    /* far off the picture of a twig is a grey haze: without a lower limit there the needles vanish and bare poles are left */ const limit = mix(float(cut), float(cut * .42), smoothstep(35, 190, length(positionWorld.sub(cameraPosition))))
+    /* far off the picture of a twig is a grey haze: without a lower limit there the needles vanish and bare poles are left */ const away = length(positionWorld.sub(cameraPosition)), limit0 = mix(float(cut), float(cut * .42), smoothstep(35, 190, away))
+    /* a card seen from its edge is a straight line across the trunk behind it: it thins out to nothing before that */ const limit = p.cards2 ? limit0.add(smoothstep(.30, .05, dot(normalize(cross(dFdx(positionWorld), dFdy(positionWorld))), normalize(cameraPosition.sub(positionWorld))).abs()).mul(smoothstep(70, 30, away)).mul(.6)) : limit0
     m.opacityNode = saturate(t.a.sub(limit).div(max(fwidth(t.a), .06)).add(.5)).mul(smoothstep(.75, 1.7, length(positionWorld.sub(cameraPosition)))); m.alphaTest = .02; m.alphaToCoverage = true
     m.maskShadowNode = texture(p.d, vec2(uv().x, uv().y.oneMinus())).a.greaterThan(interleavedGradientNoise(uv().mul(2048).floor()).mul(.7).add(.15))   // the shadow pass does not read opacityNode; without this every card casts a full rectangle
     const soft = normalize(varying(normalLocal)), nm = p.n && texture(p.n, vec2(uv().x, uv().y.oneMinus())).xyz.mul(2).sub(1)                 // crown direction, turned by the instance matrix
@@ -102,7 +104,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   const r = rng(11), L = { firA: [], firB: [], oakA: [], oakB: [], bushA: [], bushB: [], bushC: [], r0: [], r1: [], r2: [] }
   const solid = []                                              // things you can hit: {x,z,r,kind}
   const lone = new Map(), alone = (x, z, s) => { const i = Math.floor(x / 3), j = Math.floor(z / 3); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const q of lone.get((i + a) * 9973 + j + b) || []) if (Math.hypot(q[0] - x, q[1] - z) < (q[2] + s) * .85) return false; const k = i * 9973 + j; lone.has(k) || lone.set(k, []); lone.get(k).push([x, z, s]); return true }      // stones that were pushed into each other looked like beads on a string
-  const put = (k, x, z, s, o = {}) => { if (k[0] === 'r' && !alone(x, z, s)) return null; const it = { x, z, y: (o.y ?? R.height(x, z)) - (o.sink || 0), r: o.r ?? r() * 6.283, s, ...o.extra }; L[k].push(it); return it }
+  const put = (k, x, z, s, o = {}) => { if (k[0] === 'r' && !alone(x, z, s)) return null; const it = { x, z, y: (o.y ?? R.height(x, z)) - (o.sink || 0), r: o.r ?? r() * 6.283, s, low: o.sink || 0, ...o.extra }; L[k].push(it); return it }
   const slope = (x, z) => { const e = 2, a = R.height(x + e, z) - R.height(x - e, z), b = R.height(x, z + e) - R.height(x, z - e); return Math.hypot(a, b) / (2 * e) }
   /** a bush stands square to its slope, or one half of it hangs in the air: how far it leans, for its turn a */
   const lean = (x, z, a) => { const e = .7, gx = (R.height(x + e, z) - R.height(x - e, z)) / (2 * e), gz = (R.height(x, z + e) - R.height(x, z - e)) / (2 * e), c = Math.cos(a), s = Math.sin(a), nx = -gx * c + gz * s, nz = -gx * s - gz * c; return { r: a, extra: { rx: clamp(Math.atan(nz), -.5, .5), rz: clamp(-Math.atan(nx), -.5, .5) } } }
@@ -179,9 +181,11 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     const g = new THREE.BufferGeometry(); for (const [k, a, n] of [['position', P, 3], ['normal', N, 3], ['uv', U, 2], ['color', C, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); g.setIndex(I); return g }
   const farMat = (tint, thr) => { const m = leafMat({ d: farT }, tint, thr, 0, .35, 1.12); m.receivedShadowPositionNode = positionWorld.add(sunDir.mul(3)); return m }, fF = farMat(fir, vec3(.9, 1, .35)), fO = farMat(oak, vec3(1.2, 1.28, .45))
   if (R.PLACE.snow) { const top = g => { g.computeBoundingBox(); return g.boundingBox.max.y }; ['oakA', 'oakB'].forEach((k, i) => { const H = top(K[k][0].geo), wood = bareBark(i < 1); const T9 = d => bareTree(41 + i * 7, H, i ? .75 : .35, d); all.push(...cells(scene, L[k], 80, [{ geo: T9(4), mat: wood, reach: small ? 22 : 45 }, { geo: T9(3), mat: wood, from: small ? 22 : 45, reach: 520 }], {})) }) }
-  const herds = (R.PLACE.snow ? ['firA', 'firB'] : ['firA', 'firB', 'oakA', 'oakB']).map((k, i) => { const [c, t, c2, t2] = K[k], near = small ? 46 : 16   // the picture stands in the middle of the crown, light is taken nearer the sun side
+  const under = contactMaterial(); const herds = (R.PLACE.snow ? ['firA', 'firB'] : ['firA', 'firB', 'oakA', 'oakB']).map((k, i) => { const [c, t, c2, t2] = K[k], near = small ? 46 : 16   // the picture stands in the middle of the crown, light is taken nearer the sun side
     return herd(scene, L[k], [{ geo: c.geo, mat: c.mat, to: near }, { geo: t.geo, mat: t.mat, to: near }, { geo: c2.geo, mat: c.mat, from: near, to: 400 }, { geo: t2.geo, mat: t.mat, from: near, to: 400 }, { geo: crossed(c.geo, TILE[k]), mat: i < 2 ? fF : fO, from: 400, to: 1e9 }], [[c.geo, c.mat, c2.geo], [t.geo, t.mat, t2.geo]], small) })
-  for (const k of ['bushA', 'bushB', 'bushC']) all.push(...cells(scene, L[k], 120, K[k], { reach: 260 }))
+  for (const [k, w] of [['bushA', .62], ['bushB', .80], ['bushC', .34]]) { all.push(...cells(scene, L[k], 120, K[k], { reach: 260 }))
+    /* no light gets under a bush: a soft dark patch on the ground, or it seems to float */ const W = w * 1.7, c = [], p = []; for (const [a, b] of [[-W, -W], [W, -W], [W, W], [-W, W]]) { p.push(a, 0, b); c.push(a, b, w * .35, w * .35) } const g = contactGeometry(new Float32Array(p), new Float32Array(c), new Float32Array([1, 1, 1, 1].flatMap(() => [w * 1.25, .72])))
+    all.push(...cells(scene, L[k].map(b => ({ ...b, y: b.y + b.low + .03 })), 120, [{ geo: g, mat: under }], { cast: false, reach: 70 })) }
   // what falls off a cut lies at its foot: heaps of small stones where the wall is rotten, a few that rolled as far as the shoulder
   if (!R.CITY && !R.PLACE.snow && !RACE) { const r = rng(77), o = {}, chips = [], H = (x, z, s, l) => R.height(x, z, { s, lat: l, f: o }); for (let s = 0; s < R.N; s += T.fine ? .16 : .4) for (const side of [-1, 1]) { const rot = noise(s * .055 + side * 60, 4); if (r() > (rot - .34) * 1.9) continue
     const ss = s + r() * .3; R.frame(ss, o); const P = e => { const l = side * (o.half + e); return [o.x - o.tz * l, o.z + o.tx * l, l] }, h = e => { const [x, z, l] = P(e); return H(x, z, ss, l) }; let foot = 0; for (let e = 1.8, a = h(e); e < 7.5; e += .45) { const b = h(e + .45); if (b - a > .33) { foot = e; break } a = b } if (!foot) continue
