@@ -19,7 +19,7 @@ function trunk(g, axis, sides, flare, foot = 0) {
 }
 
 /** a spruce: whorls of drooping boughs round a straight trunk. tall and where the green starts in metres, wide = the longest bough */
-export function spruce({ seed, tall, from, wide }, fine) {
+export function spruce({ seed, tall, from, wide, core = true }, fine) {
   const r = rng(seed), g = list(), t = list(), R0 = tall * .0125 + .03, lean = [r() * .5 - .25, r() * .5 - .25], at = y => { const k = clamp(y / tall, 0, 1); return [lean[0] * k * k + Math.sin(y * .7) * .02, y, lean[1] * k * k, R0 * Math.pow(1 - k, .85) * (1 - .72 * smooth(.45, .80, k)) + .005] }
   trunk(t, (fine ? [-.6, .30, .46, .66, .95, 1.6, 3, 5, 8, 12, 16] : [-.6, .34, 1.2, 4, 11]).filter(y => y < tall * .93).concat(tall).map(at), fine ? 12 : 5, .55, .32)
   const gap = tall * .0225; let turn = 0, n = 0
@@ -31,10 +31,10 @@ export function spruce({ seed, tall, from, wide }, fine) {
         for (const s of fine ? [-1, 0, 1] : [-1, 1]) { const p = add(add(c, side, s * B * Math.cos(roll)), [0, 1, 0], s * B * Math.sin(roll) - (s ? B * .38 : 0)); g.P.push(p[0], p[1], p[2]); g.N.push(...unit(add(add(add([0, 0, 0], out, .62), side, s * .42), [0, 1, 0], .72))); g.U.push((tx + 4 + 1016 * e) / W, 1 - (ty + 256 + s * 186) / H); g.C.push(clamp(.10 + e * .92 * lerp(.86, 1.05, k), 0, 1), k * e, u) } }
       const c = fine ? 3 : 2; for (let i = 0; i < seg; i++) for (let s = 0; s + 1 < c; s++) { const a0 = o + i * c + s; g.I.push(a0, a0 + 1, a0 + c, a0 + 1, a0 + c + 1, a0 + c) } } }
   // the dark inside: dense twigs round the trunk that no light reaches. Without it sky and bare trunk show between the boughs. uv above 1.5 tells the bark to be needles
-  if (!fine) { const o = t.P.length / 3, rings = [] /* only in trees some way off: near by it was a dark barrel round the trunk */, S = fine ? 9 : 6, r2 = rng(seed + 400); for (let y = from + .35, i = 0; y < tall - .5; y += fine ? .62 : 1.25, i++) { const k = (y - from) / (tall - from), R1 = wide * .22 * Math.min(1, k / .10 + .25) * Math.pow(1 - k, .9); rings.push([y, R1 * (i % 2 ? .62 : 1)]) } rings.push([tall - .35, .01])
+  if (!fine && core) { const o = t.P.length / 3, rings = [] /* only in trees some way off: near by it was a dark barrel round the trunk */, S = fine ? 9 : 6, r2 = rng(seed + 400); for (let y = from + .35, i = 0; y < tall - .5; y += fine ? .62 : 1.25, i++) { const k = (y - from) / (tall - from), R1 = wide * .22 * Math.min(1, k / .10 + .25) * Math.pow(1 - k, .9); rings.push([y, R1 * (i % 2 ? .62 : 1)]) } rings.push([tall - .35, .01])
     rings.forEach(([y, R1], i) => { const b = at(y); for (let j = 0; j < S; j++) { const a = j / S * 6.28318 + y, q = R1 * (.72 + r2() * .5); t.P.push(b[0] + Math.cos(a) * q, y + (r2() - .5) * (i ? .3 : 1.7), b[2] + Math.sin(a) * q); t.N.push(Math.cos(a), .35, Math.sin(a)); t.U.push(2, y) } })
     for (let i = 0; i + 1 < rings.length; i++) for (let j = 0; j < S; j++) { const a = o + i * S + j, b = o + i * S + (j + 1) % S; t.I.push(a, a + S, b, b, a + S, b + S) } }
-  if (fine) for (let i = 0; i < 9; i++) { const y = lerp(.9, from + .8, r()), b = at(y), a = r() * 6.283, L = .35 + r() * .6; limb(t, [[...b.slice(0, 3), .016], [b[0] + Math.cos(a) * L, y - L * (.10 + r() * .2), b[2] + Math.sin(a) * L, .004]], 3) }     // dead twigs below the green
+  if (fine) for (let i = 0; i < 9; i++) { const y = lerp(1.4, from + .8, r()), b = at(y), a = r() * 6.283, L = .16 + r() * r() * .55, a2 = a + (r() - .5) * .8, m = .5; limb(t, [[...b.slice(0, 3), .015], [b[0] + Math.cos(a) * L * m, y - L * .10, b[2] + Math.sin(a) * L * m, .010], [b[0] + Math.cos(a) * L * m + Math.cos(a2) * L * .5, y - L * (.18 + r() * .3), b[2] + Math.sin(a) * L * m + Math.sin(a2) * L * .5, .003]], 3) }     // dead twigs below the green
   return { cards: g, trunk: t }
 }
 

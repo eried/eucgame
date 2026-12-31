@@ -69,7 +69,8 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     const m = new LeafMaterial({ side: THREE.DoubleSide }, through), at = attribute('color', 'vec3'), t = texture(p.d, vec2(uv().x, uv().y.oneMinus())).bias(p.cards2 ? -1.2 : -.8)      // sharper than usual: the gaps between the leaves must not close further away
     const spot = referenceAttribute('instanceMatrix', 'mat4').element(3), deep = varying(at.x), rnd = varying(hash(spot.x.add(3000).mul(16).floor().add(spot.z.add(3000).mul(16).floor().mul(7919))))
     m.colorNode = vec4(t.rgb.mul(tint).mul(mix(deepest, 1.12, deep)).mul(mix(vec3(.82, .86, .8), vec3(1.2, 1.1, .92), rnd)), 1)
-    m.opacityNode = saturate(t.a.sub(cut).div(max(fwidth(t.a), .06)).add(.5)).mul(smoothstep(.75, 1.7, length(positionWorld.sub(cameraPosition)))); m.alphaTest = .02; m.alphaToCoverage = true
+    /* far off the picture of a twig is a grey haze: without a lower limit there the needles vanish and bare poles are left */ const limit = mix(float(cut), float(cut * .42), smoothstep(35, 190, length(positionWorld.sub(cameraPosition))))
+    m.opacityNode = saturate(t.a.sub(limit).div(max(fwidth(t.a), .06)).add(.5)).mul(smoothstep(.75, 1.7, length(positionWorld.sub(cameraPosition)))); m.alphaTest = .02; m.alphaToCoverage = true
     m.maskShadowNode = texture(p.d, vec2(uv().x, uv().y.oneMinus())).a.greaterThan(interleavedGradientNoise(uv().mul(2048).floor()).mul(.7).add(.15))   // the shadow pass does not read opacityNode; without this every card casts a full rectangle
     const soft = normalize(varying(normalLocal)), nm = p.n && texture(p.n, vec2(uv().x, uv().y.oneMinus())).xyz.mul(2).sub(1)                 // crown direction, turned by the instance matrix
     m.normalNode = rot(nm ? normalize(mix(soft, nm, .35)) : soft)
@@ -158,7 +159,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     if (r() < (RACE ? 0 : .10)) put(['r0', 'r1', 'r2'][r() * 3 | 0], px, pz, .4 + r() * r() * 1.6, { y: q.y, sink: .25 }); else put(noise(px * .011 + 3, pz * .011) > .5 ? 'bushA' : 'bushB', px, pz, .5 + r() * r() * .9, { y: q.y, sink: .1 + st * .5 })
   }
   const all = []
-  if (!R.CITY && !R.PLACE.snow && !RACE) for (const [l, parts, how] of woodFloor({ young: (g => [{ geo: shape(g.cards), mat: K.firB[0].mat }, { geo: shape(g.trunk), mat: K.firB[1].mat }])(spruce({ seed: 91, tall: 2.3, from: .10, wide: .78 }, false)), berries: [{ geo: bushC.cards2, mat: K.bushC[0].mat }], bark: c => barkMat(firB, vec3(...c)), drawn, slope, taken, paved, clear, few: !T.fine })) all.push(...cells(scene, l, 60, parts, how))
+  if (!R.CITY && !R.PLACE.snow && !RACE) for (const [l, parts, how] of woodFloor({ young: (g => [{ geo: shape(g.cards), mat: K.firB[0].mat }, { geo: shape(g.trunk), mat: K.firB[1].mat }])(spruce({ seed: 91, tall: 2.3, from: .10, wide: .78, core: false }, false)), berries: [{ geo: bushC.cards2, mat: K.bushC[0].mat }], bark: c => barkMat(firB, vec3(...c)), drawn, slope, taken, paved, clear, few: !T.fine })) all.push(...cells(scene, l, 60, parts, how))
   if (beds.length) { const P = [], N = [], I = [], C = [], quad = (a, n, c) => { const o = P.length / 3; for (const v of a) { P.push(...v); N.push(...n); C.push(c, c, c) } I.push(o, o + 1, o + 2, o, o + 2, o + 3) }, h = .055, w = .86, i = .74, turn = ([x, y, z], k) => { for (let j = 0; j < k; j++) [x, z] = [z, -x]; return [x, y, z] }
     quad([[-i, .022, i], [i, .022, i], [i, .022, -i], [-i, .022, -i]], [0, 1, 0], 0); for (let k = 0; k < 4; k++) { const t = l => l.map(v => turn(v, k)); quad(t([[-w, h, w], [w, h, w], [i, h, i], [-i, h, i]]), [0, 1, 0], 1); quad(t([[-w, -.1, w], [w, -.1, w], [w, h, w], [-w, h, w]]), turn([0, 0, 1], k), 1); quad(t([[i, 0, i], [-i, 0, i], [-i, h, i], [i, h, i]]), turn([0, 0, -1], k), 1) }
     const g = new THREE.BufferGeometry(); for (const [k, a] of [['position', P], ['normal', N], ['color', C]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, 3)); g.setIndex(I)
@@ -174,6 +175,14 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   const herds = (R.PLACE.snow ? ['firA', 'firB'] : ['firA', 'firB', 'oakA', 'oakB']).map((k, i) => { const [c, t, c2, t2] = K[k], near = small ? 46 : 16   // the picture stands in the middle of the crown, light is taken nearer the sun side
     return herd(scene, L[k], [{ geo: c.geo, mat: c.mat, to: near }, { geo: t.geo, mat: t.mat, to: near }, { geo: c2.geo, mat: c.mat, from: near, to: 400 }, { geo: t2.geo, mat: t.mat, from: near, to: 400 }, { geo: crossed(c.geo, TILE[k]), mat: i < 2 ? fF : fO, from: 400, to: 1e9 }], [[c.geo, c.mat, c2.geo], [t.geo, t.mat, t2.geo]], small) })
   for (const k of ['bushA', 'bushB', 'bushC']) all.push(...cells(scene, L[k], 120, K[k], { reach: 260 }))
+  // what falls off a cut lies at its foot: heaps of small stones where the wall is rotten, a few that rolled as far as the shoulder
+  if (!R.CITY && !R.PLACE.snow && !RACE) { const r = rng(77), o = {}, chips = [], H = (x, z, s, l) => R.height(x, z, { s, lat: l, f: o }); for (let s = 0; s < R.N; s += T.fine ? .16 : .4) for (const side of [-1, 1]) { const rot = noise(s * .055 + side * 60, 4); if (r() > (rot - .34) * 1.9) continue
+    const ss = s + r() * .3; R.frame(ss, o); const P = e => { const l = side * (o.half + e); return [o.x - o.tz * l, o.z + o.tx * l, l] }, h = e => { const [x, z, l] = P(e); return H(x, z, ss, l) }; let foot = 0; for (let e = 1.8, a = h(e); e < 7.5; e += .45) { const b = h(e + .45); if (b - a > .33) { foot = e; break } a = b } if (!foot) continue
+    const big = r() ** 7, d = r() ** 2 * (1.5 + rot), e = Math.max(1.45, foot + .5 - d), [x, z, l] = P(e); if (taken(x, z) || paved(x, z)) continue; const s2 = .035 + r() * .075 + big * .42; const it = { x, z, y: H(x, z, ss, l) - s2 * .22, r: r() * 6.283, s: s2, rx: r() * .9, rz: r() * .9 }; if (s2 > .2) L[['r0', 'r1', 'r2'][r() * 3 | 0]].push(it); else chips.push({ ...it, s: s2 * 1.25 }) }
+    // the small ones: twenty flat faces each. The boulders have thousands, and there are many of these
+    const g = new THREE.IcosahedronGeometry(.62, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = .72 + .62 * noise(x * 3.1 + 9, y * 2.7 + z * 3.3 + 5); p.setXYZ(i, x * k * 1.25, y * k * .72, z * k) } g.computeVertexNormals(); g.deleteAttribute('uv')
+    const m = new THREE.MeshStandardNodeMaterial({ roughness: .95, flatShading: true }), t = varying(hash(instanceIndex.add(3))), us = R.PLACE.paint === 'us'; m.colorNode = (us ? mix(vec3(.30, .125, .055), vec3(.42, .27, .15), t) : mix(vec3(.16, .15, .13), vec3(.31, .29, .26), t)).mul(hash(instanceIndex.add(71)).mul(.5).add(.75))
+    all.push(...cells(scene, chips, 32, [{ geo: g, mat: m }], { cast: false, reach: T.fine ? 60 : 32 })) }
   const rockMats = rocks.map(q => { const m = new THREE.MeshStandardNodeMaterial({ roughness: .95 }); m.normalMap = q.n; if (R.PLACE.paint === 'us') { m.map = q.d; m.color.setRGB(1.30, .98, .70) } else { const c = texture(q.d).rgb, l = dot(c, vec3(.4, .4, .2)).add(.004).pow(.72); m.colorNode = mix(vec3(l), c.mul(l.div(dot(c, vec3(.4, .4, .2)).add(.004))), .18).mul(vec3(.80, .78, .73)) } return m })      // red rock in the desert, grey stone elsewhere
   ;['r0', 'r1', 'r2'].forEach((k, i) => all.push(...cells(scene, L[k], 160, [{ geo: rocks[i].geo, mat: rockMats[i] }], { reach: 320 })))
 
@@ -199,7 +208,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   const eye = cameraPosition.sub(positionLocal), dist = length(eye), pixel = dist.div(cameraProjectionMatrix.element(1).element(1).mul(screenSize.y))                    // half a pixel, in metres
   const half = max(mix(float(.0010), float(.0025), c.y), pixel.mul(.62)).mul(c.z).mul(mix(1.6, 1, close)).mul(stay), across = normalize(vec3(eye.z, 0, eye.x.negate()))
   gm.positionNode = positionLocal.sub(vec3(0, positionGeometry.y.mul(fade.mul(stay).oneMinus()).mul(1.4), 0)).add(vec3(gust, 0, gust.mul(.5))).add(across.mul(half))
-  const G = [[], []], G2 = rng(5), G3 = rng(9)
+  const DRY = R.PLACE.paint === 'us'      /* dry land: bare earth between the patches of grass */, G = [[], []], G2 = rng(5), G3 = rng(9)
   // weeds in the first metre beside the tarmac, in groups: they rush past the low lens
   for (let s = 0; s < R.N; s += .5 / Math.sqrt(grass)) for (const side of [-1, 1]) {
     const e = .10 + G3() ** 1.8 * 1.5, ss = s + G3() * .5; if (noise(ss * .13 + side * 40, e * .9) < (R.PLACE.snow ? .68 : .50) + (e > .9 ? .1 : 0)) continue
@@ -207,7 +216,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   }
   for (let s = 0; s < R.N; s += .25 / grass) for (const side of [-1, 1]) for (let j = 0; j < 9; j++) {
     const e = 1.25 + Math.pow(G2(), 1.5) * 26, ss = s + G2() * .5; R.frame(ss, o); const l = side * (o.half + e), x = o.x - o.tz * l, z = o.z + o.tx * l
-    if (noise(x * .28, z * .28) < .22 + (e < 2.2 ? .36 : 0) || R.PLACE.snow && noise(x * .11 + 7, z * .11) < .60) continue
+    if (noise(x * .28, z * .28) < .22 + (e < 2.2 ? .36 : 0) || DRY && noise(x * .052 + 11, z * .052) < .16 + .22 * G2() || R.PLACE.snow && noise(x * .11 + 7, z * .11) < .60) continue
     const q = ground(x, z); if (!q || q.e < -.35 || (q.e > 9 && q.g > .95)) continue
     const f = q.f, y0 = q.e < 9 ? R.height(x, z, R.project(x, z, ss)) : q.y, y = e < 2.5 ? y0 : Math.min(y0, (R.height(x - o.tz * 1.3, z + o.tx * 1.3) + R.height(x + o.tz * 1.3, z - o.tx * 1.3)) / 2 + .03)      // the drawn land cuts a sharp edge off: grass must not stand where only the sum says there is ground
     if (y < R.WATER + .2 || (q.e < 9 && Math.abs(R.height(x - o.tz * side * .6, z + o.tx * side * .6) - y) / .6 > .95)) continue

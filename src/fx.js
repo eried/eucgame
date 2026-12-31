@@ -32,7 +32,7 @@ export class Fx {
   }
   /** water off a tyre: a low fan of drops, thrown back and up, that falls again within half a metre */
   drops(e, x, y, z, vx, vz, rate, dt, g, roll = 0) { e.w = (e.w || 0) + rate * dt; const l = Math.hypot(vx, vz) || 1, r = () => Math.random() - .5
-    for (; e.w >= 1; e.w--) { const f = .15 + Math.random() * .55, q = r() * 1.5 + roll * 2.2, b = Math.random() * dt; this.add(1, x - vx * b, y + .02, z - vz * b, vx * f - vz / l * q, .5 + Math.random() ** 2 * (1 + l * .13), vz * f + vx / l * q, .18 + Math.random() * .34, .004 + Math.random() * .007, .003, .75, -1, g) } }
+    for (; e.w >= 1; e.w--) { const f = .15 + Math.random() * .55, q = r() * 1.5 + roll * 2.2, b = Math.random() * dt; this.add(1, x - vx * b, y + .02, z - vz * b, vx * f - vz / l * q, .5 + Math.random() ** 2 * (1 + l * .13), vz * f + vx / l * q, .18 + Math.random() * .34, .003 + Math.random() * .005, .002, R.PLACE.snow ? .4 : .6, -1, g) } }
   dust(x, y, z, n, v = 1, s = 1) { const at = R.project(x, z), o = Math.abs(at.lat) < at.f.half && at.f.path < .5 ? .10 : .32, lit = inSun(x, y + .4, z), r = () => Math.random() - .5; for (let i = 0; i < n; i++) this.add(0, x + r() * .3, y + .05, z + r() * .3, r() * 2.4 * v, .4 + Math.random() * v, r() * 2.4 * v, .5 + Math.random() * .9, .12 * s, (.7 + Math.random()) * s, o, lit, y) }
   /** something heavy comes down hard: a low ring of dust runs outward and a slow cloud stays behind. v: how hard, m/s, k: how much, vx, vz: where the thing is going */
   cloud(x, y, z, v, k, vx = 0, vz = 0) {
@@ -105,9 +105,9 @@ export class Rush {
     const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide })
     m.positionNode = Fn(() => { const d = vel.div(len), w = normalize(cross(d, look).add(vec3(1e-5, 0, 0))); return at.add(d.mul(positionGeometry.x.mul(len.add(thick)))).add(w.mul(positionGeometry.y.mul(thick))) })()
     const p = positionGeometry.xy.mul(2), soft = smoothstep(1, .2, p.y.abs()).mul(smoothstep(1, .35, p.x.abs())), g0 = glow(look.div(far))
-    m.colorNode = varying(vec3(.17, .18, .19).add(vec3(1.4, .95, .54).mul(lit).mul(g0.mul(1.3).add(.10)))); m.opacityNode = soft.mul(varying(amt.mul(min(size.mul(1.6).div(thick).add(.12), 1)).mul(lit.mul(.75).add(.25)).mul(smoothstep(.22, .6, far)).mul(smoothstep(4.4, 3, far)).mul(g0.mul(1.1).add(.10).min(1)))); m.fog = false
+    m.colorNode = varying(vec3(.17, .18, .19).add(vec3(1.4, .95, .54).mul(lit).mul(g0.mul(1.3).add(.10)))); m.opacityNode = soft.mul(varying(amt.mul(min(size.mul(1.6).div(thick).add(.12), 1)).mul(lit.mul(.75).add(.25)).mul(smoothstep(.55, 1.3, far)).mul(smoothstep(4.4, 3, far)).mul(g0.mul(1.1).add(.10).min(1)))); m.fog = false
     const o = this.o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 21; o.visible = false; scene.add(o); this.t = 0; this.to = 1; this.warm = 2
   }
 /** v: speed, 0 = off */
-  step(cam, r, v, dt = 1 / 60) { this.o.visible = v > 5 || this.warm-- > 0; if (v <= 5) return; const c = cam.position; if ((this.t -= dt) <= 0) { this.t = .2; this.to = inSun(c.x, c.y, c.z) } this.lit.value += (this.to - this.lit.value) * (1 - Math.exp(-dt * 5)); this.amt.value = Math.min(1, (v - 5) / 14) * .42; this.vel.value.set(Math.sin(r.heading), 0, -Math.cos(r.heading)).multiplyScalar(v / 260); this.mid.value.copy(c).addScaledVector(this.vel.value.clone().normalize(), 3.4); this.mid.value.y += .35 }
+  step(cam, r, v, dt = 1 / 60) { this.o.visible = v > 5 || this.warm-- > 0; if (v <= 5) return; const c = cam.position; if ((this.t -= dt) <= 0) { this.t = .2; this.to = inSun(c.x, c.y, c.z) } this.lit.value += (this.to - this.lit.value) * (1 - Math.exp(-dt * 5)); this.amt.value = Math.min(1, (v - 5) / 14) * .42; this.vel.value.set(Math.sin(r.heading), 0, -Math.cos(r.heading)).multiplyScalar(v / 480); this.mid.value.copy(c).addScaledVector(this.vel.value.clone().normalize(), 3.4); this.mid.value.y += .35 }
 }
