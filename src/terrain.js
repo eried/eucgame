@@ -1,6 +1,6 @@
 // Land, road surface, lake and far mountains.
 import * as THREE from 'three/webgpu'
-import { output, Fn, floor, float, vec2, vec3, vec4, uv, attribute, texture, positionWorld, normalWorld, normalLocal, normalGeometry, cameraViewMatrix, cameraPosition, normalize, dot, pow, max, min, mix, smoothstep, saturate, abs, fract, step, time, varying, length, sin, cos, reflect, pmremTexture, normalView, sign, If, mat3, dFdx, dFdy, log2, exp, Loop, uniformArray, renderGroup } from 'three/tsl'
+import { atan, output, Fn, floor, float, vec2, vec3, vec4, uv, attribute, texture, positionWorld, normalWorld, normalLocal, normalGeometry, cameraViewMatrix, cameraPosition, normalize, dot, pow, max, min, mix, smoothstep, saturate, abs, fract, step, time, varying, length, sin, cos, reflect, pmremTexture, normalView, sign, If, mat3, dFdx, dFdy, log2, exp, Loop, uniformArray, renderGroup } from 'three/tsl'
 import * as R from './road.js'
 import { clamp, smooth, noise, fbm } from './util.js'
 import { STATIC, sunDir, hazeColor } from './sky.js'
@@ -62,7 +62,7 @@ const gravelLook = (T, p, on) => {
       const a = pic(T.gravelD, p.mul(1 / 1.7), 1 / 1.7).rgb, m = pic(T.noise, p.mul(1 / 17), 1 / 17), t = pic(T.noise, p.mul(1 / 4.3), 1 / 4.3); let c = a, n = nor(T.gravelN, p.mul(1 / 1.7), 1 / 1.7, 1.35)
       if (T.fine) { const w = smoothstep(.44, .56, t.r), u = p.yx.mul(vec2(1 / 3.4, -1 / 3.4)).add(.31), g = (x, f) => texture(x, u).grad(gx.yx.mul(vec2(1 / 3.4, -1 / 3.4)), gy.yx.mul(vec2(1 / 3.4, -1 / 3.4))); c = mix(a, g(T.gravelD).rgb, w); n = mix(n, g(T.gravelN).xy.mul(2).sub(1).mul(1.7).yx, w) }
       const h = c.g.mul(.72).clamp(0, 1), dust = smoothstep(.36, .66, t.g.mul(.62).add(pic(T.noise, p.mul(1 / 1.1), 1 / 1.1).r.mul(.38))).mul(.74), up = smoothstep(-.06, .10, h.sub(dust.mul(.62)))
-      const tone = mix(vec3(.70, .60, .47), vec3(.80, .77, .72), pic(T.noise, p.mul(1.9), 1.9).g), stone = c.mul(tone).mul(mix(.62, 1.05, m.r)), fines = vec3(.285, .225, .155).mul(mix(.75, 1.1, m.r)).mul(c.g.mul(.35).add(.86))
+      const tone = mix(vec3(.70, .60, .47), R.PLACE.snow ? vec3(.80, .77, .72) : vec3(.84, .76, .64), pic(T.noise, p.mul(1.9), 1.9).g), stone = c.mul(tone).mul(mix(.62, 1.05, m.r)), fines = vec3(.285, .225, .155).mul(mix(.75, 1.1, m.r)).mul(c.g.mul(.35).add(.86))
       C.assign(mix(fines, stone, up)); D.assign(vec3(n.mul(mix(.35, 1, up)), h))
     })
     return mat3(C, D, vec3(0))
@@ -98,19 +98,19 @@ export const groundLook = (T, w, N) => {
   const laying = CITY && varying(attribute('lay', 'vec4')), gl = CITY ? slabs(T, p, laying.xy, laying.zw) : gravelLook(T, p, near), gravel = gl.col
   const spot = texture(T.noise, p.mul(1 / 31)), scrub = smoothstep(.58, .72, spot.b.mul(.6).add(mid.a.mul(.4))).mul(float(1).sub(near)), far = smoothstep(14, 60, length(positionWorld.sub(cameraPosition)))
   const SNOWY = !!R.PLACE.snow, bare = mix(mix(grass, floor, R.PLACE.wide ? woods.mul(mix(float(.85), float(1), smoothstep(10, 6.4, w.x))) : woods.mul(.85)), vec3(.17, .155, .075).mul(mix(.7, 1.3, mid.r)), scrub.mul(far.mul(.42).add(.12))), soil = SNOWY ? (() => { const thin = smoothstep(.70, .80, mid.r.mul(.55).add(texture(T.noise, p.mul(1 / 3.1)).g.mul(.45))), fine = texture(T.noise, p.mul(1 / 1.1)).r, slush = smoothstep(4.6, .4, w.x.add(mid.b.sub(.5).mul(3))); return mix(mix(mix(vec3(.58, .635, .715), vec3(.68, .72, .77), big.r), bare, thin.mul(.7)).mul(fine.mul(.14).add(.92)), mix(vec3(.13, .12, .11), vec3(.42, .43, .45), fine.mul(.5).add(mid.g.mul(.5))), slush.mul(.9)) })() : mix(WINTER ? mix(bare, vec3(.60, .64, .69), snowAt(T, p).mul(.85)) : bare, gravel, near)
-  // rock from two sides, each in two sizes so the picture never lines up with itself; layers of older and younger stone run through it at a slant
-  const q = positionWorld, wx = saturate(abs(N.x).sub(abs(N.z)).mul(3).add(.5)), swap = smoothstep(.40, .60, mid.a.mul(.6).add(big.r.mul(.4)))
+  // rock from eight sides, always the two nearest ones (from only two sides it was pulled askew on every slope between them), each in two sizes so the picture never lines up with itself; layers of older and younger stone run through it at a slant
+  const q = positionWorld, turn8 = atan(N.x, N.z.add(1e-5)).div(Math.PI / 4), k8 = turn8.floor(), wx = smoothstep(.44, .56, turn8.sub(k8)), along8 = k => { const a = k.mul(Math.PI / 4); return vec3(cos(a), 0, sin(a).negate()) }, on8 = (v, t) => vec2(dot(v, t), v.y.mul(1.2)), swap = smoothstep(.40, .60, mid.a.mul(.6).add(big.r.mul(.4)))
   const lay = q.y.add(p.x.mul(.11)).add(p.y.mul(.06)).add(mid.r.sub(.5).mul(1.1)), gx = dFdx(q).toVar(), gy = dFdy(q).toVar(), lx = dFdx(lay).toVar(), ly = dFdy(lay).toVar(), sw = swap.mul(.75).add(.12).mul(smoothstep(9, 46, length(positionWorld.sub(cameraPosition))).mul(.86).add(.14))      /* close by the fine picture, the wide one is a blur there */
   const cliff = Fn(() => {
     const C = vec3(.3, .25, .2).toVar(), D = vec3(0).toVar()
     If(rockW.greaterThan(.002), () => {
       const A = vec3(0).toVar(), a2 = vec2(0).toVar(), B = vec3(0).toVar(), b2 = vec2(0).toVar(), k = vec2(1 / 23.7, -1 / 23.7)
       const face = (P, Q, u, x, y) => { const at = inside(T, x, y), big2 = t => at(t, u.yx.mul(k).add(.37), 1 / 23.7, -1 / 23.7, true), small = t => at(t, u.mul(1 / 6.5), 1 / 6.5); P.assign(mix(small(T.rockD), big2(T.rockD), sw).rgb); Q.assign((T.fine ? mix(small(T.rockN), big2(T.rockN), sw) : small(T.rockN)).xy.mul(2).sub(1).mul(1.6)) }
-      If(wx.greaterThan(.01), () => face(A, a2, q.zy, gx.zy, gy.zy)); If(wx.lessThan(.99), () => face(B, b2, q.xy, gx.xy, gy.xy))
+      const tA = along8(k8.add(1)).toVar(), tB = along8(k8).toVar(); If(wx.greaterThan(.01), () => face(A, a2, on8(q, tA), on8(gx, tA), on8(gy, tA))); If(wx.lessThan(.99), () => face(B, b2, on8(q, tB), on8(gx, tB), on8(gy, tB)))
       const band = (f, y, o = 0) => { const c = texture(T.noise, vec2(lay.add(o).mul(f), y)); return T.fine ? c.grad(vec2(lx.mul(f), 0), vec2(ly.mul(f), 0)) : c.level(log2(max(abs(lx), abs(ly)).mul(f * 256).max(1))) }, layer = band(1 / 21, .31), thin = band(1 / 6.3, .77), ledge = thin.r.sub(band(1 / 6.3, .77, .22).r)
       const strata = mix(vec3(.80, .66, .56), vec3(1.26, 1.14, 1.02), smoothstep(.36, .64, layer.r.mul(.62).add(thin.g.mul(.38)))).mul(mix(vec3(1.10, .92, .80), vec3(.94, 1.0, 1.04), smoothstep(.4, .6, layer.b)))
       C.assign(mix(B, A, wx).mul(mix(.75, 1.25, big.b)).mul(vec3(1.05, .95, .84)).mul(strata)); if (R.PLACE.green) { const grey = dot(C, vec3(.35, .45, .2)); C.assign(mix(C, grey.mul(vec3(.86, .77, .62)), Math.min(1, R.PLACE.green * .95))) }      /* brown earth and grey stone in green country, red rock in the desert */
-      D.assign(mix(vec3(b2.x, b2.y, 0), vec3(0, a2.y, a2.x), wx).add(vec3(0, ledge.mul(3.2).clamp(-.8, .8), 0)))
+      D.assign(mix(tB.mul(b2.x).add(vec3(0, b2.y, 0)), tA.mul(a2.x).add(vec3(0, a2.y, 0)), wx).add(vec3(0, ledge.mul(3.2).clamp(-.8, .8), 0)))
     })
     return mat3(C, D, vec3(0))
   })().toVar(), rock = cliff.element(0)
