@@ -545,7 +545,7 @@ const lens = { q: new THREE.Quaternion(), e: new THREE.Euler(), eye: V(), p: V()
 function unpin() { if (!lens.on) return; lens.on = false; held3.lit.value = 1.35; held3.root.scale.setScalar(1); held3.root.traverse(m => { if (m.isMesh) m.castShadow = !!m.userData.cast }) }
 /** where the phone is for the lens when it is held up, twice as big and twice as far: into lens.at and lens.q. T: half the height of the picture at one metre */
 function framed(T, A) {
-  const tall = A < .8, k = tall ? Math.min(.725, .80 * A * SIZE.h / SIZE.w) : low() ? .81 : .82, d = SIZE.h / (T * k), t = S.t, x = tall ? 0 : -1 + k * SIZE.w / SIZE.h / A + .07, y = -1 + k + (tall ? RAISED : .045), r = me.ride, w = CALM ? 0 : 1 + 1.4 * smooth(4, 20, r.v)
+  const tall = A < .8, k = tall ? Math.min(.655, .72 * A * SIZE.h / SIZE.w) : low() ? .74 : .75, d = SIZE.h / (T * k), t = S.t, x = tall ? 0 : -1 + k * SIZE.w / SIZE.h / A + .07, y = -1 + k + (tall ? RAISED : .045), r = me.ride, w = CALM ? 0 : 1 + 1.4 * smooth(4, 20, r.v)
   lens.q.setFromEuler(lens.e.set(Math.atan(y * T) * .4, -Math.atan(x * T * A) * .6, clamp(r.roll * .16, -.09, .09) + Math.sin(t * 1.9) * .003 * w)); lens.at.set(x * d * T * A + Math.sin(t * 1.3) * .0011 * w, y * d * T + Math.sin(t * 2.3) * .0013 * w, -d)
 }
 /** the phone comes in one move: the arm lifts it, the camera goes past his shoulder down to his hand (until CLOSE), then the eyes go up to the road and the phone stays before them. So the arm is never seen cut off */
