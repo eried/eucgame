@@ -49,6 +49,8 @@ A gamepad works too. Esc or the phone's back key opens the small menu: ride on, 
 
 A release: run all checks (`npm test`, `npm run check`), then bring `main` up to the working branch. The site is built from both branches on every push, see `.github/workflows/pages.yml`.
 
+GitHub Pages does not deploy the same commit twice, although it says so: after main was moved up to a commit that nightly already shows, the site stays old. Push one more commit to the working branch, then look at the build time of https://eucgame.ried.no.
+
 ## Standing still
 
 Under 2 km/h without a push the wheel stops by itself and one foot goes to the ground (`STAND` in `src/euc.js`). Pushing puts the foot back on the pedal first, then the wheel tilts and goes. Steering at a standstill turns you in steps: the foot goes ahead, wheel and body follow. `FOOT_DOWN` in `src/settings.js` is the start value, players change it under How to ride.
