@@ -15,6 +15,9 @@ export const REINDEER = true
 /** Tromsø has a day that runs: so many real seconds are one hour there. In December it is dark after five minutes */
 export const HOUR = 60
 
+/** the lamps of cars and of your wheel light the road ahead when it is dark: 1 as built, 0 none, 2 twice as strong */
+export const HEADLIGHTS = 1
+
 /** A whole year of the career takes about so many hours of riding: every night at home jumps some days or weeks ahead, through snow, spring, midnight sun and autumn */
 export const YEAR = 4
 
