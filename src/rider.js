@@ -5,6 +5,7 @@ import { fract, Fn, fwidth, attribute, positionLocal, normalLocal, mx_noise_floa
 import { clamp, lerp, damp, smooth, noise, steady } from './util.js'
 import { unpack } from './mesh.js'
 import { glasses, selfieStick } from './gear.js'
+import { badge } from './badge.js'
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), A = 40 * Math.PI / 180
 export const sa = Math.sin(A), ca = Math.cos(A), SH = .196, HU = .020 // shoulder half width, extra neck
@@ -62,7 +63,7 @@ export const SKIN = 0xb9917f, LOOKS = {
   landy: { main: 0x141518, trim: 0x1d1f23, light: 0x7a7e84, shell: 0xe4e6e8, crest: 0xe4e6e8, shirt: 0xd9dadb, sole: 0x4a3222, pants: 0x17181b, armor: 0x0d0e10, guard: 0x0c0d0f, gloss: .8 },   // white helmet, black armour over a white shirt, brown soles
   xan: { main: 0x16171a, trim: 0x1b1d20, light: 0x5c6066, ink: 0xc8202c, soft: true, shell: 0x121316, crest: 0xd4141c, shards: 0xe9eaeb, sole: 0xd8d9da, pants: 0x17181b, armor: 0x121316, guard: 0x101113, gloss: .2, print: ['SEAL', 'ON A WHEEL'] },      // black hoodie with red letters, black helmet with red and white shards
   wrongway: { main: 0x3a1418, trim: 0x15161a, light: 0x4a3a34, shirt: 0x17181b, soft: true, plaid: [0x14161b, 0xc9bda6], sole: 0xa9764a, pants: 0x2c4463, shell: 0xf0b90e, armor: 0x15171a, guard: 0x17191c, mx: { blue: 0xf0b90e, navy: 0x17181b, orange: 0x17181b, yellow: 0xf7d24a, glasses: {} }, stick: true, gloss: .1 },
-  ilya: { main: 0xdfe1e3, yoke: 0xb4b8bd, trim: 0x16171a, light: 0x4a4d52, shirt: 0x3b3e43, soft: true, shell: 0x0d0e10, crest: 0x0d0e10, matt: true, mirror: true, sole: 0xc9cacb, pants: 0x1b1d22, armor: 0x101113, guard: 0x101113, gloss: .1 },      // white jacket, a matt black helmet with a visor like a mirror
+  ilya: { badge: true, main: 0xdfe1e3, yoke: 0xb4b8bd, trim: 0x16171a, light: 0x4a4d52, shirt: 0x3b3e43, soft: true, shell: 0x0d0e10, crest: 0x0d0e10, matt: true, mirror: true, sole: 0xc9cacb, pants: 0x1b1d22, armor: 0x101113, guard: 0x101113, gloss: .1 },      // white jacket, a matt black helmet with a visor like a mirror
   // Wrong Way: yellow full face helmet without goggles, glasses under it, checked shirt, jeans, films with a selfie stick
 }
 
@@ -145,6 +146,7 @@ export function riderMaterials(T, look) {
       const y = C(look.stripe), dip = pt.y.sub(ax.mul(.22)), belt = band(dip, 1.050, 1.112).add(band(dip, 1.124, 1.132)).add(band(dip, 1.022, 1.036)).mul(torso), sleeve = band(along, .060, .150).add(band(along, .168, .178)).add(band(along, .395, .425)).add(band(along, .437, .447)).mul(arm); c = mix(c, y, yoke.add(belt).add(sleeve).clamp(0, 1)) }
     c = mix(c, main.mul(.75), flank); c = mix(c, light, sew.mul(.55)); c = mix(c, main.mul(.25), seams); c = mix(c, vec3(.52, .54, .56), pipe); c = mix(c, yokes.mul(.8), look.stripe || look.plaid ? float(0) : bands)
     if (look.print) { const w = texture(print(look.print), vec2(pt.x.div(.30).add(.5), pt.y.sub(1.245).div(.15).add(.5))).mul(behind).mul(torso).mul(step(ax, .150)).mul(step(abs(pt.y.sub(1.245)), .075)); c = mix(mix(c, trim, w.g), look.ink === undefined ? light : C(look.ink), w.r) }
+    if (look.badge) { const b = badge(vec2(pt.x.negate().sub(.088), pt.y.sub(1.235)), .034), s = badge(vec2(pt.z.mul(sign(pt.x)), along.sub(.135).negate()), .040); c = mix(c, b.tint, b.on.mul(torso).mul(float(1).sub(behind))); c = mix(c, s.tint, s.on.mul(arm).mul(step(0, out))) }
     const sd = step(pt.x, 0).mul(3.7), px = ax.sub(.165), py = pt.y.sub(1.355), rr = length(vec2(px, py)), soft = smoothstep(-.03, .03, as).mul(step(.12, ax))
     const fan = ridge(vec3(atan(px, py.negate()).mul(2.6).add(sd), rr.mul(5).sub(sd), pt.z.mul(3))).mul(smoothstep(.015, .07, rr)).mul(exp(rr.div(-.13))), waist = ridge(vec3(pt.x.mul(5).add(7), pt.y.mul(19).add(pt.x.mul(6)), pt.z.mul(5))).mul(bell(pt.y, 1.06, .10)), tail = ridge(vec3(pt.x.mul(13), pt.y.mul(3.5), pt.z.mul(9).add(5))).mul(smoothstep(1.06, .84, pt.y)), slv = ridge(vec3(along.mul(21).add(out.mul(7)), out.mul(9).add(sd), pt.z.mul(9))).mul(bell(along, LEN.ua, .10).add(.45))
     const calm = mix(float(1), float(.5), behind.mul(torso).mul(smoothstep(.10, .22, rr))), h = mix(fan.mul(1.1).add(waist.mul(.55)).add(tail.mul(.8)).mul(calm), slv.mul(.75), soft).toVar()   /* the broad back stays quieter than armpits and elbows */, cav = cavity(h)

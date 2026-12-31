@@ -1,9 +1,10 @@
 // What you see of the courier's job on the road: the square bag on the back, and the ring of light where you stop.
 import * as THREE from 'three/webgpu'
-import { positionGeometry as pg, normalGeometry, uv, uniform, vec3, float, abs, length, max, mix, smoothstep, mx_noise_float, texture, fract } from 'three/tsl'
+import { positionGeometry as pg, normalGeometry, uv, uniform, vec2, vec3, float, abs, length, max, mix, smoothstep, mx_noise_float, texture, fract } from 'three/tsl'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { clamp } from './util.js'
+import { badge } from './badge.js'
 
 /** where it hangs on the chest bone */
 const HANG = [0, .30, .155]
@@ -32,6 +33,7 @@ export function makeBag({ color, ink }, marks) {
 /** a slim black rucksack, close to the back */
 export function makePack() {
   const g = new THREE.Group(), cloth = new THREE.MeshStandardNodeMaterial(), weave = mx_noise_float(pg.mul(vec3(420, 420, 420))).mul(.5).add(.5), fold = mx_noise_float(pg.mul(vec3(11, 7, 11))), zip = smoothstep(.0035, .002, abs(pg.y.sub(.055))).mul(smoothstep(.10, .11, pg.z)); cloth.colorNode = mix(vec3(.020, .021, .024).mul(weave.mul(.5).add(.75)).mul(fold.mul(.4).add(1)), vec3(.10), zip); cloth.roughnessNode = float(.84)
+  const b = badge(vec2(pg.x, pg.y.add(.075)), .078), out = b.on.mul(smoothstep(.13, .14, pg.z)); cloth.colorNode = mix(cloth.colorNode, b.tint, out); cloth.roughnessNode = mix(float(.84), float(.45), out)
   const soft = (w, h, d, r, x, y, z) => new RoundedBoxGeometry(w, h, d, 5, r).translate(x, y, z), black = new THREE.MeshStandardNodeMaterial({ color: 0x0d0e10, roughness: .85 }), strap = s => new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(s * .095, .12, .02), V(s * .105, .165, -.05), V(s * .115, .165, -.13), V(s * .122, .10, -.215), V(s * .132, .0, -.262), V(s * .152, -.10, -.250), V(s * .182, -.16, -.150), V(s * .150, -.17, .0)]), 40, .019, 8, false)
   g.position.set(HANG[0], HANG[1] - .10, HANG[2]); g.add(mesh(mergeGeometries([soft(.285, .43, .125, .055, 0, 0, .062), soft(.23, .23, .06, .028, 0, -.075, .125)].map(plain)), cloth), mesh(mergeGeometries([strap(1), strap(-1), new THREE.TorusGeometry(.035, .007, 7, 18, Math.PI).translate(0, .212, .04)].map(plain)), black)); return g
 }
