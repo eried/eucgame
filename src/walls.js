@@ -5,7 +5,7 @@ const glow = (g, x, y, r, c) => { const f = g.createRadialGradient(x, y, 0, x, y
 const disc = (g, x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill() }
 /** ride keeps the rider clear of the thumb. veil: how much it is darkened so that white words can be read */
 export const WALLS = [
-  { id: 'ride', name: 'On the road', pic: 'assets/tracks/rider-7.jpg', shift: -34, base: '#6b5a48', veil: 1 },
+  { id: 'ride', name: 'On the road', pic: 'assets/tracks/rider-10.jpg', shift: -34, base: '#6b5a48', veil: 1 },
   { id: 'cat', name: 'The boss', pic: 'assets/walls/cat.webp', base: '#4a4434', veil: .45 },
   { id: 'robot', name: 'Robot', pic: 'assets/walls/robot.webp', base: '#2a0a14', veil: .45 },
   { id: 'hills', name: 'Hills', veil: .3, draw(g) {
