@@ -4,5 +4,6 @@ export const TRACKS = [
   { id: 10, name: 'Lake', rival: 'xan', beat: 'Beat Xan around the lake', pic: 'assets/tracks/lake.jpg', where: 'Round the lake, in and out of the woods. The gravel path climbs and drops between the trees, with room for two riders, and now and then for one.' },
   { id: 9, name: 'Circuit', rival: 'landy', beat: 'Beat Landy at the racetrack', pic: 'assets/tracks/circuit.jpg', where: 'The Nordschleife, a quarter of its size: one long straight, then bend after bend through the hills. Map: OpenStreetMap contributors.' },
   { id: 6, name: 'City', rival: 'wrongway', beat: 'Beat Wrong Way across Poland', pic: 'assets/tracks/warsaw.jpg', where: 'The rain has just stopped and the sun is back. Corners of ninety degrees, traffic, and shop lights in every puddle.' },
+  { id: 11, name: 'Russia', rival: 'ilya', beat: 'Beat Ilya past the panel houses', pic: 'assets/tracks/russia.jpg', where: 'Novoyamsk, a town that is on no map. Snow, potholes, old cars, and now and then something loud over the roofs.' },
   { id: 8, name: 'Tromsø', free: true, rival: 'gio', pic: 'assets/tracks/tromso.jpg', face: 'assets/tracks/rider-8.jpg', where: 'Every street of the town, ride where you like. Map: OpenStreetMap contributors and Kartverket.' }
 ]

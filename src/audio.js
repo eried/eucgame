@@ -164,6 +164,12 @@ export class Sound {
     for (let i = 0; i < 13; i++) for (let k = 0; k < 3; k++) sing(1.75 + i * .115 + k * .022, 4300 + (i % 2) * 260, 4250 + (i % 2) * 260, .017, .020, i % 2 ? .6 : -.5)
     for (const [at, n, hz, pan] of [[3.35, 3, 2700, -.4], [3.72, 5, 3300, .5], [4.12, 2, 2350, -.2], [4.36, 4, 3050, .3]]) for (let k = 0; k < n; k++) sing(at + k * .078, hz * (1.25 - k * .03), hz * (.86 + (k % 2) * .3), .058, .035, pan); setTimeout(() => f.disconnect(), 7000)
   }
+  /** jet engines far above: a deep tearing roar. loud 0 to 1, sharp 0 to 1, pan */
+  roar(loud, sharp, pan) {
+    const c = this.c; if (!c || (!loud && !this.jet)) return; if (!this.jet) { const p = c.createStereoPanner(), g = c.createGain(), wet = c.createGain(); wet.gain.value = .5; g.gain.value = 0; p.connect(g).connect(this.muffle); g.connect(wet).connect(this.echo); const src = (b, r, type, f, l) => { const s = c.createBufferSource(), q = c.createBiquadFilter(), k = c.createGain(); s.buffer = b; s.loop = true; s.playbackRate.value = r; q.type = type; q.frequency.value = f; k.gain.value = l; s.connect(q).connect(k).connect(p); s.start(0, 1.3); return { s, f: q.frequency, r: s.playbackRate } }; this.jet = { p, g, wet, low: src(this.gust, .42, 'lowpass', 260, 2.2), tear: src(this.rush.b, .55, 'bandpass', 900, 1.1) } }
+    const j = this.jet, t = c.currentTime; if (!loud) { this.jet = null; j.g.gain.setTargetAtTime(0, t, .5); for (const k of [j.low, j.tear]) k.s.stop(t + 3); j.low.s.onended = () => { j.g.disconnect(); j.wet.disconnect() }; return }
+    j.g.gain.setTargetAtTime(loud * 1.5 * (.82 + .36 * noise(t * 9, 21)), t, .05); j.p.pan.setTargetAtTime(pan, t, .12); j.low.f.setTargetAtTime(150 + 420 * sharp * loud ** .4, t, .15); j.tear.f.setTargetAtTime(300 + 2100 * sharp * loud ** .5, t, .15); j.low.r.setTargetAtTime(.30 + .22 * sharp, t, .3)
+  }
   /** somebody is at the door: hard knocks, three knocks or the buzzer, never the same twice in a row */
   door() { const c = this.c; if (!c) return; const n = this.home.door.length; this.came = this.came === undefined ? Math.random() * n | 0 : (this.came + 1 + (Math.random() * (n - 1) | 0)) % n; const s = c.createBufferSource(); s.buffer = this.home.door[this.came]; s.connect(this.out); s.start() }
   /** the fridge hums in the kitchen as long as you are at home */

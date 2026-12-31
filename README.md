@@ -11,7 +11,7 @@ Race Gio down a mountain road at sunset on an electric unicycle, in your browser
 
 [![Gio, the rider to beat](docs/shots/gio.jpg)](https://eucgame.ried.no)
 
-* **Twelve real wheels.** Each with its own power, weight, suspension and top speed
+* **Thirteen real wheels.** Each with its own power, weight, suspension and top speed
 * **It rides like one.** PWM, tiltback, wobble, pedal scrape. Ask for too much and it cuts out
 * **Many ways to fall.** Sand, bends, guard rails, windscreens
 
@@ -67,6 +67,10 @@ Changed for the game: new paint, rust, glass and drivers, badges and plates left
 The shops, parcel lockers and petrol stations on the Warsaw track only show what such a street looks like: the signs are drawn here after the real ones, no logo files are used. Żabka, Biedronka, InPost, ORLEN and Pasibus belong to their owners, who have no part in this game. Matfart, Hjultema, Spotifjell, Pizza Chata and all other shop names are made up; some are jokes about real brands, which have no part in this game either. What an order pays and how the courier's job works is made up.
 
 Reindeer: based on ["Realistic Animated Elk 3D Model"](https://sketchfab.com/3d-models/787834f9caa2474d9f1814b807c072d7) by [WildMesh 3D](https://sketchfab.com/WildMesh_3D), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), reshaped and repainted into reindeer with antlers of their own (`tools/bake-deer.mjs`).
+
+Circuit: the shape of the Nordschleife from © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [ODbL](https://opendatacommons.org/licenses/odbl/); no part of the real racetrack.
+
+Russia: Novoyamsk, its shops and everyone in them are invented.
 
 Tromsø: streets and houses © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [ODbL](https://opendatacommons.org/licenses/odbl/); heights © [Kartverket](https://www.kartverket.no), CC BY 4.0. The file the game loads, public/assets/town/tromso.bin, is made from both and is under the ODbL too.
 

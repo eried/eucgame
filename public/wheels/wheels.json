@@ -102,5 +102,13 @@
     "est": ["wobbleMph", "sag"]
   },
   "one": {"name": "Ninebot One E+", "model": null, "volts": 63, "size": {"length": 0.45, "width": 0.16, "height": 0.46}, "tire": {"radius": 0.203, "width": 0.054, "knobby": false}, "pedal": {"height": 0.125, "x": 0.135}, "travel": 0, "sag": 0, "mass": 14, "battery": 320, "torque": 66, "peak": 1500, "topMph": 13.7, "freeSpinMph": 21, "wobbleMph": 17, "career": true, "est": ["torque", "peak", "freeSpinMph", "wobbleMph"]},
-  "onec": {"name": "Ninebot One C", "model": null, "volts": 63, "size": {"length": 0.45, "width": 0.16, "height": 0.46}, "tire": {"radius": 0.203, "width": 0.054, "knobby": false}, "pedal": {"height": 0.125, "x": 0.135}, "travel": 0, "sag": 0, "mass": 13, "battery": 155, "torque": 60, "peak": 1200, "topMph": 12.4, "freeSpinMph": 19, "wobbleMph": 16, "career": true, "paint": {"white": "#1b1d20"}, "est": ["torque", "peak", "freeSpinMph", "wobbleMph"]}
+  "onec": {"name": "Ninebot One C", "model": null, "volts": 63, "size": {"length": 0.45, "width": 0.16, "height": 0.46}, "tire": {"radius": 0.203, "width": 0.054, "knobby": false}, "pedal": {"height": 0.125, "x": 0.135}, "travel": 0, "sag": 0, "mass": 13, "battery": 155, "torque": 60, "peak": 1200, "topMph": 12.4, "freeSpinMph": 19, "wobbleMph": 16, "career": true, "paint": {"white": "#1b1d20"}, "est": ["torque", "peak", "freeSpinMph", "wobbleMph"]},
+  "s18": {
+    "name": "KingSong S18", "model": null, "volts": 84,
+    "size": { "length": 0.480, "width": 0.304, "height": 0.620 },
+    "tire": { "radius": 0.229, "width": 0.076, "knobby": true },
+    "pedal": { "height": 0.170, "x": 0.166 }, "travel": 0.100, "sag": 0.030,
+    "mass": 25, "battery": 1110, "torque": 160, "peak": 5000,
+    "topMph": 31, "freeSpinMph": 46, "wobbleMph": 27, "est": ["torque", "peak", "freeSpinMph", "wobbleMph", "sag", "pedal"]
+  }
 }

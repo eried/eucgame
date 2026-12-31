@@ -6,6 +6,7 @@ import * as R from './road.js'
 import { BENDS } from './roadside.js'
 import { planCity, makeCity } from './city.js'
 import { onSquare } from './oldtown.js'
+import { planKvartal, makeKvartal } from './kvartal.js'
 import { podium } from './podium.js'
 import { findStops } from './stops.js'
 import { lap, PAINT } from './racepaint.js'
@@ -24,7 +25,7 @@ const E = (kind, x, z, r, w, d, free = 4.2, o = {}) => {
   if (spots.some(p => Math.abs(R.project(...p).lat) < R.HALF + free)) return false; const q = { kind, x, z, r, w, d, s: 1, ...o }, reach = Math.hypot(w, d) / 2; if (plan.some(p => Math.hypot(p.x - x, p.z - z) < reach + Math.hypot(p.w, p.d) / 2 && (inside(p, q, 0) || inside(q, p, 0)))) return false
   q.y = Math.min(...spots.map(p => R.height(...p))); if (q.y < R.WATER + .5) return false; plan.push(q); return true }
 const B = (kind, s, side, off, w, d, o = {}) => { const f = R.frame(s), l = side * (R.HALF + off + d / 2); return E(kind, f.x - f.tz * l, f.z + f.tx * l, Math.atan2(f.tz * side, -f.tx * side), w, d, Math.min(off, 5) - .2, o) }     // beside the road, its front turned to it
-if (R.CITY) planCity(B, E)
+if (R.CITY) planCity(B, E); if (KIND === 'russia') planKvartal(B, E)
 /** where a courier picks up and hands over */
 export const STOPS = R.CITY ? findStops(plan) : { eats: [], doors: [] }
 if (KIND === 'circuit') { for (let s = 40; s < 330; s += 58) B('stand', s + 20, 1, 9, 52, 13); for (let s = 20; s < 330; s += 64) B('pits', s + 26, -1, 10, 62, 13); const seen = []; for (const b of [...BENDS].sort((p, q) => Math.abs(q.c) - Math.abs(p.c))) { const m = (b.a + b.e) / 2; if (seen.length < 7 && b.e - b.a < 90 && m > 600 && seen.every(s => Math.abs(s - m) > 420) && B('stand', m, b.c > 0 ? -1 : 1, 24, 52, 13)) seen.push(m) } }      // at the start, and at the seven tightest bends
@@ -70,6 +71,7 @@ export function makeSetting(scene, cells, solid, all, signs, ground, lite, shops
   const facing = (s, l, way) => { const f = R.frame(s); return { ...spot(s, l), r: Math.atan2(f.tx * way, f.tz * way) } }, grey = std(0x8d8f8e, .55, .6), dark = std(0x2b2c2d, .8), concrete = std(0x8f8b83, .93)
   const wallOf = p => { const n = Math.ceil(p.w / 1.6), c = Math.cos(p.r), q = Math.sin(p.r); for (let i = 0; i <= n; i++) { const a = (i / n - .5) * p.w, b = p.d / 2 - .8; solid.push({ x: p.x + c * a + q * b, z: p.z - q * a + c * b, r: .9, kind: 'tree' }) } }; plan.filter(p => p.kind !== 'bied' && p.kind !== 'orlen').forEach(wallOf); for (const p of plan) { const c = Math.cos(p.r), q = Math.sin(p.r), row = (x0, x1, z) => { for (let x = x0; x <= x1; x += 1.6) solid.push({ x: p.x + c * x + q * z, z: p.z - q * x + c * z, r: .9, kind: 'tree' }) }; if (p.kind === 'bied') row(-19, 19, -3.8); if (p.kind === 'orlen') row(-14, 4, -6.3) }
 
+  if (KIND === 'russia') makeKvartal({ scene, put, by, spot, facade, std, box, join, solid, all, signs, tex, plan })
   if (KIND === 'poland') {
     const balcony = (w, storeys, d, step0) => { const l = []; for (let x = -w / 2 + step0 * 1.5; x < w / 2 - 2; x += step0 * 3) for (let k = 1; k < storeys; k++) { const y = k * 2.8 + .1; l.push(box(3.0, .14, 1.15, x, y, d / 2 + .57), box(3.0, .92, .06, x, y + .14, d / 2 + 1.12), box(.06, .92, 1.1, x - 1.47, y + .14, d / 2 + .57), box(.06, .92, 1.1, x + 1.47, y + .14, d / 2 + .57)) } return join(l) }
     const flats = { tones: [0xebe8e0, 0xd3d8d8, 0x9c6b45], wide: .66, tall: .62, sill: .2, lit: .14 }, rails = std(0x8fa9ae, .10, .1), roof = std(0x4c4a47, .95)

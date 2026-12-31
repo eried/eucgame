@@ -14,6 +14,7 @@ Twelve wheels, picked by who rides what on [EUC Stats](https://eucstats.ried.no)
 | Nosfet Apex | 151.2 | 2700 | / 8000 | 38.8 | 56 | 2.75-14 | [page](https://555eucriders-com.pages.dev/en/wheels/specs/nosfet-apex) |
 | LeaperKim Sherman L | 151.2 | 4000 | / 8000 | 46.5 | 57 | 80/90-14 | [page](https://555eucriders-com.pages.dev/en/wheels/specs/leaperkim-sherman-l) |
 | KingSong S22 Pro | 126 | 2220 | / 8500 | 35 | 43 | 2.75-14 | [page](https://555eucriders-com.pages.dev/en/wheels/specs/kingsong-s22-pro) |
+| KingSong S18 | 84 | 1110 | / 5000 est. | 25 | 31 | 18 x 3.0 | [page](https://www.speedyfeet.co.uk/products/kingsong-ks-s18) |
 | Begode Mten4 | 84 | 750 | / 1500 | 13 | 25 | 11 in | [page](https://ewheels.com/products/mten4) |
 | InMotion P6 | 235.2 | 4200 | 6000 / 20000 | 51 | 93 | street 14 | [page](https://555eucriders-com.pages.dev/en/wheels/models/inmotion-p6/) |
 

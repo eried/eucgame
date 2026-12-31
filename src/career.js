@@ -11,7 +11,7 @@ export const COMPANY = { name: 'Mat-a-dør', color: '#f4600c', ink: '#ffffff' },
 /** base and perKm: the fixed part; the way to the kitchen counts less (empty). heavy: for the big orders. tip: at most this share of it. pace: metres a second a customer finds normal, stop: seconds for each stop. fall: how much of the food one fall costs */
 export const PAY = { base: 11, perKm: 22, empty: .5, heavy: 6, tip: .45, pace: 8.6, stop: 18, fall: .35 }
 /** the shop: dollars, made up. START is what you have on the first day: enough for one of the two slow ones. All fourteen take a good rider five hours or more (tools/career-test.mjs counts it) */
-export const START = 160, PRICE = { onec: 99, one: 149, mten: 229, aeon: 349, s22: 429, v14: 479, extreme: 529, lynx: 579, blitz: 619, apex: 649, sherman: 699, panther: 749, p6: 849, oryx: 949 }
+export const START = 160, PRICE = { onec: 99, one: 149, mten: 229, aeon: 349, s18: 389, s22: 429, v14: 479, extreme: 529, lynx: 579, blitz: 619, apex: 649, sherman: 699, panther: 749, p6: 849, oryx: 949 }
 /** the only way money moves: it goes on the account and into its list. k: start, buy, sell, part, job, tip, taxi, fee, food, rent (interest). a: dollars, minus is spent */
 const pay = (c, a, k, more) => ({ ...c, money: round(c.money + a), log: [...c.log || [], { d: c.day || 1, k, a: round(a), ...more }].slice(-60) })
 /** the courier with a new wheel, or null: not enough money */

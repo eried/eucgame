@@ -31,6 +31,9 @@ export const CRASH_SLOWMO = true
 /** from: only above this speed, m/s (6 = 13 mph). speed: 1 is real time. start, hold: real seconds before it begins, and how long it lasts */
 export const SLOWMO = { from: 6, speed: .2, start: .1, hold: 1.7 }
 
+/** Old jets come low over the Russian track. FIRST: seconds until the first ones, EVERY: seconds between two visits, about */
+export const JETS = true, FIRST = 14, EVERY = 75
+
 /** The card after a crash: drag through the last seconds and see the fall again from the side or from above, where it hurt, and your line with its grip. false: only the graph */
 export const CRASH_REPLAY = true
 /** a small body beside the picture that shows every hit while you are still falling */

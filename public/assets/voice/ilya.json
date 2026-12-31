@@ -1,0 +1,53 @@
+{
+  "start": [
+    { "text": "In Russia, road rides you.", "file": "ilya-start1.mp3" },
+    { "text": "Try not to fall in hole. Is deep.", "file": "ilya-start2.mp3" },
+    { "text": "Cold? This is summer.", "file": "ilya-start3.mp3" },
+    { "text": "My grandmother starts faster.", "file": "ilya-start4.mp3" }
+  ],
+  "passed": [
+    { "text": "Okay. Now I am awake.", "file": "ilya-passed1.mp3" },
+    { "text": "Go, go. Holes are waiting for you.", "file": "ilya-passed2.mp3" },
+    { "text": "Battery is cold. Only reason.", "file": "ilya-passed3.mp3" }
+  ],
+  "pass": [
+    { "text": "Excuse me. Important business.", "file": "ilya-pass1.mp3" },
+    { "text": "Is not race. Is Tuesday.", "file": "ilya-pass2.mp3" },
+    { "text": "You are parked very nicely.", "file": "ilya-pass3.mp3" }
+  ],
+  "fall": [
+    { "text": "Good snow. Soft. You are welcome.", "file": "ilya-fall1.mp3" },
+    { "text": "Road says hello.", "file": "ilya-fall2.mp3" },
+    { "text": "You found the hole. Everybody finds it.", "file": "ilya-fall3.mp3" },
+    { "text": "Stand up. It is only minus twenty.", "file": "ilya-fall4.mp3" }
+  ],
+  "fallahead": [
+    { "text": "Nice sledge. Where is wheel?", "file": "ilya-fallahead1.mp3" },
+    { "text": "You ride like fridge.", "file": "ilya-fallahead2.mp3" },
+    { "text": "I send you a sandwich.", "file": "ilya-fallahead3.mp3" }
+  ],
+  "ouch": [
+    { "text": "This was planned.", "file": "ilya-ouch1.mp3" },
+    { "text": "I check the ice. Ice is good.", "file": "ilya-ouch2.mp3" },
+    { "text": "Nobody tells my mother.", "file": "ilya-ouch3.mp3" }
+  ],
+  "won": [
+    { "text": "Fine. We say it was draw.", "file": "ilya-won1.mp3" },
+    { "text": "I let you win. You are guest.", "file": "ilya-won2.mp3" },
+    { "text": "Next time without gloves.", "file": "ilya-won3.mp3" }
+  ],
+  "lost": [
+    { "text": "Tea is ready. You are late.", "file": "ilya-lost1.mp3" },
+    { "text": "I was already home and came back.", "file": "ilya-lost2.mp3" },
+    { "text": "Good try. Very brave. Very slow.", "file": "ilya-lost3.mp3" }
+  ],
+  "near": [
+    { "text": "You are close. Do you need warm?", "file": "ilya-near1.mp3" },
+    { "text": "I hear your teeth. Tak-tak-tak.", "file": "ilya-near2.mp3" },
+    { "text": "Do not look at planes. Look at road.", "file": "ilya-near3.mp3" }
+  ],
+  "home": [
+    { "text": "Last corner. Then soup.", "file": "ilya-home1.mp3" },
+    { "text": "I smell the soup. Bye.", "file": "ilya-home2.mp3" }
+  ]
+}
