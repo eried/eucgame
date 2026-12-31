@@ -207,7 +207,7 @@ const brakes = s => { let a = 0, b = 0; for (const q of BENDS) { const d = q.a +
 
 export function makeRoad(scene, T) {
   // strips of 60 m; across: gravel edge, tarmac, gravel edge
-  const RACE = R.PLACE.paint === 'race', ART = RACE || CITY, US = R.PLACE.paint === 'us'
+  const cover0 = (d, h, w) => min(d.add(w.mul(.5)), h).sub(max(d.sub(w.mul(.5)), float(h).negate())).div(w).clamp(0, 1), RACE = R.PLACE.paint === 'race', ART = RACE || CITY, US = R.PLACE.paint === 'us'
   const across = [-R.HALF - R.SHOULDER - .7, -R.HALF - R.SHOULDER, -R.HALF - (CITY ? .22 : 1.2), ...(CITY ? [-R.HALF - .07] : []), -R.HALF, -2.7, -1.3, 0, 1.3, 2.7, R.HALF, ...(CITY ? [R.HALF + .07] : []), R.HALF + (CITY ? .22 : 1.2), R.HALF + R.SHOULDER, R.HALF + R.SHOULDER + .7]
   const m = new THREE.MeshStandardNodeMaterial({ metalness: 0 })
   const q = varying(attribute('q', 'vec3')), lat = q.x, s = q.y, N = normalize(varying(normalLocal)), tan = normalize(varying(attribute('t', 'vec3')))
@@ -231,7 +231,8 @@ export function makeRoad(scene, T) {
   const grit = T.fine ? mix(float(1), texture(T.roadD, pr.yx.mul(3.7).add(.21)).g.div(.216), near.mul(.6)) : float(1), tar = mix(rd.mul(vec3(.40, .385, .37)), ck.mul(vec3(.92, .88, .84)), crackW.mul(.85)).mul(grit)
   const u = abs(al.sub(R.LANE)).sub(.78), rut = u.mul(exp(u.mul(u).div(-.09))).mul(-.10).mul(sign(al.sub(R.LANE))).mul(sign(lat)), wave = vec2(n3.a.sub(.49).mul(.024).add(rut), n1.r.sub(.51).mul(.017))   // ruts a few millimetres deep where tyres run, so the low sun does not lie on it as on a table
   const polish = smoothstep(.42, .12, abs(abs(al.sub(R.LANE)).sub(.78)))                             // where car tyres run
-  const patch = RACE ? float(0) : smoothstep(.56, .565, n3.b).mul(step(.3, lat.mul(n3.g.sub(.5).sign())))              // newer, darker repairs
+  // newer, darker repairs: cut out with a saw, so straight, one lane or half of one, with tar along the cut
+  const fix = RACE || TRAIL ? null : (() => { const c = s.div(27).floor(), t = texture(T.noise, vec2(c.mul(.377).add(.11), c.mul(.219).add(.63))).level(0), long = t.g.mul(5).add(1.2), sideL = t.b.sub(.5).sign(), w2 = mix(float(.62), float(1.28), step(.5, t.a)), mid2 = sideL.mul(mix(R.HALF - 1.15, 1.62, step(.5, t.a))), d = min(long.sub(abs(s.sub(c.add(.5).mul(27)).add(t.r.sub(.5).mul(14)))), w2.sub(abs(lat.sub(mid2)))).add(n4.g.sub(.5).mul(.05)); return { in: smoothstep(-.012, .012, d).mul(step(.5, t.r)), cut: cover0(abs(d), .022, max(length(vec2(dFdx(lat), dFdy(lat))), length(vec2(dFdx(s), dFdy(s)))).max(.014)).mul(step(.5, t.r)) } })(), patch = fix ? fix.in : float(0)
   const wear = smoothstep(.25, .62, n2.b.mul(.6).add(n2.r.mul(.4)).add(polish.mul(-.05)))
   const foot = v => length(vec2(dFdx(v), dFdy(v))).max(.014).toVar(), wide = foot(lat), tall = foot(s), cover = (d, h, w) => min(d.add(w.mul(.5)), h).sub(max(d.sub(w.mul(.5)), float(h).negate())).div(w).clamp(0, 1), line = (c, h) => cover(abs(al.sub(c)), h, wide)
   // paint wears off the stones that stand out first, and breaks where the tarmac is cracked
@@ -251,7 +252,7 @@ export function makeRoad(scene, T) {
   // cracks sealed with black tar, as road crews do it: some run along the road, others straight across a lane, over the paint too
   const wig = (x, k) => texture(T.noise, vec2(x, k)), l2 = wig(s.mul(.055), .37), run = (c, k, o) => cover(abs(lat.sub(c).add(k.sub(.5).mul(1.5)).add(l2.g.sub(.5).mul(.24))), .023, wide).mul(smoothstep(.50, .53, o))
   const cell = s.div(9).floor(), pick = wig(cell.mul(.317), cell.mul(.173).add(.05)), at = s.sub(cell.add(.5).mul(9)).add(pick.r.sub(.5).mul(5)).add(wig(lat.mul(.16), cell.mul(.391)).g.sub(.5).mul(.9))
-  const seal = max(max(run(float(.55), rv.x, rv.z), run(float(-2.75), rv.y, rv.w)), cover(abs(at), .021, tall).mul(step(.52, pick.b)).mul(step(lat.mul(pick.a.sub(.5).sign()), .35))).mul(smoothstep(-.02, -.12, edge)).mul(patch.oneMinus()).mul(l2.b.mul(.5).add(.6)).clamp(0, 1).mul(RACE ? .12 : 1)
+  const seal = max(max(run(float(.55), rv.x, rv.z), run(float(-2.75), rv.y, rv.w)), cover(abs(at), .021, tall).mul(step(.52, pick.b)).mul(step(lat.mul(pick.a.sub(.5).sign()), .35))).mul(smoothstep(-.02, -.12, edge)).mul(patch.oneMinus()).max(fix ? fix.cut.mul(.8).mul(smoothstep(-.02, -.12, edge)) : 0).mul(l2.b.mul(.5).add(.6)).clamp(0, 1).mul(RACE ? .12 : 1)
   // sand: q.z is how deep it lies. It fills the gaps between the stones first; the wind draws it out across the road and lays it in small waves
   const sp = vec2(lat.mul(.06), s.mul(.42)), sx = dFdx(sp).toVar(), sy = dFdy(sp).toVar(), pgx = dFdx(p).toVar(), pgy = dFdy(p).toVar(), sandy = Fn(() => {
     const C = vec3(0).toVar(), D = vec3(0).toVar(), tilt = float(0).toVar(); If(q.z.greaterThan(.004), () => {
@@ -268,7 +269,7 @@ export function makeRoad(scene, T) {
   m.receivedShadowPositionNode = positionWorld.add(vec3(0, .05, 0)).sub(sunDir.mul(.065))       // a shadow only begins some centimetres behind what throws it, and the sun is low: the foot on the ground seemed to float. The road throws no shadow on itself, so it can be asked a little further back
   const sh = under(true); m.aoNode = sh.x; m.receivedShadowNode = Fn(([lit]) => lit.mul(sh.y))
   m.normalNode = toView(normalize(N.add(mix(mix(side.mul(tn.x).add(tan.mul(tn.y)), vec3(gn.x, 0, gn.y), gw), vec3(sandy.element(1).x, 0, sandy.element(1).y).add(side.mul(sandy.element(2).x)), sand))))
-  m.roughnessNode = mix(float(.80).sub(polish.mul(smoothstep(.3, .7, n1.a).mul(.18).add(.04))).sub(n1.g.mul(.1)).add(n2.g.sub(.48).mul(.10)).add(n3.a.sub(.49).mul(.12)).sub(yellow.add(white).mul(.12)).sub(seal.mul(.13)).clamp(.55, .95), float(1), max(gw, sand))
+  m.roughnessNode = mix((WET ? float(.80).sub(polish.mul(smoothstep(.3, .7, n1.a).mul(.18).add(.04))).sub(n1.g.mul(.1)) : float(.90).sub(polish.mul(.035)).sub(n1.g.mul(.06))).add(n2.g.sub(.48).mul(.10)).add(n3.a.sub(.49).mul(.06)).sub(yellow.add(white).mul(.12)).sub(seal.mul(.13)).clamp(.55, .95), float(1), max(gw, sand))
   if (WET) m.roughnessNode = mix(mix(m.roughnessNode, float(.34), film.mul(.9)), float(.05), pool).mul(gw.oneMinus()).add(gw.mul(CITY ? mix(float(.58), float(.36), gr.damp) : 1))
 
   const L = 60, count = Math.ceil(R.N / L), o = {}, group = new THREE.Group(); group.name = 'road'
@@ -276,11 +277,11 @@ export function makeRoad(scene, T) {
     const P = [], N = [], Q = [], Tn = [], K = [], Bd = [], Pd = [], Wy = [], I = [], a = c * L, b = Math.min(R.N, a + L), heap = R.SAND.some(q => q.s + q.l * 1.6 > a && q.s - q.l * 1.6 < b), cols = heap ? [...across, ...Array.from({ length: 40 }, (_, i) => -5.5 + i * .282)].sort((x, y) => x - y) : across, W = cols.length
     for (let st = a; ; st = Math.min(b, st + (heap ? .4 : 1.5))) {
       R.frame(st, o); const rx = -o.tz, rz = o.tx
-      const art = ART && paintAt(st), row = cols.map(l0 => { const l = TRAIL ? Math.abs(l0) >= R.HALF ? Math.sign(l0) * (Math.abs(l0) - R.HALF + o.half) : l0 * o.half / R.HALF : l0; const x = o.x + rx * l, z = o.z + rz * l; return [x, R.height(x, z, { s: o.s, lat: l, f: o }) - (Math.abs(l0) > R.HALF + R.SHOULDER ? .28 : 0), z] })
+      const art = ART && paintAt(st), row = cols.map(l0 => { const l = TRAIL ? Math.abs(l0) >= R.HALF ? Math.sign(l0) * (Math.abs(l0) - R.HALF + o.half) : l0 * o.half / R.HALF : l0; const x = o.x + rx * l, z = o.z + rz * l; return [x, R.height(x, z, { s: o.s, lat: l, f: o }), z] })
       row.forEach((v, k) => {
         const u = row[Math.max(0, k - 1)], w = row[Math.min(W - 1, k + 1)], ax = [w[0] - u[0], w[1] - u[1], w[2] - u[2]], t = [o.tx, o.grade, o.tz], up = heap ? o.grade + (R.sand(st + .2, cols[k]) - R.sand(st - .2, cols[k])) * .15 : o.grade
         const n = [ax[1] * t[2] - ax[2] * up, ax[2] * t[0] - ax[0] * t[2], ax[0] * up - ax[1] * t[0]], l = Math.hypot(...n)
-        P.push(...v); N.push(n[0] / l, n[1] / l, n[2] / l); if (TRAIL) Wy.push(o.half, o.path); Q.push(TRAIL ? Math.abs(cols[k]) >= R.HALF ? Math.sign(cols[k]) * (Math.abs(cols[k]) - R.HALF + o.half) : cols[k] * o.half / R.HALF : cols[k], st, heap ? R.sand(st, cols[k]) : 0); Tn.push(...t); K.push(...brakes(st)); if (ART) Pd.push(...art); Bd.push(Math.max(...[-14, -7, 0, 7, 14].map(d => Math.abs(R.CURV[Math.floor(st + d + R.N) % R.N]))))
+        P.push(v[0], v[1] - (k && k < W - 1 ? 0 : .28), v[2]); N.push(n[0] / l, n[1] / l, n[2] / l); if (TRAIL) Wy.push(o.half, o.path); Q.push(TRAIL ? Math.abs(cols[k]) >= R.HALF ? Math.sign(cols[k]) * (Math.abs(cols[k]) - R.HALF + o.half) : cols[k] * o.half / R.HALF : cols[k], st, heap ? R.sand(st, cols[k]) : 0); Tn.push(...t); K.push(...brakes(st)); if (ART) Pd.push(...art); Bd.push(Math.max(...[-14, -7, 0, 7, 14].map(d => Math.abs(R.CURV[Math.floor(st + d + R.N) % R.N]))))
       })
       if (st === b) break
     }

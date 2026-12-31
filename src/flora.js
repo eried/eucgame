@@ -168,7 +168,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   const herds = ['firA', 'firB', 'oakA', 'oakB'].map((k, i) => { const [c, t, c2, t2] = K[k], near = small ? 46 : 16   // the picture stands in the middle of the crown, light is taken nearer the sun side
     return herd(scene, L[k], [{ geo: c.geo, mat: c.mat, to: near }, { geo: t.geo, mat: t.mat, to: near }, { geo: c2.geo, mat: c.mat, from: near, to: 400 }, { geo: t2.geo, mat: t.mat, from: near, to: 400 }, { geo: crossed(c.geo, TILE[k]), mat: i < 2 ? fF : fO, from: 400, to: 1e9 }], [[c.geo, c.mat, c2.geo], [t.geo, t.mat, t2.geo]], small) })
   for (const k of ['bushA', 'bushB', 'bushC']) all.push(...cells(scene, L[k], 120, K[k], { reach: 260 }))
-  const rockMats = rocks.map(q => { const m = new THREE.MeshStandardNodeMaterial({ roughness: .95 }); m.map = q.d; m.normalMap = q.n; m.color.set(0xcdbca6); return m })
+  const rockMats = rocks.map(q => { const m = new THREE.MeshStandardNodeMaterial({ roughness: .95 }); m.normalMap = q.n; if (R.PLACE.paint === 'us') { m.map = q.d; m.color.set(0xcdbca6) } else { const c = texture(q.d).rgb, l = dot(c, vec3(.4, .4, .2)).add(.004).pow(.72); m.colorNode = mix(vec3(l), c.mul(l.div(dot(c, vec3(.4, .4, .2)).add(.004))), .18).mul(vec3(.80, .78, .73)) } return m })      // red rock in the desert, grey stone elsewhere
   ;['r0', 'r1', 'r2'].forEach((k, i) => all.push(...cells(scene, L[k], 160, [{ geo: rocks[i].geo, mat: rockMats[i] }], { reach: 320 })))
 
   // ---- grass: clumps of bent blades. A blade is a line; the shader makes it 2 to 5 mm wide, and never thinner than a pixel, so far grass does not flicker
@@ -185,7 +185,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   const gm = new LeafMaterial({ side: THREE.DoubleSide }, vec3(1.25, 1.0, .55)), c0 = attribute('color', 'vec3'), c = vec3(c0.x, fract(c0.y), c0.z), rnd = varying(hash(instanceIndex))
   const wp = positionWorld.xz, big = varying(texture(T.noise, wp.mul(1 / 90)).level(0).g), k = varying(c.x)
   const dry = mix(vec3(.14, .10, .045), vec3(.98, .74, .38), k.pow(.8)), green = mix(vec3(.07, .08, .03), vec3(.52, .52, .20), k.pow(.8))
-  gm.colorNode = mix(dry, green, smoothstep(.45, .75, big).mul(.75).add(R.PLACE.green * .8).add(rnd.sub(.5).mul(.35)).clamp()).mul(mix(.75, 1.15, varying(c.y))).mul(mix(vec3(1), vec3(.36, .74, .30), R.PLACE.green))
+  gm.colorNode = mix(dry, green, smoothstep(.45, .75, big).mul(.75).add(R.PLACE.green * .8).add(rnd.sub(.5).mul(.35)).clamp()).mul(mix(.75, 1.15, varying(c.y))).mul(mix(vec3(1), vec3(.41, .60, .33), R.PLACE.green))
   const gn = normalize(varying(normalLocal)); gm.normalNode = rot(gn); gm.emissiveNode = gm.colorNode.mul(hemi(gn)).mul(k.mul(.65).add(.45))
   const gust = sin(time.mul(2.1).add(wp.x.mul(.35)).add(wp.y.mul(.22))).add(sin(time.mul(5.3).add(rnd.mul(20))).mul(.35)).mul(.05).mul(c.x.mul(c.x))
   const fade = smoothstep(float(98 * reach), float(62 * reach), length(positionWorld.xz.sub(cameraPosition.xz)))
