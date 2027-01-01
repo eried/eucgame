@@ -30,14 +30,17 @@ export class Aurora {
       return vec4(sum.mul(20.5 / steps).mul(smoothstep(.0, .16, d.y)).mul(this.much), 1)
     })()
     this.quad = new THREE.QuadMesh(m); this.on = false
+    /* the same three by three points taken together twice: once was enough only where the light is even, at the foot of a curtain the grain still stood as a net */
+    this.calm = new THREE.RenderTarget(16, 16, { type: THREE.HalfFloatType, depthBuffer: false }); this.calm.texture.generateMipmaps = false; const even = new THREE.NodeMaterial(); even.depthTest = even.depthWrite = false; even.fog = false; even.toneMapped = false; even.fragmentNode = Fn(() => vec4(this.nine(this.rt.texture, screenUV), 1))(); this.again = new THREE.QuadMesh(even)
   }
   /** the light at this point of the screen, a little smoothed */
-  at(q) { const t = this.rt.texture, s = this.dot; return [-1, 0, 1].flatMap(y => [-1, 0, 1].map(x => [x, y])).reduce((c, [x, y]) => c.add(texture(t, q.add(s.mul(vec2(x, y)))).rgb), vec3(0)).div(9) /* three by three whole points, all alike: only then the grain of the rays cancels out, it lay in the sky as a net */ }
+  at(q) { return this.nine(this.calm.texture, q) }
+  nine(t, q) { const s = this.dot; return [-1, 0, 1].flatMap(y => [-1, 0, 1].map(x => [x, y])).reduce((c, [x, y]) => c.add(texture(t, q.add(s.mul(vec2(x, y)))).rgb), vec3(0)).div(9) /* three by three whole points, all alike: only then the grain of the rays cancels out, it lay in the sky as a net */ }
   /** much: 0 none .. 1 a night to remember. Returns how bright it is at this moment, for the snow */
   draw(camera, much, dt, w, h) {
     this.t.value += dt * (1 + this.wild.value * 1.6); const t = this.t.value, wave = (f, a) => Math.sin(t * f + a) * .5 + .5, burst = Math.max(0, wave(.071, 1.3) * wave(.113, .2) * 1.9 - .55); this.wild.value = Math.min(1, burst); const now = much * (.62 + .22 * wave(.31, 0) + .75 * this.wild.value); this.much.value = now
     if (much <= 0 && !this.on) return 0; this.on = much > 0
-    const W = Math.max(8, Math.round(w / this.part)), H = Math.max(8, Math.round(h / this.part)); if (this.rt.width !== W || this.rt.height !== H) this.rt.setSize(W, H); this.dot.value.set(1 / W, 1 / H)
-    this.p.value.copy(camera.projectionMatrixInverse); this.w.value.copy(camera.matrixWorld); const was = this.r.getRenderTarget(); if (this.first) { this.r.setRenderTarget(this.soft); this.first.render(this.r); if ((this.drawn = (this.drawn || 0) + 1) > 90) this.first = null /* its program is made in the background: the first pictures stay empty */ } this.r.setRenderTarget(this.rt); this.quad.render(this.r); this.r.setRenderTarget(was); return now
+    const W = Math.max(8, Math.round(w / this.part)), H = Math.max(8, Math.round(h / this.part)); if (this.rt.width !== W || this.rt.height !== H) { this.rt.setSize(W, H); this.calm.setSize(W, H) } this.dot.value.set(1 / W, 1 / H)
+    this.p.value.copy(camera.projectionMatrixInverse); this.w.value.copy(camera.matrixWorld); const was = this.r.getRenderTarget(); if (this.first) { this.r.setRenderTarget(this.soft); this.first.render(this.r); if ((this.drawn = (this.drawn || 0) + 1) > 90) this.first = null /* its program is made in the background: the first pictures stay empty */ } this.r.setRenderTarget(this.rt); this.quad.render(this.r); this.r.setRenderTarget(this.calm); this.again.render(this.r); this.r.setRenderTarget(was); return now
   }
 }

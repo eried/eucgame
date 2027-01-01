@@ -16,7 +16,7 @@ export const tag = o => o.traverse(n => { for (const m of [n.material].flat()) i
 export const pin = o => o.traverse(n => { for (const m of [n.material].flat()) if (m) m.outputNode = vec4(output.rgb, 160) })
 const FLAT = { depthBuffer: false }, NEAREST = { ...FLAT, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }, GX = 12, GY = 20
 export class Post {
-  constructor(renderer, scene, camera, { samples = 4, taps = 9, rays = true, gloom = true, film: real = true, crisp = 0, wet = false } = {}) {
+  constructor(renderer, scene, camera, { samples = 4, taps = 9, rays = true, gloom = true, film: real = true, crisp = 0, wet = false, smooth = false } = {}) {
     this.camera = camera; this.pipe = new THREE.RenderPipeline(renderer); this.pipe.outputColorTransform = false
     const P = this.pass = pass(scene, camera, { samples, storeMultisampledColorBuffer: false }), col = P.getTextureNode('output'), dep = P.getTextureNode('depth')
     const pInv = uniform(camera.projectionMatrixInverse), cw = uniform(camera.matrixWorld), prev = this.prev = uniform(new THREE.Matrix4()), shutter = this.shutter = uniform(1), aspect = this.aspect = uniform(1.7)
@@ -40,6 +40,14 @@ export class Post {
     const past = real && rtt(Fn(() => { const m = vec2(0).toVar(); Loop(3, 3, ({ i, j }) => { m.assign(big(m, tile.sample(uv().add(vec2(float(i).sub(1).div(GX), float(j).sub(1).div(GY)))).xy)) }); return vec4(m, 0, 1) })(), GX, GY, NEAREST)
     let lit = col
     if (gloom) { const g = this.ao = ao(dep, null, camera); g.resolutionScale = .5; g.radius.value = .55; g.thickness.value = 1; g.scale.value = 1.15; g.samples.value = 8; const a = g.getTextureNode(); this.aoTex = a; lit = rtt(Fn(() => { const q = uv(), t = vec2(1).div(vec2(a.size(0))), s = [[0, 0], [1.2, .4], [-.4, 1.2], [-1.2, -.4], [.4, -1.2]].reduce((n, [x, y]) => n.add(a.sample(q.add(t.mul(vec2(x, y)))).r), float(0)).mul(.2); return vec4(col.sample(q).rgb.mul(mix(float(1), s, .85)), 1) })(), null, null, FLAT); this.lit = lit }
+    /* phones look at every pixel once: where the light jumps, the picture is smoothed along the edge. Four points for every pixel took 15 of 37 ms on a Pixel, for that there are more pixels now */
+    if (smooth) { this.lit = lit = rtt(Fn(() => {
+      const q = uv(), t = vec2(1).div(vec2(col.size(0))), T = v => v.div(max(max(v.r, v.g), v.b).add(1)), at = p => T(col.sample(p).rgb.max(0)), L = v => dot(v, vec3(.3, .59, .11)).sqrt(), m = at(q).toVar(), c = m.toVar(), lM = L(m).toVar()
+      const a = L(at(q.add(t.mul(vec2(-1, -1))))).toVar(), b = L(at(q.add(t.mul(vec2(1, -1))))).toVar(), d = L(at(q.add(t.mul(vec2(-1, 1))))).toVar(), e = L(at(q.add(t))).toVar(), lo = min(lM, min(min(a, b), min(d, e))).toVar(), hi = max(lM, max(max(a, b), max(d, e))).toVar()
+      If(hi.sub(lo).greaterThan(max(hi.mul(.10), .025)), () => {
+        const w = vec2(d.add(e).sub(a).sub(b), a.add(d).sub(b).sub(e)).toVar(), k = min(abs(w.x), abs(w.y)).add(a.add(b).add(d).add(e).mul(.03).max(.008)), o = w.div(k).clamp(-6, 6).mul(t).toVar()
+        const A = at(q.sub(o.mul(1 / 6))).add(at(q.add(o.mul(1 / 6)))).mul(.5).toVar(), B9 = A.mul(.5).add(at(q.sub(o.mul(.5))).add(at(q.add(o.mul(.5)))).mul(.25)).toVar(), l9 = L(B9); c.assign(select(l9.lessThan(lo).or(l9.greaterThan(hi)), A, B9)) })
+      return vec4(c.div(float(1).sub(max(max(c.r, c.g), c.b)).max(.002)), 1) })(), null, null, FLAT) }
     // a thin film of water: the road writes how wet it is into the fourth channel (1 dry, 2 a puddle). From there a ray runs through the picture until it meets a wall, a lamp or the rider
     if (wet && gloom) { const from = lit, P4 = uniform(camera.projectionMatrix), base = d => hazeColor(d).mul(WINTER ? .92 : .45)
       // two steps: the rays at half the size, a quarter of the work, then laid on the road through a small filter, which takes the grain of the rays away

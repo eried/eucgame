@@ -206,7 +206,7 @@ export class RiderMesh {
     if (mats.stick) { const o = mats.stick, palm = V(sa, -ca, 0), across = V(ca, sa, 0); o.position.copy(palm).multiplyScalar(.083).addScaledVector(across, -.031).add(V(0, 0, -.006)); o.quaternion.setFromUnitVectors(V(0, 1, 0), V(0, 0, -.94).addScaledVector(palm, .34).normalize()); this.bones[17].add(o) }        // through the right fist, out at the thumb
   }
   /** as many triangles as can be seen from there. wide: 1 for the normal lens, less for a longer one */
-  level(eye, wide = 1) { let d = 1e9; for (let i = 0; i < N13; i++) d = Math.min(d, this.bones[i].position.distanceToSquared(eye)); d = Math.sqrt(d) * wide; const n = d < 9 ? 0 : d < 32 ? 1 : 2; if (n !== this.lvl) { this.lvl = n; for (const m of this.lods) draw(m.geometry, n) } }
+  level(eye, wide = 1, full = 9, half = 32) { let d = 1e9; for (let i = 0; i < N13; i++) d = Math.min(d, this.bones[i].position.distanceToSquared(eye)); d = Math.sqrt(d) * wide; const n = d < full ? 0 : d < half ? 1 : 2; if (n !== this.lvl) { this.lvl = n; for (const m of this.lods) draw(m.geometry, n) } }
   /** without the simple hands, when the detailed ones are there, and without the piping round the elbow, which a deep bend tears */
   /** a phone in his left hand, back against the palm; null: none */
   phone(o) { if (this.held && this.held !== o) this.held.removeFromParent(); this.held = o || null; if (!o) return; const down = V(-sa, -ca, 0), palm = V(ca, -sa, 0), z = palm.clone(), y = V(0, 0, -.86).addScaledVector(down, .5).normalize(), x = V(0, 0, 0).crossVectors(y, z).normalize(); y.crossVectors(z, x); o.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)); o.position.copy(down).multiplyScalar(.088).addScaledVector(palm, .026); this.bones[18].add(o) }

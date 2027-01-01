@@ -1,5 +1,6 @@
 // Trees without leaves, for the places with deep snow: a trunk that splits again and again down to thin twigs. Every piece is a ribbon that turns to the eye and is lit like a round branch, so a whole tree is one draw: about 5000 triangles near by, 1300 further away.
 import * as THREE from 'three/webgpu'
+import { cutOut, EDGE } from './leaf.js'
 import { attribute, cameraPosition, cameraViewMatrix, cross, float, fwidth, max, min, mix, mx_noise_float, normalize, normalLocal, positionLocal, positionWorld, smoothstep, varying, vec2, vec3 } from 'three/tsl'
 import { rng } from './util.js'
 
@@ -15,10 +16,10 @@ export function bareTree(seed, height, up, deep = 4) {
 }
 /** birch: white bark with black marks; else a grey poplar. Snow lies on everything that is not steep */
 export function bareBark(birch) {
-  const m = new THREE.MeshStandardNodeMaterial({ roughness: .9, side: THREE.DoubleSide }), rib = attribute('rib', 'vec2'), axis = normalize(normalLocal), eye = cameraPosition.sub(positionLocal), far = eye.length(), across = normalize(cross(axis, eye)), w = max(rib.y, far.mul(.00042)), side = varying(rib.x), thin = varying(rib.y.div(w)), wide = varying(rib.y), a = varying(across), t = varying(normalize(cross(across, axis))), ax = varying(axis)
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: .9, side: THREE.DoubleSide }), rib = attribute('rib', 'vec2'), axis = normalize(normalLocal), eye = cameraPosition.sub(positionLocal), far = eye.length(), across = normalize(cross(axis, eye)), w = max(rib.y, far.mul(EDGE.one ? .0010 : .00042) /* a phone looks at every pixel once: thinner, and a twig is a row of dots */), side = varying(rib.x), thin = varying(rib.y.div(w)), wide = varying(rib.y), a = varying(across), t = varying(normalize(cross(across, axis))), ax = varying(axis)
   m.positionNode = positionLocal.add(across.mul(rib.x).mul(w)); const n = normalize(a.mul(side).add(t.mul(float(1).sub(side.mul(side)).max(0).sqrt()))), q = positionWorld
   const marks = smoothstep(.18, .42, mx_noise_float(vec3(q.x.mul(3), q.y.mul(16), q.z.mul(3)))).max(smoothstep(.05, .5, mx_noise_float(q.mul(vec3(5, 1.6, 5)))).mul(smoothstep(2.4, .2, q.y.sub(q.y.floor()).add(1))).mul(.3)), dark = vec3(.052, .040, .036), bark = birch ? mix(vec3(.50, .48, .44), vec3(.035), marks) : vec3(.155, .145, .125).mul(marks.oneMinus().mul(.6).add(.4))
   const snow = smoothstep(.25, .6, n.y).mul(smoothstep(.93, .6, ax.y.abs())).mul(smoothstep(.25, .5, mx_noise_float(q.mul(1.7)).add(.75)))
   m.colorNode = mix(mix(dark, bark, smoothstep(.018, .05, wide)), mix(vec3(.42, .45, .50), vec3(.78, .81, .86), smoothstep(.012, .045, wide)), snow.mul(thin.mul(.65).add(.35))) /* on the finest twigs the snow is half shade: as white as on the boughs they were a cloud of bright dots */; m.normalNode = cameraViewMatrix.transformDirection(n)
-  m.opacityNode = min(thin, 1); m.alphaToCoverage = true; m.alphaTest = .04; return m
+  m.opacityNode = EDGE.one ? min(thin, 1).pow(.55) /* as dense as four points for every pixel make it */ : min(thin, 1); return cutOut(m, .04, true)
 }

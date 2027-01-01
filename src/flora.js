@@ -8,7 +8,7 @@ import { VERGE } from './terrain.js'
 import { rng, clamp, lerp, smooth, noise, tries, get } from './util.js'
 import { contactMaterial, contactGeometry } from './contact.js'
 import { STATIC, NEAR, sunDir } from './sky.js'
-import { LeafMaterial, SUNNY } from './leaf.js'
+import { LeafMaterial, SUNNY, cutOut } from './leaf.js'
 export { LeafMaterial }
 import { makeRoadside, wireAt } from './roadside.js'
 import { TROD } from './kvartal.js'
@@ -76,7 +76,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     m.colorNode = vec4(t.rgb.mul(tint).mul(mix(deepest, 1.12, deep)).mul(mix(vec3(.82, .86, .8), vec3(1.2, 1.1, .92), rnd)), 1)
     /* far off the picture of a twig is a grey haze: without a lower limit there the needles vanish and bare poles are left */ const away = length(positionWorld.sub(cameraPosition)), limit0 = p.whole ? float(cut) /* a picture of a whole tree: with less it was a paddle */ : mix(float(cut), float(cut * .42), smoothstep(35, 190, away))
     /* a card seen from its edge is a straight line across the trunk behind it: it thins out to nothing before that */ const limit = p.cards2 ? limit0.add(smoothstep(.44, .11, dot(normalize(cross(dFdx(positionWorld), dFdy(positionWorld))), normalize(cameraPosition.sub(positionWorld))).abs()).mul(smoothstep(44, 22, away)) /* further off trees have fewer boughs round a dark inside, which must stay covered */.mul(.6)) : limit0
-    m.opacityNode = saturate(t.a.sub(limit).div(max(fwidth(t.a), .06)).add(.5)).mul(smoothstep(1.3, 2.3, length(positionWorld.sub(cameraPosition)))); m.alphaTest = .02; m.alphaToCoverage = true
+    m.opacityNode = saturate(t.a.sub(limit).div(max(fwidth(t.a), .06)).add(.5)).mul(smoothstep(1.3, 2.3, length(positionWorld.sub(cameraPosition)))); cutOut(m, .02)
     m.maskShadowNode = texture(p.d, vec2(uv().x, uv().y.oneMinus())).a.greaterThan(interleavedGradientNoise(uv().mul(2048).floor()).mul(.7).add(.15))   // the shadow pass does not read opacityNode; without this every card casts a full rectangle
     const low9 = p === bushA || p === bushB || p === bushC, soft = low9 ? normalize(varying(normalLocal).add(vec3(0, .55, 0))) /* light comes back from the ground: the leaves at the foot of a bush were black flakes */ : normalize(varying(normalLocal)), nm = p.n && texture(p.n, vec2(uv().x, uv().y.oneMinus())).xyz.mul(2).sub(1)                 // crown direction, turned by the instance matrix
     m.normalNode = rot(nm ? normalize(mix(soft, nm, .35)) : soft)

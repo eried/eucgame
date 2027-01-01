@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as R from './road.js'
 import { rng } from './util.js'
 import { STATIC } from './sky.js'
+import { EDGE } from './leaf.js'
 
 const POLE = 45, TOP = 8.7
 /** sharp bends: [{a, e, c}] first metre, last metre, strongest curve (+ = right) */
@@ -57,7 +58,7 @@ export function makeRoadside(scene, cells, solid, all, plain = false, sheet, tak
   for (const p of poles) solid.push({ x: p.x, z: p.z, r: .17, kind: 'tree', name: 'pole' })
 
   // wires hang between the poles. Like the grass they are lines that the shader widens to a pixel, and fades instead of flickering
-  const wm = new THREE.MeshBasicNodeMaterial({ color: 0x16130f, transparent: true, depthWrite: false, side: THREE.DoubleSide }), at = attribute('w', 'vec2'), eye = cameraPosition.sub(positionLocal), px = length(eye).div(cameraProjectionMatrix.element(1).element(1).mul(screenSize.y)), half = max(at.y, px.mul(.62))
+  const wm = new THREE.MeshBasicNodeMaterial({ color: 0x16130f, transparent: true, depthWrite: false, side: THREE.DoubleSide }), at = attribute('w', 'vec2'), eye = cameraPosition.sub(positionLocal), px = length(eye).div(cameraProjectionMatrix.element(1).element(1).mul(screenSize.y)), half = max(at.y, px.mul(EDGE.one ? 1.1 : .62)) /* where every pixel is looked at once it must be a whole one, or the wire is dashed */
   wm.positionNode = positionLocal.add(normalize(cross(normalLocal, eye)).mul(half).mul(at.x)); wm.opacityNode = clamp(at.y.div(half).mul(1.5), .12, .9)
   const tip = (p, x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(M4.makeRotationFromEuler(new THREE.Euler(p.rx, p.r, p.rz, 'YXZ')).setPosition(p.x, p.y, p.z))
   const cable = [[.14, TOP + .13, -1.13, .009, 1.0], [.14, TOP + .13, -.45, .009, 1.1], [.14, TOP + .13, 1.13, .009, .95], [.16, TOP - 2.1, 0, .019, .75]]

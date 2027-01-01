@@ -34,6 +34,7 @@ import { Handover } from './handover.js'
 import { Sound } from './audio.js'
 import { Input } from './input.js'
 import { Post, tag, pin } from './post.js'
+import { EDGE } from './leaf.js'
 import { Meter, bench } from './meter.js'
 import { Tour } from './tour.js'
 import { PARKED } from './city.js'
@@ -61,8 +62,8 @@ try { const o = tidy(JSON.parse(localStorage.getItem(STORE) || '{}'), R.TRACK); 
 const boards = {}      // the laps of the other tracks: their lists need none of the world of that track
 const road = onTrack(R.TRACK, saved, keep)
 const phone = matchMedia('(pointer: coarse)').matches, want = Q.get('q') || saved('q')
-const TIERS = { high: { px: 1.5, grass: 1, trees: 1, near: 2048, far: 8192, post: {}, reach: 1 }, medium: { px: 1, grass: .6, trees: 1, near: 2048, far: 4096, post: { gloom: false }, reach: .8 }, low: { px: 2, inner: 1.35, grass: .3, trees: .6, near: 1024, far: 4096, post: { gloom: false, rays: false, taps: 5, samples: 4, film: false, crisp: .55 }, reach: .6, small: false } }
-const tier = TIERS[want] ? want : phone ? 'low' : 'high', TIER = TIERS[tier]
+const TIERS = { high: { px: 1.5, grass: 1, trees: 1, near: 2048, far: 8192, post: {}, reach: 1 }, medium: { px: 1, grass: .6, trees: 1, near: 2048, far: 4096, post: { gloom: false }, reach: .8 }, low: { px: 2, inner: 1.7, grass: .3, trees: .6, near: 1024, far: 4096, post: { gloom: false, rays: false, taps: 5, samples: 0, smooth: true, film: false, crisp: .55 }, reach: .6, small: false } }
+const tier = TIERS[want] ? want : phone ? 'low' : 'high', TIER = TIERS[tier]; if (Q.get('aa') === '4' && tier === 'low') { TIER.inner = 1.35; Object.assign(TIER.post, { samples: 4, smooth: false }) } /* ?aa=4: the old way, to compare */ EDGE.one = TIER.post.samples === 0
 const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches, START = R.START, LAP = R.TOWN ? Infinity : R.LENGTH, MPH = .44704
 let units = Q.get('units') || saved('units') || (/^en-(US|GB|LR|MM)/.test(navigator.language) ? 'mph' : 'km/h')
 
@@ -807,7 +808,7 @@ function draw(dt) {
   if (R.TOWN) grounded(me.ride)
   if (R.TOWN) daylight(dt); const r = me.ride, f = rival9(foe.ride), p = me.doll ? me.doll.b[0].p : r; const A = me.doll ? 10 : 24; sun.follow(tmp2.set(p.x + Math.sin(r.heading) * A, p.y + (S.den ? LOFT : 0), p.z - Math.cos(r.heading) * A)); const bake = sun.F.shadow.needsUpdate; choose(camera, TIER.reach, bake); flora.cull(camera.position, bake ? 1e6 : TIER.reach, r.heading, r); flora.see(camera, sun, bake)   // the big shadow map is drawn once and needs every tree
   sky.dome.position.copy(camera.position)
-  { const w = Math.tan(camera.fov * Math.PI / 360) / .7; me.mesh.level(camera.position, w); const g = foe.mesh; if (g.group.visible) { g.level(camera.position, w); const e = camera.matrixWorld.elements, on = (camera.position.x - f.x) * e[8] + (camera.position.z - f.z) * e[10] > -3; if (on !== S.rival) { S.rival = on; for (const o of [g.group, foe.w.root]) o.traverse(m => m.isMesh && m.name !== 'outline' && m.layers[on ? 'enable' : 'disable'](0)) } } }      // no more triangles than can be seen; a rival behind the lens is only a shadow
+  { const w = Math.tan(camera.fov * Math.PI / 360) / .7; const near9 = tier === 'low' ? [2.2, 20] /* on a phone two and a half millimetres are less than a pixel from there on */ : [9, 32]; me.mesh.level(camera.position, w, ...near9); const g = foe.mesh; if (g.group.visible) { g.level(camera.position, w, ...near9); const e = camera.matrixWorld.elements, on = (camera.position.x - f.x) * e[8] + (camera.position.z - f.z) * e[10] > -3; if (on !== S.rival) { S.rival = on; for (const o of [g.group, foe.w.root]) o.traverse(m => m.isMesh && m.name !== 'outline' && m.layers[on ? 'enable' : 'disable'](0)) } } }      // no more triangles than can be seen; a rival behind the lens is only a shadow
   const vel = (q, h, r = .72) => ({ x: q.x, y: q.y, z: q.z, r, h, vx: Math.sin(q.heading) * q.v, vy: q.vy || 0, vz: -Math.cos(q.heading) * q.v }); mv.length = 0
   if (me.doll) { const b = me.doll.b[0]; mv.push({ x: b.p.x, y: Math.max(b.p.y - .9, R.height(b.p.x, b.p.z)), z: b.p.z, r: 1.15, h: 1.2, vx: b.v.x, vy: b.v.y, vz: b.v.z }); const w = me.doll.wheel; mv.push({ x: w.p.x, y: Math.max(w.p.y - .3, R.height(w.p.x, w.p.z)), z: w.p.z, r: .42, h: .3, vx: w.v.x, vy: w.v.y, vz: w.v.z }) } else mv.push(vel(r, 1.6, .98)); mv.push(vel(f, 1.7)); for (const c of [...traffic.cars].sort((a, b) => Math.hypot(a.x - r.x, a.z - r.z) - Math.hypot(b.x - r.x, b.z - r.z)).slice(0, 3)) mv.push({ x: c.x, y: c.y, z: c.z, r: 2.5, h: .5, vx: c.vx, vy: 0, vz: c.vz }); if (S.replay !== null) for (const m of mv) m.vx = m.vy = m.vz = 0; if (S.slow !== 1) for (const m of mv) { m.vx *= S.slow; m.vy *= S.slow; m.vz *= S.slow }
   { const d = S.den, at = d?.at; if (at === 'charge') S.veil = 0; else if (!d && S.veil < 1) S.veil += dt; const v = (S.dark ? 1 - smooth(0, .7, S.dark.t) : film?.on ? film.light : 1) * (at === 'look' ? smooth(.15, 1.5, d.t) : d?.dim ? smooth(.05, .8, d.t) : at === 'charge' ? smooth(.08, .65, d.t) : !d && S.veil < 1 ? smooth(.1, .95, S.veil) : 1) * (d?.out ? 1 - smooth(0, .5, d.t - d.out) : 1); post.fade.value = v; $('won').style.opacity = v < 1 ? v : '' }   // through black: before the night on the charger, and before the street

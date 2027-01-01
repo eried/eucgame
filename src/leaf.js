@@ -1,8 +1,12 @@
 // Light through leaves and grass.
 import * as THREE from 'three/webgpu'
 import * as R from './road.js'
-import { dot, saturate, normalView, positionViewDirection, pow, diffuseColor, vec3 } from 'three/tsl'
+import { dot, saturate, normalView, positionViewDirection, pow, diffuseColor, vec3, interleavedGradientNoise, screenCoordinate } from 'three/tsl'
 
+/** how leaves are cut out of their cards. one: every pixel is looked at once (phones), so a half covered one is there or not, by a fine grain, and post.js smooths the edges. Otherwise four points of every pixel do that. Set before the first leaf is made */
+export const EDGE = { one: false }
+/* fine: twigs that cover only a part of a pixel. With a grain they were black dots or gone, so they are laid over the picture, thin as they are */
+export const cutOut = (m, least, fine = false) => { if (EDGE.one && fine) { m.transparent = true; m.alphaTest = .06 } else if (EDGE.one) m.alphaTestNode = interleavedGradientNoise(screenCoordinate).mul(.5).add(.25); else { m.alphaTest = least; m.alphaToCoverage = true } return m }
 /** the sun through blades of grass: on a green meadow less yellow, or every shadow on it looked like a bed of other plants */
 export const SUNNY = R.PLACE.green ? [1.0, 1.02, .62] : [1.25, 1.0, .55]
 /** soft wrapped light in front, sun shining through from behind; share of the sun's light that reaches the eye */
