@@ -19,15 +19,17 @@ export const STAND = { slow: .56, down: .42, up: .34, turn: .62, step: .60, tip:
 const BODY = [[.31, .17, 0], [-.31, .17, 0], [.38, .62, .05], [-.38, .62, .05], [.52, 1.15, 0], [-.52, 1.15, 0], [.17, 1.78, .1], [-.17, 1.78, .1], [0, .30, .38]]   // what can touch a bank: right, up, ahead, m
 /** air drag in newtons: a fast rider makes himself small */
 const air = v => .36 * (1 - .38 * smooth(20, 38, v)) * v * v
+/** what the ground holds, in g: road, gravel, grass. A hundred kilos stand on one soft tyre, so a turn alone never slides it away (HOLDS: the share of it a lean may use). Hard brakes in a deep lean still do, and sand. Design: a little more than a real one */
+export const GRIP = { smooth: [1.60, .95, .90], knobby: [1.54, 1.10, .96] }, HOLDS = .84
 /** how a wheel rides, from its numbers: a light one jumps from side to side, a heavy one takes its time. The V14 is the yardstick; "feel" in wheels.json overrules
  *  push, brake m/s2; turn: how fast it leans over; spring, damp: the suspension; hold: newtons at a standstill that use the whole motor; grip: road, gravel, grass */
 export function feel(sp) {
   const m = RIDER + sp.mass, push = clamp(4.1 + (sp.peak / m - 75.6) * .0195, 3.2, 5.6), spring = clamp(330 * .085 / sp.travel, 170, 420)
   const hold = sp.feel?.hold || Math.max(9.2 * sp.peak / (sp.freeSpinMph * MPH), sp.torque / sp.tire.radius / .55), top = Math.min(45.5, sp.topMph * MPH * 1.08), need = air(top) + m * G * .014      // every wheel holds 8 % more than its real top speed on the flat before PWM reaches 100; a hill adds to that
-  return { v0: Math.max(sp.freeSpinMph * MPH, top / (1 - need / hold)), top, power: sp.peak * .85, extra: Math.max(0, need * top * 1.35 - sp.peak * .85), wobble: Math.max(sp.wobbleMph, sp.topMph * .62) * MPH, push, brake: 5.6 + (push - 4.1) * .67, turn: clamp((.229 / sp.tire.radius) ** 2.2 * (39 / sp.mass) ** .5, .55, 1.35), spring, damp: 13 * Math.sqrt(spring / 330), hold, grip: sp.tire.knobby ? [1.16, .62, .66] : [1.22, .54, .54], ...sp.feel }
+  return { v0: Math.max(sp.freeSpinMph * MPH, top / (1 - need / hold)), top, power: sp.peak * .85, extra: Math.max(0, need * top * 1.35 - sp.peak * .85), wobble: Math.max(sp.wobbleMph, sp.topMph * .62) * MPH, push, brake: 5.6 + (push - 4.1) * .67, turn: clamp((.229 / sp.tire.radius) ** 2.2 * (39 / sp.mass) ** .5, .55, 1.35), spring, damp: 13 * Math.sqrt(spring / 330), hold, grip: sp.tire.knobby ? GRIP.knobby : GRIP.smooth, ...sp.feel }
 }
-/** how much deeper than the pedals allow a rider hangs into a bend, radians: the wheel stays off the ground, the body goes on. Only from 10 to 60 km/h (design), and only on something firm */
-export const HANG = .23, hang = v => HANG * smooth(2, 4.2, v) * (1 - smooth(11.5, 16.7, v))
+/** how much deeper than the pedals allow a rider hangs into a bend, radians: the wheel stays off the ground, the body goes on. Only from 10 to 70 km/h (design), and only on something firm */
+export const HANG = .29, hang = v => HANG * smooth(2, 4.2, v) * (1 - smooth(13.5, 20, v))
 /** where that foot stands, metres to the side and behind the tyre's contact */
 export const FOOT = { x: .36, z: .03 }
 export class Ride {
@@ -77,15 +79,15 @@ export class Ride {
     // --- turning: lean the wheel, the curve follows
     const st = still ? 0 : clamp(inp.steer, -1, 1); this.steer += clamp(st - this.steer, -dt * 9, dt * 9)
     this.hold = Math.abs(st) > .9 && Math.sign(st) === Math.sign(this.roll || st) ? this.hold + dt : 0
-    const grip = lerp(off && f.path > .5 && surf === 'gravel' ? lerp(fe.grip[1], fe.grip[0], .75) : fe.grip[off ? surf === 'gravel' ? 1 : 2 : 0], sp.tire.knobby ? .52 : .43, smooth(.08, .45, dig))
-    const flat = this.scrapeAt - .06, more = Math.min(hang(this.v) * clamp(1.25 - off * 2.8 - dig * 4), Math.max(0, Math.atan(grip * .9) - flat)), base = flat + more, need = Math.abs(this.v * this.v * f.curv / G) / Math.tan(base), into = Math.abs(this.lat) < f.half && f.curv * (this.steer || this.roll) > 0   // need > 1: faster than this bend allows
-    this.more = Math.max(more, damp(this.more, more, 4, dt)); this.need = need; const deep = Math.max(smooth(2, 3.8, this.hold) * lerp(1, smooth(7, 13, this.v), clamp(more / .05)), into ? smooth(1.02, 1.30, need) : 0) * .24, near = Math.atan(this.v * this.v / (G * lerp(3.2, 2.1, clamp(more / .1)))) + .10, lim0 = this.lim = Math.min(flat, near), lim = this.most = Math.min(base + deep, near)      // on the road you can slowly go round and round
+    const grip = lerp(off && f.path > .5 && surf === 'gravel' ? lerp(fe.grip[1], fe.grip[0], .75) : fe.grip[off ? surf === 'gravel' ? 1 : 2 : 0], sp.tire.knobby ? .68 : .58, smooth(.08, .45, dig))
+    const firm = Math.atan(grip * HOLDS), flat = Math.min(this.scrapeAt - .06, firm), more = Math.min(hang(this.v) * clamp(1.25 - off - dig * 4), firm - flat), base = flat + more, need = Math.abs(this.v * this.v * f.curv / G) / Math.tan(base), into = Math.abs(this.lat) < f.half && f.curv * (this.steer || this.roll) > 0   // need > 1: faster than this bend allows
+    this.more = Math.max(more, damp(this.more, more, 4, dt)); this.need = need; const deep = Math.max(smooth(2, 3.8, this.hold) * smooth(17, 21, this.v), into ? smooth(1.02, 1.30, need) : 0) * .24, near = Math.atan(this.v * this.v / (G * lerp(3.2, 2.1, clamp(more / .1)))) + .10, lim0 = this.lim = Math.min(flat, near), lim = this.most = Math.min(base + deep, near)      // you can go round and round. Only above 60 km/h a pedal comes down in the end
     const track = Math.abs(this.lat) < f.half + .8 ? Math.atan(this.v * this.v * f.curv / G) * (this.help ?? HELP) : 0      // design: a little help to follow the bend
     // after a carve the wheel straightens itself for two seconds; it never steers a bend for you
     this.after = Math.abs(this.steer) > .12 ? 1 : Math.max(0, (this.after || 0) - dt / 2.2); let back = 0
     if (this.eyes && this.after && Math.abs(this.lat) < f.half + .8) { let rel = wrapAngle(this.heading - Math.atan2(f.tx, -f.tz)); if (Math.abs(rel) > Math.PI / 2) rel = wrapAngle(rel + Math.PI); back = clamp(Math.atan(-rel * 1.5 * this.v / G), -.17, .17) * (1 - smooth(.04, .32, Math.abs(this.steer))) * smooth(3, 6, this.v) * smooth(1.05, .7, Math.abs(rel)) * smooth(0, .4, this.after) }
     const tgt = lerp(clamp(this.steer * lerp(lim0, lim, this.steer * this.steer) + track * (1 - Math.abs(this.steer) * .8) + back, -lim, lim), this.side * STAND.tip, this.foot)
-    const stiff = lerp(98, 46, smooth(5, 30, this.v)) * fe.turn; this.rollA = (tgt - this.roll) * stiff - this.rollV * 1.8 * Math.sqrt(stiff); this.rollV += this.rollA * dt; this.flick = damp(this.flick, clamp(this.rollA, -8, 8) * .009, 14, dt)      // the spinning wheel resists more with speed
+    const stiff = lerp(112, 56, smooth(5, 30, this.v)) * fe.turn; this.rollA = (tgt - this.roll) * stiff - this.rollV * 1.8 * Math.sqrt(stiff); this.rollV += this.rollA * dt; this.flick = damp(this.flick, clamp(this.rollA, -8, 8) * .009, 14, dt)      // the spinning wheel resists more with speed
     this.rollV = clamp(this.rollV, -2.6, 2.6); this.roll += this.rollV * dt
     const ar = Math.abs(this.roll); if (dig > .1 && !this.airborne) this.rollV += (noise(this.odo * .8, 3) + noise(this.odo * 2.3, 7) - 1) * 26 * dig * smooth(3, 14, this.v) * dt      // sand: the wheel goes its own way
     this.yawRate = this.airborne ? this.yawRate * .98 : this.v > 2.2 ? G * Math.tan(this.roll) / this.v : lerp(this.steer * 1.9, G * Math.tan(this.roll) / 2.2, this.v / 2.2)
@@ -155,7 +157,7 @@ export class Ride {
 
 /** the next bend that asks for less speed: { d metres to it, v safe speed, dir -1 left 1 right, over = speed now / safe speed there } */
 export function bendAhead(r, o = {}) {
-  const f = {}, flat = r.scrapeAt - .06, room = Math.max(0, Math.atan((r.have ?? 1) * .9) - flat), k = G * Math.tan(flat) * .86, far = 40 + r.v * 4.5; let best = null
+  const f = {}, firm = Math.atan((r.have ?? 1) * HOLDS), flat = Math.min(r.scrapeAt - .06, firm), room = firm - flat, k = G * Math.tan(flat) * .86, far = 40 + r.v * 4.5; let best = null
   for (let d = 0; d < far; d += 4) { const c = R.frame(r.s + d, f).curv, c1 = Math.max(1e-5, Math.abs(c)); let v = Math.sqrt(k / c1); if (v < 17) for (let i = 0; i < 5; i++) v = (v + Math.sqrt(G * Math.tan(flat + Math.min(room, hang(v))) * .86 / c1)) / 2; if (v > r.spec.topMph * MPH * .92) { if (best) break; continue } if (!best) best = Object.assign(o, { d, v, dir: Math.sign(c) }); else if (Math.sign(c) !== best.dir) break; else if (v < best.v) best.v = v }
   if (best) best.over = r.v / best.v; return best
 }

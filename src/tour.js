@@ -9,18 +9,22 @@ const open = stretch(g => g < .35), cut = stretch(g => g > .95)
 
 const tight = R.TOWN ? 0 : (() => { let m = 0, at = 0; for (let s = 0; s < R.N; s++) { const c = Math.abs(R.frame(s).curv); if (c > m) { m = c; at = s } } return (at - 70 + R.N) % R.N })()
 
+/** too fast for the tightest bend, m/s */
+const QUICK = R.TOWN ? 17 : Math.min(24, Math.max(17, Math.sqrt(9.81 * 1.6 / Math.abs(R.frame(tight + 70).curv))))
+
 /** name: wheel, start (m), side (m), speed (m/s), input(ride, time, what a careful rider would do) */
 export const CASES = {
   cutout: { wheel: 'v14', s: straight, v: 8, f: (r, t, p) => ({ steer: p.steer, punch: 1, brake: 0 }) },
   wobble: { wheel: 'v14', s: straight, v: 19, f: (r, t, p) => ({ steer: p.steer * .8, punch: r.load < .84 ? p.punch : 0, brake: 0 }) },
-  scrape: { wheel: 'v14', s: tight, v: 14, f: (r, t, p) => ({ steer: p.steer, punch: r.v < 14 ? .3 : 0, brake: 0 }) },
-  washout: { wheel: 'v14', s: open, v: 9, f: r => ({ punch: r.v < 9 ? .4 : 0, brake: 0, steer: r.lat < 6 && !r.turned ? .35 : (r.turned = 1) }) },
+  scrape: { wheel: 'v14', s: tight, v: QUICK, f: (r, t, p) => ({ steer: p.steer, punch: r.v < QUICK ? .3 : 0, brake: 0 }) },
+  washout: { wheel: 'v14', s: open, v: 9, f: r => ({ punch: r.v < 9 ? .4 : 0, brake: 0, steer: r.lat < 6 && !r.turned ? .35 : (r.turned = 1), ...r.turned && Math.abs(r.roll) > .5 ? { punch: 0, brake: 1 } : {} }) },
   sand: { wheel: 'v14', s: (R.SAND[0]?.s ?? 200) - 60, v: 16, f: (r, t, p) => ({ ...p, punch: r.dig > .3 ? 0 : p.punch, brake: r.dig > .3 ? 1 : 0 }) },
   bank: { wheel: 'v14', s: cut, v: 9, f: r => ({ punch: r.v < 9 ? .4 : 0, brake: 0, steer: .75 }) },
   rail: { wheel: 'v14', s: railed, v: 12, f: (r, t) => ({ punch: .3, brake: 0, steer: t < .5 ? .8 : 0 }) },
   bend: { wheel: 'v14', s: tight, v: 20, why: 'scrape', f: (r, t, p) => ({ steer: p.steer, punch: .5, brake: 0 }) },
   car: { wheel: 'v14', s: 60, v: 8, lat: -R.LANE, cars: true, f: (r, t, p) => ({ ...p }) }
 }
+if (R.CITY) delete CASES.washout      // beside that road lies a pavement, and it holds
 
 /** ?tour: plays the list on screen, one after the other, then a lap. Result in window.tourResult */
 export class Tour {

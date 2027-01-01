@@ -157,7 +157,7 @@ export function normalAt(x, z, hint, o = NR) {
   const e = .35, h = (a, b) => height(a, b, project(a, b, hint)), dx = h(x + e, z) - h(x - e, z), dz = h(x, z + e) - h(x, z - e), l = Math.hypot(dx, 2 * e, dz)
   o.x = -dx / l; o.y = 2 * e / l; o.z = -dz / l; return o
 }
-export const surface = (lat, s = 0) => { const i = at(Math.round(s)), e = Math.abs(lat) - WIDE[i]; if (PATH[i] > .5) return e <= .1 ? 'gravel' : 'grass'; return sand(s, lat) > .22 ? 'sand' : e <= .1 ? 'road' : e <= (CITY ? 9 : SHOULDER) ? 'gravel' : 'grass' }
+export const surface = (lat, s = 0) => { const i = at(Math.round(s)), e = Math.abs(lat) - WIDE[i]; if (PATH[i] > .5) return e <= .1 ? 'gravel' : 'grass'; return sand(s, lat) > .22 ? 'sand' : e <= (CITY ? 9 : .1) /* the slabs of a pavement hold like the road: they were gravel */ ? 'road' : e <= SHOULDER ? 'gravel' : 'grass' }
 /** 0 = open meadow, 1 = forest */
 const COPSE = new Map(); for (let i = 0; i < N; i += 6) if (PATH[i] > .5) { const k = Math.floor(X[i] / 50) + ',' + Math.floor(Z[i] / 50); COPSE.has(k) ? COPSE.get(k).push(i) : COPSE.set(k, [i]) }
 /** how far away the nearest gravel path is, up to 50 m */

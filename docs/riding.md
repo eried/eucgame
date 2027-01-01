@@ -28,7 +28,8 @@ Touch is the default. Tilt: iOS asks permission for motion sensors after a tap, 
 - Between 10 and 60 km/h the rider hangs further into a bend than the pedals allow, up to 13 degrees more: `hang()` in `src/euc.js`, the body in `LEANS` in `src/rider.js`.
 - 100 % PWM is a fall, at once. Leaning into tiltback for more than a second gets there.
 - Bends: the strip at the top shows the next bend and its safe speed. Too fast, the picture and the phone shake; no words. A little over it, the wheel leans deeper; about 15 % over, the pedal digs in and the rider goes down.
-- Leaning and braking share the tire's grip. Braking hard in a deep lean slides the tire away: brake first, then turn.
+- A hundred kilos stand on one soft tire: a turn alone never slides it away, on any ground (`GRIP`, `HOLDS` in src/euc.js: road 1.6 g, gravel .95, grass .9, a knobby tire a little more off the road, sand .58). A city pavement holds like the road.
+- Leaning and braking share that grip. Off the road, braking hard in a deep lean slides the tire away: brake first, then turn.
 
 ## Ways to fall (design)
 Cutout: forward, over the wheel. Wobble: thrown sideways. Pedal scrape in a deep lean: low side. Car or rail: as in Low Sun. The wheel goes on by itself: its tyre keeps the speed it had, and until the board gives up the motor drives it toward the side it leans to, so it bites, jumps and runs off. After a cutout the motor is dead and the tyre only runs out.
