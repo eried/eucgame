@@ -25,7 +25,7 @@ export function makeFar(scene, tex, mid, edge, { homes, blocks }, lite, there) {
   const wood = woodAt(tex.noise, q, y), high = smoothstep(250, 900, y.add(n1.b.sub(.5).mul(500)).add(n2.r.sub(.5).mul(260))), crag = smoothstep(mix(float(.70), float(.86), high), mix(float(.52), float(.66), high), up.add(n2.g.sub(.5).mul(.20)).add(n3.r.sub(.5).mul(.16))), white = smoothstep(.30, .62, SNOW.add(high.mul(.55).mul(smoothstep(-.6, .3, SNOW.sub(.12)))).add(n3.g.sub(.5).mul(.3)))
   const fell = mix(mix(vec3(.13, .115, .075), vec3(.085, .115, .040), GRASS), vec3(.17, .165, .155), high), built = varying(attribute('town', 'float'))
   m.colorNode = Fn(() => { Discard(out(q).lessThan(edge - 1).and(there(q).greaterThan(.5)).or(y.lessThan(-.5))); return mix(mix(mix(fell, vec3(.60, .645, .70), white), woodColor(white), wood), vec3(.075, .078, .085).mul(n3.r.mul(.8).add(.6)).mul(mix(1, 1.7, white)), crag.mul(.85)) })()
-  m.emissiveNode = vec3(1, .60, .28).mul(built.mul(smoothstep(.45, .75, n3.r.mul(.6).add(n2.b.mul(.4))).mul(.20).add(.035))).mul(LIT)
+  m.emissiveNode = vec3(1, .66, .37).mul(built.mul(smoothstep(.45, .75, n3.r.mul(.6).add(n2.b.mul(.4))).mul(.20).add(.035))).mul(LIT)
   const land = new THREE.Mesh(g, m); land.frustumCulled = false; land.static = true; land.matrixAutoUpdate = false; land.receiveShadow = false; land.renderOrder = 8; land.name = 'far land'; scene.add(land)
 
   // ---- the long bridges: a deck on pillars with its lamps

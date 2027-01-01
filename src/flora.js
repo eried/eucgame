@@ -15,6 +15,7 @@ import { TROD } from './kvartal.js'
 import { makeSetting, taken, before, paved, tyred, plan, AVENUE } from './setting.js'
 import { fenced, nearPipe } from './kvartal.js'
 import { setback, onWay, front, slabbed } from './city.js'
+import { onSquare } from './oldtown.js'
 import { KINDS, spruce } from './trees.js'
 import { bareTree, bareBark } from './bare.js'
 import { woodFloor } from './woodfloor.js'
@@ -138,6 +139,8 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   // the wide streets of the city: a row of trees on the lawn; on the pavement each stands in a square of earth with a stone rim
   const beds = []
   if (R.CITY) for (let s = 6; s < R.N; s += 11) for (const side of [-1, 1]) { const b = setback(s, side); if (b < 6) continue; const q = R.frame(s + r() * 2, {}), l = side * (R.HALF + (b > 12 ? 11.5 : 7.2) + r() * .6), x = q.x - q.tz * l, z = q.z + q.tx * l; if (r() < .12 || taken(x, z, 2.2) || onWay(plan, x, z) || Math.abs(R.project(x, z).lat) < R.HALF + 6.4) continue; if (plant(r() < .5 ? 'oakA' : 'oakB', x, z, 1.1 + r() * .7, R.project(x, z), 3)) { solid.push({ x, z, r: .25, kind: 'tree' }); if (paved(x, z)) beds.push({ x, z, y: R.height(x, z), r: Math.atan2(-q.tx, -q.tz), s: 1 }) } }
+  // behind the houses of the Old Town lies a park: between them one looked over an empty meadow
+  if (R.CITY) for (let s = 3430; s < 4150; s += 1.7) for (const side of [-1, 1]) { const q = R.frame(s, {}), l = side * (R.HALF + 15 + r() * 95), x = q.x - q.tz * l, z = q.z + q.tx * l, p = R.project(x, z); if (Math.abs(p.lat) < R.HALF + 12 || onSquare(x, z, 2) || taken(x, z, 4.5) || paved(x, z) || slabbed(plan, x, z) || onWay(plan, x, z)) continue; if (plant(r() < .5 ? 'oakA' : 'oakB', x, z, 1.5 + r() * 1.1, p, 7)) solid.push({ x, z, r: .28, kind: 'tree' }) }
   // a path through the woods: trunks close on both sides, thinner further in. They are solid. Pines, because oaks reach out over the path at head height
   if (R.PLACE.wide) for (let s = 0; s < R.N; s += .72 / trees) for (const side of [-1, 1]) {
     const q = R.frame(s + r(), {}), e = 1.05 + r() ** 1.6 * 13, u = r(); if (q.path < .6 || u > .8) continue; const l = side * (q.half + e), x = q.x - q.tz * l, z = q.z + q.tx * l, p = R.project(x, z), d = Math.abs(p.lat) - p.f.half; if (d < .6 || drawn(x, z, p) < R.WATER + .4 || slope(x, z) > .42) continue
@@ -190,6 +193,9 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   for (const [k, w] of [['bushA', .62], ['bushB', .80], ['bushC', .34]]) { all.push(...cells(scene, L[k], 120, K[k], { reach: 260 }))
     /* no light gets under a bush: a soft dark patch on the ground, or it seems to float */ const W = w * 1.7, c = [], p = []; for (const [a, b] of [[-W, -W], [W, -W], [W, W], [-W, W]]) { p.push(a, 0, b); c.push(a, b, w * .35, w * .35) } const g = contactGeometry(new Float32Array(p), new Float32Array(c), new Float32Array([1, 1, 1, 1].flatMap(() => [w * 1.25, .72])))
     all.push(...cells(scene, L[k].map(b => ({ ...b, y: b.y + b.low + .08 })), 120, [{ geo: g, mat: under }], { cast: false, reach: 70 })) }
+  /* and the earth round a big trunk is dark and full of needles: they stood on the moss like columns set down */
+  if (!R.PLACE.snow && !R.CITY) for (const k of ['firA', 'firB']) { const W = 1.05, c = [], p = []; for (const [a, b] of [[-W, -W], [W, -W], [W, W], [-W, W]]) { p.push(a, 0, b); c.push(a, b, .20, .20) } const g = contactGeometry(new Float32Array(p), new Float32Array(c), new Float32Array([1, 1, 1, 1].flatMap(() => [.8, .62])))
+    all.push(...cells(scene, L[k].filter(b => Math.abs(R.project(b.x, b.z).lat) < 26).map(b => ({ ...b, y: b.y + b.low + .05 })), 60, [{ geo: g, mat: under }], { cast: false, reach: 46 })) }
   // what falls off a cut lies at its foot: heaps of small stones where the wall is rotten, a few that rolled as far as the shoulder
   if (!R.CITY && !R.PLACE.snow && !RACE) { const r = rng(77), o = {}, chips = [], H = (x, z, s, l) => R.height(x, z, { s, lat: l, f: o }); for (let s = 0; s < R.N; s += T.fine ? .16 : .4) for (const side of [-1, 1]) { const rot = noise(s * .055 + side * 60, 4); if (r() > (rot - .34) * 1.9) continue
     const ss = s + r() * .3; R.frame(ss, o); const P = e => { const l = side * (o.half + e); return [o.x - o.tz * l, o.z + o.tx * l, l] }, h = e => { const [x, z, l] = P(e); return H(x, z, ss, l) }; let foot = 0; for (let e = 1.8, a = h(e); e < 7.5; e += .45) { const b = h(e + .45); if (b - a > .33) { foot = e; break } a = b } if (!foot) continue
@@ -225,7 +231,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   const eye = cameraPosition.sub(positionLocal), dist = length(eye), pixel = dist.div(cameraProjectionMatrix.element(1).element(1).mul(screenSize.y))                    // half a pixel, in metres
   const half = max(mix(float(.0010), float(.0025), c.y), pixel.mul(.62)).mul(c.z).mul(mix(1.6, 1, close)).mul(stay), across = normalize(vec3(eye.z, 0, eye.x.negate()))
   if (!R.CITY && !R.PLACE.snow) shady(gm); gm.positionNode = positionLocal.sub(vec3(0, positionGeometry.y.mul(fade.mul(stay).oneMinus()).mul(1.4), 0)).add(vec3(gust, 0, gust.mul(.5))).add(across.mul(half))
-  const BANKS = R.PLACE.green && !R.CITY && !R.PLACE.snow      /* in green country grass grows on the banks too */, DRY = R.PLACE.paint === 'us'      /* dry land: bare earth between the patches of grass */, G = [[], []], G2 = rng(5), G3 = rng(9)
+  const BANKS = R.PLACE.green && !R.CITY && !R.PLACE.snow      /* in green country grass grows on the banks too */, DRY = R.PLACE.paint === 'us'      /* dry land: bare earth between the patches of grass */, G = [[], [], []], G2 = rng(5), G3 = rng(9)
   // weeds in the first metre beside the tarmac, in groups: they rush past the low lens
   for (let s = 0; s < R.N; s += .5 / Math.sqrt(grass)) for (const side of [-1, 1]) {
     const e = .10 + G3() ** 1.8 * 1.5, ss = s + G3() * .5; if (noise(ss * .13 + side * 40, e * .9) < (R.PLACE.snow ? .68 : .50) + (e > .9 ? .1 : 0)) continue
@@ -241,8 +247,15 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     const tall = lerp(.55, 1.25, noise(x * .06, z * .06 + 30)) * (1 - f * .45) * (e < 2.2 ? .55 : 1) * (.30 + .70 * low9)
     if (!taken(x, z) && !paved(x, z) && !(R.CITY && slabbed(plan, x, z))) G[G2() < .5 ? 0 : 1].push({ x, y: y - .03, z, r: G2() * 6.283, s: .75 + G2() * .6, sy: tall * (R.PLACE.mow || 1), dim: !R.CITY && !R.PLACE.snow && q.g > .08 ? dim(x, z) : 0 })
   }
+  // and further out single high tufts, thinner and thinner: behind the strip the meadow was a bare carpet
+  if (BANKS) for (let s = 0; s < R.N; s += 1.1 / grass) for (const side of [-1, 1]) for (let j = 0; j < 5; j++) {
+    const e = 14 + G3() ** 1.35 * 62, ss = s + G3(); R.frame(ss, o); const l = side * (o.half + e), x = o.x - o.tz * l, z = o.z + o.tx * l; if (noise(x * .09 + 3, z * .09) < .40 + e * .0022) continue
+    const p = R.project(x, z), y = drawn(x, z, p); if (Math.abs(p.lat) - p.f.half < 12 || y < R.WATER + .25 || R.forest(x, z) > .45 || slope(x, z) > .55 || taken(x, z) || paved(x, z)) continue
+    G[2].push({ x, y: y - .04, z, r: G3() * 6.283, s: 1.25 + G3() * 1.1, sy: lerp(.55, 1, noise(x * .06, z * .06 + 30)) * (R.PLACE.mow || 1), dim: dim(x, z) })
+  }
   const gg = [[blades(28, .36, .50, 3, 13), blades(13, .36, .50, 3, 13)], [blades(25, .46, .64, 4, 12), blades(12, .46, .64, 4, 12)]]                       // full clumps near the eye, a third of the blades further out
-  G.forEach((l, i) => all.push(...cells(scene, l, 32, [{ geo: gg[i][0], mat: gm, reach: 26 }, { geo: gg[i][1], mat: gm, from: 26 }], { cast: false, still: false, reach: 100 })))
+  if (G[2].length) all.push(...cells(scene, G[2], 64, [{ geo: gg[1][1], mat: gm }], { cast: false, still: false, reach: 130 }))
+  G.slice(0, 2).forEach((l, i) => all.push(...cells(scene, l, 32, [{ geo: gg[i][0], mat: gm, reach: 26 }, { geo: gg[i][1], mat: gm, from: 26 }], { cast: false, still: false, reach: 100 })))
 
   // ---- guard rail and marker posts
   const steel = new THREE.MeshStandardNodeMaterial({ color: 0x9a9892, metalness: .75, roughness: .48 }), wood = new THREE.MeshLambertNodeMaterial(); wood.emissiveNode = vec3(.018, .016, .014)
@@ -274,7 +287,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   if (caps.length) { const m = new THREE.MeshStandardNodeMaterial({ roughness: .55 }), g = positionGeometry, wear = mx_noise_float(vec3(g.y.mul(14), g.z.mul(14), 2)).mul(.5).add(.5); m.colorNode = mix(vec3(.62, .40, .03), vec3(.025), smoothstep(.48, .52, fract(g.y.add(abs(g.z)).mul(5.2)))).mul(wear.mul(.45).add(.62)); all.push(...cells(scene, caps, 240, [{ geo: new THREE.BoxGeometry(.05, .56, .40).translate(0, .60, 0), mat: m }], { reach: 320 })) }
   for (const g of rail) { const m = new THREE.Mesh(g, steel); m.castShadow = m.receiveShadow = m.static = true; m.layers.enable(STATIC); m.matrixAutoUpdate = false; m.userData.reach = 900; g.computeBoundingSphere(); scene.add(m); all.push(m) }
   const pg = new THREE.BoxGeometry(.15, 1.3, .13).translate(0, .62, 0); all.push(...cells(scene, posts, 160, [{ geo: pg, mat: wood }], { reach: 260 }))
-  const marks = []; if (R.PLACE.kind !== 'circuit' && !R.CITY) for (let s = 0; s < R.N; s += 40) for (const side of [-1, 1]) if (!R.railAt(s, side) && !R.PATH[s]) { R.frame(s, o); const l = side * (R.HALF + 1.35), x = o.x - o.tz * l, z = o.z + o.tx * l; marks.push({ x, z, y: R.height(x, z), r: -Math.atan2(o.tz, o.tx), s: 1, kind: 'post' }) }
+  const marks = []; if (R.PLACE.kind !== 'circuit' && !R.CITY) for (let s = 0; s < R.N - 20 /* the last one stood beside the first */; s += 40) for (const side of [-1, 1]) if (!R.railAt(s, side) && !R.PATH[s]) { R.frame(s, o); const l = side * (R.HALF + 1.35), x = o.x - o.tz * l, z = o.z + o.tx * l; marks.push({ x, z, y: R.height(x, z), r: -Math.atan2(o.tz, o.tx), s: 1, kind: 'post' }) }
   const mg = new THREE.BoxGeometry(.04, 1.35, .11).translate(0, .325, 0), mm = new THREE.MeshStandardNodeMaterial({ roughness: .6 }); mm.colorNode = mix(vec3(.75, .74, .70), vec3(.85, .16, .04), smoothstep(.78, .785, positionGeometry.y).mul(smoothstep(.92, .915, positionGeometry.y))).mul(mix(vec3(.30, .26, .22), vec3(1), smoothstep(-.02, .34, positionGeometry.y.add(mx_noise_float(positionWorld.mul(23)).mul(.10))))) /* the road has splashed it */
   if (marks.length) all.push(...cells(scene, marks, 300, [{ geo: mg, mat: mm }], { reach: 260 })); for (const q of marks) solid.push(q.solid = { x: q.x, z: q.z, r: .05, kind: 'post', mark: q })
   const broken = [], none = new THREE.Matrix4().makeScale(0, 0, 0)

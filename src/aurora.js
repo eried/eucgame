@@ -18,12 +18,12 @@ export class Aurora {
       // turn: where a curtain bends away and is seen along its own cloth it fades, or it would end in a straight cut
       Loop({ start: int(0), end: int(steps), type: 'int', condition: '<' }, ({ i }) => {
         const k = float(i).add(grain).div(steps).toVar(), p = at.mul(k.mul(1.15).add(1)).toVar(), push = N(p.add(vec2(t.mul(.020), t.mul(-.013))), .055, lod.sub(2.6).max(0)).rg.sub(.5), s = p.add(push.mul(wild.mul(2.2).add(3.4))).toVar()
-        const f = N(s.add(vec2(t.mul(-.016), t.mul(.010))), .030, lod.sub(2.9).max(0)).b.sub(.5), turn = smoothstep(.02, .95, f.sub(last).abs().div(gap)).mul(.96).add(.04).toVar(), curtain = exp(f.mul(f).mul(thin)).mul(full).mul(turn), veil = exp(f.mul(f).mul(-110)).mul(.07)
+        const f = N(s.add(vec2(t.mul(-.016), t.mul(.010))), .030, lod.sub(2.9).max(0)).b.sub(.5), turn = smoothstep(.10, 1.7, f.sub(last).abs().div(gap)).mul(1.02).add(.015).toVar(), curtain = exp(f.mul(f).mul(thin)).mul(full).mul(turn), veil = exp(f.mul(f).mul(-110)).mul(.07)
         const rays = pow(N(s.add(vec2(t.mul(.05), t.mul(.03))), .42, lod).g.mul(1.45).clamp(0, 1), 2.6).mul(2.1).add(.10), here = smoothstep(.34, .62, N(p.sub(t.mul(.2)), .017).r.add(wild.mul(.10)))
         const h = k, body = smoothstep(0, .05, h).mul(exp(h.mul(-3.3))), color = mix(mix(vec3(.75, .16, .42), vec3(.10, 1.0, .42), smoothstep(.0, .10, h.add(wild.mul(-.035)))), vec3(.42, .13, .86), smoothstep(.22, .85, h))
         last.assign(f); sum.addAssign(color.mul(curtain.mul(rays).add(veil)).mul(body).mul(here))
       })
-      return vec4(sum.mul(14.5 / steps).mul(smoothstep(.0, .16, d.y)).mul(this.much), 1)
+      return vec4(sum.mul(18.5 / steps).mul(smoothstep(.0, .16, d.y)).mul(this.much), 1)
     })()
     this.quad = new THREE.QuadMesh(m); this.on = false
   }
