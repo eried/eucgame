@@ -8,7 +8,7 @@ import { VERGE } from './terrain.js'
 import { rng, clamp, lerp, smooth, noise, tries, get } from './util.js'
 import { contactMaterial, contactGeometry } from './contact.js'
 import { STATIC, NEAR, sunDir } from './sky.js'
-import { LeafMaterial, SUNNY, cutOut } from './leaf.js'
+import { LeafMaterial, SUNNY, cutOut, EDGE } from './leaf.js'
 export { LeafMaterial }
 import { makeRoadside, wireAt } from './roadside.js'
 import { TROD } from './kvartal.js'
@@ -78,10 +78,10 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     /* a card seen from its edge is a straight line across the trunk behind it: it thins out to nothing before that */ const limit = p.cards2 ? limit0.add(smoothstep(.44, .11, dot(normalize(cross(dFdx(positionWorld), dFdy(positionWorld))), normalize(cameraPosition.sub(positionWorld))).abs()).mul(smoothstep(44, 22, away)) /* further off trees have fewer boughs round a dark inside, which must stay covered */.mul(.6)) : limit0
     m.opacityNode = saturate(t.a.sub(limit).div(max(fwidth(t.a), .06)).add(.5)).mul(smoothstep(1.3, 2.3, length(positionWorld.sub(cameraPosition)))); cutOut(m, .02)
     m.maskShadowNode = texture(p.d, vec2(uv().x, uv().y.oneMinus())).a.greaterThan(interleavedGradientNoise(uv().mul(2048).floor()).mul(.7).add(.15))   // the shadow pass does not read opacityNode; without this every card casts a full rectangle
-    const low9 = p === bushA || p === bushB || p === bushC, soft = low9 ? normalize(varying(normalLocal).add(vec3(0, .55, 0))) /* light comes back from the ground: the leaves at the foot of a bush were black flakes */ : normalize(varying(normalLocal)), nm = p.n && texture(p.n, vec2(uv().x, uv().y.oneMinus())).xyz.mul(2).sub(1)                 // crown direction, turned by the instance matrix
-    m.normalNode = rot(nm ? normalize(mix(soft, nm, .35)) : soft)
+    const low9 = p === bushA || p === bushB || p === bushC, soft = low9 ? normalize(varying(normalLocal).add(vec3(0, .55, 0))) /* light comes back from the ground: the leaves at the foot of a bush were black flakes */ : normalize(varying(normalLocal)), nm = p.n && !EDGE.one && texture(p.n, vec2(uv().x, uv().y.oneMinus())).xyz.mul(2).sub(1)                 // crown direction, turned by the instance matrix
+    m.normalNode = rot(nm ? normalize(mix(soft, nm, .35)) : soft); m.corner = m.normalNode
     if (R.PLACE.snow) { const c = m.colorNode.rgb, lie = smoothstep(.60, .84, texture(T.noise, positionWorld.xz.add(positionWorld.y.mul(.7)).mul(.23)).g.mul(.55).add(soft.y.mul(.38)).add(deep.mul(.22))); m.colorNode = vec4(mix(mix(vec3(dot(c, vec3(.3, .5, .2))), c, .45).mul(.8), vec3(.66, .70, .76), lie.mul(.85)), 1) }     // snow lies on the boughs, and the needles are dull with frost
-    m.emissiveNode = m.colorNode.rgb.mul(hemi(soft)).mul(mix(.85, 1.15, deep))
+    if (EDGE.one && !R.PLACE.snow) { m.colorNode = vec4(t.rgb.mul(varying(tint.mul(mix(deepest, 1.12, at.x)).mul(mix(vec3(.82, .86, .8), vec3(1.2, 1.1, .92), rnd)))), 1); m.emissiveNode = t.rgb.mul(varying(tint.mul(mix(deepest, 1.12, at.x)).mul(mix(vec3(.82, .86, .8), vec3(1.2, 1.1, .92), rnd)).mul(hemi(soft)).mul(mix(.85, 1.15, at.x)))) } else m.emissiveNode = m.colorNode.rgb.mul(hemi(soft)).mul(mix(.85, 1.15, deep))
     const w = sin(time.mul(1.7).add(positionWorld.x.mul(.21)).add(at.z.mul(6.28))).mul(sway).mul(at.y).mul(at.x.add(.2))
     /* one version of a tree takes over from the other bough by bough: every card has a number that is the same in both, and it is there in one of them only (herd writes how far along: above 0 coming, below 0 going) */ const here = mix(float(1).sub(stepAt(fade9, at.z)), stepAt(fade9.negate(), at.z), stepAt(fade9, 0)).max(stepAt(fade9.abs(), .0001))
     m.positionNode = mix(spot.xyz, positionLocal.add(vec3(w, w.mul(.3), w.mul(.6))), here)
@@ -228,7 +228,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   const wp = positionWorld.xz, big = varying(texture(T.noise, wp.mul(1 / 90)).level(0).g), k = varying(c.x)
   const dry = mix(R.PLACE.paint === 'us' ? vec3(.37, .285, .165) : vec3(.24, .18, .09), vec3(.66, .53, .31), k.pow(.8)), green = mix(vec3(.07, .08, .03), vec3(.52, .52, .20), k.pow(.8))
   gm.colorNode = R.PLACE.snow ? mix(vec3(.10, .078, .05), vec3(.36, .30, .20), k).mul(rnd.mul(.4).add(.7)) : mix(dry, green, smoothstep(.45, .75, big).mul(R.DESERT ? .42 : .75).add(R.PLACE.green * .8).add(rnd.sub(.5).mul(.35)).clamp()).mul(mix(.75, 1.15, varying(c.y))).mul(mix(vec3(1), vec3(.41, .60, .33), R.PLACE.green))
-  const gn = normalize(varying(normalLocal)); gm.normalNode = rot(gn); gm.emissiveNode = gm.colorNode.mul(hemi(gn)).mul(R.PLACE.paint === 'us' ? k.mul(.50).add(.66) /* dark spikes stood in the pale gravel */ : k.mul(.65).add(.55)).mul(mix(R.DESERT ? vec3(1.34, 1.06, .74) : vec3(1.04, 1, .86), vec3(1.42, 1.16, .92) /* in the shade it was blue-green and far darker than the ground between the blades: every shadow looked like a bed of other plants */, R.PLACE.green))      /* in the shade dry grass stays the colour of its hill, not of the sky */
+  const gn = normalize(varying(normalLocal)); gm.normalNode = gm.corner = rot(gn); gm.emissiveNode = gm.colorNode.mul(hemi(gn)).mul(R.PLACE.paint === 'us' ? k.mul(.50).add(.66) /* dark spikes stood in the pale gravel */ : k.mul(.65).add(.55)).mul(mix(R.DESERT ? vec3(1.34, 1.06, .74) : vec3(1.04, 1, .86), vec3(1.42, 1.16, .92) /* in the shade it was blue-green and far darker than the ground between the blades: every shadow looked like a bed of other plants */, R.PLACE.green))      /* in the shade dry grass stays the colour of its hill, not of the sky */
   const gust = sin(time.mul(2.1).add(wp.x.mul(.35)).add(wp.y.mul(.22))).add(sin(time.mul(5.3).add(rnd.mul(20))).mul(.35)).mul(.05).mul(c.x.mul(c.x))
   const fade = smoothstep(float(98 * reach), float(62 * reach), length(positionWorld.xz.sub(cameraPosition.xz)))
   const close = smoothstep(float(26 * reach), float(17 * reach), length(positionWorld.xz.sub(cameraPosition.xz))), stay = mix(float(1), close, c0.y.floor())

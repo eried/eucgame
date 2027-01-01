@@ -42,6 +42,8 @@ async function probe(meter) {
   await cost(14); const out = [], all = Object.values(sets).flat(), base = [await cost()], cpu = pct(own, .5)
   const t = async (name, f) => { const c = await f(); base.push(await cost()); out.push([name, c]) }
   for (const k in sets) if (sets[k].length) await t('without ' + k, () => without(sets[k]))
+  { /* what of the clothes it is: their shadows, or what is worked out at every pixel */ const l = sets.clothes, c = l.map(o => o.castShadow), m = l.map(o => o.material), plain = new Map(); await t('clothes without shadow', async () => { l.forEach(o => { o.castShadow = false }); const v = await cost(); l.forEach((o, i) => { o.castShadow = c[i] }); return v })
+    await t('clothes in one plain colour', async () => { l.forEach(o => { const q = o.material; if (!plain.has(q)) { const b = new THREE.MeshBasicNodeMaterial({ side: q.side, color: 0x222222 }); b.positionNode = q.positionNode; plain.set(q, b) } o.material = plain.get(q) }); await cost(4); const v = await cost(); l.forEach((o, i) => { o.material = m[i] }); return v }) }
   await t('without small shadow', async () => { small.forEach(s => { s.autoUpdate = false }); const c = await cost(); small.forEach(s => { s.autoUpdate = true }); return c })
   await t('only sky and effects', () => without(all))
   { const q = g.post.pass.renderTarget, n = q.samples; if (n > 1) { await t('without smooth edges', async () => { q.samples = 0; q.dispose(); await cost(3); return cost() }); q.samples = n; q.dispose(); await cost(3) } }
