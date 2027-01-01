@@ -10,6 +10,8 @@ const LOOK = [BIG, BIG, MID, MID, SMALL, SMALL, SMALL, SMALL, LANE, BIG, BIG, FO
 const LAND = '#1d2126', WATER = '#143a52', HOUSE = '#2d333a'
 /** metres from the middle to the edge, and pixels of the picture: near, far */
 const VIEW = [null, { far: 170, px: 1100, names: 4 }, { far: 620, px: 1400, names: 9 }]
+/** on a track the next bends count, not the houses */
+const TRACK = [null, { far: 430, px: 1500, names: 0 }, { far: 1150, px: 1600, names: 0 }]
 
 export class RoadMap {
   constructor(phone) { this.phone = phone; this.at = [null, null, null] }
@@ -19,7 +21,7 @@ export class RoadMap {
     g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = LAND; g.fillRect(0, 0, W, W); g.lineCap = g.lineJoin = 'round'; P.names = []
     if (!R.TOWN) {
       const L = R.PLACE.lake; if (L?.r) { g.fillStyle = WATER; g.beginPath(); g.arc(X(L.x), Z(L.z), L.r * k, 0, 7); g.fill() }
-      g.beginPath(); for (let i = 0; i <= R.N; i += 3) g[i ? 'lineTo' : 'moveTo'](X(R.X[i % R.N]), Z(R.Z[i % R.N])); g.closePath(); g.strokeStyle = '#000'; g.lineWidth = Math.max(5, R.HALF * 2 * k) + 4; g.stroke(); g.strokeStyle = MID[1]; g.lineWidth = Math.max(4, R.HALF * 2 * k); g.stroke(); return
+      g.beginPath(); for (let i = 0; i <= R.N; i += 3) g[i ? 'lineTo' : 'moveTo'](X(R.X[i % R.N]), Z(R.Z[i % R.N])); g.closePath(); g.strokeStyle = '#000'; g.lineWidth = Math.max(10, R.HALF * 2 * k) + 5; g.stroke(); g.strokeStyle = MID[1]; g.lineWidth = Math.max(9, R.HALF * 2 * k); g.stroke(); return
     }
     const n = 128, c = document.createElement('canvas'); c.width = c.height = n; const q = c.getContext('2d'), I = q.createImageData(n, n), wet = [0x14, 0x3a, 0x52], dry = [0x1d, 0x21, 0x26]
     for (let j = 0, o = 0; j < n; j++) { for (let i = 0; i < n; i++, o += 4) { const f = clamp(.5 - R.land(x - half + (i + .5) / n * 2 * half, z - half + (j + .5) / n * 2 * half) / 3); for (let m = 0; m < 3; m++) I.data[o + m] = lerp(dry[m], wet[m], f); I.data[o + 3] = 255 } if (j % 16 === 15) yield } q.putImageData(I, 0, 0); g.imageSmoothingEnabled = true; g.drawImage(c, 0, 0, W, W); yield
@@ -40,7 +42,7 @@ export class RoadMap {
   }
   /** the picture under the rider; a new one is begun well before the old one ends. ms: how long this frame may work on it */
   ground(mode, x, z, ms) {
-    const V = VIEW[mode], A = this.at[mode] ||= {}, px = this.phone ? Math.round(V.px * .75) : V.px, off = A.now ? Math.max(Math.abs(A.now.x - x), Math.abs(A.now.z - z)) : 1e9
+    const V = (R.TOWN ? VIEW : TRACK)[mode], A = this.at[mode] ||= {}, px = this.phone ? Math.round(V.px * .75) : V.px, off = A.now ? Math.max(Math.abs(A.now.x - x), Math.abs(A.now.z - z)) : 1e9
     if (off > V.far * .45 && (!A.next || Math.max(Math.abs(A.next.x - x), Math.abs(A.next.z - z)) > V.far * .8)) { const c = A.spare || document.createElement('canvas'); A.spare = null; if (c.width !== px) c.width = c.height = px; const P = { g: c.getContext('2d'), half: V.far * 2.3, x, z }; P.work = this.paint(P, V); A.next = P }
     if (A.next) { const t0 = performance.now(); let d; do d = A.next.work.next().done; while (!d && performance.now() - t0 < ms); if (d) { if (A.now) A.spare = A.now.g.canvas; A.now = A.next; A.next = null } }
     return A.now
@@ -56,7 +58,7 @@ export class RoadMap {
   work(P, ms) { const t0 = performance.now(); while (P.job && performance.now() - t0 < ms) if (P.job.next().done) P.job = null; return P }
   /** the map that rides along, in a box w by h with its corner at x0, y0: the way you face is up. mode 1 near, 2 far. s: { x, z, h heading, way: stretches of streets to ride, [[from, to], ...], here: s on the first of them, pins: [[s, icon, colour]], foe: {x, z} }. top, foot: what lies over its edges */
   live(g, x0, y0, w, h, mode, s, top = 0, foot = 0) {
-    const V = VIEW[mode], k = w / 2 / V.far * (mode === 1 ? 1.12 : 1), c = x0 + w / 2, cy = y0 + top + (h - top - foot) * .66, P = this.ground(mode, s.x, s.z, 4), cos = Math.cos(-s.h), sin = Math.sin(-s.h), at = (x, z) => { const a = (x - s.x) * k, b = (z - s.z) * k; return [c + a * cos - b * sin, cy + a * sin + b * cos] }
+    const V = (R.TOWN ? VIEW : TRACK)[mode], k = w / 2 / V.far * (mode === 1 ? 1.12 : 1), c = x0 + w / 2, cy = y0 + top + (h - top - foot) * .66, P = this.ground(mode, s.x, s.z, 4), cos = Math.cos(-s.h), sin = Math.sin(-s.h), at = (x, z) => { const a = (x - s.x) * k, b = (z - s.z) * k; return [c + a * cos - b * sin, cy + a * sin + b * cos] }
     g.save(); g.beginPath(); g.rect(x0, y0, w, h); g.clip(); g.fillStyle = LAND; g.fillRect(x0, y0, w, h)
     if (P) { g.save(); g.translate(c, cy); g.rotate(-s.h); g.scale(k, k); g.imageSmoothingQuality = 'medium'; g.drawImage(P.g.canvas, P.x - P.half - s.x, P.z - P.half - s.z, 2 * P.half, 2 * P.half); g.restore() }
     if (s.way) { g.beginPath(); g.moveTo(c, cy); let left = V.far * 4; for (const [n, [a, b]] of s.way.entries()) { const h = Math.sign(b - a), from = n || h * (s.here - a) < 0 || h * (b - s.here) < 0 ? a : s.here; if (!n && h * (b - s.here) < 0) continue; for (let i = from + h * (n ? 0 : 5); h * (b - i) > 0; i += h * 5) g.lineTo(...at(R.X[Math.round(i)], R.Z[Math.round(i)])); g.lineTo(...at(R.X[Math.round(b)], R.Z[Math.round(b)])); if ((left -= Math.abs(b - from)) < 0) break } g.lineCap = g.lineJoin = 'round'; g.strokeStyle = '#0b3f46'; g.lineWidth = 13; g.stroke(); g.strokeStyle = s.color || C.teal; g.lineWidth = 8.5; g.stroke() }

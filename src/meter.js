@@ -4,6 +4,8 @@ const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.mi
 export class Meter {
   constructor(renderer, el, post, tier) { Object.assign(this, { renderer, el, post, tier }); this.f = []; this.g = []; this.c = []; this.on = false; this.busy = false; this.n = 0; this.scale = 1; this.slow = 0; this.odd = 0; this.fixed = false; try { this.timer = new THREE.GPUTimer(renderer) } catch { this.timer = null }
     const i = renderer.backend.device?.adapterInfo; this.gpu = i ? [i.vendor, i.architecture, i.device, i.description].filter(Boolean).join(' ') : 'WebGL 2 (no WebGPU)' }
+  /** the menu is always drawn in full: how coarse the ride had to become must not stay with it. Back on the road the ride's own measure counts again */
+  rest(v) { if (v === !!this.resting || this.fixed) return; this.resting = v; this.post.scale(v ? 1 : this.scale) }
   toggle(v = !this.on) { this.on = v; this.el.hidden = !v }
   begin() { this.t0 = performance.now(); this.timing = this.timer && !this.busy; if (this.timing) this.timer.begin() }
   end(ms) {

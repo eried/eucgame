@@ -91,17 +91,35 @@ const speedOf = (tape, j) => { const l = Math.min(j + 2, tape.count - 1), k = Ma
 /** for the glow on the rider himself while you look back: call(part, side, how strong) */
 export const marks = (tape, t, call) => { for (const q of Object.values(worst(tape, t))) if (q.v > 1.2) call(q.part, q.n, clamp(q.v / 8.5) * (.55 + .8 * Math.exp((q.t - t) / .4))) }
 const at = (tape, t) => t > 0 ? speedOf(tape, tape.find(t)[0]) : tape.num(t, V)
-/** the road from above, your line coloured by how much of the grip it asked for */
-function drawLine(g, x0, y0, w, h, tape, t) {
-  const i0 = tape.find(-3.2)[0], n = tape.count, A = tape.row(i0), M = tape.row(Math.max(0, tape.n - 1)), B = tape.row(n - 1), X = q => q[0][q[1] + 1], Z = q => q[0][q[1] + 3], an = Math.atan2(Z(M) - Z(A), X(M) - X(A)), c = Math.cos(-an - .0), s = Math.sin(-an), P0 = (x, z) => [x * c - z * s, x * s + z * c]
-  let a = [1e9, 1e9, -1e9, -1e9]; for (let j = i0; j < n; j += 2) { const q = tape.row(j), p = P0(X(q), Z(q)); a = [Math.min(a[0], p[0]), Math.min(a[1], p[1]), Math.max(a[2], p[0]), Math.max(a[3], p[1])] }
-  const k = Math.min(w / (a[2] - a[0] + 10), h / (a[3] - a[1] + 13)), mx = (a[0] + a[2]) / 2, my = (a[1] + a[3]) / 2, P = (x, z) => { const p = P0(x, z); return [x0 + w / 2 + (p[0] - mx) * k, y0 + h / 2 + (p[1] - my) * k] }
-  g.save(); g.beginPath(); g.roundRect(x0, y0, w, h, 12); g.clip(); g.fillStyle = R.WINTER ? '#7f8a99' : R.CITY ? '#4a4d50' : R.PLACE.green > .5 ? '#3d4a2c' : '#6b5b3c'; g.fillRect(x0, y0, w, h)
-  const s0 = tape.num(0, S0), f = {}, edge = (l, from, to) => { for (let q = from; q <= to; q += 2) { R.frame(s0 + q, f); const e = l * f.half; g.lineTo(...P(f.x - f.tz * e, f.z + f.tx * e)) } }, far = Math.min(R.N / 2 - 4, Math.max(a[2] - a[0], w / k) + 50)
-  if (!R.TOWN) { g.beginPath(); edge(-1, -far, far); g.strokeStyle = '#e8e4da'; g.lineWidth = 3; g.stroke(); g.beginPath(); edge(1, -far, far); g.stroke(); g.beginPath(); for (let q = -far; q < far; q += 4) { const p = [-1, 1].map(l => { R.frame(s0 + q, f); return P(f.x - f.tz * l * f.half, f.z + f.tx * l * f.half) }), u = [-1, 1].map(l => { R.frame(s0 + q + 4.3, f); return P(f.x - f.tz * l * f.half, f.z + f.tx * l * f.half) }); g.moveTo(...p[0]); g.lineTo(...u[0]); g.lineTo(...u[1]); g.lineTo(...p[1]); g.closePath() } g.fillStyle = R.frame(s0, f).path > .4 ? '#7a6a52' : '#34363a'; g.fill() }
-  g.lineCap = 'round'; for (let j = i0 + 1; j < n; j++) { const q = tape.row(j - 1), r = tape.row(j), u = q[0][q[1] + GRIP]; g.beginPath(); g.moveTo(...P(X(q), Z(q))); g.lineTo(...P(X(r), Z(r))); g.strokeStyle = j > tape.n ? '#ffffff90' : u > .97 ? INK.red : u > .72 ? INK.orange : '#66bb6a'; g.lineWidth = j > tape.n ? 2.5 : 4.5; g.stroke() }
-  for (const q of tape.hits) if (SPOT[q.part] && q.v > 2.5) { const r = tape.row(tape.find(q.t)[0]); g.fillStyle = heat(q.v); g.beginPath(); g.arc(...P(X(r), Z(r)), 3, 0, 7); g.fill() }
-  const now = tape.row(tape.find(t)[0]); g.fillStyle = '#fff'; g.beginPath(); g.arc(...P(X(now), Z(now)), 6.5, 0, 7); g.fill(); g.restore()
+/** how the track lies in its strip: turned so that he rides from left to right. Whoever lies still moves no further, so at its right end time runs on along a dotted tail */
+const REST = 1.2, HEAD = 30, FOOT = 24
+function lay(w, h, tape) {
+  const i0 = tape.find(-4.2)[0], n = tape.count, X = j => { const q = tape.row(j); return [q[0][q[1] + 1], q[0][q[1] + 3]] }, A = X(i0), M = X(Math.max(0, tape.n - 1)), an = Math.atan2(M[1] - A[1], M[0] - A[0]), c = Math.cos(-an), s = Math.sin(-an), turn = (x, z) => [x * c - z * s, x * s + z * c]
+  const E = X(n - 1); let r0 = n - 1; while (r0 > tape.n && Math.hypot(X(r0 - 1)[0] - E[0], X(r0 - 1)[1] - E[1]) < REST) r0--; const tail = Math.max(tape.time(n - 1) - tape.time(r0), .2), room = clamp(tail * 22, 26, 84)
+  const a = [1e9, 1e9, -1e9, -1e9]; for (let j = i0; j < n; j += 2) { const p = turn(...X(j)); a[0] = Math.min(a[0], p[0]); a[1] = Math.min(a[1], p[1]); a[2] = Math.max(a[2], p[0]); a[3] = Math.max(a[3], p[1]) }
+  const W = w - 28 - room, H = h - HEAD - FOOT, k = Math.min(W / Math.max(4, a[2] - a[0]), H / (a[3] - a[1] + 9), 11), x0 = 14 + (W - (a[2] - a[0]) * k) / 2, P = (x, z) => { const p = turn(x, z); return [x0 + (p[0] - a[0]) * k, HEAD + H / 2 + (p[1] - (a[1] + a[3]) / 2) * k] }
+  const q = P(...X(r0)); return { i0, r0, k, P, X, rest: [q[0], q[1], Math.max(q[0] + 26, Math.min(w - 14, q[0] + room)), tape.time(r0), tape.time(n - 1)] }
+}
+/** the time under a finger on the track. near: the time it shows now, for a line that crosses itself */
+export function timeAt(w, h, tape, x, y, near) {
+  const L = lay(w, h, tape), [rx, , ex, r, e] = L.rest; if (x > rx + 5) return lerp(r, e, clamp((x - rx - 5) / Math.max(8, ex - rx - 5))); let t = near, best = 1e9
+  for (let j = L.i0; j <= L.r0; j++) { const p = L.P(...L.X(j)), s = tape.time(j), d = (p[0] - x) ** 2 + (p[1] - y) ** 2 * .3 + ((s - near) * 7) ** 2; if (d < best) { best = d; t = s } } return t
+}
+const grip9 = u => u > .97 ? INK.red : u > .72 ? INK.orange : '#66bb6a'
+/** the track from above as the line of time: your line on it, coloured by how much of the grip it asked for */
+export function drawTrack(g, w, h, tape, t, u) {
+  const L = lay(w, h, tape), { i0, k, P, X } = L, n = tape.count, race = R.PLACE.paint === 'race', path = (l, more) => l.forEach((p, i) => g[i || more ? 'lineTo' : 'moveTo'](...p)), line = (l, col, z, dash = []) => { g.beginPath(); path(l); g.setLineDash(dash); g.strokeStyle = col; g.lineWidth = z; g.stroke(); g.setLineDash([]) }
+  g.clearRect(0, 0, w, h); g.save(); g.beginPath(); g.roundRect(0, 0, w, h, 12); g.clip(); g.fillStyle = R.WINTER || R.PLACE.snow ? '#8b95a3e8' : R.CITY ? '#4a4d50e8' : R.PLACE.green > .5 ? '#2f3a22e8' : '#6b5638e8'; g.fillRect(0, 0, w, h); g.lineJoin = 'round'
+  if (R.TOWN) { const [x, z] = X(Math.max(0, tape.n - 1)), m = w / k + 20; g.lineCap = 'round'; for (const pass of [0, 1]) for (const id of R.within(x - m / 2, z - m / 2, m, 10)) { const { a, b } = R.ROADS[id], l = []; for (let i = a; i <= b; i++) if (Math.abs(R.X[i] - x) < m && Math.abs(R.Z[i] - z) < m) l.push(P(R.X[i], R.Z[i])); else if (l.length) break; if (l.length > 1) line(l, pass ? '#34363a' : '#5d6673', R.WIDE[a] * 2 * k + (pass ? 0 : 4)) } g.lineCap = 'butt' }
+  else { const s0 = tape.num(0, S0), f = {}, far = Math.min(R.N / 2 - 4, w / k + 30), E = [[], []]; for (let q = -far; q <= far; q += 2) { R.frame(s0 + q, f); [-1, 1].forEach((l, i) => E[i].push(P(f.x - f.tz * l * f.half, f.z + f.tx * l * f.half))) }
+    g.beginPath(); path(E[0]); path([...E[1]].reverse(), 1); g.fillStyle = R.frame(s0, f).path > .4 ? '#7a6a52' : '#34363a'; g.fill(); if (f.path < .4) for (const l of E) { line(l, '#f0eee6', race ? 5 : 2); if (race) line(l, '#c9281c', 5, [12, 12]) } }
+  g.lineCap = 'round'; const way = []; for (let j = i0; j <= L.r0; j++) way.push(P(...X(j))); line(way, '#000a', 9); for (let j = i0 + 1; j <= L.r0; j++) { const q = tape.row(j - 1); line([way[j - 1 - i0], way[j - i0]], j > tape.n ? '#fff' : grip9(q[0][q[1] + GRIP]), 5) }
+  const [rx, ry, ex, r, e] = L.rest; line([[rx + 5, ry], [ex, ry]], '#ffffffb0', 3, [.1, 7]); for (const q of tape.hits) if (SPOT[q.part] && q.v > 2.5) { g.fillStyle = heat(q.v); g.beginPath(); g.arc(...P(...X(tape.find(q.t)[0])), 3.6, 0, 7); g.fill() }
+  const now = clamp(t, tape.time(i0), tape.to), at9 = now > r ? [lerp(rx, ex, (now - r) / Math.max(.01, e - r)), ry] : (([j, m]) => { const p = P(...X(j)), q = P(...X(Math.min(j + 1, n - 1))); return [lerp(p[0], q[0], m), lerp(p[1], q[1], m)] })(tape.find(now)); g.fillStyle = '#fff'; g.strokeStyle = '#000a'; g.lineWidth = 2; g.beginPath(); g.arc(...at9, 8.5, 0, 7); g.fill(); g.stroke()
+  for (const [y, m] of [[0, HEAD - 4], [h - FOOT + 2, FOOT]]) { g.fillStyle = '#0c1019a8'; g.fillRect(0, y, w, m) } g.restore()
+  const kmh = v => Math.round(u.show(v)), use = tape.num(Math.min(t, 0), GRIP), have = tape.num(Math.min(t, 0), HOLD) || 1, y = h - 11; say(g, kmh(at(tape, t)) + ' ' + u.units, 12, 14, 14, INK.teal, 'left', 700); say(g, Math.abs(t) < .05 ? 'the fall begins' : Math.abs(t).toFixed(1) + (t < 0 ? ' s before' : ' s after'), w - 12, 14, 13, '#c4cbdc', 'right')
+  if (t > .02) { const a = X(tape.n), b = X(tape.find(t)[0]), m = Math.hypot(b[0] - a[0], b[1] - a[1]); say(g, 'Slid ' + (u.units === 'mph' ? Math.round(m * 3.281) + ' ft' : Math.round(m) + ' m'), 98, 14, 14, '#fff', 'left', 700) } else say(g, `Grip ${Math.round(use * 100)}%`, 98, 14, 14, grip9(use), 'left', 700)
+  say(g, `${GROUND[u.surf] || 'Ground'} holds ${have.toFixed(2)} g`, 12, y, 13, '#c4cbdc'); const lean = Math.abs(tape.num(Math.min(t, 0), ROLL)), fast = u.safe && u.safe < tape.num(-.1, V); say(g, fast ? `Bend holds ${kmh(u.safe)} ${u.units}` : `Lean ${Math.round(lean * 57.3)}° of ${Math.round(u.limit * 57.3)}°`, w - 12, y, 13, fast ? INK.orange : lean > u.limit * .95 ? INK.red : '#c4cbdc', 'right')
 }
 const GROUND = { road: 'Tarmac', gravel: 'Gravel', grass: 'Grass', sand: 'Sand' }
 /** the line of time under the picture. u: { show: a speed as you read it, units, safe: what the bend holds, m/s, limit: the lean at which the pedal touches, surf } */
@@ -109,12 +127,9 @@ export function drawTime(g, w, h, tape, t, u) {
   g.clearRect(0, 0, w, h); g.fillStyle = '#0c1019c0'; g.beginPath(); g.roundRect(0, 0, w, h, 12); g.fill(); strip(g, 0, 0, w, h, tape, t); const kmh = v => Math.round(u.show(v))
   say(g, kmh(at(tape, t)) + ' ' + u.units, 12, 14, 14, INK.teal, 'left', 700); if (t < .02) say(g, 'PWM ' + Math.round(clamp(tape.num(t, LOAD)) * 100) + '%', 92, 14, 14, INK.orange, 'left', 700); say(g, Math.abs(t) < .05 ? 'the fall begins' : Math.abs(t).toFixed(1) + (t < 0 ? ' s before' : ' s after'), w - 12, 14, 13, '#c4cbdc', 'right')
 }
-/** what stands over the picture. tab 1: where it hurt, 2: your line with its grip */
+/** what stands over the picture. tab 1: where it hurt */
 export function drawPane(g, w, h, tab, tape, t, u) {
-  g.clearRect(0, 0, w, h); if (!tab) return; const kmh = v => Math.round(u.show(v))
-  if (tab === 1) { const all = worst(tape, t), l = Object.values(all).filter(q => q.v > 1.2).sort((a, b) => b.v - a.v), hb = Math.min(h - 4, (w - 118) * 460 / 320), y0 = h - hb - 2, x = hb * 320 / 460 + 14, n = Math.min(5, Math.floor(hb / 42)), gap = hb / Math.max(n, 1); drawBody(g, 0, y0, hb, l.map(q => ({ ...q, age: t - q.t })))
-    g.shadowColor = '#000c'; g.shadowBlur = 5; if (!l.length) say(g, t < 0 ? 'Still in one piece' : 'Nothing yet', x, y0 + hb / 2, 14, '#fff'); l.slice(0, n).forEach((q, i) => { const y = y0 + gap * (i + .5) - 9; say(g, SPOT[q.part], x, y, 14, '#eef1fb', 'left', 400); say(g, kmh(q.v) + ' ' + u.units, x, y + 18, 16, heat(q.v), 'left', 700) }); g.shadowBlur = 0; return }
-  const H = Math.min(h, 196), y0 = h - H; g.fillStyle = '#0c1019c8'; g.beginPath(); g.roundRect(0, y0, w, H, 14); g.fill(); drawLine(g, 8, y0 + 8, w - 16, H - 60, tape, t); const y = h - 36, use = t > 0 ? 0 : tape.num(t, GRIP), have = tape.num(Math.min(t, 0), HOLD) || 1
-  if (t > .02) { const a = tape.row(tape.n), b = tape.row(tape.find(t)[0]), m = Math.hypot(b[0][b[1] + 1] - a[0][a[1] + 1], b[0][b[1] + 3] - a[0][a[1] + 3]); say(g, 'Slid ' + (u.units === 'mph' ? Math.round(m * 3.281) + ' ft' : m.toFixed(0) + ' m'), 12, y, 14, '#fff', 'left', 700) } else say(g, `Asks ${(use * have).toFixed(2)} g`, 12, y, 14, use > .97 ? INK.red : use > .72 ? INK.orange : '#66bb6a', 'left', 700)
-  say(g, `${GROUND[u.surf] || 'Ground'} holds ${have.toFixed(2)} g`, w - 12, y, 13, '#c4cbdc', 'right'); const lean = Math.abs(tape.num(Math.min(t, 0), ROLL)), fast = u.safe && u.safe < tape.num(-.1, V); say(g, fast ? `Bend holds ${kmh(u.safe)} ${u.units}` : `Lean ${Math.round(lean * 57.3)}° of ${Math.round(u.limit * 57.3)}°`, 12, y + 20, 13, fast ? INK.orange : lean > u.limit * .95 ? INK.red : '#c4cbdc')
+  g.clearRect(0, 0, w, h); if (tab !== 1) return; const kmh = v => Math.round(u.show(v))
+  const all = worst(tape, t), l = Object.values(all).filter(q => q.v > 1.2).sort((a, b) => b.v - a.v), hb = Math.min(h - 4, (w - 118) * 460 / 320), y0 = h - hb - 2, x = hb * 320 / 460 + 14, n = Math.min(5, Math.floor(hb / 42)), gap = hb / Math.max(n, 1); drawBody(g, 0, y0, hb, l.map(q => ({ ...q, age: t - q.t })))
+    g.shadowColor = '#000c'; g.shadowBlur = 5; if (!l.length) say(g, t < 0 ? 'Still in one piece' : 'Nothing yet', x, y0 + hb / 2, 14, '#fff'); l.slice(0, n).forEach((q, i) => { const y = y0 + gap * (i + .5) - 9; say(g, SPOT[q.part], x, y, 14, '#eef1fb', 'left', 400); say(g, kmh(q.v) + ' ' + u.units, x, y + 18, 16, heat(q.v), 'left', 700) }); g.shadowBlur = 0
 }
