@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu'
 import { abs, attribute, cameraPosition, cross, dot, float, floor, fract, hash, length, max, min, mix, mod, mx_noise_float, normalGeometry, normalWorld, normalize, positionGeometry, positionWorld, sin, smoothstep, step, texture, uv, varying, vec2, vec3, int, log2, sign, uniformArray } from 'three/tsl'
 import * as R from './road.js'
 import { rng } from './util.js'
+import SIGNS from './signs.json' with { type: 'json' }
 
 /** where along the road it lies, m */
 export const OLD = [3488, 4094], old = s => s > OLD[0] && s < OLD[1]
@@ -80,7 +81,7 @@ function house(M, h) {
     for (const x of n > 3 ? [-1.3, 1.3] : [0]) W.quad(p, [x - .55, H + .5, z + .03], [x + .55, H + .5, z + .03], [x + .55, H + 2.1, z + .03], [x - .55, H + 2.1, z + .03], [...PALE.slice(0, 3), 0], [1.1, h.seed, 1.6, PANE]); W.quad(p, [-.45, H + 3, z + .03], [.45, H + 3, z + .03], [.45, H + 4.2, z + .03], [-.45, H + 4.2, z + .03], [...PALE.slice(0, 3), 0], [.9, h.seed, 1.2, PANE])
     for (const s of [1, -1]) T.quad(p, ...(s > 0 ? [[w / 2 + .15, H - .1, z - .2], [w / 2 + .15, H - .1, -z - .3], [0, r - .5, -z - .3], [0, r - .5, z - .2]] : [[-w / 2 - .15, H - .1, -z - .3], [-w / 2 - .15, H - .1, z - .2], [0, r - .5, z - .2], [0, r - .5, -z - .3]]), tile, [0, h.seed, 0, 0]); W.quad(p, [w / 2, H, -z], [-w / 2, H, -z], [0, r - .6, -z], [0, r - .6, -z], blank, wall(BARE)); chimney(w * .25, H + 1.5, -2, 3.6) }
   // an awning and a lantern on the wall
-  if (h.cafe && !CAFES().some(([F, side, a]) => { const q = F.at(a + 2, side * (WALK + 2)); return Math.hypot(q.x - h.x, q.z - h.z) < w / 2 + 8 })) { const c = [[.32, .03, .03, 0], [.05, .10, .07, 0], [.56, .50, .38, 0], [.10, .07, .05, 0]][h.seed * 97 % 4 | 0], a = (n > 3 ? n - 2 : n) * BAY - .1, y = 3.35; S.quad(p, [-a / 2, y - .75, z + 1.7], [a / 2, y - .75, z + 1.7], [a / 2, y + .15, z + .05], [-a / 2, y + .15, z + .05], c, MATT); S.quad(p, [a / 2, y - .76, z + 1.7], [-a / 2, y - .76, z + 1.7], [-a / 2, y + .14, z + .05], [a / 2, y + .14, z + .05], c, MATT); S.box(p, a, .26, .02, 0, y - 1.0, z + 1.7, c, MATT, 'fb') }
+  if (h.cafe && !CAFES().some(([F, side, a]) => { const q = F.at(a + 2, side * (WALK + 2)); return Math.hypot(q.x - h.x, q.z - h.z) < w / 2 + 8 })) { const c = [[.32, .03, .03, 0], [.05, .10, .07, 0], [.56, .50, .38, 0], [.10, .07, .05, 0]][h.seed * 97 % 4 | 0], a = (n > 3 ? n - 2 : n) * BAY - .1, y = 3.14; S.quad(p, [-a / 2, y - .75, z + 1.7], [a / 2, y - .75, z + 1.7], [a / 2, y + .15, z + .05], [-a / 2, y + .15, z + .05], c, MATT); S.quad(p, [a / 2, y - .76, z + 1.7], [-a / 2, y - .76, z + 1.7], [-a / 2, y + .14, z + .05], [a / 2, y + .14, z + .05], c, MATT); S.box(p, a, .26, .02, 0, y - 1.0, z + 1.7, c, MATT, 'fb') }
 }
 
 /** a baroque spire: onion, open lantern, small onion, needle */
@@ -182,9 +183,17 @@ function setts() {
   m.colorNode = mix(mix(vec3(.20, .165, .14), vec3(.25, .20, .175), hash(id.x.mul(3).add(id.y.mul(97)).add(1000))), vec3(.29, .275, .25), big).mul(mix(float(1), own.mul(.5).add(.75), seen)).mul(joint.mul(-.6).add(1)).mul(b.mul(.3).add(.82)).mul(damp.mul(-.36).add(1)); m.roughnessNode = mix(float(.74), float(.30), damp).add(joint.mul(.2)); m.emissiveNode = m.colorNode.mul(vec3(.04, .05, .06)); return m
 }
 
-export function makeOld({ put, plan, solid, r, ground, shops }) {
+/** the same number the shader draws from a whole number (hash() of three.js) */
+const draw9 = n => { const s = (Math.imul(n, 747796405) + 2891336453) >>> 0, w = Math.imul((s >>> ((s >>> 28) + 4)) ^ s, 277803737) >>> 0; return (((w >>> 22) ^ w) >>> 0) / 4294967296 }
+/** which room lies behind the arches of a house, as in looks(), and the names in signs.json that fit it */
+const ROOM9 = [1, 3, 4, 5, 8, 9, 6, 3, 1, 4, 10, 2], NAMES9 = { 1: [1, 14, 31], 2: [6], 3: [8, 24], 4: [9, 16, 29], 5: [5], 6: [4, 11, 12, 28], 8: [3], 9: [0], 10: [13, 19] }
+export function makeOld({ put, plan, solid, r, ground, shops, signs, std }) {
   const look = looks(shops), parts = [0, 1, 2].map(() => ({ W: new Mesh4(true), T: new Mesh4(), S: new Mesh4() })), post = (x, z, q) => solid.push({ x, z, r: q, kind: 'tree' }), O = { x: C.x, z: C.z }
   for (const h of houses) { const p = plan.find(q => Math.abs(q.x - h.x) < .01 && Math.abs(q.z - h.z) < .01); h.y = (p ? p.y : R.height(h.x, h.z)) - .12; ({ old: house, oldcastle: castle, oldchurch: church, oldbell: bell })[h.kind](parts[h.part], h) }
+  { // a painted board over the arches says whose shop it is. No name twice within sight
+    const V = [], N = [], U = [], I = [], hung = []; houses.forEach((h, i) => { if (h.kind !== 'old') return; const kind = ROOM9[draw9(Math.floor(Math.fround(h.seed) * 7919)) * 11.99 | 0], l = NAMES9[kind], k = l.map((_, j) => l[(i + j) % l.length]).find(k => !hung.some(g => g[0] === k && Math.hypot(g[1] - h.x, g[2] - h.z) < 75)); if (k === undefined) return; hung.push([k, h.x, h.z])
+      const [x, y, w, t] = SIGNS['shop' + k], a = 1.56, b = .195, Y = 3.545, z = h.d / 2, c = Math.cos(h.r), s = Math.sin(h.r), n = V.length / 3; parts[h.part].S.box(h, a * 2 + .12, b * 2 + .10, .08, 0, Y - b - .05, z + .05, [.07, .055, .045, 0], MATT, 'frltu'); for (const [e, q] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { V.push(h.x + c * a * e + s * (z + .10) - O.x, h.y + Y + b * q, h.z - s * a * e + c * (z + .10) - O.z); N.push(s, 0, c); U.push(x + (e + 1) / 2 * w, y + (q + 1) / 2 * t) } I.push(n, n + 1, n + 2, n, n + 2, n + 3) })
+    const g = new THREE.BufferGeometry(); for (const [k, a, m] of [['position', V, 3], ['normal', N, 3], ['uv', U, 2]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, m)); g.setIndex(I); const m = std(0xffffff, .6); m.colorNode = texture(signs, uv()).rgb.mul(vec3(.70, .66, .58)); m.emissiveNode = m.colorNode.mul(.16); put([{ ...O, y: 0, r: 0, s: 1 }], [{ geo: g, mat: m }], { reach: 420, cast: false }) }
   square(parts[1], post, r); const shine = []; [[A, 0, -92, 100], [D, 2, -98, 96]].forEach(([F, i, from, to]) => { const l = []; for (let a = from, k = 0; a < to; a += 19, k++) { const s = k % 2 ? 1 : -1, q = F.at(a, s * (R.HALF + .8)); if (Math.abs(Math.abs(R.project(q.x, q.z).lat) - R.HALF - .8) < .1) l.push({ ...q, y: R.height(q.x, q.z) - .02, r: Math.atan2(F.tx, F.tz) + Math.PI / 2 }) } shine.push(...lanterns(parts[i].S, l, post)) })
   { const l = []; for (const a of [-45, -22, 0, 22, 45]) for (const s of [1, -1]) { const q = C.at(a, s * (R.HALF + .8)); l.push({ ...q, y: R.height(q.x, q.z) - .02, r: Math.atan2(C.tx, C.tz) + Math.PI / 2 }) } for (const [a, b] of [[-28, 14], [0, 14], [-28, 40], [0, 40], [30, 26]]) { const q = C.at(a, b); l.push({ ...q, y: R.height(q.x, q.z), r: C.tx }) } shine.push(...lanterns(parts[1].S, l, post)) }
   for (const m of parts) for (const [g, mat] of [[m.W, look.wall], [m.T, look.roof], [m.S, look.rest]]) { for (let i = 0; i < g.P.length; i += 3) { g.P[i] -= O.x; g.P[i + 2] -= O.z } put([{ ...O, y: 0, r: 0, s: 1 }], [{ geo: g.geo(), mat }], { reach: 1800 }) }

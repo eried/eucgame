@@ -21,13 +21,9 @@ const board = (w, h, y, [u, v, uw, vh], turn = 0) => {
   return g.rotateZ(turn).translate(0, y, .034)
 }
 
-export function makeRoadside(scene, cells, solid, all, plain = false, sheet, taken = () => false, trod = []) {
-  const r = rng(77), o = {}, M4 = new THREE.Matrix4()
-  // ---- power line on the right, some way off the road
-  const poles = [], RU = R.PLACE.kind === 'russia', wired = R.DESERT || RU
-  // in the district: not in the heating pipe, not in a playground, and no wire through a house
-  const blocked = (x, z, last) => { let k = solid.some(q => Math.abs(q.x - x) < 4 && Math.hypot(q.x - x, q.z - z) < q.r + 1.1) || trod.some(q => Math.hypot(q.x - x, q.z - z) < q.r + .5) ? 2 : 0; if (taken(x, z, 2.8)) k += 3; if (last) for (let i = 1; i < 16; i++) if (taken(last.x + (x - last.x) * i / 16, last.z + (z - last.z) * i / 16, 1.6)) k += .5; return k }
-  if (wired) for (let s = 20; s < R.N - 20; s += POLE) {
+/** where the poles of the power line stand */
+function strung(r, blocked) { const poles = [], o = {}, RU = R.PLACE.kind === 'russia'
+  for (let s = 20; s < R.N - 20; s += POLE) {
     // on the flattest ground there is beside the road at this place: the crest or the foot of a cut, never the middle of its face
     let best = null, least = 1e9; for (const ds of RU ? [0, 5, -5, 10, -10] : [0, 5, -5, 10, -10, 16, -16, 22]) for (const l of RU ? [9.6, 8.8, 10.6, 12, 13.4] : [10.6, 11.6, 12.5, 13.5, 14.5, 16, 9.4, 8.7]) { R.frame(s + ds, o); const x = o.x - o.tz * l, z = o.z + o.tx * l, y = R.height(x, z); if (y < R.WATER + .4 || Math.abs(R.project(x, z).lat) < 8.6) continue; const steep = Math.max(.35, Math.hypot(R.height(x + .8, z) - R.height(x - .8, z), R.height(x, z + .8) - R.height(x, z - .8))) + Math.abs(l - (RU ? 9.6 : 10.6)) * .02 + Math.abs(ds) * .008 + (RU ? blocked(x, z, poles[poles.length - 1]) : 0); if (steep < least) { least = steep; best = { x, y, z } } }
     if (best && (RU || least < 1.15)) poles.push({ ...best, s, r: -Math.atan2(o.tz, o.tx), rx: (r() - .5) * (RU ? .15 : .05), rz: (r() - .5) * (RU ? .11 : .05) })
@@ -36,12 +32,27 @@ export function makeRoadside(scene, cells, solid, all, plain = false, sheet, tak
   if (R.DESERT) for (let i = 0, more = 0; i < poles.length - 1; i++) { const a = poles[i], b = poles[i + 1], d = Math.hypot(b.x - a.x, b.z - a.z); if (d < 16 || d > POLE * 4 || more > 60) continue
     let top = -.0, at = null; for (let k = 5; k < 24; k++) { const t = k / 28, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t, y = R.height(x, z), e = y - (a.y + (b.y - a.y) * t + TOP - 2.7 - .75 * (d / POLE) ** 2 * 4 * t * (1 - t)); if (e > top && y > R.WATER + .4 && Math.abs(R.project(x, z).lat) > 8.4) { top = e; at = { x, y, z, s: a.s + (b.s - a.s) * t } } }
     if (at) { poles.splice(i + 1, 0, { ...at, r: (a.r + b.r) / 2 + (Math.abs(a.r - b.r) > 3 ? Math.PI : 0), rx: (r() - .5) * .05, rz: (r() - .5) * .05 }); more++; i-- } }
+  return poles }
+/** the line over the dry hills: known before the trees are planted, as nobody lets a tree grow into it */
+export const LINE = R.DESERT && !R.TOWN ? strung(rng(77)) : []
+/** how far a place is from the wires */
+export const wireAt = (x, z) => { let m = 1e9; for (let i = 1; i < LINE.length; i++) { const a = LINE[i - 1], b = LINE[i], dx = b.x - a.x, dz = b.z - a.z; if (Math.abs(a.x - x) > 130 || Math.abs(a.z - z) > 130) continue; const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1))); m = Math.min(m, Math.hypot(a.x + dx * t - x, a.z + dz * t - z)) } return m }
+
+export function makeRoadside(scene, cells, solid, all, plain = false, sheet, taken = () => false, trod = []) {
+  const r = rng(77), o = {}, M4 = new THREE.Matrix4()
+  // ---- power line on the right, some way off the road
+  const RU = R.PLACE.kind === 'russia'
+  // in the district: not in the heating pipe, not in a playground, and no wire through a house
+  const blocked = (x, z, last) => { let k = solid.some(q => Math.abs(q.x - x) < 4 && Math.hypot(q.x - x, q.z - z) < q.r + 1.1) || trod.some(q => Math.hypot(q.x - x, q.z - z) < q.r + .5) ? 2 : 0; if (taken(x, z, 2.8)) k += 40 /* a pole stood before the window of the kiosk */; if (last) for (let i = 1; i < 16; i++) if (taken(last.x + (x - last.x) * i / 16, last.z + (z - last.z) * i / 16, 1.6)) k += .5; return k }
+  const poles = R.DESERT ? LINE : RU ? strung(r, blocked) : []
   const wood = new THREE.MeshLambertNodeMaterial(), grain = mx_noise_float(positionGeometry.mul(vec3(26, 1.4, 26))).mul(.5).add(.5)
   wood.colorNode = mix(vec3(.085, .062, .044), vec3(.21, .165, .125), grain).mul(mix(.6, 1, smoothstep(0, 1.6, positionGeometry.y))); wood.emissiveNode = vec3(.024, .022, .020)
   const glass = new THREE.MeshStandardNodeMaterial({ color: 0x56483c, roughness: .25 })
   const arm = new THREE.BoxGeometry(.10, .12, 2.5).translate(.14, TOP - .1, 0), brace = s => new THREE.BoxGeometry(.03, .04, 1.0).rotateX(-s * .72).translate(.17, TOP - .42, s * .42)
   const pg = mergeGeometries([new THREE.CylinderGeometry(.105, .155, TOP + 1.6, 9).translate(0, TOP / 2 - .3, 0), arm, brace(1), brace(-1)].map(g => g.index ? g.toNonIndexed() : g))
   const ig = mergeGeometries([-1.13, -.45, 1.13].map(z => new THREE.CylinderGeometry(.035, .05, .16, 7).translate(.14, TOP + .04, z)))
+  const housed = (a, b) => Array.from({ length: 40 }, (_, k) => (k + .5) / 40).some(t => [-1.3, 0, 1.3].some(e => { const d = Math.hypot(b.x - a.x, b.z - a.z); return taken(a.x + (b.x - a.x) * t - (b.z - a.z) / d * e, a.z + (b.z - a.z) * t + (b.x - a.x) / d * e, .2) })), cut9 = (a, b) => !a || !b || b.s - a.s > POLE * 3.1 || housed(a, b)
+  if (RU) { const bare = poles.filter((p, i) => cut9(poles[i - 1], p) && cut9(p, poles[i + 1])); for (const p of bare) poles.splice(poles.indexOf(p), 1) } /* a pole that no wire reaches from either side has nothing to hold */
   all.push(...cells(scene, poles.map(p => ({ ...p, s: 1 })), 240, [{ geo: pg, mat: wood }, { geo: ig, mat: glass, reach: 60 }], { reach: 520 }))
   for (const p of poles) solid.push({ x: p.x, z: p.z, r: .17, kind: 'tree' })
 
@@ -53,7 +64,7 @@ export function makeRoadside(scene, cells, solid, all, plain = false, sheet, tak
   for (let c = 0; c < poles.length - 1; c += 6) {
     const P = [], N = [], W = [], I = []
     for (let i = c; i < Math.min(c + 6, poles.length - 1); i++) {
-      const a = poles[i], b = poles[i + 1], low = !RU && Array.from({ length: 27 }, (_, k) => (k + 1) / 28).some(t => cable.some(([x, y, z, , sag]) => { const A = tip(a, x, y, z), B = tip(b, x, y, z), dip = sag * (A.distanceTo(B) / POLE) ** 2; return R.height(A.x + (B.x - A.x) * t, A.z + (B.z - A.z) * t) > A.y + (B.y - A.y) * t - dip * 4 * t * (1 - t) - .5 })) /* it would run through the hill */; if (low || b.s - a.s > POLE * 3.1 || RU && Array.from({ length: 40 }, (_, k) => (k + .5) / 40).some(t => [-1.3, 0, 1.3].some(e => { const d = Math.hypot(b.x - a.x, b.z - a.z); return taken(a.x + (b.x - a.x) * t - (b.z - a.z) / d * e, a.z + (b.z - a.z) * t + (b.x - a.x) / d * e, .2) }))) continue      /* no wire goes through a house: the line ends here and begins again behind it */
+      const a = poles[i], b = poles[i + 1], low = !RU && Array.from({ length: 27 }, (_, k) => (k + 1) / 28).some(t => cable.some(([x, y, z, , sag]) => { const A = tip(a, x, y, z), B = tip(b, x, y, z), dip = sag * (A.distanceTo(B) / POLE) ** 2; return R.height(A.x + (B.x - A.x) * t, A.z + (B.z - A.z) * t) > A.y + (B.y - A.y) * t - dip * 4 * t * (1 - t) - .5 })) /* it would run through the hill */; if (low || b.s - a.s > POLE * 3.1 || RU && housed(a, b)) continue      /* no wire goes through a house: the line ends here and begins again behind it */
       for (const [x, y, z, w, sag] of cable) {
         const A = tip(a, x, y, z), B = tip(b, x, y, z), d = B.clone().sub(A), n = 14, v = P.length / 3, dip = sag * (d.length() / POLE) ** 2
         for (let k = 0; k <= n; k++) { const t = k / n, T = d.clone().setY(d.y - dip * 4 * (1 - 2 * t)).normalize(); for (const e of [-1, 1]) { P.push(A.x + d.x * t, A.y + d.y * t - dip * 4 * t * (1 - t), A.z + d.z * t); N.push(T.x, T.y, T.z); W.push(e, w) } if (k) { const q = v + k * 2; I.push(q - 2, q - 1, q, q - 1, q + 1, q) } }
