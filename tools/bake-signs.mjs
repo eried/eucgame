@@ -1,4 +1,4 @@
-// Draws every sign of the Warsaw track into one picture: public/assets/signs.webp, a half-size one for phones, and where each sign is in it (src/signs.json).
+// Draws every sign of the Warsaw track into one picture: public/assets/signs.avif, a half-size one for phones, and where each sign is in it (src/signs.json).
 // Only the picture is shipped, never a font. It uses fonts that come with Windows and Office, so run it on Windows: NODE_PATH=... node tools/bake-signs.mjs (needs Playwright)
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
@@ -11,7 +11,7 @@ const browser = await chromium.launch({ channel: 'chrome' }), page = await brows
 await page.setContent(`<style>${css}</style><canvas></canvas>`)
 await page.addScriptTag({ content: fs.readFileSync('src/logos.js', 'utf8').replace(/export /g, '') })
 const { url, map, marks } = await page.evaluate(async names => {
-  await Promise.all(names.map(n => document.fonts.load('40px ' + n, 'AaĘżł'))); const W = 2048, c = document.querySelector('canvas'), g = c.getContext('2d'); c.width = W; c.height = 4096
+  await Promise.all(names.map(n => document.fonts.load('40px ' + n, 'AaĘżł'))); const W = 2048, c = document.querySelector('canvas'), g = c.getContext('2d'); c.width = W; c.height = 6400
   const map = {}, todo = [], full = []
   /** a free place of w by h pixels; what is drawn there runs on 4 pixels over the edge, so nothing of the neighbours bleeds in from afar */
   const add = (...a) => todo.push(a), P = 4, place = (name, w, h, f) => { const B = w + 2 * P, H = h + 2 * P; let at = [0, 1e9]; for (const X of [0, ...full.map(r => r[0] + r[2])]) for (const Y of [0, ...full.map(r => r[1] + r[3])]) if (X + B <= W && (Y < at[1] || (Y === at[1] && X < at[0])) && !full.some(([a, b, c, d]) => X < a + c && a < X + B && Y < b + d && b < Y + H)) at = [X, Y]
@@ -31,7 +31,9 @@ const { url, map, marks } = await page.evaluate(async names => {
   // ---- shops of no chain: jokes a Pole gets at once (sayings, school rhymes, what every seller says), each owner had an own sign made.
   // Letters like ł and ż are only in some of the fonts: GillUltra TwCen Impact SegoeB Bahn Georgia Gothic Ink Corsiva Franklin Comic Print Black Pala Gabriola
   const S = 1016, H = 120, shop = (f) => add('shop' + shops++, S, H, f); let shops = 0
-  const dot = (x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill() }, neat = (a, b, f) => shop((w, h) => { board(w, h, a, b); f(w, h) })
+  const dot = (x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill() }, neat = (a, b, f, kind) => { shop((w, h) => { board(w, h, a, b); f(w, h) }); if (kind) kinds.push(kind) }
+  // the room behind each name: 0 groceries, 1 bakery, 2 clothes, 3 restaurant, 4 bar, 5 books, 6 hairdresser, 7 sport, 8 flowers, 9 pharmacy, 10 money, 11 pawnshop, 12 lobby, 13 gym, 14 workshop, 15 kebab. The first 32 here, the others with their name
+  const kinds = [9, 1, 15, 8, 6, 5, 2, 14, 3, 4, 14, 6, 6, 10, 1, 11, 4, 11, 11, 10, 12, 12, 13, 13, 3, 15, 15, 12, 6, 4, 15, 1]
   neat('#f5f8f7', '#dbe5e2', (w, h) => { cross(74, h / 2, 34, '#0c8a49'); word('Apteka Placebo', w * .54, h * .49, 86, 'Gothic', '#0c8a49', { side: '#0c8a4940', most: w - 190 }) })
   neat('#5a3418', '#3f2310', (w, h) => { word('Bułka z Masłem', w * .5, h * .46, 100, 'Corsiva', '#f7dfab', { most: w - 80 }) })
   neat('#111312', '#060706', (w, h) => { for (const [i, c] of ['#d8201a', '#f4f0e6'].entries()) { g.fillStyle = c; g.fillRect(0, h - 22 + i * 11, w, 11) } word('KEBAB SOS MIESZANY', w * .5, h * .43, 78, 'GillUltra', '#ffd91a', { deep: .06, most: w - 70 }) })
@@ -65,6 +67,40 @@ const { url, map, marks } = await page.evaluate(async names => {
   neat('#2a1552', '#170a33', (w, h) => { word('Ostry czy Łagodny?', w * .5, h * .46, 84, 'GillUltra', '#ffd84d', { most: w - 180 }); for (const [x, y] of [[40, 34], [66, 84], [w - 44, 40], [w - 70, 88]]) dot(x, y, 5, '#fff') })
   neat('#f6e3c0', '#e6cc9c', (w, h) => { word('Kto Rano Wstaje', w * .5, h * .47, 92, 'Cooper', '#7a3d12', { side: '#7a3d1244', most: w - 80 }) })
 
+  // as many again: with 32 the same shops came back after every second house
+  neat('#f4f1ea', '#dfd9cc', (w, h) => { word('Jak Cię Widzą', w * .5, h * .47, 88, 'Georgia', '#7b1e2b', { side: '#7b1e2b44', gap: .05, most: w - 90 }); line('#7b1e2b', 3, () => { g.rect(14, 14, w - 28, h - 28) }) }, 2)
+  neat('#20402c', '#132a1c', (w, h) => { word('Ala Ma Kota', w * .55, h * .48, 92, 'Cooper', '#f3e6bd', { most: w - 230 }); g.fillStyle = '#f3e6bd'; g.beginPath(); g.ellipse(96, 78, 34, 24, 0, 0, 7); g.fill(); dot(96, 46, 21, '#f3e6bd'); for (const k of [-1, 1]) { g.beginPath(); g.moveTo(96 + k * 20, 48); g.lineTo(96 + k * 17, 16); g.lineTo(96 + k * 3, 30); g.fill() } line('#f3e6bd', 8, () => { g.moveTo(126, 84); g.quadraticCurveTo(166, 80, 152, 40) }) }, 5)
+  neat('#ff6a13', '#dd4f00', (w, h) => { word('OD JUTRA BIEGAM', w * .5, h / 2, 86, 'Magneto', '#fff', { deep: .04, most: w - 80 }) }, 7)
+  neat('#eef5ea', '#d3e2cc', (w, h) => { line('#3f8f4a', 24, () => { g.moveTo(88, 28); g.lineTo(88, 88) }); line('#3f8f4a', 13, () => { g.moveTo(88, 70); g.lineTo(54, 70); g.lineTo(54, 44); g.moveTo(88, 58); g.lineTo(122, 58); g.lineTo(122, 34) }); g.fillStyle = '#b5562c'; g.beginPath(); g.moveTo(58, 86); g.lineTo(118, 86); g.lineTo(110, 112); g.lineTo(66, 112); g.fill(); word('Kaktus Mi Wyrośnie', w * .56, h * .48, 84, 'Print', '#2c6b36', { side: '#2c6b3633', most: w - 220 }) }, 8)
+  neat('#0b7d6d', '#075a4e', (w, h) => { cross(w - 74, h / 2, 32, '#fff'); word('Przejdzie Samo', w * .45, h * .48, 90, 'SegoeB', '#fff', { deep: .03, most: w - 210 }) }, 9)
+  neat('#2b2f36', '#191c21', (w, h) => { word('U MNIE DZIAŁA', w * .5, h / 2, 88, 'Bahn', '#7dff9a', { gap: .08, most: w - 90, glow: '#7dff9a66' }) }, 14)
+  neat('#fff3d2', '#f0d79c', (w, h) => { word('Pączek w Maśle', w * .55, h * .47, 92, 'Corsiva', '#8c4a14', { side: '#8c4a1444', most: w - 210, fat: .01 }); dot(88, 60, 38, '#c9762a'); dot(88, 52, 30, '#f6e4ef'); dot(88, 50, 9, '#c9762a') }, 1)
+  neat('#5b1020', '#3b0812', (w, h) => { word('Gość w Dom', w * .5, h * .46, 94, 'Gabriola', '#f2d48c', { most: w - 90, fat: .014, gap: .04 }); line('#f2d48c', 3, () => { g.rect(12, 12, w - 24, h - 24) }) }, 3)
+  neat('#0d0e12', '#07080a', (w, h) => { neon('Ostatni Gasi Światło', w * .5, h * .5, 82, 'Comic', '#c084ff', w - 90) }, 4)
+  neat('#1d1d1f', '#0d0d0f', (w, h) => { word('SZAFA GRA', w * .5, h * .5, 92, 'Broadway', '#f7c9d4', { most: w - 120, gap: .05 }) }, 2)
+  neat('#f3ead6', '#dccdaa', (w, h) => { word('Co Autor Miał na Myśli', w * .5, h * .47, 82, 'Pala', '#3b2a1a', { side: '#3b2a1a33', most: w - 80 }) }, 5)
+  neat('#0a57c2', '#073f90', (w, h) => { word('W Zdrowym Ciele', w * .5, h * .5, 88, 'Britannic', '#fff', { slant: .16, deep: .04, most: w - 90 }); g.fillStyle = '#ffd21f'; g.fillRect(-9, h - 15, w + 18, 24) }, 7)
+  neat('#efe9f6', '#d6cbe6', (w, h) => { word('Zapomniałem o Rocznicy', w * .5, h * .47, 84, 'Corsiva', '#6a3a9c', { side: '#6a3a9c33', most: w - 80, fat: .012 }) }, 8)
+  neat('#f8f8f6', '#dfe3e2', (w, h) => { cross(74, h / 2, 32, '#c8202a'); word('Do Wesela się Zagoi', w * .55, h * .48, 82, 'Gothic', '#c8202a', { side: '#c8202a33', most: w - 200 }) }, 9)
+  neat('#d9a514', '#b98405', (w, h) => { word('Grosz do Grosza', w * .55, h * .48, 90, 'RockwellX', '#221804', { side: '#fff5', most: w - 220 }); for (const [x, y] of [[62, 72], [100, 72], [81, 44]]) { dot(x, y, 24, '#8a5f05'); dot(x, y - 3, 23, '#ffe27a') } }, 10)
+  neat('#39424a', '#242b31', (w, h) => { word('DWIE LEWE RĘCE', w * .5, h / 2, 90, 'Impact', '#ff8b2b', { gap: .05, most: w - 90 }); g.fillStyle = '#ffcf1a'; for (let i = -1; i < 26; i++) { g.beginPath(); g.moveTo(i * 44, h + 9); g.lineTo(i * 44 + 22, h + 9); g.lineTo(i * 44 + 32, h - 9); g.lineTo(i * 44 + 10, h - 9); g.fill() } }, 14)
+  neat('#26435f', '#172b3f', (w, h) => { word('Nie Szata Zdobi', w * .5, h * .46, 92, 'ScriptMT', '#f4efe2', { most: w - 90 }) }, 2)
+  neat('#8a5a2b', '#64401c', (w, h) => { word('Bez Pracy Nie Ma Kołaczy', w * .5, h * .47, 80, 'Gabriola', '#fff1cf', { most: w - 70, fat: .014 }) }, 1)
+  neat('#121417', '#08090b', (w, h) => { word('KTO PIERWSZY TEN LEPSZY', w * .5, h / 2, 78, 'Eras', '#d7ff2e', { slant: .18, most: w - 70, deep: .03 }) }, 7)
+  neat('#173a2a', '#0e2519', (w, h) => { word('Czytam, Więc Nie Śpię', w * .5, h * .47, 80, 'Georgia', '#e7d9b2', { most: w - 80, deep: .03 }) }, 5)
+  neat('#c5dfc0', '#9fc49a', (w, h) => { word('Ni z Gruszki, ni z Pietruszki', w * .5, h * .47, 84, 'Harlow', '#234a22', { side: '#fff8', most: w - 70 }) }, 8)
+  neat('#a3161c', '#7a0c11', (w, h) => { word('Nie dla Psa Kiełbasa', w * .5, h * .47, 84, 'GillUltra', '#fff2d6', { most: w - 80 }) }, 3)
+  neat('#f0c419', '#d8a405', (w, h) => { word('MYDŁO I POWIDŁO', w * .5, h / 2, 86, 'Black', '#1f2a6b', { side: '#fff6', most: w - 80 }) }, 11)
+  neat('#e4f1f4', '#c0dbe2', (w, h) => { word('Na Łeb, na Szyję', w * .5, h * .47, 86, 'Print', '#15606f', { side: '#15606f33', most: w - 90 }); line('#15606f', 5, () => { g.moveTo(30, 30); g.lineTo(76, 90); g.moveTo(76, 30); g.lineTo(30, 90) }) }, 6)
+  neat('#e9e6df', '#cfcac0', (w, h) => { word('ZA CIASNO W PASIE', w * .5, h / 2, 80, 'TwCen', '#22252a', { side: '#0003', gap: .10, most: w - 90 }) }, 2)
+  neat('#123044', '#0a1e2c', (w, h) => { neon('Na Drugą Nóżkę', w * .5, h * .5, 88, 'Ink', '#ff6b4a', w - 90) }, 4)
+  neat('#ffffff', '#e5eaee', (w, h) => { cross(w / 2 - 320, h / 2, 30, '#1b9a5a'); cross(w / 2 + 320, h / 2, 30, '#1b9a5a'); word('Na Zdrowie!', w * .5, h * .48, 92, 'Brush', '#1b9a5a', { side: '#1b9a5a33', most: 520 }) }, 9)
+  neat('#571845', '#380d2c', (w, h) => { word('Nie Czas Żałować Róż', w * .5, h * .47, 86, 'Corsiva', '#ffc3d5', { most: w - 80, fat: .01 }) }, 8)
+  neat('#c9ccd0', '#a5aab0', (w, h) => { word('DWA KÓŁKA ZA DUŻO', w * .56, h / 2, 80, 'Franklin', '#14171b', { side: '#fff6', most: w - 230 }); for (const x of [62, 138]) { line('#14171b', 8, () => { g.arc(x, 66, 28, 0, 7) }) } line('#d0301c', 7, () => { g.moveTo(62, 66); g.lineTo(84, 32); g.lineTo(122, 32); g.lineTo(138, 66); g.moveTo(84, 32); g.lineTo(100, 66); g.lineTo(122, 32) }) }, 7)
+  neat('#101c33', '#091122', (w, h) => { word('Jutro Też Jest Dzień', w * .5, h * .5, 82, 'SegoeB', '#fff', { slant: .12, most: w - 90 }); g.fillStyle = '#e23b2e'; g.fillRect(-9, -9, w + 18, 20) }, 13)
+  neat('#314c2b', '#203519', (w, h) => { word('Jakoś to Będzie', w * .5, h * .48, 92, 'Comic', '#ffe39a', { most: w - 90, deep: .05 }) }, 14)
+  neat('#3a2a5c', '#261a40', (w, h) => { word('Słowo się Rzekło', w * .5, h * .47, 88, 'Pala', '#f0dfff', { most: w - 90, gap: .03 }) }, 5)
+
   // ---- places everybody knows, in plain letters that come close; no logo files
   const zab = (x, y, s) => { word('zabka', x, y, s, 'ArialRound', '#fff', { side: '#0003', deep: .03, fat: .03 }); g.font = `${s}px ArialRound`; const w = g.measureText('zabka').width; g.fillStyle = '#fff'; g.beginPath(); g.arc(x - w / 2 + g.measureText('z').width * .5, y - s * .38, s * .085, 0, 7); g.fill() }
   add('zabka', 1600, 170, (w, h) => { const a = g.createLinearGradient(0, 0, w, 0); a.addColorStop(0, '#006b36'); a.addColorStop(.6, '#0b8f3c'); a.addColorStop(1, '#6cbb2f'); g.fillStyle = a; g.fillRect(-9, -9, w + 18, h + 18); g.fillStyle = '#ffffff22'; g.fillRect(0, 0, w, 5); zab(300, 92, 150); word('Twój sklep za rogiem', w * .71, h * .5, 66, 'Gothic', '#fff', { deep: 0 }) })
@@ -94,7 +130,7 @@ const { url, map, marks } = await page.evaluate(async names => {
   add('town', 1016, 332, (w, h) => { board(w, h, '#0b7a41', '#0a6b39', false); g.strokeStyle = '#f4f4ee'; g.lineWidth = 12; g.beginPath(); g.roundRect(14, 14, w - 28, h - 28, 26); g.stroke(); word('Warszawa', w / 2, h / 2, 170, 'Bahn', '#f4f4ee', { deep: 0 }) })
   add('bus', 128, 128, (w, h) => { g.fillStyle = '#ffd100'; g.fillRect(-9, -9, 146, 146); g.fillStyle = '#c4141c'; g.fillRect(-9, -9, 146, 49); word('BUS', 64, 84, 46, 'Bahn', '#111', { deep: 0, fat: .03 }) })
   add('planet', 256, 400, (w, h) => { const a = g.createLinearGradient(0, 0, 0, h); a.addColorStop(0, '#0288d1'); a.addColorStop(1, '#0d1f30'); g.fillStyle = a; g.fillRect(-9, -9, w + 18, h + 18); line('#8fe3ff', 9, () => { g.arc(w / 2, 116, 66, 0, 7) }); word('EUC', w / 2, 116, 56, 'WideB', '#fff', { deep: 0, most: 110 }); word('PLANET', w / 2, 236, 44, 'WideB', '#8fe3ff', { deep: 0, most: w - 40 }); word('ride further', w / 2, 320, 34, 'Gothic0', '#dff5ff', { deep: 0 }) })
-  todo.sort((a, b) => b[2] - a[2]).forEach(a => place(...a)); const tall = Math.max(...full.map(r => r[1] + r[3])), out = document.createElement('canvas'); out.width = W; out.height = Math.ceil(tall / 4) * 4; out.getContext('2d').drawImage(c, 0, 0); for (const k in map) { const [x, y, w, h] = map[k]; map[k] = [x / W, 1 - (y + h) / out.height, w / W, h / out.height].map(v => +v.toFixed(5)) } map.shops = shops
+  todo.sort((a, b) => b[2] - a[2]).forEach(a => place(...a)); const tall = Math.max(...full.map(r => r[1] + r[3])), out = document.createElement('canvas'); out.width = W; out.height = Math.ceil(tall / 4) * 4; out.getContext('2d').drawImage(c, 0, 0); for (const k in map) { const [x, y, w, h] = map[k]; map[k] = [x / W, 1 - (y + h) / out.height, w / W, h / out.height].map(v => +v.toFixed(5)) } map.shops = shops; map.kinds = kinds
   // ---- what is printed on the courier's bag and on the pizza boxes: assets/marks.webp, left the bag's winged fork and word in white, right the lid of a box
   c.width = 1536; c.height = 768; g.clearRect(0, 0, 1536, 768)
   wingFork(g, 384, 268, 500, '#fff'); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.font = '218px Berlin'; g.fillText('mat-a-dør', 384, 702, 740)
@@ -103,6 +139,6 @@ const { url, map, marks } = await page.evaluate(async names => {
   return { url: out.toDataURL('image/png'), map, marks: c.toDataURL('image/png') }
 }, Object.keys(FILES))
 await browser.close(); const png = sharp(Buffer.from(url.split(',')[1], 'base64')).removeAlpha(), m = await png.metadata()
-await png.clone().webp({ quality: 86 }).toFile('public/assets/signs.webp'); await png.clone().resize(1024).webp({ quality: 80 }).toFile('public/assets/low/signs.webp'); fs.writeFileSync('src/signs.json', JSON.stringify(map).replace(/\],/g, '],\n') + '\n')
+await png.clone().avif({ quality: 62, effort: 6 }).toFile('public/assets/signs.avif'); await png.clone().resize(1024).webp({ quality: 80 }).toFile('public/assets/low/signs.webp'); fs.writeFileSync('src/signs.json', JSON.stringify(map).replace(/\],/g, '],\n') + '\n')
 await sharp(Buffer.from(marks.split(',')[1], 'base64')).webp({ quality: 88 }).toFile('public/assets/marks.webp'); await sharp(Buffer.from(marks.split(',')[1], 'base64')).resize(768).webp({ quality: 84 }).toFile('public/assets/low/marks.webp')
-console.log(m.width, m.height, fs.statSync('public/assets/signs.webp').size >> 10, 'KB', fs.statSync('public/assets/low/signs.webp').size >> 10, 'KB for phones')
+console.log(m.width, m.height, fs.statSync('public/assets/signs.avif').size >> 10, 'KB', fs.statSync('public/assets/low/signs.webp').size >> 10, 'KB for phones')
