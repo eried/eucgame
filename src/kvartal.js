@@ -41,7 +41,7 @@ export function planKvartal(B, E) {
 export function makeKvartal(o) {
   const { scene, put, by, spot, facade, std, box, join, solid, all, signs, tex } = o, r = rng(77), far = { reach: 1500 }, mid = 420, P0 = positionGeometry
   const at = (p, x, z, y = 0, turn = 0) => { const c = Math.cos(p.r), s = Math.sin(p.r); return { x: p.x + c * x + s * z, z: p.z - s * x + c * z, y: p.y + y, r: p.r + turn, s: 1 } }
-  const lit9 = (g, P, p) => { const W = new Float32Array(P.length); for (let i = 0; i < P.length; i += 3) { const q = at(p, P[i], P[i + 2]); W[i] = q.x; W[i + 2] = q.z } g.setAttribute('lamp', new THREE.BufferAttribute(nearest(W), 3)) }
+  const lit9 = (g, P, p) => { const W = new Float32Array(P.length); for (let i = 0; i < P.length; i += 3) { const q = at(p, P[i], P[i + 2]); W[i] = q.x; W[i + 2] = q.z } g.setAttribute('lamp', new THREE.BufferAttribute(nearest(W), 4)) }
   const on = (p, x, z) => { const q = at(p, x, z); return { ...q, y: R.height(q.x, q.z) } }, tree = (p, k = .25) => solid.push({ x: p.x, z: p.z, r: k, kind: 'tree' })
   const cut = (g, name) => { const [x, y, w, h] = SIGNS[name], U = g.attributes.uv; for (let i = 0; i < U.count; i++) U.setXY(i, x + U.getX(i) * w, y + U.getY(i) * h); return g }, sign = (name, w, h, x, y, z) => cut(new THREE.PlaneGeometry(w, h).translate(x, y, z), name)
   const paint = (k = .12) => { const m = std(0xffffff, .6); m.colorNode = texture(signs, uv()).rgb.mul(.80); m.emissiveNode = m.colorNode.mul(k); return m }, inked = paint(), litSign = paint(.75)

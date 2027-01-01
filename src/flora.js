@@ -27,7 +27,7 @@ const gl = new GLTFLoader()
 const mesh = (g, n) => { const m = g.scene.getObjectByName(n); return m && m.geometry }
 
 /** scatter -> instanced meshes in square cells, so whole cells can be culled */
-function cells(scene, items, size, parts, { cast = true, still = true, reach = 1e9 } = {}) {
+function cells(scene, items, size, parts, { cast = true, still = true, reach = 1e9, order = 0 } = {}) {
   const by = new Map(), M = new THREE.Matrix4(), out = []
   for (const it of items) { const k = Math.floor(it.x / size) + ',' + Math.floor(it.z / size); (by.get(k) || by.set(k, []).get(k)).push(it) }
   const q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3()
@@ -36,7 +36,7 @@ function cells(scene, items, size, parts, { cast = true, still = true, reach = 1
     list.forEach((it, i) => { M.compose(v.set(it.x, it.y, it.z), q.setFromEuler(e.set(it.rx || 0, it.r, it.rz || 0, 'YXZ')), s.set(it.s, it.s * (it.sy || 1), it.s)); im.setMatrixAt(i, M); if (it.kind) { it.im = im; it.i = i } })
     im.castShadow = cast; im.receiveShadow = im.static = true; im.matrixAutoUpdate = false; im.computeBoundingSphere(); list.forEach((it, i) => { if (it.dim) im.instanceMatrix.array[i * 16 + 3] = it.dim })      // the fourth row of the matrix is free: how far the slope it grows on is turned away from the sun
     if (still) im.layers.enable(STATIC)
-    im.userData.reach = p.reach || reach; im.userData.from = p.from || 0; scene.add(im); out.push(im)
+    if (order) im.renderOrder = order; im.userData.reach = p.reach || reach; im.userData.from = p.from || 0; scene.add(im); out.push(im)
   }
   return out
 }
@@ -78,7 +78,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     /* a card seen from its edge is a straight line across the trunk behind it: it thins out to nothing before that */ const limit = p.cards2 ? limit0.add(smoothstep(.44, .11, dot(normalize(cross(dFdx(positionWorld), dFdy(positionWorld))), normalize(cameraPosition.sub(positionWorld))).abs()).mul(smoothstep(44, 22, away)) /* further off trees have fewer boughs round a dark inside, which must stay covered */.mul(.6)) : limit0
     m.opacityNode = saturate(t.a.sub(limit).div(max(fwidth(t.a), .06)).add(.5)).mul(smoothstep(1.3, 2.3, length(positionWorld.sub(cameraPosition)))); m.alphaTest = .02; m.alphaToCoverage = true
     m.maskShadowNode = texture(p.d, vec2(uv().x, uv().y.oneMinus())).a.greaterThan(interleavedGradientNoise(uv().mul(2048).floor()).mul(.7).add(.15))   // the shadow pass does not read opacityNode; without this every card casts a full rectangle
-    const soft = normalize(varying(normalLocal)), nm = p.n && texture(p.n, vec2(uv().x, uv().y.oneMinus())).xyz.mul(2).sub(1)                 // crown direction, turned by the instance matrix
+    const low9 = p === bushA || p === bushB || p === bushC, soft = low9 ? normalize(varying(normalLocal).add(vec3(0, .55, 0))) /* light comes back from the ground: the leaves at the foot of a bush were black flakes */ : normalize(varying(normalLocal)), nm = p.n && texture(p.n, vec2(uv().x, uv().y.oneMinus())).xyz.mul(2).sub(1)                 // crown direction, turned by the instance matrix
     m.normalNode = rot(nm ? normalize(mix(soft, nm, .35)) : soft)
     if (R.PLACE.snow) { const c = m.colorNode.rgb, lie = smoothstep(.60, .84, texture(T.noise, positionWorld.xz.add(positionWorld.y.mul(.7)).mul(.23)).g.mul(.55).add(soft.y.mul(.38)).add(deep.mul(.22))); m.colorNode = vec4(mix(mix(vec3(dot(c, vec3(.3, .5, .2))), c, .45).mul(.8), vec3(.66, .70, .76), lie.mul(.85)), 1) }     // snow lies on the boughs, and the needles are dull with frost
     m.emissiveNode = m.colorNode.rgb.mul(hemi(soft)).mul(mix(.85, 1.15, deep))
@@ -191,9 +191,9 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   if (R.PLACE.snow) { const top = g => { g.computeBoundingBox(); return g.boundingBox.max.y }; ['oakA', 'oakB'].forEach((k, i) => { const H = top(K[k][0].geo), wood = bareBark(i < 1); const T9 = d => bareTree(41 + i * 7, H, i ? .75 : .35, d); all.push(...cells(scene, L[k], 80, [{ geo: T9(4), mat: wood, reach: small ? 22 : 45 }, { geo: T9(3), mat: wood, from: small ? 22 : 45, reach: 520 }], {})) }) }
   const under = contactMaterial(); const herds = (R.PLACE.snow ? ['firA', 'firB'] : ['firA', 'firB', 'oakA', 'oakB']).map((k, i) => { const [c, t, c2, t2] = K[k], near = small ? 46 : 16   // the picture stands in the middle of the crown, light is taken nearer the sun side
     return herd(scene, L[k], [{ geo: c.geo, mat: c.mat, to: near }, { geo: t.geo, mat: t.mat, to: near }, { geo: c2.geo, mat: c.mat, from: near, to: 400 }, { geo: t2.geo, mat: t.mat, from: near, to: 400 }, { geo: crossed(c.geo, TILE[k]), mat: i < 2 ? fF : fO, from: 400, to: 1e9 }], [[c.geo, c.mat, c2.geo], [t.geo, t.mat, t2.geo]], small) })
-  for (const [k, w] of [['bushA', .62], ['bushB', .80], ['bushC', .34]]) { all.push(...cells(scene, L[k], 120, K[k], { reach: 260 }))
-    /* no light gets under a bush: a soft dark patch on the ground, or it seems to float */ const W = w * 1.7, c = [], p = []; for (const [a, b] of [[-W, -W], [W, -W], [W, W], [-W, W]]) { p.push(a, 0, b); c.push(a, b, w * .35, w * .35) } const g = contactGeometry(new Float32Array(p), new Float32Array(c), new Float32Array([1, 1, 1, 1].flatMap(() => [w * 1.25, .86])))
-    all.push(...cells(scene, L[k].map(b => ({ ...b, y: b.y + b.low + .10 })), 120, [{ geo: g, mat: under }], { cast: false, reach: 70 })) }
+  const under2 = contactMaterial(); under2.transparent = false /* drawn right after the land and before the leaves: laid over them it made the lower half of every bush black */; for (const [k, w] of [['bushA', .62], ['bushB', .80], ['bushC', .34]]) { all.push(...cells(scene, L[k], 120, K[k], { reach: 260, order: .8 }))
+    /* no light gets under a bush: a soft dark patch on the ground, or it seems to float */ const W = w * 1.95, c = [], p = []; for (const [a, b] of [[-W, -W], [W, -W], [W, W], [-W, W]]) { p.push(a, 0, b); c.push(a, b, w * .84, w * .84) } const g = contactGeometry(new Float32Array(p), new Float32Array(c), new Float32Array([1, 1, 1, 1].flatMap(() => [w * 1.05, .95])))
+    all.push(...cells(scene, L[k].map(b => ({ ...b, y: b.y + b.low + .10 })), 120, [{ geo: g, mat: under2 }], { cast: false, reach: 70, order: .7 })) }
   /* and the earth round a big trunk is dark and full of needles: they stood on the moss like columns set down */
   if (!R.PLACE.snow && !R.CITY) for (const k of ['firA', 'firB']) { const W = 1.05, c = [], p = []; for (const [a, b] of [[-W, -W], [W, -W], [W, W], [-W, W]]) { p.push(a, 0, b); c.push(a, b, .20, .20) } const g = contactGeometry(new Float32Array(p), new Float32Array(c), new Float32Array([1, 1, 1, 1].flatMap(() => [.8, .62])))
     all.push(...cells(scene, L[k].filter(b => Math.abs(R.project(b.x, b.z).lat) < 26).map(b => ({ ...b, ...lean(b.x, b.z, b.r).extra /* lies on the slope: level, half of it hung in the air as a black rim under the trunk */, y: b.y + b.low + .025 })), 60, [{ geo: g, mat: under }], { cast: false, reach: 46 })) }
