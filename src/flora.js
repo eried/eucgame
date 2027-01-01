@@ -75,7 +75,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     const spot = referenceAttribute('instanceMatrix', 'mat4').element(3), deep = varying(at.x), rnd = varying(hash(spot.x.add(3000).mul(16).floor().add(spot.z.add(3000).mul(16).floor().mul(7919))))
     m.colorNode = vec4(t.rgb.mul(tint).mul(mix(deepest, 1.12, deep)).mul(mix(vec3(.82, .86, .8), vec3(1.2, 1.1, .92), rnd)), 1)
     /* far off the picture of a twig is a grey haze: without a lower limit there the needles vanish and bare poles are left */ const away = length(positionWorld.sub(cameraPosition)), limit0 = mix(float(cut), float(cut * .42), smoothstep(35, 190, away))
-    /* a card seen from its edge is a straight line across the trunk behind it: it thins out to nothing before that */ const limit = p.cards2 ? limit0.add(smoothstep(.30, .05, dot(normalize(cross(dFdx(positionWorld), dFdy(positionWorld))), normalize(cameraPosition.sub(positionWorld))).abs()).mul(smoothstep(44, 22, away)) /* further off trees have fewer boughs round a dark inside, which must stay covered */.mul(.6)) : limit0
+    /* a card seen from its edge is a straight line across the trunk behind it: it thins out to nothing before that */ const limit = p.cards2 ? limit0.add(smoothstep(.44, .11, dot(normalize(cross(dFdx(positionWorld), dFdy(positionWorld))), normalize(cameraPosition.sub(positionWorld))).abs()).mul(smoothstep(44, 22, away)) /* further off trees have fewer boughs round a dark inside, which must stay covered */.mul(.6)) : limit0
     m.opacityNode = saturate(t.a.sub(limit).div(max(fwidth(t.a), .06)).add(.5)).mul(smoothstep(1.3, 2.3, length(positionWorld.sub(cameraPosition)))); m.alphaTest = .02; m.alphaToCoverage = true
     m.maskShadowNode = texture(p.d, vec2(uv().x, uv().y.oneMinus())).a.greaterThan(interleavedGradientNoise(uv().mul(2048).floor()).mul(.7).add(.15))   // the shadow pass does not read opacityNode; without this every card casts a full rectangle
     const soft = normalize(varying(normalLocal)), nm = p.n && texture(p.n, vec2(uv().x, uv().y.oneMinus())).xyz.mul(2).sub(1)                 // crown direction, turned by the instance matrix
@@ -231,7 +231,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   const eye = cameraPosition.sub(positionLocal), dist = length(eye), pixel = dist.div(cameraProjectionMatrix.element(1).element(1).mul(screenSize.y))                    // half a pixel, in metres
   const half = max(mix(float(.0010), float(.0025), c.y), pixel.mul(.62)).mul(c.z).mul(mix(1.6, 1, close)).mul(stay), across = normalize(vec3(eye.z, 0, eye.x.negate()))
   if (!R.CITY && !R.PLACE.snow) shady(gm); gm.positionNode = positionLocal.sub(vec3(0, positionGeometry.y.mul(fade.mul(stay).oneMinus()).mul(1.4), 0)).add(vec3(gust, 0, gust.mul(.5))).add(across.mul(half))
-  const BANKS = R.PLACE.green && !R.CITY && !R.PLACE.snow      /* in green country grass grows on the banks too */, DRY = R.PLACE.paint === 'us'      /* dry land: bare earth between the patches of grass */, G = [[], [], []], G2 = rng(5), G3 = rng(9)
+  const BANKS = R.PLACE.green && !R.CITY && !R.PLACE.snow      /* in green country grass grows on the banks too */, DRY = R.PLACE.paint === 'us'      /* dry land: bare earth between the patches of grass */, G = [[], [], []], G2 = rng(5), G3 = rng(9), mown = (x, z, e) => !R.PLACE.mow ? 1 : !RACE ? R.PLACE.mow : lerp(R.PLACE.mow, .95, Math.max(smooth(.10, .26, slope(x, z)), smooth(2.5, 9, e)))      /* no machine cuts the grass on a bank: it was a bare, painted slope */
   // weeds in the first metre beside the tarmac, in groups: they rush past the low lens
   for (let s = 0; s < R.N; s += .5 / Math.sqrt(grass)) for (const side of [-1, 1]) {
     const e = .10 + G3() ** 1.8 * 1.5, ss = s + G3() * .5; if (noise(ss * .13 + side * 40, e * .9) < (R.PLACE.snow ? .68 : .50) + (e > .9 ? .1 : 0)) continue
@@ -245,7 +245,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     const f = q.f, y0 = q.e < 9 ? R.height(x, z, R.project(x, z, ss)) : q.y, y = e < 2.5 ? y0 : BANKS && e < 14 ? drawn(x, z, R.project(x, z, ss)) : Math.min(y0, (R.height(x - o.tz * 1.3, z + o.tx * 1.3) + R.height(x + o.tz * 1.3, z - o.tx * 1.3)) / 2 + .03)      // the drawn land cuts a sharp edge off: grass must not stand where only the sum says there is ground
     if (y < R.WATER + .2 || (q.e < 9 && Math.abs(R.height(x - o.tz * side * .6, z + o.tx * side * .6) - y) / .6 > (BANKS ? 1.6 : DRY ? .60 : .95))) continue
     const tall = lerp(.55, 1.25, noise(x * .06, z * .06 + 30)) * (1 - f * .45) * (e < 2.2 ? .55 : 1) * (.30 + .70 * low9)
-    if (!taken(x, z) && !paved(x, z) && !(R.CITY && slabbed(plan, x, z))) G[G2() < .5 ? 0 : 1].push({ x, y: y - .03, z, r: G2() * 6.283, s: .75 + G2() * .6, sy: tall * (R.PLACE.mow || 1), dim: !R.CITY && !R.PLACE.snow && q.g > .08 ? dim(x, z) : 0 })
+    if (!taken(x, z) && !paved(x, z) && !(R.CITY && slabbed(plan, x, z))) G[G2() < .5 ? 0 : 1].push({ x, y: y - .03, z, r: G2() * 6.283, s: .75 + G2() * .6, sy: tall * mown(x, z, e), dim: !R.CITY && !R.PLACE.snow && q.g > .08 ? dim(x, z) : 0 })
   }
   // and further out single high tufts, thinner and thinner: behind the strip the meadow was a bare carpet
   if (BANKS) for (let s = 0; s < R.N; s += 1.1 / grass) for (const side of [-1, 1]) for (let j = 0; j < 5; j++) {
