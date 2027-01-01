@@ -1,7 +1,7 @@
 // How used the wheels look. A coarse 3D picture of each wheel tells every pixel how much solid stuff is around it:
 // little = an outer edge, which gets scuffed; much = a crevice, which is dark and collects dust. Works the same on phones, one texture for a wheel.
 import * as THREE from 'three/webgpu'
-import { attribute, positionGeometry, normalGeometry, vec3, float, mix, smoothstep, saturate, max, cos, sin, texture3D, mx_noise_float } from 'three/tsl'
+import { uniform, attribute, positionGeometry, normalGeometry, vec3, float, mix, smoothstep, saturate, max, dot, cos, sin, texture3D, mx_noise_float } from 'three/tsl'
 
 const H = .014, PAD = 5
 /** box blur, three times, along every axis: close to a round soft brush */
@@ -30,14 +30,20 @@ export function around(geos, { R, W, y }) {
   return p => texture3D(t, p.sub(vec3(o.x, o.y, o.z)).div(vec3(...n).mul(H))).level(0)
 }
 
+/** what sticks to a wheel. right/left..: how much lies on the sides that look along +x +y +z and along -x -y -z, snowy: what fell on it there was snow, frost: snow thrown up while riding, fouled: 0 hides what the fall brought */
+export const filth = () => ({ more: uniform(new THREE.Vector3()), less: uniform(new THREE.Vector3()), snowy: uniform(0), frost: uniform(0), fouled: uniform(1) })
+const EARTH = vec3(.25, .21, .165), SNOWS = vec3(.66, .71, .78)
 /** one material for the whole body: colour ('tint'), roughness and metalness ('rm') come with the corners */
-export function coat(at, dusty = float(0)) {
+export function coat(at, dusty = float(0), on = filth()) {
   const m = new THREE.MeshStandardNodeMaterial(), p = positionGeometry, g = normalGeometry, c = attribute('tint', 'vec3'), rm = attribute('rm', 'vec2'), n = mx_noise_float(p.mul(vec3(34, 13, 34))).mul(.5).add(.5).toVar(), f = mx_noise_float(p.mul(140)).mul(.5).add(.5).toVar()
   const here = at(p).r.toVar(), lit = float(1).sub(saturate(at(p.add(g.mul(.012))).r.sub(.26).mul(1.5))).mul(float(1).sub(saturate(at(p.add(g.mul(.045))).g.sub(.18).mul(1.7)))).max(.06).toVar()
   const worn = smoothstep(.48, .37, here).mul(smoothstep(.27, .35, here)).mul(smoothstep(.48, .66, f.mul(.7).add(n.mul(.35)))), deep = smoothstep(.72, .90, here)
   const d = smoothstep(.42, .08, p.y.add(n.mul(.22)).sub(.02)).mul(.17).add(smoothstep(.6, 1, g.y).mul(.05)).add(deep.mul(.07)).mul(mix(.55, 1.05, f)).add(dusty.mul(smoothstep(.62, .06, p.y).mul(.55).add(smoothstep(.55, 1, g.y).mul(.35)).add(deep.mul(.2))).mul(mix(.25, 1, n))).clamp(0, .62)
-  m.colorNode = mix(mix(c, c.mul(.7).add(.05), worn.mul(.7)), mix(vec3(.30, .235, .165), vec3(.40, .335, .25), dusty), d); m.aoNode = lit
-  m.roughnessNode = mix(rm.x.add(f.sub(.5).mul(.10)).add(n.sub(.5).mul(.16)).add(worn.mul(.12)).clamp(.1, 1), float(.95), d.mul(1.2).clamp(0, 1)); m.metalnessNode = rm.y.mul(d.oneMinus()); return m
+  // where it lay on the ground: earth rubbed into it, or snow that hangs in crumbs, thick in the corners and on what looks up
+  const side = dot(smoothstep(vec3(.05), vec3(.75), g), on.more).add(dot(smoothstep(vec3(.05), vec3(.75), g.negate()), on.less)).mul(on.fouled), rub = side.mul(mix(.35, 1.5, n)).mul(mix(.5, 1.1, f)).clamp(0, .6).toVar()
+  const splash = on.frost.mul(smoothstep(.70, .10, p.y).mul(.75).add(smoothstep(.5, 1, g.y).mul(.35)).add(deep.mul(.45))), caked = max(smoothstep(.44, .66, side.mul(1.25).add(n.sub(.5).mul(1.25)).add(f.sub(.5).mul(.5)).add(deep.mul(.2)).sub(.1)).mul(on.snowy), smoothstep(.42, .68, splash.add(n.sub(.5).mul(.8)).add(f.sub(.5).mul(.45)))).toVar()
+  m.colorNode = mix(mix(mix(mix(c, c.mul(.7).add(.05), worn.mul(.7)), mix(mix(vec3(.30, .235, .165), vec3(.40, .335, .25), dusty), SNOWS.mul(.62), on.frost.mul(.8)), d), EARTH, rub), SNOWS.mul(f.mul(.25).add(.85)), caked); m.aoNode = lit
+  m.roughnessNode = mix(rm.x.add(f.sub(.5).mul(.10)).add(n.sub(.5).mul(.16)).add(worn.mul(.12)).clamp(.1, 1), float(.95), max(d.mul(1.2), rub.mul(1.5)).max(caked).clamp(0, 1)); m.metalnessNode = rm.y.mul(max(max(d, rub), caked).oneMinus()); return m
 }
 /** the tyre turns, what shades it does not. turn: its angle, y: the height of its axle in the picture */
 export function shade(at, turn, y) {

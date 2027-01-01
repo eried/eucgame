@@ -9,6 +9,8 @@ const LINES = {
   washout: ['Gravel: tiny rocks, big opinions.', 'Off-road. Then off-wheel.', 'That was not a shortcut.'],
   sand: ['Sand is dangerous. Now you know.', 'Beach day!', 'Nice sandcastle.', 'You brought a wheel to a sandbox.'],
   bank: ['The mountain was there first.', 'The hill did not move. We checked.', 'Mountain 1, you 0.'],
+  rider: ['Two wheels, one line. Bad maths.', 'Close racing. Too close.', 'You both wanted that piece of road.', 'At least you were not alone.'],
+  tyres: ['Tires on the outside, tire on the inside.', 'They are there for exactly this.', 'The softest thing on this track.'],
   rail: ['The guard rail did its job. Did you?', 'Rails are for trains.'],
   car: ['The car had lights, a horn and right of way.', 'The car is fine. Thanks for asking.', 'You looked. Just not at the car.', 'That will not buff out.'],
   tree: ['Tree hugger.', 'That tree has been standing there for 80 years.'],

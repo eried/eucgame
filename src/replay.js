@@ -1,25 +1,45 @@
 // The fall once more: the last seconds before it and the whole tumble are kept while you ride, about 200 kB. On the card after a crash you drag through them and look from above, see where it hurt, and how your line used the grip.
 import * as THREE from 'three/webgpu'
 import * as R from './road.js'
-import { clamp, lerp } from './util.js'
+import { clamp, lerp, wrapAngle } from './util.js'
 import { drawBody } from './hurt.js'
 
-const HZ = 30, BEFORE = 6 * HZ, AFTER = 9 * HZ, F = 110, BODY = 13
-/** where the numbers of a moment stand: its time (0 = the fall begins), 13 parts of the body, the wheel, then speed, PWM, asked grip / grip there is, road metre, metres beside the middle, lean, the grip of the ground, and the nearest car: its place, its heading, its number */
-const WHEEL = 92, V = 99, LOAD = 100, GRIP = 101, S0 = 102, LAT = 103, ROLL = 104, HOLD = 105, CAR = 106
+const HZ = 30, BEFORE = 6 * HZ, AFTER = 9 * HZ, F = 106, BODY = 13, TWO = 99, NEAR = 30
+/** where the numbers of a moment stand: its time (0 = the fall begins), 13 parts of the body, the wheel, then speed, PWM, asked grip / grip there is, road metre, metres beside the middle, lean, the grip of the ground */
+const WHEEL = 92, V = 99, LOAD = 100, GRIP = 101, S0 = 102, LAT = 103, ROLL = 104, HOLD = 105
+/** what a thing beside him remembers of itself: place, turn, and for an animal its step */
+const KEEP = 9, note9 = (o, w) => o.o ? w.push(o, o.o.position.x, o.o.position.y, o.o.position.z, o.h, o.o.rotation.x, o.o.rotation.z, 0, 0) : w.push(o, o.x, o.y, o.z, o.a, o.slope || 0, o.sink || 0, o.f, o.clip)
 const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), va = new THREE.Vector3()
 
 export class Tape {
-  constructor() { this.ride = new Float32Array(BEFORE * F); this.fall = new Float32Array(AFTER * F); this.clear() }
-  clear() { this.n = this.k = this.m = 0; this.wait = 0; this.hits = []; this.down = false }
-  /** while riding and while falling, every tick. t: seconds since the fall began */
-  put(dt, pose, root, r, t, car) {
+  constructor() { this.ride = new Float32Array(BEFORE * F); this.fall = new Float32Array(AFTER * F); this.two = new Float32Array((BEFORE + AFTER) * TWO); this.by = Array.from({ length: BEFORE + AFTER }, () => []); this.part = new Set(); this.clear() }
+  clear() { this.n = this.k = this.m = 0; this.wait = 0; this.hits = []; this.down = false; this.last = -1; this.part.clear() }
+  /** while riding and while falling, every tick. t: seconds since the fall began, things: cars and animals, of which the near ones are kept */
+  put(dt, pose, root, r, t, things) {
+    this.last = -1
     if (this.down && r.crash === null) this.clear()
     this.wait += dt; if (this.wait < 1 / HZ) return; this.wait = Math.min(this.wait - 1 / HZ, 1 / HZ); if (this.down && this.m >= AFTER) return
-    const a = this.down ? this.fall : this.ride; let i = this.down ? this.m++ * F : this.k * F; if (!this.down) { this.k = (this.k + 1) % BEFORE; this.n = Math.min(BEFORE, this.n + 1) }
+    const a = this.down ? this.fall : this.ride; let i = this.down ? this.m++ * F : this.k * F; const at = this.last = this.down ? BEFORE + this.m - 1 : this.k; if (!this.down) { this.k = (this.k + 1) % BEFORE; this.n = Math.min(BEFORE, this.n + 1) }
     a[i++] = t; for (let b = 0; b < BODY; b++) { const p = pose.p[b], q = pose.q[b]; a[i++] = p.x; a[i++] = p.y; a[i++] = p.z; a[i++] = q.x; a[i++] = q.y; a[i++] = q.z; a[i++] = q.w }
     const p = root.position, q = root.quaternion; a[i++] = p.x; a[i++] = p.y; a[i++] = p.z; a[i++] = q.x; a[i++] = q.y; a[i++] = q.z; a[i++] = q.w
-    a[i++] = r.v; a[i++] = r.load; a[i++] = r.grip; a[i++] = r.s; a[i++] = r.lat; a[i++] = r.roll; a[i++] = r.have; a[i++] = car ? car.x : 0; a[i++] = car ? car.z : 0; a[i++] = car ? car.h : 0; a[i++] = car ? car.no : -1
+    a[i++] = r.v; a[i++] = r.load; a[i++] = r.grip; a[i++] = r.s; a[i++] = r.lat; a[i++] = r.roll; a[i++] = r.have
+    this.two[at * TWO] = 0; const w = this.by[at]; w.length = 0; for (const l of things) for (const o of l) if (Math.abs(o.x - p.x) < NEAR && Math.abs(o.z - p.z) < NEAR && (!o.o || o.o.visible) && (!this.down || this.part.has(o))) note9(o, w)
+  }
+  /** the second rider in the same moment, when he is close */
+  mate(pose, root) {
+    if (this.last < 0) return; const a = this.two; let i = this.last * TWO; this.last = -1; a[i++] = 1
+    for (let b = 0; b <= BODY; b++) { const p = b < BODY ? pose.p[b] : root.position, q = b < BODY ? pose.q[b] : root.quaternion; a[i++] = p.x; a[i++] = p.y; a[i++] = p.z; a[i++] = q.x; a[i++] = q.y; a[i++] = q.z; a[i++] = q.w }
+  }
+  spot(j) { return j < this.n ? this.at(j) / F : BEFORE + j - this.n }
+  /** puts the second rider where he was. false: he was not there */
+  showMate(t, pose, root) {
+    const [j, f] = this.find(t), a = this.two, i = this.spot(j) * TWO, l = this.spot(Math.min(j + 1, this.count - 1)) * TWO; if (!a[i]) return false; const g = a[l] ? f : 0
+    for (let b = 0; b <= BODY; b++) { const k = 1 + b * 7, p = b < BODY ? pose.p[b] : root.position, q = b < BODY ? pose.q[b] : root.quaternion; p.set(lerp(a[i + k], a[l + k], g), lerp(a[i + k + 1], a[l + k + 1], g), lerp(a[i + k + 2], a[l + k + 2], g)); qa.fromArray(a, i + k + 3); qb.fromArray(a, l + k + 3); q.copy(qa).slerp(qb, g) } return true
+  }
+  /** the cars and animals that belong to this fall, where they were: [thing, x, y, z, heading, two tilts, step, movement] */
+  beside(t) {
+    const out = []; if (!this.part.size) return out; const [j, f] = this.find(t), a = this.by[this.spot(j)], b = this.by[this.spot(Math.min(j + 1, this.count - 1))]
+    for (let i = 0; i < a.length; i += KEEP) { if (!this.part.has(a[i])) continue; const l = b.indexOf(a[i]), v = a.slice(i, i + KEEP); if (l >= 0 && Math.abs(b[l + 1] - v[1]) + Math.abs(b[l + 3] - v[3]) < 6) for (let k = 1; k < 7; k++) v[k] = k === 4 ? v[4] + wrapAngle(b[l + 4] - v[4]) * f : lerp(v[k], b[l + k], f); out.push(v) } return out
   }
   /** he falls: from here on the other half fills */
   crash(info) { this.down = true; this.m = 0; this.wait = 1; this.hits = []; this.info = info; for (let j = 0; j < this.n; j++) { const i = this.at(j); this.ride[i] = (j - this.n) / HZ } }
@@ -42,7 +62,7 @@ export class Tape {
   /** puts the ragdoll back to where everything was at that time */
   show(t, doll) {
     const [j, f] = this.find(t), [a, i] = this.row(j), [b, l] = this.row(Math.min(j + 1, this.count - 1)), set = (o, k, off) => { qa.fromArray(a, i + k + 3); qb.fromArray(b, l + k + 3); o.q.copy(qa).slerp(qb, f); va.copy(off).applyQuaternion(o.q); o.p.set(lerp(a[i + k], b[l + k], f), lerp(a[i + k + 1], b[l + k + 1], f), lerp(a[i + k + 2], b[l + k + 2], f)).sub(va); o.v.set(0, 0, 0); o.w.set(0, 0, 0) }
-    for (let k = 0; k < BODY; k++) set(doll.b[k], 1 + k * 7, va0.copy(doll.b[k].s0)); set(doll.wheel, WHEEL, va0.copy(doll.wheel.com).negate()); return a[i + CAR + 3] < 0 ? null : { x: a[i + CAR], z: a[i + CAR + 1], h: a[i + CAR + 2], no: a[i + CAR + 3] }
+    for (let k = 0; k < BODY; k++) set(doll.b[k], 1 + k * 7, va0.copy(doll.b[k].s0)); set(doll.wheel, WHEEL, va0.copy(doll.wheel.com).negate())
   }
 }
 const va0 = new THREE.Vector3()

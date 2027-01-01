@@ -54,7 +54,7 @@ export function makeRoadside(scene, cells, solid, all, plain = false, sheet, tak
   const housed = (a, b) => Array.from({ length: 40 }, (_, k) => (k + .5) / 40).some(t => [-1.3, 0, 1.3].some(e => { const d = Math.hypot(b.x - a.x, b.z - a.z); return taken(a.x + (b.x - a.x) * t - (b.z - a.z) / d * e, a.z + (b.z - a.z) * t + (b.x - a.x) / d * e, .2) })), cut9 = (a, b) => !a || !b || b.s - a.s > POLE * 3.1 || housed(a, b)
   if (RU) { const bare = poles.filter((p, i) => cut9(poles[i - 1], p) && cut9(p, poles[i + 1])); for (const p of bare) poles.splice(poles.indexOf(p), 1) } /* a pole that no wire reaches from either side has nothing to hold */
   all.push(...cells(scene, poles.map(p => ({ ...p, s: 1 })), 240, [{ geo: pg, mat: wood }, { geo: ig, mat: glass, reach: 60 }], { reach: 520 }))
-  for (const p of poles) solid.push({ x: p.x, z: p.z, r: .17, kind: 'tree' })
+  for (const p of poles) solid.push({ x: p.x, z: p.z, r: .17, kind: 'tree', name: 'pole' })
 
   // wires hang between the poles. Like the grass they are lines that the shader widens to a pixel, and fades instead of flickering
   const wm = new THREE.MeshBasicNodeMaterial({ color: 0x16130f, transparent: true, depthWrite: false, side: THREE.DoubleSide }), at = attribute('w', 'vec2'), eye = cameraPosition.sub(positionLocal), px = length(eye).div(cameraProjectionMatrix.element(1).element(1).mul(screenSize.y)), half = max(at.y, px.mul(.62))

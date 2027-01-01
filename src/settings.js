@@ -57,6 +57,8 @@ export const WHEELFILM = { from: 10, often: .65, speed: .28, hold: 3 }
 export const GLASS_GLARE = 1
 // how hard he brakes by himself while you look at the phone and touch nothing else. 0 = he rolls on
 export const PHONE_BRAKE = .3
+/** You look at the phone while riding and touch nothing else: he rides on by himself, in his lane, and stops before whatever is in the way. speed: what he slows down to, m/s (4.2 = 15 km/h), slow: how gently, m/s every second. false: he only rolls out and stops, as hard as PHONE_BRAKE */
+export const PHONE_RIDE = { speed: 4.2, slow: 1.8 }
 
 /** The foot that goes down when you stop: 'right' or 'left'. This is the start value; players change it on the phone, under How to ride */
 export const FOOT_DOWN = 'right'

@@ -85,7 +85,7 @@ const SINK = .15, GRAB = 75                                          // how deep
 // a car that brings no outline of its own: [z, y] from nose to tail as part of half length and height. Hood, windscreen, roof, rear window
 const BOX = [[-1, .50], [-.45, .655], [-.15, 1], [.45, .97], [.72, .70], [1, .66]], shape = q => q.K?.top ? q.K : q.form ||= { top: BOX.map(([z, y]) => [z * q.hl, y * q.hh]), glass: [1, 3], belt: q.hh * .66, cab: [q.hw * .92, q.hw * .72] }
 
-const HIT = new Set(['car', 'tree', 'rock', 'bank', 'post', 'rail'])            // he runs into something before he is down
+const HIT = new Set(['car', 'rider', 'tree', 'rock', 'bank', 'post', 'rail'])            // he runs into something before he is down
 const TRUNK = /chest|pelvis|head|uarm|thigh/
 
 export class Ragdoll {
@@ -134,6 +134,7 @@ export class Ragdoll {
       case 'scrape': case 'washout': case 'sand': spinBody(fw, side * 1.9, foot); w.v.addScaledVector(rt, -side * 2.0); w.w.addScaledVector(fw, -side * 3.5).y += side * 4; break                                                         // low side
       case 'rail': all(b => { if (b.p.y - y0 < .9) b.v.multiplyScalar(.45) }); spinBody(rt, -1.5, foot); spinBody(fw, crash.side * Math.min(2.6, .6 + crash.into * .35), foot); w.v.multiplyScalar(.35).addScaledVector(rt, -crash.side * 2.2).y += .8; w.w.addScaledVector(rt, -4).addScaledVector(fw, crash.side * 3); break  // over the rail
       case 'tree': case 'rock': case 'bank': all(b => b.v.multiplyScalar(crash.why === 'tree' ? .85 : 1)); spinBody(rt, -1.8 * wild, foot); w.v.multiplyScalar(-.15); w.w.addScaledVector(rt, 4 * wild).addScaledVector(fw, 3 * wild); break
+      case 'rider': { const d = crash.dv, l = Math.hypot(d.x, d.z), push = V(d.x, 0, d.z); all(b => b.v.addScaledVector(push, .55)); w.v.addScaledVector(push, 1.5).y += .5 + l * .12; if (l > .01) { const top = V(-d.z, 0, d.x).multiplyScalar(1 / l) /* the wheel is knocked away from under him, so he tips against the push */; spinBody(top, clamp(l * .42, .7, 2.6), foot); w.w.addScaledVector(top, -l * 1.6) } spinBody(V(0, 1, 0), (dice() - .5) * 2.4, this.b[0].p); w.w.y += (dice() - .5) * 8 } break      // another rider: both keep what the law of momentum leaves them
       case 'post': all(b => b.v.multiplyScalar(.86)); spinBody(rt, -1.3 - ride.v * .05, foot); w.v.multiplyScalar(.55).addScaledVector(rt, side * 1.6).y += 1 + ride.v * .06; w.w.addScaledVector(rt, -5 - ride.v * .3).addScaledVector(fw, side * 4); break
       case 'car': { const close = V().subVectors(base, crash.cv).length(), q = crash.c, o = q ? (ride.x - q.x) * rt.x + (ride.z - q.z) * rt.z : 0, f = R.frame(ride.s), sd = Math.abs(o) > .6 ? Math.sign(o) : -Math.sign(ride.lat * (f.tx * rt.z - f.tz * rt.x)) || side, off = Math.min(close * .7, Math.max(close * (.30 + dice() * .25), q ? (q.hw + .4 - sd * o) / .17 : 0)); w.v.copy(crash.cv).multiplyScalar(.9).addScaledVector(fw, 1).addScaledVector(rt, sd * off).y += 2.2 * wild + close * .07; w.w.set(dice() * 8 - 4, dice() * 8 - 4, 5).multiplyScalar(wild).addScaledVector(fw, sd * close * .25); this.sling = fw.clone().multiplyScalar(close * (.35 + dice() * .25)) }   // the wheel glances off, to the middle of the road unless he hit a corner, and once it is clear of the bumper it goes on alone
         if (crash.c) this.aim(crash.c, base); break
