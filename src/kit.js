@@ -49,6 +49,13 @@ export const bolts = (x, pts, r = .0045) => pts.map(([z, y]) => new THREE.Cylind
 /** mudguard: an arc round the axle, a0 to a1 degrees up from the back */
 export const guard = (R, axle, a0, a1, w, t = .005) => { const o = [], i = []; for (let k = 0; k <= 8; k++) { const a = (a0 + (a1 - a0) * k / 8) * Math.PI / 180; o.push([Math.cos(a) * (R + t), axle + Math.sin(a) * (R + t)]); i.unshift([Math.cos(a) * R, axle + Math.sin(a) * R]) } return plate([...o, ...i], -w / 2, w / 2, .0015, 0) }
 
+/** corners that are the same in everything are kept once: a phone works out a third as many. Exactly the same, so nothing looks different */
+export function once(g) {
+  const A = Object.values(g.attributes), n = g.attributes.position.count, w = A.reduce((s, a) => s + a.itemSize, 0), F = new Float32Array(n * w), U = new Uint32Array(F.buffer); let at = 0; for (const a of A) { const q = a.array, k = a.itemSize; for (let i = 0; i < n; i++) for (let j = 0; j < k; j++) F[i * w + at + j] = Math.round(q[i * k + j] * 1e5) / 1e5 + 0; at += k }
+  let size = 1; while (size < n * 2) size *= 2; const T = new Int32Array(size).fill(-1), to = new Uint32Array(n), keep = []; for (let i = 0; i < n; i++) { let h = 2166136261; for (let j = 0; j < w; j++) h = Math.imul(h ^ U[i * w + j], 16777619); h ^= h >>> 15; for (let s = h & (size - 1); ; s = (s + 1) & (size - 1)) { const k = T[s]; if (k < 0) { T[s] = keep.length; to[i] = keep.length; keep.push(i); break } const b = keep[k]; let j = 0; while (j < w && U[b * w + j] === U[i * w + j]) j++; if (j === w) { to[i] = k; break } } }
+  for (const [name, a] of Object.entries(g.attributes)) { const k = a.itemSize, q = new Float32Array(keep.length * k); keep.forEach((b, i) => { for (let j = 0; j < k; j++) q[i * k + j] = a.array[b * k + j] }); g.setAttribute(name, new THREE.BufferAttribute(q, k)) } g.setIndex(new THREE.BufferAttribute(keep.length > 65535 ? to : new Uint16Array(to), 1)); return g
+}
+
 export class Kit { // gathers geometry by material, one mesh each
   constructor() { this.m = new Map() }
   add(mt, ...gs) { const l = this.m.get(mt) || this.m.set(mt, []).get(mt); for (const g of gs.flat()) { const n = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(n.attributes)) if (!['position', 'normal'].includes(k)) n.deleteAttribute(k); l.push(n) } return this }
@@ -56,7 +63,7 @@ export class Kit { // gathers geometry by material, one mesh each
   /** skin: one material for everything that is painted or moulded, see worn.js */
   build(name, skin, paint = {}) { const o = new THREE.Group(), all = new Map(this.m), one = []; o.name = name
     if (skin) for (const [mt, l] of this.m) { const q = mt.userData.coat; if (!q) continue; const col = paint?.[q.k] === undefined ? q.c : new THREE.Color(paint[q.k]); all.delete(mt); for (const g of l) { const n = g.attributes.position.count, t = new Float32Array(n * 3), r = new Float32Array(n * 2); for (let i = 0; i < n; i++) { col.toArray(t, i * 3); r[i * 2] = q.r; r[i * 2 + 1] = q.m } g.setAttribute('tint', new THREE.BufferAttribute(t, 3)); g.setAttribute('rm', new THREE.BufferAttribute(r, 2)); one.push(g) } }
-    if (one.length) all.set(skin, one); for (const [mt, l] of all) { const h = new THREE.Mesh(mergeGeometries(l), mt); h.geometry.computeBoundingSphere(); h.castShadow = h.geometry.boundingSphere.radius > .06; h.receiveShadow = true; o.add(h) } return o }
+    if (one.length) all.set(skin, one); for (const [mt, l] of all) { const h = new THREE.Mesh(once(mergeGeometries(l)), mt); h.geometry.computeBoundingSphere(); h.castShadow = h.geometry.boundingSphere.radius > .06; h.receiveShadow = true; o.add(h) } return o }
 }
 export const lights = () => {
   const head = new THREE.MeshStandardNodeMaterial({ color: 0x222222, roughness: .2 }), tail = new THREE.MeshStandardNodeMaterial({ color: 0x300000, roughness: .3 }), glow = uniform(.5)
