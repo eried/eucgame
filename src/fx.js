@@ -28,8 +28,8 @@ export class Fx {
   add(k, x, y, z, vx, vy, vz, life, s0, s1, o, lit, g, dry) { if (R.WET && !k && !dry) { life *= .5; s1 *= .7; o *= .5 } /* fine spray: thinner than dust, and it falls out of the air */ const p = this.live.length < N ? this.pool.pop() : this.live.shift(); this.live.push(Object.assign(p, { t: 0, k, x, y, z, vx, vy, vz, life, s0, s1, o, lit, g, r: Math.random() })) }
   /** a steady source, the same on every screen: rate in puffs a second. e keeps what is left over and whether it is in the sun */
   trail(e, x, y, z, vx, vz, rate, dt, s = 1, o = .3, life = 1, pull = .35) {
-    e.n = (e.n || 0) + rate * dt; if ((e.t = (e.t || 0) - dt) <= 0) { e.t = .15; e.lit = inSun(x, y + .4, z) } const r = () => Math.random() - .5
-    for (; e.n >= 1; e.n--) { const b = Math.random() * dt; this.add(0, x - vx * b + r() * .15, y + .04, z - vz * b + r() * .15, vx * pull + r() * 1.3, .25 + Math.random() * .7, vz * pull + r() * 1.3, (.6 + Math.random() * .9) * life, .14 * s, (.7 + Math.random() * .8) * s, o, e.lit, y) }
+    e.n = (e.n || 0) + rate * 1.4 * dt; if ((e.t = (e.t || 0) - dt) <= 0) { e.t = .15; e.lit = inSun(x, y + .4, z) } const r = () => Math.random() - .5
+    for (; e.n >= 1; e.n--) { const b = Math.random() * dt; this.add(0, x - vx * b + r() * .15, y + .04, z - vz * b + r() * .15, vx * pull * (.5 + Math.random()) + r() * 1.7, .10 + Math.random() * .5, vz * pull * (.5 + Math.random()) + r() * 1.7, (.6 + Math.random() * .9) * life, .22 * s, (.9 + Math.random() * 1.1) * s, o * .62, e.lit, y) }
   }
   /** water off a tyre: a low fan of drops, thrown back and up, that falls again within half a metre */
   drops(e, x, y, z, vx, vz, rate, dt, g, roll = 0) { e.w = (e.w || 0) + rate * dt; const l = Math.hypot(vx, vz) || 1, r = () => Math.random() - .5

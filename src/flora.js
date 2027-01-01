@@ -103,7 +103,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   }
 
   /** how far the ground at x, z is turned away from the sun: 0 lit, 1 dark. What grows there is dark too; it stood in full light on the shady side of a hill and seemed to glow */
-  const dim = (x, z, full = .17) => { const e = 1.2, S = sunDir.value, gx = (R.height(x + e, z) - R.height(x - e, z)) / (2 * e), gz = (R.height(x, z + e) - R.height(x, z - e)) / (2 * e); return +smooth(full, .02, (S.y - gx * S.x - gz * S.z) / Math.hypot(gx, 1, gz)).toFixed(3) }, shady = m => { const far = varying(referenceAttribute('instanceMatrix', 'mat4').element(0).w); m.receivedShadowNode = Fn(([s]) => s.mul(far.oneMinus())); return m }
+  const dim = (x, z, full = .17) => { const e = 1.2, S = sunDir.value, gx = (R.height(x + e, z) - R.height(x - e, z)) / (2 * e), gz = (R.height(x, z + e) - R.height(x, z - e)) / (2 * e); return +smooth(full, full > .1 ? full * .55 : .02, (S.y - gx * S.x - gz * S.z) / Math.hypot(gx, 1, gz)).toFixed(3) }, shady = m => { const far = varying(referenceAttribute('instanceMatrix', 'mat4').element(0).w); m.receivedShadowNode = Fn(([s]) => s.mul(far.oneMinus())); return m }
   if (!R.CITY && !R.PLACE.snow) for (const k of ['bushA', 'bushB', 'bushC']) { shady(K[k][0].mat); shady(K[k][1].mat) }
 
   // ---- where things grow
@@ -136,7 +136,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     const st = slope(px, pz); if (st > .62) continue
     const pine = r() < (f > .3 ? .86 : .05); if (!pine && st > .40) continue /* no broad crown grows out of a wall of rock */
     if (pine) { const s = .62 + r() * .5; if (plant(r() < .55 ? 'firA' : 'firB', px, pz, s, p) && d < 40) solid.push({ x: px, z: pz, r: .3 * s, kind: 'tree' }) }
-    else { const a = r() < .5, s = a ? 1.7 + r() * 1.3 : 1.4 + r() * .9; if (plant(a ? 'oakA' : 'oakB', px, pz, s, p, f > .3 ? 9 : 12) /* a fir six metres behind grew out of the round crown */ && d < 40) solid.push({ x: px, z: pz, r: a ? .32 : .25, kind: 'tree' }) }
+    else { const a = r() < .5, s = a ? 1.7 + r() * 1.3 : 1.4 + r() * .9; if (plant(a ? 'oakA' : 'oakB', px, pz, s, p, 12) /* a fir six metres behind grew out of the round crown */ && d < 40) solid.push({ x: px, z: pz, r: a ? .32 : .25, kind: 'tree' }) }
   }
   // an old avenue: a tree every few metres on both sides
   for (const [a, b] of AVENUE) for (let s = a; s < b; s += 13) for (const side of [-1, 1]) { const q = R.frame(s + r() * 1.5, {}), l = side * (R.HALF + 3.6 + r() * .5), x = q.x - q.tz * l, z = q.z + q.tx * l; if (r() < .1 || taken(x, z, 3) || Math.abs(q.curv) > .006) continue; const s2 = 1.5 + r() * .8; put(r() < .5 ? 'oakA' : 'oakB', x, z, s2, { sink: .2 }); solid.push({ x, z, r: .3, kind: 'tree' }) }
@@ -249,7 +249,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     const f = q.f, y0 = q.e < 9 ? R.height(x, z, R.project(x, z, ss)) : q.y, y = e < 2.5 ? y0 : BANKS && e < 14 ? drawn(x, z, R.project(x, z, ss)) : Math.min(y0, (R.height(x - o.tz * 1.3, z + o.tx * 1.3) + R.height(x + o.tz * 1.3, z - o.tx * 1.3)) / 2 + .03)      // the drawn land cuts a sharp edge off: grass must not stand where only the sum says there is ground
     if (y < R.WATER + .2 || (q.e < 9 && Math.abs(R.height(x - o.tz * side * .6, z + o.tx * side * .6) - y) / .6 > (BANKS ? 1.6 : DRY ? .60 : .95))) continue
     const tall = lerp(.55, 1.25, noise(x * .06, z * .06 + 30)) * (1 - f * .45) * (e < 2.2 ? .55 : 1) * (.30 + .70 * low9)
-    if (!taken(x, z) && !paved(x, z) && !(R.CITY && slabbed(plan, x, z)) && !(e > 6 && crest9(x, z, R.project(x, z, ss)))) G[G2() < .5 ? 0 : 1].push({ x, y: y - .03, z, r: G2() * 6.283, s: (.75 + G2() * .6) * lerp(R.CITY ? 1 : .48, 1, smooth(1.7, 3.6, e)) /* on gravel it stands in small tight tufts: blade by blade it looked like sticks poked into the ground */, sy: tall * mown(x, z, e) * lerp(R.CITY ? 1 : .62, 1, smooth(1.7, 3.6, e)), dim: !R.CITY && !R.PLACE.snow && q.g > .08 ? dim(x, z, .42) : 0 })
+    if (!taken(x, z) && !paved(x, z) && !(R.CITY && slabbed(plan, x, z)) && !(e > 6 && crest9(x, z, R.project(x, z, ss)))) G[G2() < .5 ? 0 : 1].push({ x, y: y - .03, z, r: G2() * 6.283, s: (.75 + G2() * .6) * lerp(R.CITY ? 1 : .48, 1, smooth(1.7, 3.6, e)) /* on gravel it stands in small tight tufts: blade by blade it looked like sticks poked into the ground */, sy: tall * mown(x, z, e) * lerp(R.CITY ? 1 : .62, 1, smooth(1.7, 3.6, e)), dim: !R.CITY && !R.PLACE.snow && q.g > .05 ? dim(x, z, .42) : 0 })
   }
   // a steep bank is seen straight from the front: between the few tufts of the meadow its bare, blurred ground showed
   if (BANKS) { const G4 = rng(23); for (let s = 0; s < R.N; s += .5 / grass) for (const side of [-1, 1]) { R.frame(s, o); const H = e => R.height(o.x - o.tz * side * (o.half + e), o.z + o.tx * side * (o.half + e), { s, lat: side * (o.half + e), f: o }); let was = H(2.2); for (let e = 2.2; e < 12.6; e += 1.3) { const next = H(e + 1.3), up = Math.abs(next - was) / 1.3; was = next; if (up < .26 || up > 1.5) continue

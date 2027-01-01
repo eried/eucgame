@@ -27,7 +27,7 @@ function strung(r, blocked) { const poles = [], o = {}, RU = R.PLACE.kind === 'r
   for (let s = 20; s < R.N - 20; s += POLE) {
     // on the flattest ground there is beside the road at this place: the crest or the foot of a cut, never the middle of its face
     let best = null, least = 1e9; for (const ds of RU ? [0, 5, -5, 10, -10] : [0, 5, -5, 10, -10, 16, -16, 22]) for (const l of RU ? [9.6, 8.8, 10.6, 12, 13.4] : [10.6, 11.6, 12.5, 13.5, 14.5, 16, 9.4, 8.7]) { R.frame(s + ds, o); const x = o.x - o.tz * l, z = o.z + o.tx * l, y = R.height(x, z); if (y < R.WATER + .4 || Math.abs(R.project(x, z).lat) < 8.6) continue; const steep = Math.max(.35, Math.hypot(R.height(x + .8, z) - R.height(x - .8, z), R.height(x, z + .8) - R.height(x, z - .8))) + Math.abs(l - (RU ? 9.6 : 10.6)) * .02 + Math.abs(ds) * .008 + (RU ? blocked(x, z, poles[poles.length - 1]) : 0); if (steep < least) { least = steep; best = { x, y, z } } }
-    if (best && (RU || least < 1.15)) poles.push({ ...best, s, r: -Math.atan2(o.tz, o.tx), rx: (r() - .5) * (RU ? .15 : .05), rz: (r() - .5) * (RU ? .11 : .05) })
+    if (best && (RU || least < .86 /* never in the face of a cut */)) poles.push({ ...best, s, r: -Math.atan2(o.tz, o.tx), rx: (r() - .5) * (RU ? .15 : .05), rz: (r() - .5) * (RU ? .11 : .05) })
   }
   // where the line would run through a hill or hang too low, one more pole stands on the highest spot between the two
   if (R.DESERT) for (let i = 0, more = 0; i < poles.length - 1; i++) { const a = poles[i], b = poles[i + 1], d = Math.hypot(b.x - a.x, b.z - a.z); if (d < 16 || d > POLE * 4 || more > 60) continue
