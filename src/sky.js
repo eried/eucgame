@@ -42,10 +42,10 @@ export const hazeAmount = Fn(([p]) => {
 
 /** what shiny things mirror. In winter an even blue sky over wet ground, worked out here; else a picture that matches the visible sky, with golden hills below the horizon instead of pale haze (made by tools/pack-art.mjs: the square root of the light, 255 = 3) */
 async function mirrored() {
-  const half = Array.from({ length: 256 }, (_, i) => THREE.DataUtils.toHalfFloat((i / 255) ** 2 * 3)), ONE = half1(1); let W = 512, H = 256, d
+  const ONE = half1(1); let W = 512, H = 256, d
   if (WINTER) { d = new Uint16Array(W * H * 4); const mix3 = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k)
     for (let y = 0, i = 0; y < H; y++) { const e = Math.sin((90 - (y + .5) / H * 180) * Math.PI / 180), up = mix3([.27, .33, .46], [.09, .14, .27], THREE.MathUtils.smoothstep(e, .02, .8)), c = mix3(up, [.085, .095, .125], THREE.MathUtils.smoothstep(-e, 0, .12)).map(half1); for (let x = 0; x < W; x++, i += 4) { d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = ONE } } }
-  else { const p = await tries(() => new THREE.ImageLoader().loadAsync('assets/mirror.webp')), cv = document.createElement('canvas'); W = cv.width = p.width; H = cv.height = p.height; const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(p, 0, 0); const px = g.getImageData(0, 0, W, H).data; d = new Uint16Array(W * H * 4); for (let i = 0; i < d.length; i++) d[i] = i % 4 === 3 ? ONE : half[px[i]] }
+  else { const p = await tries(() => new THREE.ImageLoader().loadAsync('assets/mirror.webp')), cv = document.createElement('canvas'); W = cv.width = p.width; H = cv.height = p.height; const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(p, 0, 0); const px = g.getImageData(0, 0, W, H).data; d = new Uint16Array(W * H * 4); const light = i => (px[i] / 255) ** 2 * 3; for (let i = 0; i < d.length; i += 4) { const a = light(i), b = light(i + 1), c = light(i + 2), m = .21 * a + .72 * b + .07 * c, k = c > a ? .34 : 0 /* the blue half of the sky a little greyer: in every shadow a white line turned turquoise */; d[i] = half1(a + (m - a) * k); d[i + 1] = half1(b + (m - b) * k); d[i + 2] = half1(c + (m - c) * k); d[i + 3] = ONE } }
   const t = new THREE.DataTexture(d, W, H, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.flipY = true; t.mapping = THREE.EquirectangularReflectionMapping; t.needsUpdate = true; return t
 }
 const half1 = v => THREE.DataUtils.toHalfFloat(v)
