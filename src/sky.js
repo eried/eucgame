@@ -116,7 +116,7 @@ export function makeSun(scene, { near = 2048, far = 8192 } = {}, noise = null) {
   const wp = positionWorld.xz.add(time.mul(vec2(9, 4))), cloud = () => { const c = texture(noise, wp.mul(1 / 1400)).level(0).r.mul(.72).add(texture(noise, wp.mul(1 / 370)).level(0).g.mul(.28)); return varying(mix(1, smoothstep(.40, .50, c).mul(.5).add(.5), smoothstep(90, 260, length(positionWorld.sub(cameraPosition))))) }
   const box4 = uniform(new THREE.Vector4()), rightU = uniform(right), upU = uniform(up), last = { p: new THREE.Vector3(1e9, 0, 0), d: new THREE.Vector3() }, inside = step(abs(dot(positionWorld, rightU).sub(box4.x)), box4.z).mul(step(abs(dot(positionWorld, upU).sub(box4.y)), box4.w))
   if (TOWN) sun.shadow.shadowNode = mix(float(.86), mix(shadow(F, F.shadow), shadow(N, N.shadow), inside), smoothstep(.02, .30, DAY)).mul(cloud()); else      // near him the sharp map alone: the far one is some seconds old and the sun has moved
-  sun.shadow.shadowNode = noise ? min(shadow(N, N.shadow), shadow(F, F.shadow)).mul(cloud()) : min(shadow(N, N.shadow), shadow(F, F.shadow))
+  if (WINTER) sun.shadow.shadowNode = mix(float(.62), float(1), min(shadow(N, N.shadow), shadow(F, F.shadow))) /* the light comes from a whole bright horizon: a lamp post drew a ruled line over the road, with no sun */; else sun.shadow.shadowNode = noise ? min(shadow(N, N.shadow), shadow(F, F.shadow)).mul(cloud()) : min(shadow(N, N.shadow), shadow(F, F.shadow))
 
   return {
     sun, N, F, right, up, dir: SUN, HW, HH,

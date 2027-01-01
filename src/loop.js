@@ -180,7 +180,11 @@ export const railAt = (s, lat) => RAIL[lat > 0 ? 1 : 0][at(Math.floor(s))] === 1
 export const RAIL_LAT = HALF + 1.0
 /** where a ride begins */
 export const START = 60
-/** how far from the middle the rail stands at s */
-export const railLat = () => RAIL_LAT
+/** how far from the middle the rail stands at s: over its first and last eight metres it bends away from the road */
+const OUT9 = RAIL.map(r => { const o = new Float32Array(N); for (let i = 0; i < N; i++) if (r[i]) { let e = 8; for (let k = 1; k <= 8; k++) if (!r[at(i - k)] || !r[at(i + k)]) { e = k - .5; break } o[i] = (1 - Math.min(1, e / 8)) ** 2 * .55 } return o })
+const ROW9 = RAIL.map(r => { const o = new Uint8Array(N); let n = 0; const a = Math.max(0, r.findIndex((v, i) => v && !r[at(i - 1)])); for (let k = 0; k < N; k++) { const i = at(a + k); if (r[i]) o[i] = n++ % 4; else n = 0 } return o })
+/** a wooden post of the rail is right here: one every four metres, on the side away from the road */
+export const railPost = (s, lat) => { const i = Math.round(s), k = ROW9[lat > 0 ? 1 : 0][at(i)]; return Math.abs(s - i) < .22 && k === 0 }
+export const railLat = (s, lat = 0) => RAIL_LAT + (lat ? OUT9[lat > 0 ? 1 : 0][at(Math.floor(s))] : 0)
 /** d metres on along the road */
 export const along = (s, d) => ((s + d) % N + N) % N

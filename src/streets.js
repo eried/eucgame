@@ -144,7 +144,7 @@ export function normalAt(x, z, hint, o = NR) { const e = .9, h = (a, b) => heigh
 export const sand = () => 0, sandy = () => false, forest = () => 0
 export const surface = (lat, s = 0) => { const i = Math.round(clamp(s, 0, N - 1)), e = Math.abs(lat) - WIDE[i]; return e <= .1 || LEVEL[i] ? 'road' : e <= 2.2 ? 'gravel' : 'grass' }
 /** walls of a tunnel, railings of a bridge */
-export const RAIL = [LEVEL, LEVEL], railAt = s => LEVEL[clamp(Math.floor(s), 0, N - 1)] !== 0, railLat = s => WIDE[clamp(Math.floor(s), 0, N - 1)] + 1, RAIL_LAT = HALF + 1
+export const RAIL = [LEVEL, LEVEL], railPost = () => false, railAt = s => LEVEL[clamp(Math.floor(s), 0, N - 1)] !== 0, railLat = s => WIDE[clamp(Math.floor(s), 0, N - 1)] + 1, RAIL_LAT = HALF + 1
 
 // ---- houses: corners, ground, eaves and top. In squares of 200 m
 export const TILE = 200, HOUSES = new Map(), LAMPS = new Map(), TREES = new Map(), key = (i, j) => i + ',' + j

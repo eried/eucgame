@@ -34,6 +34,12 @@ if (!only || only === 'keys') for (const w in specs) {
   check(!r.crash && off < 4 && t < LATE, 'keys ' + w, `${t.toFixed(1)} s, off road ${off.toFixed(1)} s${r.crash ? ', crash: ' + r.crash.why + ' at ' + (r.dist | 0) + ' m, ' + (r.mph | 0) + ' mph' : ''}`)
 }
 
+// the rail is a wall from both sides, whichever way he rides: he falls on it or slides along it, and never comes out on the other side
+if (only === 'fence') { const at = [...R.RAIL[0].keys()].filter(i => i % 37 === 5 && [-12, 0, 40].every(d => R.RAIL[0][(i + d + R.N) % R.N])).concat([...R.RAIL[0].keys()].filter(i => R.RAIL[0][i] && !R.RAIL[0][(i + R.N - 1) % R.N]).map(i => i + 2)); let rides = 0, falls = 0, through = 0, where = ''
+  for (const s of at) for (const beside of [-1, 1]) for (const way of [1, -1]) for (const v of [2, 7, 14]) for (const turn of [.08, .25, .7]) { const r = new Ride(specs.lynx || Object.values(specs)[0]); r.reset(s, -(R.railLat(s, -1) + beside * 1.1), v); r.heading += (way < 0 ? Math.PI : 0) + turn * beside * way; rides++
+    for (let t = 0; t < 2.5 && !r.crash && R.railAt(r.s, r.lat) && Math.abs(Math.abs(r.lat) - R.RAIL_LAT) < 3; t += dt) { r.step(dt, { punch: 0, brake: 0, steer: 0 }); if (!R.railAt(r.s, r.lat)) break; const e = (Math.abs(r.lat) - R.railLat(r.s, r.lat)) * beside; if (e < .1 && r.airborne && r.y - R.height(r.x, r.z) > 1.25) break /* a jump over it */; if (e < .1) { through++; where ||= `at ${s} m, beside ${beside}, way ${way}, ${v} m/s, turn ${turn}`; break } } if (r.crash) falls++ }
+  check(!through, 'fence', `${rides} rides, ${falls} falls, ${through} went through ${where}`) }
+
 // how he falls: the legs stay together, and nothing jerks (a pose that asks for more than a joint allows shakes the whole body)
 if (!only || only === 'legs') for (const why of ['wobble', 'cutout', 'washout', 'tree', 'landing']) {
   const open = [], jerks = [], V = (...a) => new THREE.Vector3(...a), chance = Math.random; let seed = 7; Math.random = () => (seed = seed * 16807 % 2147483647) / 2147483647

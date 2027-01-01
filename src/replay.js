@@ -4,7 +4,7 @@ import * as R from './road.js'
 import { clamp, lerp, wrapAngle } from './util.js'
 import { drawBody } from './hurt.js'
 
-const HZ = 30, BEFORE = 6 * HZ, AFTER = 9 * HZ, F = 106, BODY = 13, TWO = 99, NEAR = 30
+const HZ = 30, BEFORE = 6 * HZ, END = 5, AFTER = END * HZ, F = 106, BODY = 13, TWO = 99, NEAR = 30
 /** where the numbers of a moment stand: its time (0 = the fall begins), 13 parts of the body, the wheel, then speed, PWM, asked grip / grip there is, road metre, metres beside the middle, lean, the grip of the ground */
 const WHEEL = 92, V = 99, LOAD = 100, GRIP = 101, S0 = 102, LAT = 103, ROLL = 104, HOLD = 105
 /** what a thing beside him remembers of itself: place, turn, and for an animal its step */
@@ -18,7 +18,7 @@ export class Tape {
   put(dt, pose, root, r, t, things) {
     this.last = -1
     if (this.down && r.crash === null) this.clear()
-    this.wait += dt; if (this.wait < 1 / HZ) return; this.wait = Math.min(this.wait - 1 / HZ, 1 / HZ); if (this.down && this.m >= AFTER) return
+    this.wait += dt; if (this.wait < 1 / HZ) return; this.wait = Math.min(this.wait - 1 / HZ, 1 / HZ); if (this.down && (this.m >= AFTER || t > END)) return
     const a = this.down ? this.fall : this.ride; let i = this.down ? this.m++ * F : this.k * F; const at = this.last = this.down ? BEFORE + this.m - 1 : this.k; if (!this.down) { this.k = (this.k + 1) % BEFORE; this.n = Math.min(BEFORE, this.n + 1) }
     a[i++] = t; for (let b = 0; b < BODY; b++) { const p = pose.p[b], q = pose.q[b]; a[i++] = p.x; a[i++] = p.y; a[i++] = p.z; a[i++] = q.x; a[i++] = q.y; a[i++] = q.z; a[i++] = q.w }
     const p = root.position, q = root.quaternion; a[i++] = p.x; a[i++] = p.y; a[i++] = p.z; a[i++] = q.x; a[i++] = q.y; a[i++] = q.z; a[i++] = q.w
@@ -52,6 +52,8 @@ export class Tape {
   time(j) { const [a, i] = this.row(j); return a[i] }
   get from() { return this.count ? this.time(0) : 0 }
   get to() { return this.count ? this.time(this.count - 1) : 0 }
+  /** where the line of time ends: always the same place. It ended at the newest moment, and while he still lay there breathing the whole line shrank under the finger */
+  get end() { return Math.max(END, this.to) }
   /** the two moments round a time: [j, how far to the next] */
   find(t) { let a = 0, b = this.count - 1; while (b - a > 1) { const m = (a + b) >> 1; this.time(m) <= t ? a = m : b = m } const t0 = this.time(a), t1 = this.time(b); return [a, t1 > t0 ? clamp((t - t0) / (t1 - t0)) : 0] }
   /** speed, PWM and so on at a time */
@@ -78,11 +80,11 @@ const worst = (tape, t) => { const o = {}; for (const h of tape.hits) if (SPOT[h
 
 /** the line of time: speed and PWM, the hits, and where you are. Returned: x of a time, for the finger */
 function strip(g, x0, y0, w, h, tape, t, thin, grip) {
-  const n = tape.count, a = tape.from, b = tape.to, x = s => x0 + 10 + (w - 20) * (s - a) / Math.max(.1, b - a), bot = y0 + h - 7, high = h - (thin ? 14 : 34); let top = 8; for (let j = 0; j < n; j += 3) top = Math.max(top, tape.num(tape.time(j), V)); top *= 1.06
+  const n = tape.count, a = tape.from, b = tape.end, x = s => x0 + 10 + (w - 20) * (s - a) / Math.max(.1, b - a), bot = y0 + h - 7, high = h - (thin ? 14 : 34); let top = 8; for (let j = 0; j < tape.n; j += 3) top = Math.max(top, tape.num(tape.time(j), V)); top *= 1.06
   tile(g, x0, y0, w, h); g.save(); g.beginPath(); g.roundRect(x0, y0, w, h, 12); g.clip(); g.fillStyle = '#ef535018'; g.fillRect(x(0), y0, w, h)
   for (const [k, col, m] of grip ? [[GRIP, '#66bb6a', 1.12]] : thin ? [[V, INK.teal, top]] : [[V, INK.teal, top], [LOAD, INK.orange, 1]]) { g.beginPath(); let last = 0; for (let j = 0; j < n; j++) { const s = tape.time(j); if (k !== V && s > 0) break; const [q, i] = tape.row(j); last = x(s); g[j ? 'lineTo' : 'moveTo'](last, bot - high * clamp((s > 0 ? speedOf(tape, j) : q[i + k]) / m)) } g.strokeStyle = col; g.lineWidth = 2; g.lineJoin = 'round'; g.stroke(); g.lineTo(last, bot + 9); g.lineTo(x(a), bot + 9); g.globalAlpha = k === LOAD ? .05 : .15; g.fillStyle = col; g.fill(); g.globalAlpha = 1 } if (grip) { g.strokeStyle = INK.red; g.globalAlpha = .7; g.setLineDash([4, 4]); g.lineWidth = 1; g.beginPath(); g.moveTo(x(a), bot - high / 1.12); g.lineTo(x(0), bot - high / 1.12); g.stroke(); g.setLineDash([]); g.globalAlpha = 1 }
   for (const q of tape.hits) if (SPOT[q.part] && q.v > 1.5) { g.fillStyle = heat(q.v); g.fillRect(x(q.t) - 1, bot - 3 - Math.min(high * .7, q.v * 2.4), 2, 10 + q.v * 2.4) }
-  g.restore(); const X = x(clamp(t, a, b)); g.fillStyle = '#fff'; g.fillRect(X - 1, y0 + (thin ? 3 : 24), 2, h - (thin ? 6 : 27)); g.beginPath(); g.arc(X, bot - high * clamp(grip ? t > 0 ? 0 : tape.num(t, GRIP) / 1.12 : at(tape, t) / top), 5.5, 0, 7); g.fill()
+  g.restore(); const X = x(clamp(t, a, tape.to)); g.fillStyle = '#fff'; g.fillRect(X - 1, y0 + (thin ? 3 : 24), 2, h - (thin ? 6 : 27)); g.beginPath(); g.arc(X, bot - high * clamp(grip ? t > 0 ? 0 : tape.num(t, GRIP) / 1.12 : at(tape, t) / top), 5.5, 0, 7); g.fill()
 }
 /** how fast the body goes, m/s: in the fall from where it was */
 const speedOf = (tape, j) => { const l = Math.min(j + 2, tape.count - 1), k = Math.max(tape.n, j - 2); if (l <= k) return 0; const [a, i] = tape.row(k), [b, q] = tape.row(l), dt = b[q] - a[i]; return dt > 0 ? Math.hypot(b[q + 1] - a[i + 1], b[q + 2] - a[i + 2], b[q + 3] - a[i + 3]) / dt : 0 }
