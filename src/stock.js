@@ -4,10 +4,13 @@ const PMREM = o => /^PMREM/.test(o.material.name) || o.context.textures?.some(t 
 export class Stock {
   /** rank: how soon a thing is wanted. 0 with the first picture, higher later */
   constructor(renderer, scene, rank, sight = 2) {
-    this.r = renderer; this.scene = scene; this.rank = rank; this.list = new Map(); this.open = this.made = 0; this.note = this.now = false; const U = renderer.backend.device && renderer.backend.pipelineUtils, own = U?.createRenderPipeline, R = renderer
+    this.r = renderer; this.scene = scene; this.rank = rank; this.list = new Map(); this.open = this.made = 0; this.note = this.now = false; const B = renderer.backend, GL = B.isWebGLBackend, U = B.device ? B.pipelineUtils : GL && B.parallel && B, own = U && U.createRenderPipeline, R = renderer
     // note: only write down. now: what is in the picture is made at once, up to the rank sight
     this.on = !!own && ['_renderObjectDirect', '_beginPreCompile', '_finishPreCompile', '_getPrecompilationState', '_objects', '_nodes', '_geometries', '_bindings', '_pipelines'].every(k => R[k]); if (!this.on) return
-    U.createRenderPipeline = (o, list) => { if (list || PMREM(o)) return own.call(U, o, list || null); const l = []; own.call(U, o, l); this.made += l.length; this.open += l.length; for (const p of l) p.then(() => { this.open-- }) }
+    const wait = new Map()      // WebGL: a program the card still translates. To draw with it would stop everything until it is done: 26 seconds at the start
+    const begin = (o, l) => { if (!GL) return own.call(U, o, l); const p = o.pipeline; wait.set(p, 0); own.call(U, o, l); l[l.length - 1] = l[l.length - 1].then(() => { const end = wait.get(p); wait.delete(p); if (end) end() }) }
+    if (GL) { const paint = B.draw; B.draw = function (o, info) { if (wait.size && wait.has(o.pipeline)) return; return paint.call(B, o, info) }; const destroy = B.destroyPipeline; B.destroyPipeline = p => { wait.has(p) ? wait.set(p, () => destroy.call(B, p)) : destroy.call(B, p) } /* thrown away before it was ready: three.js would ask for its state for ever */ }
+    U.createRenderPipeline = (o, list) => { if (PMREM(o)) return own.call(U, o, GL ? null : list || null); const l = list || [], n = l.length; begin(o, l); if (list) return; this.made += l.length - n; this.open += l.length - n; for (const p of l) p.then(() => { this.open-- }) }
     const draw = R._renderObjectDirect; R._renderObjectDirect = (object, material, sc, camera, lightsNode, group, clippingContext, passId) => {
       if (sc === scene && (this.note || this.list.size)) {
         if (material.isShadowPassMaterial) { if (this.note) return } else { const k = `${object.id} ${material.id} ${material.side} ${passId || ''} ${R._currentRenderContext.id}`; const q = this.list.get(k); if (q) { if (!this.now || q.rank > sight) return; this.list.delete(k) }

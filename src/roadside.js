@@ -87,13 +87,13 @@ export function makeRoadside(scene, cells, solid, all, plain = false, sheet, tak
     for (let i = 0; i <= n; i++) { const s = b.a - 6 + (b.e - b.a + 16) * i / n, j = (r() - .5) * .12, t = (r() - .5) * .05; if (Math.abs(R.frame((s + R.N) % R.N, o).curv) < Math.abs(b.c) * .22) continue /* only where the road really bends: one stood beside a straight */; put(right ? 'c1' : 'c0', s, out * (R.HALF + 2.0), -1, j, t); put(right ? 'c0' : 'c1', s, out * (R.HALF + 2.0), 1, j, -t) }                 // two boards back to back on one post
   }
   for (const q of R.SAND) { put('s', q.s - q.l - 80, R.HALF + 2.3, -1); put('s', q.s + q.l + 80, -R.HALF - 2.3, 1) }
-  const post = h => new THREE.BoxGeometry(.05, h, .05).translate(0, h / 2 - .1, 0), back = (g) => { const b = g.clone().rotateY(Math.PI); b.translate(0, 0, .062); return b }
+  const post = h => new THREE.BoxGeometry(.05, h, .05).translate(0, h / 2 - .1, 0), back = (g, t = .062) => { const b = g.clone().rotateY(Math.PI); b.translate(0, 0, t); return b }
   for (const k in S) {
     let f, h
-    if (k[0] === 'c') { f = [board(.46, .61, 1.35, [512 + 128, 0, 0, 0])]; const U = f[0].attributes.uv; for (let i = 0; i < 4; i++) { const u = i % 2, v = i < 2 ? 1 : 0; U.setXY(i, (512 + (k === 'c1' ? u : 1 - u) * 240) / 1024, 1 - (256 - v * 256) / 512) } h = 1.75 }
+    if (k[0] === 'c') { f = [board(.46, .61, 1.35, [512 + 128, 0, 0, 0])]; const U = f[0].attributes.uv; for (let i = 0; i < 4; i++) { const u = i % 2, v = i < 2 ? 1 : 0; U.setXY(i, (512 + (k === 'c1' ? u : 1 - u) * 240) / 1024, 1 - (256 - v * 256) / 512) } f[0].translate(0, 0, -.024); h = 1.12 /* two sheets of tin back to back on top of the post: with the post between them they were a wooden box */ }
     else if (k === 's') { f = [board(.80, .80, 2.05, [768, 0, 256, 256], Math.PI / 4)]; h = 2.6 }
     else { const p = +k[1]; f = [board(.76, .76, 2.35, [+k[0] * 256, 0, 256, 256], Math.PI / 4), board(.46, .46, 1.55, [p * 200, 256, 200, 200])]; h = 2.9 }
-    const front = mergeGeometries(f), rear = mergeGeometries([...f.map(back), post(h)].map(g => g.index ? g.toNonIndexed() : g))
+    const front = mergeGeometries(f), rear = mergeGeometries([...f.map(g => back(g, k[0] === 'c' ? .014 : .062)), post(h)].map(g => g.index ? g.toNonIndexed() : g))
     all.push(...cells(scene, S[k], 240, [{ geo: front, mat: face }, { geo: rear, mat: metal }], { reach: 230 }))
   }
 
