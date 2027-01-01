@@ -233,12 +233,13 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     R.frame(ss, o); const l = side * (o.half + e), x = o.x - o.tz * l, z = o.z + o.tx * l; if (!R.CITY) G[G3() < .5 ? 0 : 1].push({ x, y: R.height(x, z, { s: ss, lat: l, f: o }) - .02, z, r: G3() * 6.283, s: .25 + G3() * .30, sy: .8 + G3() * .4 })
   }
   for (let s = 0; s < R.N; s += .25 / grass) for (const side of [-1, 1]) for (let j = 0; j < 9; j++) {
-    const e = 1.25 + Math.pow(G2(), 1.5) * 26, ss = s + G2() * .5; R.frame(ss, o); const l = side * (o.half + e), x = o.x - o.tz * l, z = o.z + o.tx * l
+    const e = 1.25 + Math.pow(G2(), 1.5) * 34, ss = s + G2() * .5; R.frame(ss, o); const l = side * (o.half + e), x = o.x - o.tz * l, z = o.z + o.tx * l
+    const end9 = 13 + noise(x * .047 + 5, z * .047) * 27, low9 = Math.min(1, (end9 - e) / 9) /* the tall grass runs out in bays and gets lower there: it used to stop along a line beside the whole road */; if (low9 < .12 || low9 < 1 && G2() > .35 + low9 * .65) continue
     if (noise(x * .28, z * .28) < .22 + (e < 2.2 ? .36 : 0) || DRY && noise(x * .052 + 11, z * .052) < .16 + .22 * G2() || R.PLACE.snow && noise(x * .11 + 7, z * .11) < .60) continue
     const q = ground(x, z); if (!q || q.e < -.35 || (q.e > 9 && q.g > .95)) continue
     const f = q.f, y0 = q.e < 9 ? R.height(x, z, R.project(x, z, ss)) : q.y, y = e < 2.5 ? y0 : BANKS && e < 14 ? drawn(x, z, R.project(x, z, ss)) : Math.min(y0, (R.height(x - o.tz * 1.3, z + o.tx * 1.3) + R.height(x + o.tz * 1.3, z - o.tx * 1.3)) / 2 + .03)      // the drawn land cuts a sharp edge off: grass must not stand where only the sum says there is ground
     if (y < R.WATER + .2 || (q.e < 9 && Math.abs(R.height(x - o.tz * side * .6, z + o.tx * side * .6) - y) / .6 > (BANKS ? 1.6 : .95))) continue
-    const tall = lerp(.55, 1.25, noise(x * .06, z * .06 + 30)) * (1 - f * .45) * (e < 2.2 ? .55 : 1)
+    const tall = lerp(.55, 1.25, noise(x * .06, z * .06 + 30)) * (1 - f * .45) * (e < 2.2 ? .55 : 1) * (.30 + .70 * low9)
     if (!taken(x, z) && !paved(x, z)) G[G2() < .5 ? 0 : 1].push({ x, y: y - .03, z, r: G2() * 6.283, s: .75 + G2() * .6, sy: tall * (R.PLACE.mow || 1), dim: !R.CITY && !R.PLACE.snow && q.g > .18 ? dim(x, z) : 0 })
   }
   const gg = [[blades(28, .36, .50, 3, 13), blades(13, .36, .50, 3, 13)], [blades(25, .46, .64, 4, 12), blades(12, .46, .64, 4, 12)]]                       // full clumps near the eye, a third of the blades further out
