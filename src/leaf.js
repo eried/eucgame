@@ -12,7 +12,7 @@ class Leaf extends THREE.PhongLightingModel {
   direct({ lightDirection, lightColor, reflectedLight }) { reflectedLight.directDiffuse.addAssign(lightColor.mul(diffuseColor.rgb).mul(1 / Math.PI).mul(stand(lightDirection, this.through))) }
 }
 export class LeafMaterial extends THREE.MeshLambertNodeMaterial {
-  constructor(p, through = vec3(1, .95, .5)) { super(p); this.through = through }
+  constructor(p, through = vec3(1, .95, .5)) { super(p); this.through = through; this.isLeaf = true }
   setupLightingModel() { return new Leaf(this.through) }
 }
 /** ground under grass: where on = 1 the light is that of standing blades, not of flat soil */

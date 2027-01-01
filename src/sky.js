@@ -105,7 +105,8 @@ export function makeSun(scene, { near = 2048, far = 8192 } = {}, noise = null) {
   const nw = Math.round(near * .46) * 4, nh = Math.round(near * .1325) * 4, texel = 54 / near, HW = nw * texel / 2, HH = nh * texel / 2, N = mk(nw, nh, HW, HH, 1, 136), F = TOWN ? mk(far, fine ? far / 4 : far / 2, 210, 150, 1, 1300) : mk(far, fine ? far / 4 : far / 2, (reach[1] - reach[0]) / 2 + 4, (reach[3] - reach[2]) / 2 + 4, 1, 2600)
   N.shadow.bias = -.00021; N.shadow.camera.layers.set(NEAR); N.shadow.normalBias = .03; N.shadow.radius = 1.6
   // five fixed points round every place, each already the mean of four: the engine turns them by a grain of its own, and that lay in every half shade as a woven net
-  const calm = Fn(({ depthTexture, shadowCoord, shadow: s }) => { const k = reference('radius', 'float', s).div(reference('mapSize', 'vec2', s)); return [[0, 0], [.72, .27], [-.27, .72], [-.72, -.27], [.27, -.72]].reduce((a, [x, y]) => a.add(texture(depthTexture, shadowCoord.xy.add(k.mul(vec2(x, y)))).compare(shadowCoord.z)), float(0)).div(5) })
+  /* leaves and blades of grass are smaller than that softness: one look is enough there, and they are most of what a phone draws in a wood */
+  const calm = Fn(({ depthTexture, shadowCoord, shadow: s }, b) => { if (b.material?.isLeaf) return texture(depthTexture, shadowCoord.xy).compare(shadowCoord.z); const k = reference('radius', 'float', s).div(reference('mapSize', 'vec2', s)); return [[0, 0], [.72, .27], [-.27, .72], [-.72, -.27], [.27, -.72]].reduce((a, [x, y]) => a.add(texture(depthTexture, shadowCoord.xy.add(k.mul(vec2(x, y)))).compare(shadowCoord.z)), float(0)).div(5) })
   N.shadow.filterNode = F.shadow.filterNode = calm
   F.shadow.bias = fine ? -.000154 : -.00021; F.shadow.normalBias = fine ? .14 : .15; F.shadow.radius = fine ? 1.4 : 1.2
   F.shadow.camera.layers.set(STATIC); F.shadow.autoUpdate = false; F.shadow.needsUpdate = true
