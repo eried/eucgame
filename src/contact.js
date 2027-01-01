@@ -1,6 +1,6 @@
 // The dark where a thing touches the ground: under cars and wheels, around hooves, posts and trunks, along the foot of every house. Flat patches that lie on the land and only take light away.
 import * as THREE from 'three/webgpu'
-import { abs, attribute, cameraPosition, cameraProjectionMatrix, exp, float, length, max, min, mix, modelViewMatrix, positionLocal, positionWorld, smoothstep, step, varying, vec2, vec3, vec4 } from 'three/tsl'
+import { abs, attribute, cameraPosition, cameraProjectionMatrix, exp, faceDirection, float, length, max, min, mix, modelViewMatrix, positionLocal, positionWorld, smoothstep, step, varying, vec2, vec3, vec4 } from 'three/tsl'
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 /** one material for all. c: where in the patch, and half its core; e: how soft its edge, how dark */
@@ -8,7 +8,7 @@ export const contactMaterial = (banks = 0) => {
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -30 }), c = varying(attribute('c', 'vec4')), e = varying(attribute('e', 'vec2')), q = abs(c.xy).sub(c.zw), d = length(max(q, vec2(0))).add(min(max(q.x, q.y), 0)), k = smoothstep(e.x, e.x.mul(-.35), d)
   // a lamp on wheels does the opposite: e.y below 0 is how strong it is, c is metres to the side and ahead, half the way between two lamps, and how far it reaches. The picture under it is multiplied, so tarmac stays dark and snow shines
   const away = length(positionWorld.sub(cameraPosition)), dark = k.mul(k.add(.6).div(1.6)).mul(e.y).mul(smoothstep(95, 60, away)), f = c.y.max(0), wide = f.mul(.17).add(.38), one = s => { const u = c.x.add(c.z.mul(s)).div(wide); return exp(u.mul(u).negate()) }
-  const beam = one(-1).add(one(1)).mul(smoothstep(.2, 3.2, f)).mul(smoothstep(c.w, c.w.mul(.35), f)).mul(float(3.2).div(f.add(3.2))).mul(e.y).mul(smoothstep(170, 110, away)), lit = step(e.y, 0)
+  const beam = one(-1).add(one(1)).mul(smoothstep(.2, 3.2, f)).mul(smoothstep(c.w, c.w.mul(.35), f)).mul(float(3.2).div(f.add(3.2))).mul(e.y).mul(smoothstep(170, 110, away)).mul(step(faceDirection, 0)) /* where its sheet goes over the crest of a bank it folds: what looks away from the eye lay double on the rest, a glowing wire in the snow */, lit = step(e.y, 0)
   // light has no edge where the ground swells through its flat patches: it is drawn as if it lay half a metre nearer to the eye, at the same place in the picture
   { const v = modelViewMatrix.mul(vec4(positionLocal, 1)).xyz; m.vertexNode = cameraProjectionMatrix.mul(vec4(v.mul(float(1).sub(step(attribute('e', 'vec2').y, 0).mul(min(float(.55).div(length(v).max(.5)), .22).add(smoothstep(3, 9, length(v)).mul(banks)) /* banks: and far enough to lie before a bank of snow, whose crest came through the light in dark patches */).sub(step(0, attribute('e', 'vec2').y).mul(float(.07).div(length(v).max(1)))))), 1)) }
   m.colorNode = vec3(0); m.outputNode = vec4(mix(vec3(dark), vec3(2.0, 1.15, .66).mul(beam) /* the night is blue or green: a warm lamp adds more of what it lacks */, lit), 1); m.side = THREE.DoubleSide
