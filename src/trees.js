@@ -15,15 +15,15 @@ function limb(g, pts, sides) {
 /** a trunk: thicker where the roots leave it, with folds between them */
 function trunk(g, axis, sides, flare, foot = 0) {
   const o = g.P.length / 3; limb(g, axis, sides)
-  axis.forEach((p, i) => { const k = Math.exp(-Math.max(p[1] - foot, 0) / (flare * .55)); if (k < .03) return; for (let j = 0; j < sides; j++) { const a = j / sides * Math.PI * 2, s = 1 + k * (.50 + .42 * Math.cos(a * 3 + 1.3) + .16 * Math.cos(a * 2)) * (p[1] < foot ? 1 + (foot - p[1]) * .55 : 1) /* three broad roots that go on spreading below: five narrow ones on so few sides were a star with corners */, q = (o + i * sides + j) * 3; for (const c of [0, 2]) g.P[q + c] = p[c] + (g.P[q + c] - p[c]) * s } })
+  axis.forEach((p, i) => { const k = Math.exp(-Math.max(p[1] - foot, 0) / (flare * .55)); if (k < .03) return; for (let j = 0; j < sides; j++) { const a = j / sides * Math.PI * 2, s = 1 + k * (.50 + .42 * Math.cos(a * 3 + 1.3) + .16 * Math.cos(a * 2)) * (p[1] < foot ? 1 + (foot - p[1]) * 2.4 : 1) /* they run out flat into the earth: a steep foot was a column set down on the moss.*/ /* three broad roots that go on spreading below: five narrow ones on so few sides were a star with corners */, q = (o + i * sides + j) * 3; for (const c of [0, 2]) g.P[q + c] = p[c] + (g.P[q + c] - p[c]) * s } })
 }
 
 /** a spruce: whorls of drooping boughs round a straight trunk. tall and where the green starts in metres, wide = the longest bough */
 export function spruce({ seed, tall, from, wide, core = true }, fine) {
   const r = rng(seed), g = list(), t = list(), R0 = tall * .0125 + .03, lean = [r() * .5 - .25, r() * .5 - .25], at = y => { const k = clamp(y / tall, 0, 1); return [lean[0] * k * k + Math.sin(y * .7) * .02, y, lean[1] * k * k, R0 * Math.pow(1 - k, .85) * (1 - .72 * smooth(.45, .80, k)) + .005] }
-  trunk(t, (fine ? [-.6, .30, .46, .66, .95, 1.6, 3, 5, 8, 12, 16] : [-.6, .34, 1.2, 4, 11]).filter(y => y < tall * .93).concat(tall).map(at), fine ? 15 : 5, .55, .32)
+  trunk(t, (fine ? [-.6, -.12, .08, .20, .32, .46, .66, .95, 1.6, 3, 5, 8, 12, 16] : [-.6, .34, 1.2, 4, 11]).filter(y => y < tall * .93).concat(tall).map(at), fine ? 15 : 5, .55, .32)
   // below the green a fir keeps the dry ends of its dead boughs: without them the trunks were columns
-  if (fine && from > 2 && tall > 8) { const d = rng(seed + 400), N = 11; for (let i = 0; i < N; i++) { const y = lerp(1.3, from + .9, (i + d() * .8) / N), b = at(y), a = i * 2.4 + d() * 1.3, l = .16 + d() ** 2 * 1.05, c = Math.cos(a), s = Math.sin(a), k = .010 + l * .011, e = b[3] * .8; limb(t, [[b[0] + c * e, y, b[2] + s * e, k], [b[0] + c * (e + l * .55), y - l * .06, b[2] + s * (e + l * .55), k * .7], [b[0] + c * (e + l) - s * l * .12, y - l * (.16 + d() * .2), b[2] + s * (e + l) + c * l * .12, .003]], 3) } }
+  if (fine && from > 2 && tall > 8) { const d = rng(seed + 400), N = 11; for (let i = 0; i < N; i++) { const y = lerp(1.3, from + .9, (i + d() * .8) / N), b = at(y), a = i * 2.4 + d() * 1.3, l = .14 + d() ** 2 * .78, c = Math.cos(a), s = Math.sin(a), k = .008 + l * .008, e = b[3] * .8, v9 = (d() - .5) * .16; limb(t, [[b[0] + c * e, y, b[2] + s * e, k * 1.9], [b[0] + c * (e + .05), y - .004, b[2] + s * (e + .05), k], [b[0] + c * (e + l * .38) + s * l * v9, y - l * .03, b[2] + s * (e + l * .38) - c * l * v9, k * .8], [b[0] + c * (e + l * .7) - s * l * v9 * .6, y - l * (.09 + d() * .05), b[2] + s * (e + l * .7) + c * l * v9 * .6, k * .55] /* thick where it leaves the bark and bent more than once: it was a pipe with one kink */, [b[0] + c * (e + l) - s * l * .12, y - l * (.16 + d() * .2), b[2] + s * (e + l) + c * l * .12, .003]], 3) } }
   const gap = tall * .0225; let turn = 0, n = 0
   for (let y = from; y < tall - .12; y += gap * lerp(1.15, .62, y / tall)) {
     const k = (y - from) / (tall - from), up2 = fine && k > .42 ? 2 : 0, many = (k > .93 ? 4 : 6) + up2; turn += 1.1 + r() * .5
@@ -64,12 +64,12 @@ function leaves(g, r, tips, mid, size, twig, count, fine, must = []) {
 /** a bush: stems from one foot, leaves down to the ground */
 export function bush({ seed, size, up, twig, count, stems = 7 }, fine) {
   const r = rng(seed), g = list(), t = list(), tips = [], mid = [0, up, 0]
-  for (let i = 0; i < stems; i++) { const a = (i + r() * .6) / stems * 6.283, l = .55 + r() * .45, e = [Math.cos(a) * size[0] * l * .8, up + size[1] * (.95 - l * .6), Math.sin(a) * size[0] * l * .8], m = [e[0] * .4, e[1] * .55, e[2] * .4]; if (fine) limb(t, [[0, -.06, 0, .030], [...m, .021], [...e, .009]], 3); tips.push(e, m, mixv(m, e, .5), [e[0] * 1.1, e[1] * .45, e[2] * 1.1], [e[0] * .7, e[1] * 1.12, e[2] * .7], [e[0] * .86, twig * .22, e[2] * .86], [e[0] * .55, twig * .18, e[2] * .55]) }      // two of seven tufts stand on the ground
+  for (let i = 0; i < stems; i++) { const a = (i + r() * .6) / stems * 6.283, l = .55 + r() * .45, e = [Math.cos(a) * size[0] * l * .8, up + size[1] * (.95 - l * .6), Math.sin(a) * size[0] * l * .8], m = [e[0] * .4, e[1] * .55, e[2] * .4]; if (fine) limb(t, [[0, -.06, 0, .030], [...m, .021], [...e, .009]], 3); tips.push(e, m, mixv(m, e, .5), [e[0] * 1.1, e[1] * .45, e[2] * 1.1], [e[0] * .7, e[1] * 1.12, e[2] * .7], [e[0] * .86, twig * .22, e[2] * .86], [e[0] * .55, twig * .18, e[2] * .55], [Math.cos(a + .45) * size[0] * .66, twig * .16, Math.sin(a + .45) * size[0] * .66], [e[0] * .30, twig * .5, e[2] * .30]) }      // four of nine tufts stand on the ground, one between every two stems: with gaps down there the bush hung in the air in loose balls
   leaves(g, r, tips, mid, size, twig, count, fine); return { cards: g, trunk: fine ? t : null }
 }
 
 export const KINDS = {
   firA: f => spruce({ seed: 21, tall: 19, from: 4.4, wide: 3.1 }, f), firB: f => spruce({ seed: 58, tall: 14, from: 2.3, wide: 2.7 }, f),
   oakA: f => broad({ seed: 7, size: [1.75, 1.35], up: 2.35, thick: .10, first: 1.05, count: 860 }, f), oakB: f => broad({ seed: 33, size: [1.6, 1.85], up: 3.0, thick: .095, first: 1.3, count: 960 }, f),
-  bushA: f => bush({ seed: 5, size: [.75, .55], up: .55, twig: .34, count: 110 }, f), bushB: f => bush({ seed: 6, size: [.95, .42], up: .42, twig: .36, count: 110, stems: 9 }, f), bushC: f => bush({ seed: 9, size: [.42, .30], up: .28, twig: .20, count: 90 }, f)
+  bushA: f => bush({ seed: 5, size: [.75, .55], up: .55, twig: .34, count: 138 }, f), bushB: f => bush({ seed: 6, size: [.95, .42], up: .42, twig: .36, count: 138, stems: 9 }, f), bushC: f => bush({ seed: 9, size: [.42, .30], up: .28, twig: .20, count: 108 }, f)
 }
