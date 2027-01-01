@@ -15,13 +15,13 @@ function limb(g, pts, sides) {
 /** a trunk: thicker where the roots leave it, with folds between them */
 function trunk(g, axis, sides, flare, foot = 0) {
   const o = g.P.length / 3; limb(g, axis, sides)
-  axis.forEach((p, i) => { const k = Math.exp(-Math.max(p[1] - foot, 0) / (flare * .55)); if (k < .03) return; for (let j = 0; j < sides; j++) { const a = j / sides * Math.PI * 2, s = 1 + k * (.45 + .55 * Math.max(0, Math.cos(a * 5 + 1.3)) + .25 * Math.cos(a * 3)), q = (o + i * sides + j) * 3; for (const c of [0, 2]) g.P[q + c] = p[c] + (g.P[q + c] - p[c]) * s } })
+  axis.forEach((p, i) => { const k = Math.exp(-Math.max(p[1] - foot, 0) / (flare * .55)); if (k < .03) return; for (let j = 0; j < sides; j++) { const a = j / sides * Math.PI * 2, s = 1 + k * (.50 + .42 * Math.cos(a * 3 + 1.3) + .16 * Math.cos(a * 2)) * (p[1] < foot ? 1 + (foot - p[1]) * .55 : 1) /* three broad roots that go on spreading below: five narrow ones on so few sides were a star with corners */, q = (o + i * sides + j) * 3; for (const c of [0, 2]) g.P[q + c] = p[c] + (g.P[q + c] - p[c]) * s } })
 }
 
 /** a spruce: whorls of drooping boughs round a straight trunk. tall and where the green starts in metres, wide = the longest bough */
 export function spruce({ seed, tall, from, wide, core = true }, fine) {
   const r = rng(seed), g = list(), t = list(), R0 = tall * .0125 + .03, lean = [r() * .5 - .25, r() * .5 - .25], at = y => { const k = clamp(y / tall, 0, 1); return [lean[0] * k * k + Math.sin(y * .7) * .02, y, lean[1] * k * k, R0 * Math.pow(1 - k, .85) * (1 - .72 * smooth(.45, .80, k)) + .005] }
-  trunk(t, (fine ? [-.6, .30, .46, .66, .95, 1.6, 3, 5, 8, 12, 16] : [-.6, .34, 1.2, 4, 11]).filter(y => y < tall * .93).concat(tall).map(at), fine ? 12 : 5, .55, .32)
+  trunk(t, (fine ? [-.6, .30, .46, .66, .95, 1.6, 3, 5, 8, 12, 16] : [-.6, .34, 1.2, 4, 11]).filter(y => y < tall * .93).concat(tall).map(at), fine ? 15 : 5, .55, .32)
   const gap = tall * .0225; let turn = 0, n = 0
   for (let y = from; y < tall - .12; y += gap * lerp(1.15, .62, y / tall)) {
     const k = (y - from) / (tall - from), up2 = fine && k > .42 ? 2 : 0, many = (k > .93 ? 4 : 6) + up2; turn += 1.1 + r() * .5
@@ -42,7 +42,7 @@ export function spruce({ seed, tall, from, wide, core = true }, fine) {
 export function broad({ seed, size, up, thick, first, twig = .33, count }, fine) {
   const r = rng(seed), g = list(), t = list(), tips = [], mid = [0, up, 0], inside = p => Math.hypot((p[0] - mid[0]) / size[0], (p[1] - mid[1]) / size[1], (p[2] - mid[2]) / size[0])
   const grow = (p, d, len, rad, level) => { const pts = [[...p, rad]], n = level ? 3 : 5; let q = p, e = d; for (let i = 1; i <= n; i++) { e = unit(add(e, [(r() - .5) * .55, .10 + (r() - .5) * .35, (r() - .5) * .55], level ? .8 : .30)); if (level > 1 && inside(q) > .92) e = unit(add(e, unit(add(mid, q, -1)), .9)) /* a twig that leaves the crown bends back into it: it stood out as a bare wire */; q = add(q, e, len / n); pts.push([...q, rad * lerp(1, .55, i / n)]) }
-    if (!level) { pts.unshift([p[0], -.35, p[2], rad * 1.05]); pts.splice(2, 0, [...add(p, add(pts[2], p, -1), .22), rad * .97]); trunk(t, fine ? pts : [pts[0], pts[1], pts[4], pts.at(-1)], fine ? 10 : 5, thick * 1.6, .08) } else if (fine || level < 3) limb(t, fine ? pts : [pts[0], pts.at(-1)], fine ? [0, 6, 4, 3][level] : 3)
+    if (!level) { pts.unshift([p[0], -.35, p[2], rad * 1.05]); pts.splice(2, 0, [...add(p, add(pts[2], p, -1), .22), rad * .97]); trunk(t, fine ? pts : [pts[0], pts[1], pts[4], pts.at(-1)], fine ? 12 : 5, thick * 1.6, .08) } else if (fine || level < 3) limb(t, fine ? pts : [pts[0], pts.at(-1)], fine ? [0, 6, 4, 3][level] : 3)
     if (level === 3) return tips.push(...pts.slice(1).map(x => x.slice(0, 3))); if (level) tips.push(q)
     const kids = level ? 3 : 5, a0 = r() * 6.283; for (let i = 0; i < kids; i++) { const a = a0 + i / kids * 6.283 + r() * .7, tilt = level ? .62 + r() * .4 : i ? .75 + r() * .45 : .12, s = unit(cross(e, [.31, .17, .93])), b = cross(e, s), dir = unit(add(add(add([0, 0, 0], e, Math.cos(tilt)), s, Math.sin(tilt) * Math.cos(a)), b, Math.sin(tilt) * Math.sin(a))), k = pts[pts.length - 1 - (i % 3 === 1 && level ? 1 : 0)]; grow(k.slice(0, 3), dir, len * (level ? .66 : .74) * (.8 + r() * .4), k[3] * (level ? .62 : .68), level + 1) } }
   grow([0, 0, 0], unit([r() * .16 - .08, 1, r() * .16 - .08]), first, thick, 0)

@@ -13,8 +13,8 @@ export { LeafMaterial }
 import { makeRoadside, wireAt } from './roadside.js'
 import { TROD } from './kvartal.js'
 import { makeSetting, taken, before, paved, tyred, plan, AVENUE } from './setting.js'
-import { nearPipe } from './kvartal.js'
-import { setback, onWay, front } from './city.js'
+import { fenced, nearPipe } from './kvartal.js'
+import { setback, onWay, front, slabbed } from './city.js'
 import { KINDS, spruce } from './trees.js'
 import { bareTree, bareBark } from './bare.js'
 import { woodFloor } from './woodfloor.js'
@@ -119,7 +119,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   // a tree stands on its whole foot: the lowest ground under the flare of its roots counts, so no root hangs in the air on a slope
   const TREE = { firA, firB, oakA, oakB }, foot = Object.fromEntries(Object.entries(TREE).map(([k, t]) => { const g = t.trunk.attributes.position, v = new THREE.Vector3(); let low = 1e9, w = 0; for (let i = 0; i < g.count; i++) low = Math.min(low, g.getY(i)); for (let i = 0; i < g.count; i++) { v.fromBufferAttribute(g, i); if (v.y < low + .12) w = Math.max(w, Math.hypot(v.x, v.z)) } return [k, w] }))
   const near2 = new Map(), cell = (x, z) => Math.floor(x / 4) + ',' + Math.floor(z / 4), clear = (x, z, m) => { const a = Math.floor(x / 4), b = Math.floor(z / 4); for (let i = -2; i < 3; i++) for (let j = -2; j < 3; j++) for (const t of near2.get((a + i) + ',' + (b + j)) || []) if (Math.hypot(t[0] - x, t[1] - z) < Math.max(m, t[2])) return false; return true }
-  const plant = (k, x, z, s, p, gap = 1.6) => { const w = foot[k] * s * .7, crown = (k[0] === 'f' ? 2.6 : 1.9) * s; if (!clear(x, z, gap) || (R.DESERT && Math.abs(p.lat) < 60 && wireAt(x, z) < crown + 1.6) || (R.PLACE.kind === 'russia' && ((p.lat > 8.4 - crown && p.lat < 11 + crown) || nearPipe(p, crown)))) return null;      /* the strip under the power line is kept free */ let lo = drawn(x, z, p), hi = lo; for (let i = 0; i < 6; i++) { const X = x + Math.cos(i * 1.047) * w, Z = z + Math.sin(i * 1.047) * w, y = drawn(X, Z, R.project(X, Z, p.s)); lo = Math.min(lo, y); hi = Math.max(hi, y) }
+  const plant = (k, x, z, s, p, gap = 1.6) => { const w = foot[k] * s * .7, crown = (k[0] === 'f' ? 2.6 : 1.9) * s; if (!clear(x, z, gap) || (R.DESERT && Math.abs(p.lat) < 60 && wireAt(x, z) < crown + 1.6) || (R.PLACE.kind === 'russia' && ((p.lat > 8.4 - crown && p.lat < 11 + crown) || nearPipe(p, crown + .6) || fenced(p, 1.3)))) return null;      /* the strip under the power line is kept free */ let lo = drawn(x, z, p), hi = lo; for (let i = 0; i < 6; i++) { const X = x + Math.cos(i * 1.047) * w, Z = z + Math.sin(i * 1.047) * w, y = drawn(X, Z, R.project(X, Z, p.s)); lo = Math.min(lo, y); hi = Math.max(hi, y) }
     if (hi - lo > .45 + w * .8) return null; near2.set(cell(x, z), [...near2.get(cell(x, z)) || [], [x, z, gap]]); const b = noise(x * .37 + 5, z * .37 + 60), c = noise(x * .29 + 80, z * .29 + 3), fir = k[0] === 'f'; return put(k, x, z, s, { extra: { ...(fir ? { sy: .82 + noise(x * .83 + 11, z * .83 + 47) * .42 } /* slim ones and squat ones: two shapes stood there by the hundred */ : R.PLACE.green ? { sy: (k === 'oakA' ? 1.18 : 1.02) + c * .42 } : {}) /* in green country they grow up rather than out: low wide crowns on forked stems belong in a savannah */, w: 1 + (b - (fir ? .38 : .5)) * (fir ? .62 : .4), rx: (c - .5) * (fir ? .05 : .12), rz: (b - .5) * (fir ? .05 : .12) }, y: lo, sink: (k[0] === 'f' ? .06 + .30 * s : .10 * s) + (hi - lo) * .35 }) }
   const RACE = R.PLACE.paint === 'race'                       // nothing grows between the track and its tyre walls, or before a stand
   // forest and groves: near the road every tree, further out whole groves instead of single trees far apart; pines keep to the forest, oaks stand in the grass
@@ -215,11 +215,11 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I); return g
   }
-  const gm = new LeafMaterial({ side: THREE.DoubleSide }, vec3(1.25, 1.0, .55)), c0 = attribute('color', 'vec3'), c = vec3(c0.x, fract(c0.y), c0.z), rnd = varying(hash(instanceIndex))
+  const gm = new LeafMaterial({ side: THREE.DoubleSide, name: 'grass' }, vec3(1.25, 1.0, .55)), c0 = attribute('color', 'vec3'), c = vec3(c0.x, fract(c0.y), c0.z), rnd = varying(hash(instanceIndex))
   const wp = positionWorld.xz, big = varying(texture(T.noise, wp.mul(1 / 90)).level(0).g), k = varying(c.x)
   const dry = mix(vec3(.24, .18, .09), vec3(.66, .53, .31), k.pow(.8)), green = mix(vec3(.07, .08, .03), vec3(.52, .52, .20), k.pow(.8))
   gm.colorNode = R.PLACE.snow ? mix(vec3(.10, .078, .05), vec3(.36, .30, .20), k).mul(rnd.mul(.4).add(.7)) : mix(dry, green, smoothstep(.45, .75, big).mul(.75).add(R.PLACE.green * .8).add(rnd.sub(.5).mul(.35)).clamp()).mul(mix(.75, 1.15, varying(c.y))).mul(mix(vec3(1), vec3(.41, .60, .33), R.PLACE.green))
-  const gn = normalize(varying(normalLocal)); gm.normalNode = rot(gn); gm.emissiveNode = gm.colorNode.mul(hemi(gn)).mul(k.mul(.65).add(.55)).mul(mix(vec3(1.16, 1, .74), vec3(1), R.PLACE.green))      /* in the shade dry grass stays the colour of its hill, not of the sky */
+  const gn = normalize(varying(normalLocal)); gm.normalNode = rot(gn); gm.emissiveNode = gm.colorNode.mul(hemi(gn)).mul(R.PLACE.paint === 'us' ? k.mul(.55).add(.36) : k.mul(.65).add(.55)).mul(mix(vec3(1.04, 1, .86), vec3(1), R.PLACE.green))      /* in the shade dry grass stays the colour of its hill, not of the sky */
   const gust = sin(time.mul(2.1).add(wp.x.mul(.35)).add(wp.y.mul(.22))).add(sin(time.mul(5.3).add(rnd.mul(20))).mul(.35)).mul(.05).mul(c.x.mul(c.x))
   const fade = smoothstep(float(98 * reach), float(62 * reach), length(positionWorld.xz.sub(cameraPosition.xz)))
   const close = smoothstep(float(26 * reach), float(17 * reach), length(positionWorld.xz.sub(cameraPosition.xz))), stay = mix(float(1), close, c0.y.floor())
@@ -240,7 +240,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     const f = q.f, y0 = q.e < 9 ? R.height(x, z, R.project(x, z, ss)) : q.y, y = e < 2.5 ? y0 : BANKS && e < 14 ? drawn(x, z, R.project(x, z, ss)) : Math.min(y0, (R.height(x - o.tz * 1.3, z + o.tx * 1.3) + R.height(x + o.tz * 1.3, z - o.tx * 1.3)) / 2 + .03)      // the drawn land cuts a sharp edge off: grass must not stand where only the sum says there is ground
     if (y < R.WATER + .2 || (q.e < 9 && Math.abs(R.height(x - o.tz * side * .6, z + o.tx * side * .6) - y) / .6 > (BANKS ? 1.6 : .95))) continue
     const tall = lerp(.55, 1.25, noise(x * .06, z * .06 + 30)) * (1 - f * .45) * (e < 2.2 ? .55 : 1) * (.30 + .70 * low9)
-    if (!taken(x, z) && !paved(x, z)) G[G2() < .5 ? 0 : 1].push({ x, y: y - .03, z, r: G2() * 6.283, s: .75 + G2() * .6, sy: tall * (R.PLACE.mow || 1), dim: !R.CITY && !R.PLACE.snow && q.g > .18 ? dim(x, z) : 0 })
+    if (!taken(x, z) && !paved(x, z) && !(R.CITY && slabbed(plan, x, z))) G[G2() < .5 ? 0 : 1].push({ x, y: y - .03, z, r: G2() * 6.283, s: .75 + G2() * .6, sy: tall * (R.PLACE.mow || 1), dim: !R.CITY && !R.PLACE.snow && q.g > .18 ? dim(x, z) : 0 })
   }
   const gg = [[blades(28, .36, .50, 3, 13), blades(13, .36, .50, 3, 13)], [blades(25, .46, .64, 4, 12), blades(12, .46, .64, 4, 12)]]                       // full clumps near the eye, a third of the blades further out
   G.forEach((l, i) => all.push(...cells(scene, l, 32, [{ geo: gg[i][0], mat: gm, reach: 26 }, { geo: gg[i][1], mat: gm, from: 26 }], { cast: false, still: false, reach: 100 })))
@@ -280,7 +280,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   if (marks.length) all.push(...cells(scene, marks, 300, [{ geo: mg, mat: mm }], { reach: 260 })); for (const q of marks) solid.push(q.solid = { x: q.x, z: q.z, r: .05, kind: 'post', mark: q })
   const broken = [], none = new THREE.Matrix4().makeScale(0, 0, 0)
 
-  makeSetting(scene, cells, solid, all, R.CITY ? await load('assets/signs.webp', true) : R.PLACE.kind === 'circuit' ? await load('assets/ring.webp', true) : R.PLACE.kind === 'russia' ? await load('assets/kvartal.webp', true) : null, ground, reach < .7, R.CITY ? await load('assets/shops.avif', true) : null, T); const fly = makeRoadside(scene, cells, solid, all, reach < .7, await load(`assets/road-${R.PLACE.signs === 'eu' ? 'eu' : 'us'}.webp`, true), taken, TROD)
+  makeSetting(scene, cells, solid, all, R.CITY ? await load('assets/signs.webp', true) : R.PLACE.kind === 'circuit' ? await load('assets/ring.webp', true) : R.PLACE.kind === 'russia' ? await load('assets/kvartal.webp', true) : null, ground, reach < .7, R.CITY ? await load('assets/shops.avif', true) : null, T); const fly = makeRoadside(scene, cells, solid, all, reach < .7, await load(`assets/road-${R.PLACE.signs === 'eu' ? 'eu' : 'us'}.webp`, true), taken, TROD, R.PLACE.kind === 'russia' ? nearPipe : undefined)
 
   // hits: small hash of solid things
   const H = new Map(); for (const q of solid) { const kx = Math.floor(q.x / 8), kz = Math.floor(q.z / 8); (H.get(kx + ',' + kz) || H.set(kx + ',' + kz, []).get(kx + ',' + kz)).push(q) }

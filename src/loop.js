@@ -149,7 +149,8 @@ export function height(x, z, pr = project(x, z)) {
   const cut = smooth(0, 3, B - up), fill = smooth(0, 3, down - B), K = DESERT ? 3 * smooth(3, 9, o) : 1.1 * smooth(.4, 2.4, o) + 1.9 * smooth(3, 9, o), D = Math.max(0, K - Math.abs(B + rough - up)), h = clamp(B + rough, down, up) - (D ? D * D / (4 * K) : 0) /* rain has rounded the upper edge; drawn sharp it was a saw */, k = cut + fill * .5; if (k < .01) return h
   const side = pr.lat > 0 ? 0 : 50, t = pr.s + o * .22 * (noise(pr.s * .03 + side, 4) - .5) + (noise(pr.s * .11 + side, o * .12) - .5) * 5
   const g1 = 1 - Math.abs(noise(t * .062 + side, 1.7) * 2 - 1), g2 = 1 - Math.abs(noise(t * .15 + side, 9.1) * 2 - 1), deep = g1 ** 3 * 2.4 + g2 ** 2.5 * .8, bulge = (noise(pr.s * .045 + side, o * .10 + 3) - .5) * 2.2
-  return h - (deep - bulge) * (1 - .75 * f.path) * k * smooth(1.2, 9, o) * smooth(0, 30, pr.s) * smooth(0, 30, N - pr.s)
+  const close = smooth(0, 30, pr.s) * smooth(0, 30, N - pr.s), h2 = h - (deep - bulge) * (1 - .75 * f.path) * k * smooth(1.2, 9, o) * close; if (!DESERT || cut < .05) return h2
+  const P = 7.4, q = (h2 - f.y) / P + noise(pr.s * .021 + side, 6) * 1.7 + noise(pr.s * .09 + side, 2.2) * .35, w = q - Math.floor(q); return h2 + (smooth(.28, .72, w) - w) * P * lerp(.45, 1.05, smooth(.3, .7, noise(pr.s * .05 + side, h2 * .1))) * cut * smooth(3, 10, o) * close      // hard layers stand out as ledges: one even ramp had an edge against the sky like a ruler
 }
 const NR = { x: 0, y: 1, z: 0 }
 export function normalAt(x, z, hint, o = NR) {

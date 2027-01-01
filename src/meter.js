@@ -2,13 +2,13 @@
 import * as THREE from 'three/webgpu'
 const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(s.length * p))] || 0 }
 export class Meter {
-  constructor(renderer, el, post, tier) { Object.assign(this, { renderer, el, post, tier }); this.f = []; this.g = []; this.c = []; this.on = false; this.busy = false; this.n = 0; this.scale = 1; this.slow = 0; this.fixed = false; try { this.timer = new THREE.GPUTimer(renderer) } catch { this.timer = null }
+  constructor(renderer, el, post, tier) { Object.assign(this, { renderer, el, post, tier }); this.f = []; this.g = []; this.c = []; this.on = false; this.busy = false; this.n = 0; this.scale = 1; this.slow = 0; this.odd = 0; this.fixed = false; try { this.timer = new THREE.GPUTimer(renderer) } catch { this.timer = null }
     const i = renderer.backend.device?.adapterInfo; this.gpu = i ? [i.vendor, i.architecture, i.device, i.description].filter(Boolean).join(' ') : 'WebGL 2 (no WebGPU)' }
   toggle(v = !this.on) { this.on = v; this.el.hidden = !v }
   begin() { this.t0 = performance.now(); this.timing = this.timer && !this.busy; if (this.timing) this.timer.begin() }
   end(ms) {
     this.cpu = performance.now() - this.t0; this.c.push(this.cpu); if (this.c.length > 6000) this.c.shift()
-    if (this.timing) { this.busy = true; Promise.resolve(this.timer.end()).then(r => { this.busy = false; if (r?.delta) { this.g.push(r.delta); if (this.g.length > 4000) this.g.shift() } }, () => { this.timer = null }) }
+    if (this.timing) { this.busy = true; Promise.resolve(this.timer.end()).then(r => { this.busy = false; if (r?.delta) { if (r.delta > 30 && r.delta > 1.5 * pct(this.f.slice(-45), .5)) { if (++this.odd > 20) { this.timer = null; this.g.length = 0 } return } this.odd = 0; /* some phones (PowerVR) count a frame several times over: with that the picture, once it had been made coarser, never became sharp again */ this.g.push(r.delta); if (this.g.length > 4000) this.g.shift() } }, () => { this.timer = null }) }
     if (!(ms > 0)) return; this.f.push(ms); if (this.f.length > 6000) this.f.shift(); this.n++
     if (!this.fixed && this.n % 45 === 0) { // hold 55+ fps by drawing fewer pixels
       const a = pct(this.f.slice(-45), .5), g = this.g.length ? this.g.at(-1) : 0; let s = this.scale // the middle frame: one hitch does not count
@@ -24,6 +24,22 @@ export class Meter {
 export async function bench({ S, start, meter, tier, el, seconds }) {
   meter.fixed = true; meter.toggle(false); await new Promise(r => setTimeout(r, 1500)); S.auto = true; start(); await new Promise(r => setTimeout(r, 3000)); meter.f.length = meter.g.length = meter.c.length = 0; const t0 = performance.now(); await new Promise(r => setTimeout(r, seconds * 1000))
   const f = meter.f.slice(), g = meter.g.slice(), avg = f.reduce((a, b) => a + b, 0) / f.length, res = { gpu: meter.gpu, size: meter.size(), tier, seconds: +((performance.now() - t0) / 1000).toFixed(1), frames: f.length, fps: +(1000 / avg).toFixed(1), low1: +(1000 / pct(f, .99)).toFixed(1), worstMs: +Math.max(...f).toFixed(1), gpuMs: g.length ? +(g.reduce((a, b) => a + b, 0) / g.length).toFixed(2) : null, gpuMs99: g.length ? +pct(g, .99).toFixed(2) : null, cpuMs: +(meter.c.reduce((a, b) => a + b, 0) / Math.max(1, meter.c.length)).toFixed(2), cpuMs99: +pct(meter.c, .99).toFixed(2), calls: meter.renderer.info.render.drawCalls, triangles: meter.renderer.info.render.triangles, browser: navigator.userAgent.match(/Chrome\/[\d.]+|Version\/[\d.]+ .*Safari/)?.[0] }
-  window.benchResult = res; console.log('BENCH ' + JSON.stringify(res)); el.hidden = false; el.style.fontSize = '15px'
-  el.textContent = `Benchmark\n${res.fps} fps average, ${res.low1} fps 1% low\nGraphics chip ${res.gpuMs ?? 'n/a'} ms a frame, ${res.gpuMs99 ?? 'n/a'} ms at 99%\nProcessor ${res.cpuMs} ms a frame, ${res.cpuMs99} ms at 99%\nTrack ${new URLSearchParams(location.search).get('track') || 'as saved'}, ${res.calls} draws, ${Math.round(res.triangles / 1000)} thousand triangles\n${res.size}, ${tier} quality, ${res.seconds} s\n${res.gpu}`; S.auto = true
+  window.benchResult = res; console.log('BENCH ' + JSON.stringify(res)); el.hidden = false; Object.assign(el.style, { fontSize: '13px', left: '8px', right: '8px', top: '8px', whiteSpace: 'pre-wrap' })
+  el.textContent = `Benchmark\n${res.fps} fps average, ${res.low1} fps 1% low\nGraphics chip ${res.gpuMs ?? 'n/a'} ms a frame, ${res.gpuMs99 ?? 'n/a'} ms at 99%\nProcessor ${res.cpuMs} ms a frame, ${res.cpuMs99} ms at 99%\nTrack ${new URLSearchParams(location.search).get('track') || 'as saved'}, ${res.calls} draws, ${Math.round(res.triangles / 1000)} thousand triangles\n${res.size}, ${tier} quality, ${res.seconds} s\n${res.gpu}\n\nNow testing what costs the most, 30 s more ...`; const head = el.textContent.split('\n\n')[0]; try { res.parts = await probe(meter); console.log('PARTS ' + JSON.stringify(res.parts)); el.textContent = head + '\n\n' + res.parts.map(([n, ms]) => `${ms.toFixed(1).padStart(6)} ms  ${n}`).join('\n') + '\n\nDone. Please send a screenshot.' } catch (e) { el.textContent = head + '\n\n' + e.message } S.auto = true
+}
+/** what a picture costs without one of its parts: the same view drawn again and again, each time until the graphics chip says it is done. That also works where its own clock is wrong */
+async function probe(meter) {
+  const g = window.game, r = meter.renderer, queue = r.backend.device?.queue, scene = (o => { while (o.parent) o = o.parent; return o })(g.me.w.root); if (!queue) return [['not possible with WebGL', 0]]
+  const was = r.getAnimationLoop?.() ?? null, sets = { grass: [], trees: [], ground: [], riders: [], rest: [] }; r.setAnimationLoop(null)
+  const riders = new Set(); for (const p of [g.me, g.foe]) for (const o of [p?.w?.root, p?.mesh?.group]) o?.traverse(q => riders.add(q))
+  scene.traverse(o => { if (!o.isMesh) return; const up = o.parent?.name; sets[riders.has(o) ? 'riders' : o.material?.name === 'grass' ? 'grass' : o.material?.isMeshLambertNodeMaterial ? 'trees' : up === 'land' || up === 'road' ? 'ground' : 'rest'].push(o) })
+  let own = []; const cost = async (n = 26) => { const l = []; own = []; for (let i = 0; i < n; i++) { if (i % 3 === 0) await new Promise(requestAnimationFrame); const t = performance.now(); g.draw(1 / 60); own.push(performance.now() - t); await queue.onSubmittedWorkDone(); if (i > 5) l.push(performance.now() - t) } return pct(l, .5) }
+  const without = async list => { const old = list.map(o => o.layers.mask); list.forEach(o => { o.layers.mask = 0 }); const c = await cost(); list.forEach((o, i) => { o.layers.mask = old[i] }); return c }
+  await cost(40); const out = [], all = Object.values(sets).flat(), base = [await cost()], cpu = pct(own, .5)
+  const t = async (name, f) => { const c = await f(); base.push(await cost()); out.push([name, c]) }
+  for (const k in sets) await t('without ' + k, () => without(sets[k]))
+  await t('only sky and effects', () => without(all))
+  for (const k of [.75, .5]) await t(k * 100 + ' % resolution', async () => { g.post.scale(k); const c = await cost(); g.post.scale(1); return c })
+  await t('bare picture, no effects', async () => { const l = []; for (let i = 0; i < 26; i++) { if (i % 3 === 0) await new Promise(requestAnimationFrame); const t0 = performance.now(); r.render(scene, g.camera); await queue.onSubmittedWorkDone(); if (i > 5) l.push(performance.now() - t0) } return pct(l, .5) })
+  r.setAnimationLoop(was); return [['everything', pct(base, .5)], ['of that the processor', cpu], ...out]
 }

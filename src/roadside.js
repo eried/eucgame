@@ -38,12 +38,12 @@ export const LINE = R.DESERT && !R.TOWN ? strung(rng(77)) : []
 /** how far a place is from the wires */
 export const wireAt = (x, z) => { let m = 1e9; for (let i = 1; i < LINE.length; i++) { const a = LINE[i - 1], b = LINE[i], dx = b.x - a.x, dz = b.z - a.z; if (Math.abs(a.x - x) > 130 || Math.abs(a.z - z) > 130) continue; const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1))); m = Math.min(m, Math.hypot(a.x + dx * t - x, a.z + dz * t - z)) } return m }
 
-export function makeRoadside(scene, cells, solid, all, plain = false, sheet, taken = () => false, trod = []) {
+export function makeRoadside(scene, cells, solid, all, plain = false, sheet, taken = () => false, trod = [], gate = () => false) {
   const r = rng(77), o = {}, M4 = new THREE.Matrix4()
   // ---- power line on the right, some way off the road
   const RU = R.PLACE.kind === 'russia'
   // in the district: not in the heating pipe, not in a playground, and no wire through a house
-  const blocked = (x, z, last) => { let k = solid.some(q => Math.abs(q.x - x) < 4 && Math.hypot(q.x - x, q.z - z) < q.r + 1.1) || trod.some(q => Math.hypot(q.x - x, q.z - z) < q.r + .5) ? 2 : 0; if (taken(x, z, 2.8)) k += 40 /* a pole stood before the window of the kiosk */; if (last) for (let i = 1; i < 16; i++) if (taken(last.x + (x - last.x) * i / 16, last.z + (z - last.z) * i / 16, 1.6)) k += .5; return k }
+  const blocked = (x, z, last) => { let k = solid.some(q => Math.abs(q.x - x) < 4 && Math.hypot(q.x - x, q.z - z) < q.r + 1.1) || trod.some(q => Math.hypot(q.x - x, q.z - z) < q.r + .5) ? 2 : 0; if (taken(x, z, 2.8)) k += 40 /* a pole stood before the window of the kiosk */; else if (taken(x, z, 5)) k += 1.5; if (gate(R.project(x, z), 3.2)) k += 6 /* nor against the legs of the heating pipe */; if (last) for (let i = 1; i < 16; i++) if (taken(last.x + (x - last.x) * i / 16, last.z + (z - last.z) * i / 16, 1.6)) k += .5; return k }
   const poles = R.DESERT ? LINE : RU ? strung(r, blocked) : []
   const wood = new THREE.MeshLambertNodeMaterial(), grain = mx_noise_float(positionGeometry.mul(vec3(26, 1.4, 26))).mul(.5).add(.5)
   wood.colorNode = mix(vec3(.085, .062, .044), vec3(.21, .165, .125), grain).mul(mix(.6, 1, smoothstep(0, 1.6, positionGeometry.y))); wood.emissiveNode = vec3(.024, .022, .020)
