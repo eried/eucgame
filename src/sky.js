@@ -77,14 +77,14 @@ export async function makeSky(scene, renderer, load, grain, fine) {
   const soft = new THREE.CanvasTexture(cv); soft.colorSpace = THREE.SRGBColorSpace; soft.wrapS = THREE.RepeatWrapping; soft.generateMipmaps = false; soft.minFilter = THREE.LinearFilter
   const fd = normalize(positionWorld.sub(cameraPosition))
   scene.fogNode = fog(look(soft, normalize(vec3(fd.x, max(fd.y, .012), fd.z))).add(vec3(1, .72, .42).mul(pow(saturate(dot(fd, sunDir)), 90).mul(WINTER ? 0 : .9))), hazeAmount(positionWorld))
-  const col = [new THREE.Color(0x9db6ea), new THREE.Color(.10, .17, .36), new THREE.Color(.10, 1, .48), new THREE.Color(0xc4d6f2)], low = [new THREE.Color(0x565c70), new THREE.Color(.05, .06, .10)]; let was = -9
+  const col = [new THREE.Color(0x9db6ea), new THREE.Color(.10, .17, .36), new THREE.Color(.10, 1, .48), new THREE.Color(1, .86, .68) /* by day warm: the sky of the picture is deep blue, and tarmac in the shade was a pool of water */], low = [new THREE.Color(0x565c70), new THREE.Color(.05, .06, .10)]; let was = -9
   return { dome, tex, soft: soft0, north,
     /** the light of this moment. el: height of the sun in degrees; null: at home, where the time of day does not count. Returns how dark it is, 0 to 1 */
     light(el, camera, dt, w, h) {
       const up = el === null ? 0 : THREE.MathUtils.smoothstep(el, -2, 8); DAY.value = up; GOLDEN.value = 1 - THREE.MathUtils.smoothstep(el ?? 0, 5, 20); LIT.value = el === null ? 1 : 1 - THREE.MathUtils.smoothstep(el, -2, 3)
       const n = el === null ? 0 : 1 - THREE.MathUtils.smoothstep(el, -11, -3.4), g = north && el !== null ? north.draw(camera, AURORA * THREE.MathUtils.smoothstep(-el, 8.5, 13), dt, w, h) : 0
-      NIGHT.value = n; GREEN.value = g * n; DIM.value = 1 - .80 * n; soft0.intensity = .62 * (1 - .66 * n) + .25 * g * n + .60 * up; soft0.color.lerpColors(col[0], col[1], n).lerp(col[3], up).lerp(col[2], Math.min(.46, g * n * .40)); soft0.groundColor.lerpColors(low[0], low[1], n)
-      const now = n - up; if (Math.abs(now - was) > .002 || (now !== was && (now === 0 || now === 1))) { was = now; scene.environmentIntensity = .76 * (1 - .80 * n) * (1 + .75 * up) } return n
+      NIGHT.value = n; GREEN.value = g * n; DIM.value = 1 - .80 * n; soft0.intensity = .62 * (1 - .66 * n) + .25 * g * n + 1.9 * up; soft0.color.lerpColors(col[0], col[1], n).lerp(col[3], up).lerp(col[2], Math.min(.46, g * n * .40)); soft0.groundColor.lerpColors(low[0], low[1], n)
+      const now = n - up; if (Math.abs(now - was) > .002 || (now !== was && (now === 0 || now === 1))) { was = now; scene.environmentIntensity = .76 * (1 - .80 * n) * (1 + .95 * up) } return n
     } }
 }
 
