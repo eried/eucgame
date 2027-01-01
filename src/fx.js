@@ -33,7 +33,7 @@ export class Fx {
   }
   /** water off a tyre: a low fan of drops, thrown back and up, that falls again within half a metre */
   drops(e, x, y, z, vx, vz, rate, dt, g, roll = 0) { e.w = (e.w || 0) + rate * dt; const l = Math.hypot(vx, vz) || 1, r = () => Math.random() - .5
-    for (; e.w >= 1; e.w--) { const f = .15 + Math.random() * .55, q = r() * 1.5 + roll * 2.2, b = Math.random() * dt; this.add(1, x - vx * b, y + .02, z - vz * b, vx * f - vz / l * q, .5 + Math.random() ** 2 * (1 + l * .13), vz * f + vx / l * q, .18 + Math.random() * .34, .003 + Math.random() * .005, .002, R.PLACE.snow ? .4 : .6, -1, g) } }
+    for (; e.w >= 1; e.w--) { const f = .15 + Math.random() * .55, q = r() * 1.5 + roll * 2.2, b = Math.random() * dt; this.add(1, x - vx * b, y + .02, z - vz * b, vx * f - vz / l * q, .5 + Math.random() ** 2 * (1 + l * .13), vz * f + vx / l * q, .18 + Math.random() * .34, .003 + Math.random() * .005, .002, R.PLACE.snow ? .18 : .6, -1, g) } }
   dust(x, y, z, n, v = 1, s = 1) { const at = R.project(x, z), o = Math.abs(at.lat) < at.f.half && at.f.path < .5 ? .10 : .32, lit = inSun(x, y + .4, z), r = () => Math.random() - .5; for (let i = 0; i < n; i++) this.add(0, x + r() * .3, y + .05, z + r() * .3, r() * 2.4 * v, .4 + Math.random() * v, r() * 2.4 * v, .5 + Math.random() * .9, .12 * s, (.7 + Math.random()) * s, o, lit, y) }
   /** snow thrown up: a soft cloud of powder and crumbs that fall again. n: how much, vx, vz: where the thing goes that throws it */
   powder(x, y, z, n, v = 1, vx = 0, vz = 0) { const r = () => Math.random() - .5, m = Math.floor(n) + (Math.random() < n % 1)

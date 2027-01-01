@@ -83,7 +83,7 @@ export function makeRoadside(scene, cells, solid, all, plain = false, sheet, tak
     const plate = Math.min(4, Math.max(0, Math.round(Math.sqrt(1.7 / Math.abs(b.c)) * 2.237 / 5) - 3)), right = b.c > 0, off = R.HALF + 2.3
     if (!EU) put(`${right ? 1 : 0}${plate}`, b.a - 62, off, -1); if (!EU) put(`${right ? 0 : 1}${plate}`, b.e + 62, -off, 1)
     const out = right ? -1 : 1, n = Math.max(3, Math.round((b.e - b.a + 16) / 11))
-    for (let i = 0; i <= n; i++) { const s = b.a - 6 + (b.e - b.a + 16) * i / n, j = (r() - .5) * .12, t = (r() - .5) * .05; put(right ? 'c1' : 'c0', s, out * (R.HALF + 2.0), -1, j, t); put(right ? 'c0' : 'c1', s, out * (R.HALF + 2.0), 1, j, -t) }                 // two boards back to back on one post
+    for (let i = 0; i <= n; i++) { const s = b.a - 6 + (b.e - b.a + 16) * i / n, j = (r() - .5) * .12, t = (r() - .5) * .05; if (Math.abs(R.frame((s + R.N) % R.N, o).curv) < Math.abs(b.c) * .22) continue /* only where the road really bends: one stood beside a straight */; put(right ? 'c1' : 'c0', s, out * (R.HALF + 2.0), -1, j, t); put(right ? 'c0' : 'c1', s, out * (R.HALF + 2.0), 1, j, -t) }                 // two boards back to back on one post
   }
   for (const q of R.SAND) { put('s', q.s - q.l - 80, R.HALF + 2.3, -1); put('s', q.s + q.l + 80, -R.HALF - 2.3, 1) }
   const post = h => new THREE.BoxGeometry(.05, h, .05).translate(0, h / 2 - .1, 0), back = (g) => { const b = g.clone().rotateY(Math.PI); b.translate(0, 0, .062); return b }
