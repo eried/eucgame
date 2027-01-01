@@ -11,6 +11,7 @@ import { STATIC, NEAR, sunDir } from './sky.js'
 import { LeafMaterial } from './leaf.js'
 export { LeafMaterial }
 import { makeRoadside } from './roadside.js'
+import { TROD } from './kvartal.js'
 import { makeSetting, taken, before, paved, tyred, plan, AVENUE } from './setting.js'
 import { nearPipe } from './kvartal.js'
 import { setback, onWay, front } from './city.js'
@@ -87,11 +88,11 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   }
   // bark, laid round every trunk from the sides and from above. The relief also gives the colour: dark in the cracks, pale on the plates, a little green low down on the shady side
   const barkMat = (p, tint) => { const m = new THREE.MeshStandardNodeMaterial({ roughness: .95 }), n0 = varying(normalLocal), W0 = n0.abs().pow(4), W = W0.div(W0.x.add(W0.y).add(W0.z).max(1e-4)), q = positionWorld.mul(1 / p.wide), bx = texture(p.bn, q.zy), by = texture(p.bn, q.xz), bz = texture(p.bn, q.xy), t = bx.xyz.mul(W.x).add(by.xyz.mul(W.y)).add(bz.xyz.mul(W.z)), nx = bx.xy.mul(2).sub(1), nz = bz.xy.mul(2).sub(1), up = positionLocal.y, big = texture(T.noise, vec2(q.x.add(q.z), q.y.mul(.4)).mul(.13))
-    m.normalNode = rot(normalize(normalize(n0).add(vec3(0, nx.y, nx.x).mul(W.x)).add(vec3(nz.x, nz.y, 0).mul(W.z))))
+    m.normalNode = rot(normalize(normalize(n0).add(vec3(0, nx.y.mul(.55), nx.x.mul(.85)).mul(W.x)).add(vec3(nz.x.mul(.85), nz.y.mul(.55), 0).mul(W.z)) /* furrows run up the trunk: with ledges as strong as they it looked like creased leather */))
     const q2 = vec2(mix(q.x, q.z, stepAt(n0.z.abs(), n0.x.abs())), q.y.mul(.62)).mul(2.9), fine9 = texture(p.bn, q2), flake = smoothstep(.62, .80, fine9.z.mul(.6).add(big.b.mul(.5)))
     // long plates with dark furrows between them, seen from across the path; the two sides use different parts of the picture, or one would mirror the other
     const tall9 = v => vec2(v, q.y.mul(.30)).mul(.85), plate = texture(p.bn, tall9(q.z)).z.mul(W.x).add(texture(p.bn, tall9(q.x).add(vec2(.37, .61))).z.mul(W.z)).add(W.y.mul(.5)), furrow = smoothstep(.22, .56, plate).mul(.72).add(.42)
-    m.colorNode = mix(mix(tint.mul(.24), tint.mul(1.12), smoothstep(.12, .68, t.z.mul(.62).add(fine9.z.mul(.38)))).mul(fine9.z.mul(.6).add(.68)).add(flake.mul(.035)).mul(big.r.mul(.7).add(.65)).mul(furrow), vec3(.075, .095, .035).mul(t.z.add(.4)), smoothstep(.52, .70, big.g).mul(smoothstep(2.6, .2, up)).mul(.7)); m.colorNode = mix(m.colorNode, vec3(.050, .042, .024).mul(big.b.add(.5)), smoothstep(.42, .05, up.add(big.r.sub(.5).mul(.5)).add(t.z.sub(.5).mul(.16))).mul(.85)) /* earth, needles and damp round the foot */; const core = varying(stepAt(1.5, uv().x)); m.colorNode = mix(m.colorNode, vec3(.016, .026, .010).mul(big.b.add(.5)), core); m.emissiveNode = m.colorNode.mul(hemi(normalize(varying(normalLocal)))).mul(t.z.mul(.6).add(.45)); return m }
+    m.colorNode = mix(mix(tint.mul(.24), tint.mul(1.12), smoothstep(.12, .68, t.z.mul(.62).add(fine9.z.mul(.38)))).mul(fine9.z.mul(.6).add(.68)).add(flake.mul(.035)).mul(big.r.mul(.7).add(.65)).mul(furrow), vec3(.075, .095, .035).mul(t.z.add(.4)), smoothstep(.52, .70, big.g).mul(smoothstep(2.6, .2, up)).mul(.7)); m.colorNode = mix(m.colorNode, mix(vec3(.105, .078, .042), vec3(.062, .080, .026), smoothstep(.40, .60, fine9.z.mul(.5).add(big.b.mul(.5)))).mul(t.z.mul(.7).add(.5)), smoothstep(.92, .40, up.add(big.r.sub(.5).mul(.9)).add(t.z.sub(.5).mul(.34)).add(fine9.z.sub(.5).mul(.22))).mul(.88)) /* earth, needles and moss climb the foot in tongues: it stood on the ground like a cut post */; const core = varying(stepAt(1.5, uv().x)); m.colorNode = mix(m.colorNode, vec3(.016, .026, .010).mul(big.b.add(.5)), core); m.emissiveNode = m.colorNode.mul(hemi(normalize(varying(normalLocal)))).mul(t.z.mul(.6).add(.45)); return m }
   const kind = (p, tint, through, sway, bark, cut = .45) => { const mat = leafMat(p, tint, through, sway, cut, .58), wood = barkMat(p, bark); return [{ geo: p.cards, mat, reach: 38 }, { geo: p.trunk, mat: wood, reach: 38 }, { geo: p.cards2, mat, from: 38 }, ...(p.trunk2 ? [{ geo: p.trunk2, mat: wood, from: 38 }] : [])] }
   const fir = vec3(1.30, 1.22, .95), oak = R.WINTER ? vec3(.62, .40, .22) : vec3(.84, .96, .80)
   const K = {
@@ -278,7 +279,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
   if (marks.length) all.push(...cells(scene, marks, 300, [{ geo: mg, mat: mm }], { reach: 260 })); for (const q of marks) solid.push(q.solid = { x: q.x, z: q.z, r: .05, kind: 'post', mark: q })
   const broken = [], none = new THREE.Matrix4().makeScale(0, 0, 0)
 
-  makeSetting(scene, cells, solid, all, R.CITY ? await load('assets/signs.webp', true) : R.PLACE.kind === 'circuit' ? await load('assets/ring.webp', true) : R.PLACE.kind === 'russia' ? await load('assets/kvartal.webp', true) : null, ground, reach < .7, R.CITY ? await load('assets/shops.avif', true) : null, T); const fly = makeRoadside(scene, cells, solid, all, reach < .7, await load(`assets/road-${R.PLACE.signs === 'eu' ? 'eu' : 'us'}.webp`, true), taken)
+  makeSetting(scene, cells, solid, all, R.CITY ? await load('assets/signs.webp', true) : R.PLACE.kind === 'circuit' ? await load('assets/ring.webp', true) : R.PLACE.kind === 'russia' ? await load('assets/kvartal.webp', true) : null, ground, reach < .7, R.CITY ? await load('assets/shops.avif', true) : null, T); const fly = makeRoadside(scene, cells, solid, all, reach < .7, await load(`assets/road-${R.PLACE.signs === 'eu' ? 'eu' : 'us'}.webp`, true), taken, TROD)
 
   // hits: small hash of solid things
   const H = new Map(); for (const q of solid) { const kx = Math.floor(q.x / 8), kz = Math.floor(q.z / 8); (H.get(kx + ',' + kz) || H.set(kx + ',' + kz, []).get(kx + ',' + kz)).push(q) }
