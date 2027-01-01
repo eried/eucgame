@@ -23,7 +23,7 @@ export function pack(group, material, parts, set) {
 /** what is in sight, and how fine: fewer triangles far away. reach: 1 as built, .6 sooner. whole: everything and all of it fine, for the big shadow map */
 export function choose(camera, reach, whole) {
   if (!all.length) return; camera.updateMatrixWorld(); F9.setFromProjectionMatrix(P9.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem); const { x, z } = camera.position
-  for (const { own, m } of all) { let n = 0; if (m) { for (const p of own) p.d = Math.hypot(p.ball.center.x - x, p.ball.center.z - z) - p.ball.radius; own.sort(nearer) }      /* the near ones first: what they hide is not painted at all */
+  for (const { own, m } of all) { let n = 0; if (m) { for (const p of own) p.d = Math.hypot(p.ball.center.x - x, p.ball.center.z - z) - p.ball.radius - (p.lead || 0); own.sort(nearer) }      /* the near ones first: what they hide is not painted at all */
     for (const p of own) { let k = 0; if (p.box && !whole) { const [x0, z0, size] = p.box, d = Math.hypot(Math.max(0, x0 - x, x - x0 - size), Math.max(0, z0 - z, z - z0 - size)) / reach; k = d < 70 ? 0 : d < 180 ? 1 : d < 450 ? 2 : 3 }
       const a = p.from[k], c = p.from[k + 1] - a; if (!m) { if (p.box) p.geo.setDrawRange(a, c); continue } if (!c || !whole && !F9.intersectsSphere(p.ball)) continue; m._mergedDrawStarts[n] = p.i0 + a; m._mergedDrawCounts[n++] = c }
     if (m) { m._mergedDrawCount = n; m.visible = n > 0 } }

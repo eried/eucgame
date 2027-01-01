@@ -1,7 +1,7 @@
 // People who stand still: crews, riders and fans, made from the rider's own body, set in a pose once. One shape each, so a hundred of them are one drawing.
 import * as THREE from 'three/webgpu'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { attribute, float, hash, instanceIndex, mix, mx_noise_float, positionGeometry, positionLocal, step, varying, vec3 } from 'three/tsl'
+import { attribute, float, hash, instanceIndex, mix, mx_noise_float, positionGeometry, positionLocal, smoothstep, step, varying, vec3 } from 'three/tsl'
 import { PARTS, TWIST, WRIST, twistBone, shapes } from './rider.js'
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), R = (x = 0, y = 0, z = 0) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ'))
@@ -15,6 +15,8 @@ export const POSES = {
   kneel: { up: .50, 0: [-.12], 1: [-.35], 2: [-.10], 3: [.85, 0, -.45], 4: [.55, .3], 5: [.95, 0, .45], 6: [.45, -.3], 7: [1.62, 0, .10], 8: [-1.62], 10: [.05, 0, -.08], 11: [-1.60], 12: [-.45] },
   seat: { up: .54, 1: [-.10], 2: [.02, .25], 3: [.50, 0, -.30], 4: [.95, .5], 5: [.55, 0, .30], 6: [.90, -.5], 7: [1.50, 0, .12], 8: [-1.50], 10: [1.44, 0, -.14], 11: [-1.38] },
   crossed: { up: .54, 1: [.02], 2: [.05, -.35], 3: [.62, 0, -.50], 4: [1.15, 1.05], 5: [.58, 0, .50], 6: [1.25, -1.1], 7: [1.50, 0, .04], 8: [-1.30], 10: [1.50, 0, -.16], 11: [-1.62] },
+  lean: { up: .54, 1: [-.46], 2: [.30, .12], 3: [.66, 0, -.22], 4: [1.05, .55], 5: [.60, 0, .24], 6: [1.10, -.5], 7: [1.46, 0, .18], 8: [-1.34], 10: [1.50, 0, -.17], 11: [-1.52] },
+  clap: { up: .54, 1: [-.10], 2: [.04, -.2], 3: [1.05, 0, -.18], 4: [1.15, .75], 5: [.98, 0, .20], 6: [1.20, -.7], 7: [1.52, 0, .10], 8: [-1.46], 10: [1.48, 0, -.20], 11: [-1.55] },
   hooray: { up: .54, 1: [-.06], 2: [.10, .1], 3: [2.45, 0, .05], 4: [.70], 5: [2.25, 0, -.10], 6: [.95], 7: [1.50, 0, .16], 8: [-1.48], 10: [1.48, 0, -.10], 11: [-1.44] },
   sit: { up: .62, 1: [-.16], 2: [.05], 3: [.62, 0, -.45], 4: [.85, .3], 5: [.62, 0, .45], 6: [.85, -.3], 7: [1.5, 0, .08], 8: [-1.45], 10: [1.5, 0, -.08], 11: [-1.45] },
 }
@@ -37,5 +39,5 @@ export function clothes(tones, { fan = false, many = false } = {}) {      // man
   const top = pick(tones, h(5)).mul(h(77).mul(.4).add(.75)), legs = pick(fan ? [0x27303f, 0x4a4f57, 0x8a7a60, 0x1c1d20, 0x35506e] : [0x1b1d21, 0x24272c, 0x15171a], h(31)), skin = pick([0xc79a80, 0xb0805f, 0x7a5038, 0xd2a88e], h(13)), hair = pick([0x1a1310, 0x3a2618, 0x7a5a34, 0x14100e, 0x8c8780], h(57))
   const c = top.mul(is(0)).add(legs.mul(is(1))).add(vec3(.018, .018, .020).mul(is(2))).add(pick([0xe6e6e2, 0x101215, ...tones], h(91)).mul(is(3))).add(vec3(.010, .012, .016).mul(is(4))).add(skin.mul(is(5))).add(hair.mul(is(6))).add(pick([0x15171b, 0xb8b5ac, 0x5b2a26, 0x2b3a50, 0x8b8f93], h(131)).mul(h(171).mul(.5).add(.6)).mul(mix(vec3(1), vec3(0), step(.42, h(151)))).add(top.mul(step(.42, h(151)))).mul(is(7)))      /* 7: the shirt of a guest; most have their jacket closed: a white triangle on every chest gave the copies away */
   if (many) { const q = positionGeometry, y = q.y, w = h(211).mul(.22).add(.80), lean = h(311).sub(.5).mul(.16), bow = h(677).sub(.35).mul(.16), up = y.sub(.55).max(0); m.positionNode = positionLocal.add(vec3(q.x.mul(w.sub(1)).add(lean.mul(up)), h(401).sub(.5).mul(.14).mul(up), bow.mul(up))) }
-  m.colorNode = c.mul(mx_noise_float(positionGeometry.mul(vec3(9, 5, 9))).mul(.10).add(1)); m.roughnessNode = float(.84).sub(is(3).mul(.55)).sub(is(4).mul(.72)); m.emissiveNode = m.colorNode.mul(vec3(.05, .06, .075)); return m
+  m.colorNode = c.mul(mx_noise_float(positionGeometry.mul(vec3(9, 5, 9))).mul(.10).add(1)).mul(many ? mix(vec3(.26, .27, .31), vec3(1), smoothstep(-.30, .62, positionGeometry.y)) : 1) /* down between the rows little light comes in */; m.roughnessNode = float(.84).sub(is(3).mul(.55)).sub(is(4).mul(.72)); m.emissiveNode = m.colorNode.mul(vec3(.05, .06, .075)); return m
 }

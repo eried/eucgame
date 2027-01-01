@@ -22,6 +22,8 @@ function trunk(g, axis, sides, flare, foot = 0) {
 export function spruce({ seed, tall, from, wide, core = true }, fine) {
   const r = rng(seed), g = list(), t = list(), R0 = tall * .0125 + .03, lean = [r() * .5 - .25, r() * .5 - .25], at = y => { const k = clamp(y / tall, 0, 1); return [lean[0] * k * k + Math.sin(y * .7) * .02, y, lean[1] * k * k, R0 * Math.pow(1 - k, .85) * (1 - .72 * smooth(.45, .80, k)) + .005] }
   trunk(t, (fine ? [-.6, .30, .46, .66, .95, 1.6, 3, 5, 8, 12, 16] : [-.6, .34, 1.2, 4, 11]).filter(y => y < tall * .93).concat(tall).map(at), fine ? 15 : 5, .55, .32)
+  // below the green a fir keeps the dry ends of its dead boughs: without them the trunks were columns
+  if (fine && from > 2 && tall > 8) { const d = rng(seed + 400), N = 11; for (let i = 0; i < N; i++) { const y = lerp(1.3, from + .9, (i + d() * .8) / N), b = at(y), a = i * 2.4 + d() * 1.3, l = .16 + d() ** 2 * 1.05, c = Math.cos(a), s = Math.sin(a), k = .010 + l * .011, e = b[3] * .8; limb(t, [[b[0] + c * e, y, b[2] + s * e, k], [b[0] + c * (e + l * .55), y - l * .06, b[2] + s * (e + l * .55), k * .7], [b[0] + c * (e + l) - s * l * .12, y - l * (.16 + d() * .2), b[2] + s * (e + l) + c * l * .12, .003]], 3) } }
   const gap = tall * .0225; let turn = 0, n = 0
   for (let y = from; y < tall - .12; y += gap * lerp(1.15, .62, y / tall)) {
     const k = (y - from) / (tall - from), up2 = fine && k > .42 ? 2 : 0, many = (k > .93 ? 4 : 6) + up2; turn += 1.1 + r() * .5
@@ -62,7 +64,7 @@ function leaves(g, r, tips, mid, size, twig, count, fine, must = []) {
 /** a bush: stems from one foot, leaves down to the ground */
 export function bush({ seed, size, up, twig, count, stems = 7 }, fine) {
   const r = rng(seed), g = list(), t = list(), tips = [], mid = [0, up, 0]
-  for (let i = 0; i < stems; i++) { const a = (i + r() * .6) / stems * 6.283, l = .55 + r() * .45, e = [Math.cos(a) * size[0] * l * .8, up + size[1] * (.95 - l * .6), Math.sin(a) * size[0] * l * .8], m = [e[0] * .4, e[1] * .55, e[2] * .4]; if (fine) limb(t, [[0, -.06, 0, .016], [...m, .011], [...e, .004]], 3); tips.push(e, m, mixv(m, e, .5), [e[0] * 1.1, e[1] * .45, e[2] * 1.1], [e[0] * .7, e[1] * 1.12, e[2] * .7], [e[0] * .86, twig * .22, e[2] * .86], [e[0] * .55, twig * .18, e[2] * .55]) }      // two of seven tufts stand on the ground
+  for (let i = 0; i < stems; i++) { const a = (i + r() * .6) / stems * 6.283, l = .55 + r() * .45, e = [Math.cos(a) * size[0] * l * .8, up + size[1] * (.95 - l * .6), Math.sin(a) * size[0] * l * .8], m = [e[0] * .4, e[1] * .55, e[2] * .4]; if (fine) limb(t, [[0, -.06, 0, .030], [...m, .021], [...e, .009]], 3); tips.push(e, m, mixv(m, e, .5), [e[0] * 1.1, e[1] * .45, e[2] * 1.1], [e[0] * .7, e[1] * 1.12, e[2] * .7], [e[0] * .86, twig * .22, e[2] * .86], [e[0] * .55, twig * .18, e[2] * .55]) }      // two of seven tufts stand on the ground
   leaves(g, r, tips, mid, size, twig, count, fine); return { cards: g, trunk: fine ? t : null }
 }
 
