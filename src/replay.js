@@ -104,14 +104,17 @@ function drawLine(g, x0, y0, w, h, tape, t) {
   const now = tape.row(tape.find(t)[0]); g.fillStyle = '#fff'; g.beginPath(); g.arc(...P(X(now), Z(now)), 6.5, 0, 7); g.fill(); g.restore()
 }
 const GROUND = { road: 'Tarmac', gravel: 'Gravel', grass: 'Grass', sand: 'Sand' }
-/** all of a tab. u: { show: a speed as you read it, units, safe: what the bend holds, m/s, limit: the lean at which the pedal touches, surf } */
-export function drawCard(g, w, h, tab, tape, t, u) {
-  g.clearRect(0, 0, w, h); const kmh = v => Math.round(u.show(v)), when = Math.abs(t) < .05 ? 'the fall begins' : Math.abs(t).toFixed(1) + (t < 0 ? ' s before' : ' s after')
-  if (tab === 0) { strip(g, 0, 0, w, h, tape, t); say(g, kmh(at(tape, t)) + ' ' + u.units, 12, 14, 13, INK.teal, 'left', 700); if (t < .02) say(g, 'PWM ' + Math.round(clamp(tape.num(t, LOAD)) * 100) + '%', 92, 14, 13, INK.orange, 'left', 700); say(g, when, w - 12, 14, 12, INK.dim, 'right'); return }
-  const S = 38, H = h - S - 8; strip(g, 0, h - S, w, S, tape, t, true, tab === 2)
-  if (tab === 1) { const all = worst(tape, t), l = Object.values(all).filter(q => q.v > 1.2).sort((a, b) => b.v - a.v), hb = H - 2, x = 34 + hb * 320 / 460 + 26; drawBody(g, 18, 0, hb, l.map(q => ({ ...q, age: t - q.t })))
-    if (!l.length) { say(g, t < 0 ? 'Still in one piece' : 'Nothing yet', x, H / 2, 14, '#fff') } l.slice(0, Math.floor(H / 38)).forEach((q, i) => { const y = 12 + i * 38; say(g, SPOT[q.part], x, y, 13, '#c4cbdc', 'left', 400); say(g, kmh(q.v) + ' ' + u.units, x, y + 17, 15, heat(q.v), 'left', 700) }); return }
-  drawLine(g, 0, 0, w, H - 26, tape, t); const y = H - 10, use = t > 0 ? 0 : tape.num(t, GRIP), have = tape.num(Math.min(t, 0), HOLD) || 1
-  if (t > .02) { const a = tape.row(tape.n), b = tape.row(tape.find(t)[0]); say(g, 'Slid ' + (u.units === 'mph' ? Math.round(Math.hypot(b[0][b[1] + 1] - a[0][a[1] + 1], b[0][b[1] + 3] - a[0][a[1] + 3]) * 3.281) + ' ft' : Math.hypot(b[0][b[1] + 1] - a[0][a[1] + 1], b[0][b[1] + 3] - a[0][a[1] + 3]).toFixed(0) + ' m'), 2, y, 13, '#fff', 'left', 700) } else { say(g, `Asks ${(use * have).toFixed(2)} g`, 2, y, 13, use > .97 ? INK.red : use > .72 ? INK.orange : '#66bb6a', 'left', 700); say(g, `${GROUND[u.surf] || 'Ground'} holds ${have.toFixed(2)} g`, 92, y, 13, INK.dim) }
-  const lean = Math.abs(tape.num(Math.min(t, 0), ROLL)); say(g, u.safe && u.safe < tape.num(-.1, V) ? `Bend holds ${kmh(u.safe)} ${u.units}` : `Lean ${Math.round(lean * 57.3)}° of ${Math.round(u.limit * 57.3)}°`, w - 2, y, 13, u.safe && u.safe < tape.num(-.1, V) ? INK.orange : lean > u.limit * .95 ? INK.red : INK.dim, 'right', 700)
+/** the line of time under the picture. u: { show: a speed as you read it, units, safe: what the bend holds, m/s, limit: the lean at which the pedal touches, surf } */
+export function drawTime(g, w, h, tape, t, u) {
+  g.clearRect(0, 0, w, h); g.fillStyle = '#0c1019c0'; g.beginPath(); g.roundRect(0, 0, w, h, 12); g.fill(); strip(g, 0, 0, w, h, tape, t); const kmh = v => Math.round(u.show(v))
+  say(g, kmh(at(tape, t)) + ' ' + u.units, 12, 14, 14, INK.teal, 'left', 700); if (t < .02) say(g, 'PWM ' + Math.round(clamp(tape.num(t, LOAD)) * 100) + '%', 92, 14, 14, INK.orange, 'left', 700); say(g, Math.abs(t) < .05 ? 'the fall begins' : Math.abs(t).toFixed(1) + (t < 0 ? ' s before' : ' s after'), w - 12, 14, 13, '#c4cbdc', 'right')
+}
+/** what stands over the picture. tab 1: where it hurt, 2: your line with its grip */
+export function drawPane(g, w, h, tab, tape, t, u) {
+  g.clearRect(0, 0, w, h); if (!tab) return; const kmh = v => Math.round(u.show(v))
+  if (tab === 1) { const all = worst(tape, t), l = Object.values(all).filter(q => q.v > 1.2).sort((a, b) => b.v - a.v), hb = Math.min(h - 4, (w - 118) * 460 / 320), y0 = h - hb - 2, x = hb * 320 / 460 + 14, n = Math.min(5, Math.floor(hb / 42)), gap = hb / Math.max(n, 1); drawBody(g, 0, y0, hb, l.map(q => ({ ...q, age: t - q.t })))
+    g.shadowColor = '#000c'; g.shadowBlur = 5; if (!l.length) say(g, t < 0 ? 'Still in one piece' : 'Nothing yet', x, y0 + hb / 2, 14, '#fff'); l.slice(0, n).forEach((q, i) => { const y = y0 + gap * (i + .5) - 9; say(g, SPOT[q.part], x, y, 14, '#eef1fb', 'left', 400); say(g, kmh(q.v) + ' ' + u.units, x, y + 18, 16, heat(q.v), 'left', 700) }); g.shadowBlur = 0; return }
+  const H = Math.min(h, 196), y0 = h - H; g.fillStyle = '#0c1019c8'; g.beginPath(); g.roundRect(0, y0, w, H, 14); g.fill(); drawLine(g, 8, y0 + 8, w - 16, H - 60, tape, t); const y = h - 36, use = t > 0 ? 0 : tape.num(t, GRIP), have = tape.num(Math.min(t, 0), HOLD) || 1
+  if (t > .02) { const a = tape.row(tape.n), b = tape.row(tape.find(t)[0]), m = Math.hypot(b[0][b[1] + 1] - a[0][a[1] + 1], b[0][b[1] + 3] - a[0][a[1] + 3]); say(g, 'Slid ' + (u.units === 'mph' ? Math.round(m * 3.281) + ' ft' : m.toFixed(0) + ' m'), 12, y, 14, '#fff', 'left', 700) } else say(g, `Asks ${(use * have).toFixed(2)} g`, 12, y, 14, use > .97 ? INK.red : use > .72 ? INK.orange : '#66bb6a', 'left', 700)
+  say(g, `${GROUND[u.surf] || 'Ground'} holds ${have.toFixed(2)} g`, w - 12, y, 13, '#c4cbdc', 'right'); const lean = Math.abs(tape.num(Math.min(t, 0), ROLL)), fast = u.safe && u.safe < tape.num(-.1, V); say(g, fast ? `Bend holds ${kmh(u.safe)} ${u.units}` : `Lean ${Math.round(lean * 57.3)}° of ${Math.round(u.limit * 57.3)}°`, 12, y + 20, 13, fast ? INK.orange : lean > u.limit * .95 ? INK.red : '#c4cbdc')
 }

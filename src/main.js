@@ -15,7 +15,7 @@ import { RiderMesh, loadRider, loadHelmet, LOOKS, riderMaterials, Poser, FORMS }
 import { Ride, feel as traits, Pilot, BEEP, bendAhead, duel, gentle, slowness } from './euc.js'
 import { ICON } from './icons.js'
 import { Ragdoll } from './ragdoll.js'
-import { Tape, drawCard, marks } from './replay.js'
+import { Tape, drawTime, drawPane, marks } from './replay.js'
 import { loadBody } from './hurt.js'
 import { Traffic, loadCars } from './traffic.js'
 import { Shards } from './smash.js'
@@ -29,7 +29,7 @@ import { Countdown } from './countdown.js'
 import { SNOW, later } from './season.js'
 import { meet, shove, FALL } from './clash.js'
 import { Careful } from './careful.js'
-import { PHONE_RIDE, CRASH_SLOWMO, SLOWMO, WHEEL_CAMERA, WHEELCAM, WHEELFILM, BOUNCE_DUST, NIGHTLY, CAREER, STORE, FOOT_DOWN, HANDOVER, PHONE_BRAKE, NUDGE, HOUR, YEAR, HEADLIGHTS, CRASH_REPLAY, JETS, HEIGHTS } from './settings.js'
+import { CRASH_TILT, PHONE_RIDE, CRASH_SLOWMO, SLOWMO, WHEEL_CAMERA, WHEELCAM, WHEELFILM, BOUNCE_DUST, NIGHTLY, CAREER, STORE, FOOT_DOWN, HANDOVER, PHONE_BRAKE, NUDGE, HOUR, YEAR, HEADLIGHTS, CRASH_REPLAY, JETS, HEIGHTS } from './settings.js'
 import { Handover } from './handover.js'
 import { Sound } from './audio.js'
 import { Input } from './input.js'
@@ -414,17 +414,26 @@ function scene9() {
 }
 /** the places that hurt glow on the rider himself: only when switched on, and only beside the injuries */
 const lit9 = () => { const on = LOOK.lit && LOOK.tab === 1 && me.doll && !$('end').hidden; if (on) me.mesh.hurt(f => marks(tape, S.replay ?? tape.to, f)); else if (LOOK.was) me.mesh.hurt(); LOOK.was = on }
-function drawFall() { lit9(); UNIT.show = show; UNIT.units = units; Object.assign(UNIT, tape.info); paint('trip', 372, LOOK.tab === 1 && !low() ? 236 : 172, (g, w, h) => drawCard(g, w, h, LOOK.tab, tape, S.replay ?? tape.to, UNIT)) }
-function lookAt9(t, play = false) { if (!me.doll || !tape.count || $('end').className.slice(0, 4) !== 'fall') return; if (S.replay === null) { post?.cut(); $('end').classList.add('again'); LOOK.top = $('end').offsetTop; tape.keep(me.doll); const c = S.cam; LOOK.cam = { a: c.a, dd: c.dd, cy: c.cy, fov: c.fov, card: c.card, cardX: c.cardX, both: c.both, whip: 1, t: c.t.clone(), aim: c.aim?.clone() }; LOOK.cars = traffic.cars.map(q => [q.x, q.z, q.h, q.y, q.o.visible]) } LOOK.play = play; LOOK.rest = 0; S.replay = clamp(t, tape.from, tape.to); drawFall() }
+function drawFall() { lit9(); UNIT.show = show; UNIT.units = units; Object.assign(UNIT, tape.info); $('roll').classList.toggle('on', LOOK.play); for (const [n, f] of [['trip', (g, w, h) => drawTime(g, w, h, tape, S.replay ?? tape.to, UNIT)], ['pane', (g, w, h) => drawPane(g, w, h, LOOK.tab, tape, S.replay ?? tape.to, UNIT)]]) { const e = $(n); if (e.clientWidth && e.clientHeight) paint(n, e.clientWidth, e.clientHeight, f) } }
+function lookAt9(t, play = false) { if (!me.doll || !tape.count || $('end').className.slice(0, 4) !== 'fall') return; if (S.replay === null) { post?.cut(); tape.keep(me.doll); const c = S.cam; LOOK.cam = { a: c.a, dd: c.dd, cy: c.cy, fov: c.fov, card: c.card, cardX: c.cardX, both: c.both, whip: 1, t: c.t.clone(), aim: c.aim?.clone() }; LOOK.cars = traffic.cars.map(q => [q.x, q.z, q.h, q.y, q.o.visible]) } LOOK.play = play; LOOK.rest = 0; S.replay = clamp(t, tape.from, tape.to); drawFall() }
 /** does he lie in snow here? On a cleared road it is only wet */
 const snowAt = (p, pr) => { if (!(R.PLACE.snow || (R.TOWN && SNOW.value > .4))) return 0; pr ||= R.project(p.x, p.z, me.ride.s); return Math.abs(pr.lat) > pr.f.half + .1 ? 1 : 0 }
 /** nobody touched it for a while: back to the live picture, where he lies */
-function live9() { me.w.on.fouled.value = me.mesh.fouled.value = 1; tape.give(me.doll); traffic.cars.forEach((q, i) => { [q.x, q.z, q.h, q.y, q.o.visible] = LOOK.cars[i]; q.o.position.set(q.x, q.y, q.z) }); if (flora.deer) flora.deer.only = null; S.replay = null; LOOK.play = false; $('end').classList.remove('again'); const { t, aim, ...c } = LOOK.cam; if (aim) { Object.assign(S.cam, c, { mode: 'doll' }); const far = S.cam.wheel || t.distanceTo(me.doll.b[1].p) > 1.5, p = me.doll.b[1].p; if (far) Object.assign(S.cam, { wheel: 0, both: 0, dd: 3.8, cy: p.y + 1 }); S.cam.t.copy(far ? p : t); (S.cam.aim ||= V()).copy(far ? p : aim) } post?.cut(); drawFall() }
-{ const [a, b, c] = $('ways').children, tabs = [a, b, c], tab = (k, go = true) => { LOOK.tab = k; tabs.forEach((e, i) => e.setAttribute('aria-pressed', i === k)); $('end').classList.toggle('sore', k === 1); LOOK.rest = 0; if (go) { drawFall(); LOOK.top = $('end').offsetTop } }, sw = $('lit'); sw.setAttribute('aria-checked', LOOK.lit); sw.onclick = () => { LOOK.lit = !LOOK.lit; LOOK.rest = 0; sw.setAttribute('aria-checked', LOOK.lit); keep({ lit: LOOK.lit }); drawFall() }; LOOK.pick = tab; tabs.forEach((e, k) => { e.onclick = () => tab(k) }); $('roll').onclick = () => lookAt9(LOOK.play ? S.replay : -1.8, !LOOK.play)
+/** a finger on the picture tilts the view round him a little: it follows the finger, holds back more the further you pull, and sinks back slowly */
+const TILT9 = { p: null, x: 0, y: 0, rx: 0, ry: 0, ax: 0, ay: 0, free: 1 }, tq = new THREE.Quaternion(), tv = new THREE.Vector3()
+if (CRASH_TILT) { canvas.addEventListener('pointerdown', e => { const T = TILT9; if (T.p !== null || e.button || $('end').hidden || !$('end').classList.contains('fall')) return; T.p = e.pointerId; T.x = e.clientX - T.rx; T.y = e.clientY - T.ry }); addEventListener('pointermove', e => { const T = TILT9; if (T.p === e.pointerId) { T.rx = clamp(e.clientX - T.x, -320, 320); T.ry = clamp(e.clientY - T.y, -320, 320) } }); for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (TILT9.p === e.pointerId) TILT9.p = null }) }
+function tilt9(c, dt) {
+  const T = TILT9, held = T.p !== null; if ($('end').hidden) { T.p = null; T.rx = T.ry = T.ax = T.ay = 0; return } if (!held) { T.rx = damp(T.rx, 0, .9, dt); T.ry = damp(T.ry, 0, .9, dt) } const l = Math.hypot(T.rx, T.ry), k = l > .01 ? CRASH_TILT / 57.3 * Math.tanh(l / 150) / l : 0; T.ax = damp(T.ax, T.rx * k, held ? 9 : 4, dt); T.ay = damp(T.ay, T.ry * k, held ? 9 : 4, dt)
+  const a = Math.hypot(T.ax, T.ay); T.on = held || a > .004; if (!T.on) return; if (held || a > .03) LOOK.rest = 0
+  const o = camera.position, turn = f => tv.copy(o).sub(c.t).applyQuaternion(tq.setFromAxisAngle(wv.set(-T.ay, -T.ax, 0).normalize().applyQuaternion(camera.quaternion), a * f)).add(c.t); if (S.replay !== null) T.free = 1; else { turn(1); T.free = damp(T.free, indoor(tv.x, tv.z) ? 0 : 1, 8, dt) }
+  turn(T.free); o.copy(tv); camera.quaternion.premultiply(tq); if (S.replay === null) o.y = Math.max(o.y, R.height(o.x, o.z) + .3)
+}
+function live9() { me.w.on.fouled.value = me.mesh.fouled.value = 1; tape.give(me.doll); traffic.cars.forEach((q, i) => { [q.x, q.z, q.h, q.y, q.o.visible] = LOOK.cars[i]; q.o.position.set(q.x, q.y, q.z) }); if (flora.deer) flora.deer.only = null; S.replay = null; LOOK.play = false; const { t, aim, ...c } = LOOK.cam; if (aim) { Object.assign(S.cam, c, { mode: 'doll' }); const far = S.cam.wheel || t.distanceTo(me.doll.b[1].p) > 1.5, p = me.doll.b[1].p; if (far) Object.assign(S.cam, { wheel: 0, both: 0, dd: 3.8, cy: p.y + 1 }); S.cam.t.copy(far ? p : t); (S.cam.aim ||= V()).copy(far ? p : aim) } post?.cut(); drawFall() }
+{ const [a, b, c] = $('ways').children, tabs = [a, b, c], tab = (k, go = true) => { LOOK.tab = k; tabs.forEach((e, i) => e.setAttribute('aria-pressed', i === k)); $('end').classList.toggle('sore', k === 1); LOOK.rest = 0; if (go) drawFall() }, sw = $('lit'); sw.setAttribute('aria-checked', LOOK.lit); sw.onclick = () => { LOOK.lit = !LOOK.lit; LOOK.rest = 0; sw.setAttribute('aria-checked', LOOK.lit); keep({ lit: LOOK.lit }); drawFall() }; LOOK.pick = tab; tabs.forEach((e, k) => { e.onclick = () => tab(k) }); $('roll').onclick = () => lookAt9(LOOK.play ? S.replay : -1.8, !LOOK.play)
   if (NIGHTLY) { const e = document.createElement('button'), word = t => { e.textContent = t; clearTimeout(e.t); e.t = setTimeout(() => e.textContent = 'Copy', 1800) }; e.id = 'copy'; e.textContent = 'Copy'; e.setAttribute('aria-label', 'Copy this fall as text'); $('roll').before(e)      // a fall that looks wrong: as text for the chat, see fallnote.js
     e.onclick = () => { const o = S.fell, r = me.ride, head = `${[...new Set([$('ewhy').textContent, WHY[S.why]])].join(', ')}, ${Math.round(o.v * 3.6)} km/h, ${r.spec.name}, ${HERE.name} (track ${R.TRACK}) at ${Math.round(o.s)} m, lean ${Math.round(o.roll * 57.3)}°, ${$('nightly')?.textContent}`, t = fallText(head, S.replay ?? tape.to, { track: R.TRACK, wheel: r.spec.id || S.wheel, box: !!(bag && S.career && S.pack), step: +(me.doll.t / Math.max(1, me.doll.ticks)).toFixed(4), wild: wild(tape), hits: tape.hits.slice(0, 14).map(h => [+h.t.toFixed(2), h.part, +h.v.toFixed(1)]), ...o }); LOOK.rest = 0
       const old = () => { const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;top:0;opacity:0'; document.body.append(a); a.select(); const ok = document.execCommand('copy'); a.remove(); word(ok ? 'Copied' : 'No access') }; S.copied = t; navigator.clipboard?.writeText ? navigator.clipboard.writeText(t).then(() => word('Copied'), old) : old() } }
-  const cv = $('trip'), go = e => { const q = cv.getBoundingClientRect(), x = (e.clientX - q.left) / q.width * 372; lookAt9(tape.from + clamp((x - 10) / 352) * (tape.end - tape.from)) }
+  const cv = $('trip'), go = e => { const q = cv.getBoundingClientRect(), x = e.clientX - q.left; lookAt9(tape.from + clamp((x - 10) / (q.width - 20)) * (tape.end - tape.from)) }
   cv.addEventListener('pointerdown', e => { if (!$('end').classList.contains('fall')) return; cv.setPointerCapture(e.pointerId); LOOK.held = true; go(e) }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) cv.addEventListener(n, () => { LOOK.held = false; LOOK.rest = 0 }); cv.addEventListener('pointermove', e => { if (cv.hasPointerCapture(e.pointerId) && $('end').classList.contains('fall')) go(e) }); cv.addEventListener('keydown', e => { const d = { ArrowLeft: -.1, ArrowRight: .1 }[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); lookAt9((S.replay ?? tape.to) + d) } }) }
 function summary() {
   const done = S.mode === 'done', F = done && S.flat?.cost ? S.flat : null, r = me.ride, dl = F ? [['Taxi', usd(-F.paid), '#ffa726'], ...F.lost ? [['Order', 'lost', '#ef5350']] : [], ['To home', dist(F.m * FAR)], ['Battery', '0%', '#ef5350']] : done && S.solo ? [['Time', clock(S.meT)], ['Top', Math.round(show(S.topV)) + ' ' + units], ['Falls', S.crashes]] : done ? [['Time', clock(S.meT)], S.foeT && S.foeT < S.meT ? [HIM + ' ahead', (S.meT - S.foeT).toFixed(1) + ' s'] : [HIM + ' behind', S.foeT ? (S.foeT - S.meT).toFixed(1) + ' s' : Math.round(Math.max(0, me.ride.dist - foe.ride.dist) * (units === 'mph' ? 1.0936 : 1)) + (units === 'mph' ? ' yd' : ' m')], ['Falls', S.crashes]] : [['Speed', Math.round(show(r.crash.v)) + ' ' + units], ['PWM', Math.round(Math.min(1, r.crash.load) * 100) + '%', r.crash.load > .9 ? '#ef5350' : r.crash.load > .8 ? '#ffa726' : ''], ['Battery', Math.round(r.soc * 100) + '%', r.soc <= .15 ? '#ef5350' : r.soc <= .3 ? '#ffa726' : '']]
@@ -705,8 +714,8 @@ function see(dt) {
   if (me.doll && S.replay !== null) { // looking at the fall again: from above with the way he went up the picture
     const B = me.doll.b[1].p, h = r.heading, sx = Math.sin(h), sz = -Math.cos(h), P = smooth(1.15, .65, camera.aspect), d = lerp(6.2, 8.4, P), q = $('end').hidden ? 0 : 1
     c.mode = 'again'; c.t.copy(B); c.fov = 46 /* he stays in the middle of what the card leaves free */; c.roll = c.shake = 0
-    const t9 = Math.tan(c.fov * Math.PI / 360) * d * (low() ? .46 : 1 - clamp((LOOK.top || innerHeight * .5) / innerHeight, .3, 1)) * q, w9 = t9 * camera.aspect, wide = low(); tmp.copy(c.t)
-    near = d - 3 /* the crowns of the trees stay out of the way */; if (wide) { tmp.x -= sz * w9 * 1; tmp.z += sx * w9 } else { tmp.x -= sx * t9; tmp.z -= sz * t9 } camera.position.set(tmp.x - sx * .1, c.t.y + d, tmp.z - sz * .1)
+    const H9 = Math.tan(c.fov * Math.PI / 360) * d * q, t9 = H9 * (low() ? .12 : .26), w9 = low() ? H9 * camera.aspect * -.18 : 0; tmp.copy(c.t)
+    near = d - 3 /* the crowns of the trees stay out of the way */; tmp.x -= sx * t9 + sz * w9; tmp.z -= sz * t9 - sx * w9; camera.position.set(tmp.x - sx * .1, c.t.y + d, tmp.z - sz * .1)
   } else if (me.doll) {
     // a camera operator on foot: whips round to the body, runs along with it close to the ground, tilts up when it flies
     const B = me.doll.b[1], p = B.p, W = me.doll.wheel, P = smooth(1.15, .65, camera.aspect), step = dt * S.slow
@@ -723,7 +732,7 @@ function see(dt) {
     else { c.gs = 0; c.a += dt * lerp(.55, .14, e) * (S.side || 1); c.dd = damp(c.dd, c.wheel ? lerp(2.3, 3.1, P) : lerp(3.1, 4.4, P) + gap * c.both * (1 - c.both), 2.4, dt) } c.whip = Math.min(1, c.whip + dt / .26)
     const at = indoors(c, room(c, c.t.x + Math.sin(c.a) * c.dd, c.t.z + Math.cos(c.a) * c.dd, S.wheelT ? { x: W.p.x, z: W.p.z, v: W.v.length() } : r, dt), c.both > .7 ? W.p : p, dt), g = R.height(at.x, at.z); let y = Math.max(g + lerp(.55, 1.0, e), p.y - 1.9 * c.dd, G ? p.y + .45 : -1e9); for (const u of [.4, .7]) { const x = c.t.x + (at.x - c.t.x) * u, z = c.t.z + (at.z - c.t.z) * u; y = Math.max(y, c.t.y + (R.height(x, z) + .30 - c.t.y) / u) }
     c.cy = Math.max(damp(c.cy, y, 7, dt), g + .30); camera.position.set(at.x, c.cy, at.z); c.fov = damp(c.fov, G ? lerp(42, 56, P) : lerp(lerp(52, 64, P), lerp(40, 54, P), e), 2.5, dt); c.roll = damp(c.roll, .09 * (S.side || 1) * (1 - e), 4, dt)
-    c.card = damp(c.card, $('end').hidden || low() ? 0 : 1, 3, dt); tmp.copy(c.aim); tmp.y -= c.card * .44 * c.dd * Math.tan(c.fov * Math.PI / 360); c.cardX = damp(c.cardX || 0, !$('end').hidden && low() ? 1 : 0, 3, dt); { const w = c.cardX * .44 * c.dd * Math.tan(c.fov * Math.PI / 360) * camera.aspect; tmp.x += Math.cos(c.a) * w; tmp.z -= Math.sin(c.a) * w }
+    c.card = damp(c.card, $('end').hidden || low() ? 0 : 1, 3, dt); tmp.copy(c.aim); const fall9 = $('end').classList.contains('fall'); tmp.y -= c.card * (fall9 ? .26 : .44) * c.dd * Math.tan(c.fov * Math.PI / 360); c.cardX = damp(c.cardX || 0, !$('end').hidden && low() ? 1 : 0, 3, dt); { const w = c.cardX * (fall9 ? -.18 : .44) * c.dd * Math.tan(c.fov * Math.PI / 360) * camera.aspect; tmp.x += Math.cos(c.a) * w; tmp.z -= Math.sin(c.a) * w }
   } else { // the lens of a skate film: low, close, the rider on one side of the picture. It swings over with every carve and always starts and stops softly
     const hard = c.mode !== 'ride' || c.hard, P = smooth(1.15, .65, camera.aspect), k = smooth(0, 14, r.v), q = clamp(r.v / 32), lim = smooth(.8, 1, r.load), wob = r.wobble; c.mode = 'ride'; c.hard = false
     const f = R.frame(r.s), e = R.frame(r.s + 10 + r.v * 1.4), dir = Math.cos(r.heading - Math.atan2(f.tx, -f.tz)), rise = (R.frame(r.s + 6).y - f.y) * dir
@@ -750,6 +759,7 @@ function see(dt) {
   camera.up.set(0, 1, 0); camera.lookAt(tmp); camera.rotateZ(c.roll); if (me.doll && c.whip < 1) camera.quaternion.slerp(c.from, 1 - smooth(0, 1, c.whip))   // no jump at the hit: a quick whip pan
   if (out) lookDown(c, r)
   camera.rotateX(j(21, 3) * (m * .0022 + s * .016) + j(2.3, 4) * .0030 * sway); camera.rotateY(j(17, 5) * (m * .0015 + s * .012) + j(1.7, 6) * .0038 * sway); camera.rotateZ((me.doll ? 0 : c.wob || 0) + j(15, 7) * (m * .0030 + s * .018) + j(1.6, 8) * .0035 * sway)
+  if (me.doll) tilt9(c, dt / S.slow)
   if (Math.abs(camera.fov - fov) > .01 || camera.near !== near) { camera.fov = fov; camera.near = near; camera.updateProjectionMatrix() }
 }
 
@@ -809,7 +819,7 @@ addEventListener('pagehide', () => { if (ready) { spend(); bank() } })
 addEventListener('visibilitychange', () => { held = document.hidden; if (held && ready) spend(); last = 0; if (held && S.mode === 'ride' && !S.auto && !S.script) pause(true); else if (!held && S.paused) requestAnimationFrame(() => draw(1 / 60)); if (S.mode !== 'menu' && !S.paused) awake(true); if (sound.c) document.hidden || S.paused ? sound.c.suspend() : sound.c.resume() })
 for (const n of ['touchend', 'keydown', 'pointerup']) addEventListener(n, () => { if (ready) tune(); if (ready && S.mode === 'ride' && !S.paused && S.intro >= 1) ridden(); if (sound.c && sound.c.state !== 'running' && !held && !S.paused) sound.c.resume() })   // iOS stops it for a call or an alarm
 function loop(t) {
-  if (held || S.paused || t <= last || (phone && last && t - last < (S.mode === 'menu' || S.mode === 'done' || !$('end').hidden ? 29 : 10.5))) return   // phones: 60 a second riding, 30 on the menu
+  if (held || S.paused || t <= last || (phone && last && t - last < (S.mode === 'menu' || S.mode === 'done' || (!$('end').hidden && !TILT9.on) ? 29 : 10.5))) return   // phones: 60 a second riding, 30 on the menu
   const raw = last ? Math.min((t - last) / 1000, .1) : 1 / 60; const real = last ? t - last : 0; last = t; meter.begin(); try { frame(Math.min(raw, 1 / 20)); if (stock) supply() } finally { meter.end(S.mode === 'ride' ? real : 0) }
 }
 

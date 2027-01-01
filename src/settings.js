@@ -39,6 +39,8 @@ export const JETS = true, FIRST = 14, EVERY = 75
 
 /** The card after a crash: drag through the last seconds and see the fall again from above, where it hurt, and your line with its grip. false: only the graph */
 export const CRASH_REPLAY = true
+/** ... and a finger on the picture tilts the view this far, degrees. Let go and it sinks back like honey. 0: it stays still */
+export const CRASH_TILT = 20
 
 /** The cloud when the wheel hits the ground and bounces, after a crash or a jump. 1 is a lot, .3 a little, 0 none */
 export const BOUNCE_DUST = 1

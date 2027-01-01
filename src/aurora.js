@@ -11,7 +11,7 @@ export class Aurora {
     const soft = this.soft = new THREE.RenderTarget(512, 512, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping }), once = new THREE.NodeMaterial(); once.depthTest = once.depthWrite = false
     once.fragmentNode = Fn(() => { const q = uv().mul(256).sub(.5), i = q.floor().toVar(), a = q.fract().toVar(), b = a.oneMinus().toVar(), w0 = b.mul(b).mul(b).div(6), w3 = a.mul(a).mul(a).div(6).toVar(), w1 = a.mul(a).mul(a.mul(3).sub(6)).add(4).div(6).toVar(), g0 = w0.add(w1).toVar(), g1 = g0.oneMinus().toVar(), h0 = i.sub(.5).add(w1.div(g0)).div(256).toVar(), h1 = i.add(1.5).add(w3.div(g1)).div(256).toVar(), T = (x, y) => texture(noise, vec2(x, y)).level(0)
       return T(h0.x, h0.y).mul(g0.x).add(T(h1.x, h0.y).mul(g1.x)).mul(g0.y).add(T(h0.x, h1.y).mul(g0.x).add(T(h1.x, h1.y).mul(g1.x)).mul(g1.y)) })(); this.first = new THREE.QuadMesh(once)
-    const N = (p, f, l = 0) => texture(noise, p.mul(f)).level(l), M = (p, f, l = 0) => texture(soft.texture, p.mul(f)).level(l), t = this.t, wild = this.wild
+    const M = (p, f, l = 0) => texture(soft.texture, p.mul(f)).level(l), t = this.t, wild = this.wild
     m.fragmentNode = Fn(() => {
       const q = screenUV, v = this.p.mul(vec4(q.x.mul(2).sub(1), float(1).sub(q.y.mul(2)), .5, 1)), d = normalize(this.w.mul(vec4(v.xyz.div(v.w), 0)).xyz).toVar(), sum = vec3(0).toVar(), up = d.y.max(.01), at = d.xz.div(up.add(.13)).toVar()
       // where it is and where it is not, and slow waves that push the curtains about: the same for all heights, so they stand upright
@@ -23,7 +23,7 @@ export class Aurora {
       Loop({ start: int(0), end: int(steps), type: 'int', condition: '<' }, ({ i }) => {
         const k = float(i).add(grain).div(steps).toVar(), p = at.mul(k.mul(1.15).add(1)).toVar(), push = M(p.add(vec2(t.mul(.020), t.mul(-.013))), .055, lod.sub(1.6).max(0)).rg.sub(.5), s = p.add(push.mul(wild.mul(2.2).add(3.4))).toVar()
         const f = M(s.add(vec2(t.mul(-.016), t.mul(.010))), .030, lod.sub(1.9).max(0)).b.sub(.5), turn = smoothstep(.12, 3.2, f.sub(last).abs().div(gap)).mul(1.02).add(.015).toVar(), curtain = exp(f.mul(f).mul(thin)).mul(full).mul(turn), veil = exp(f.mul(f).mul(-110)).mul(.07)
-        const rays = pow(N(s.add(vec2(t.mul(.05), t.mul(.03))), .42, lod.add(smoothstep(.2, 1.6, lod).mul(1.3)) /* seen at a slant the ray ran along the squares of the picture, and they stood in the sky as ribs */).g.mul(1.45).clamp(0, 1), 2.6).mul(2.1).add(.10), here = smoothstep(.34, .62, N(p.sub(t.mul(.2)), .017).r.add(wild.mul(.10)))
+        const rays = pow(M(s.add(vec2(t.mul(.05), t.mul(.03))), .42, lod.add(smoothstep(.2, 1.6, lod).mul(1.3)) /* seen at a slant the ray ran along the squares of the picture, and they stood in the sky as ribs */).g.mul(1.45).clamp(0, 1), 2.6).mul(2.1).add(.10), here = smoothstep(.34, .62, M(p.sub(t.mul(.2)), .017).r.add(wild.mul(.10)))
         const h = k, body = smoothstep(0, .05, h).mul(exp(h.mul(-3.3))), color = mix(mix(vec3(.75, .16, .42), vec3(.10, 1.0, .42), smoothstep(.0, .10, h.add(wild.mul(-.035)))), vec3(.42, .13, .86), smoothstep(.22, .85, h))
         last.assign(f); sum.addAssign(color.mul(curtain.mul(rays).add(veil)).mul(body).mul(here))
       })
