@@ -1,7 +1,6 @@
 // Picture: motion blur from depth, sun rays, bloom, film curve.
 import * as THREE from 'three/webgpu'
 import { Fn, If, Break, mx_noise_float, normalize, reflect, sin, cos, atan, abs, pass, rtt, uniform, uniformArray, uv, vec2, vec3, vec4, float, mix, smoothstep, saturate, length, dot, clamp, max, min, step, screenCoordinate, interleavedGradientNoise, getViewPosition, Loop, int, output, floor, log2, screenSize, renderOutput, luminance, time, fract, rand, select, texture, convertToTexture } from 'three/tsl'
-import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { ao } from 'three/addons/tsl/display/GTAONode.js'
 import { denoise } from 'three/addons/tsl/display/DenoiseNode.js'
 import { SUN, DAY } from './sky.js'
@@ -15,6 +14,17 @@ export const tag = o => o.traverse(n => { for (const m of [n.material].flat()) i
 /** what hangs in front of the lens and moves with it: never blurred */
 export const pin = o => o.traverse(n => { for (const m of [n.material].flat()) if (m) m.outputNode = vec4(output.rgb, 160) })
 const FLAT = { depthBuffer: false }, NEAREST = { ...FLAT, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }, GX = 12, GY = 20
+/** The light that spreads in the lens: five rings, each about three times as wide as the one before. Every ring is one small picture, blurred from the last one in a single go; done the usual way this took twelve pictures, and a phone pays for each of them */
+const halo = (B, size, force) => {
+  const strength = uniform(force), small = (f, k) => rtt(Fn(f)(), null, null, { resolutionScale: k, depthBuffer: false })
+  // a lens spreads a little of all light, not only of what is bright
+  const bright = small(() => { const q = uv(), t = vec2(1).div(vec2(B.size(0))).mul(.34 / size), sum = vec3(0).toVar(); for (const y of [-.85, 0, .85]) for (const x of [-.85, 0, .85]) { const s = B.sample(q.add(t.mul(vec2(x, y)))).rgb.min(vec3(6)).toVar(); sum.addAssign(s.mul(mix(float(.10), float(1), smoothstep(1.0, 1.6, luminance(s))))) } return vec4(sum.div(9), 1) }, size)
+  // points on a sunflower spiral, thrown so that together they weigh like a soft round spot; wide is its spread in points of the picture that is being drawn
+  const ring = (from, k, wide, n) => small(() => { const q = uv(), t = vec2(1).div(screenSize), sum = vec3(0).toVar(); for (let i = 0; i < n; i++) { const r = wide * Math.sqrt(-2 * Math.log(1 - (i + .5) / n * .985)), a = i * 2.39996; sum.addAssign(from.sample(q.add(t.mul(vec2(Math.cos(a) * r, Math.sin(a) * r)))).rgb) } return vec4(sum.div(n), 1) }, k)
+  const one = ring(bright, size / 2, 1.7, 14), two = ring(one, size / 4, 2.3, 20), three = ring(two, size / 8, 3, 28), four = ring(three, size / 8, 7.2, 48)
+  const o = small(() => { const q = uv(), t = vec2(1).div(screenSize), c = vec3(0).toVar(); for (const [x, y] of [[.9, .4], [-.4, .9], [-.9, -.4], [.4, -.9]]) c.addAssign(bright.sample(q.add(t.mul(vec2(x, y)))).rgb.mul(.106)); return vec4(c.add(one.sample(q).rgb.mul(.512)).add(two.sample(q).rgb.mul(.6)).add(three.sample(q).rgb.mul(.688)).add(four.sample(q).rgb.mul(.776)).mul(strength), 1) }, size)
+  o.strength = strength; return o
+}
 export class Post {
   constructor(renderer, scene, camera, { samples = 4, taps = 9, rays = true, gloom = true, film: real = true, crisp = 0, wet = false, smooth = false } = {}) {
     this.camera = camera; this.pipe = new THREE.RenderPipeline(renderer); this.pipe.outputColorTransform = false
@@ -100,8 +110,7 @@ export class Post {
       })
       return vec4(s.div(n), 1)
     })()
-    const B = this.B = rtt(blur, null, null, FLAT), glow = this.bloom = bloom(B, .17, .72, 1.25); if (crisp) glow.setResolutionScale(.34)
-    glow.highPassFn = Fn(({ input }) => { const s = input.toVar(); return vec4(s.rgb.min(vec3(6)).mul(mix(float(.10), float(1), smoothstep(1.0, 1.6, luminance(s.rgb)))), 1) })   // a lens spreads a little of all light, not only of what is bright
+    const B = this.B = rtt(blur, null, null, FLAT), glow = this.bloom = halo(B, crisp ? .17 : .25, .17)
     // at speed the lens pulls red and blue apart, only near the edges
     const fringe = Fn(() => { const q = uv(), e = q.sub(this.eye), k = this.split.mul(smoothstep(.10, .60, dot(e, e))), raw = B.sample(q).rgb.toVar(), c = raw.toVar()
       if (crisp) { // the finished picture has more pixels than the one drawn: give edges back what the stretching took. T squeezes bright light, so the sun gets no dark ring

@@ -48,6 +48,7 @@ async function probe(meter) {
   await t('only sky and effects', () => without(all))
   { const q = g.post.pass.renderTarget, n = q.samples; if (n > 1) { await t('without smooth edges', async () => { q.samples = 0; q.dispose(); await cost(3); return cost() }); q.samples = n; q.dispose(); await cost(3) } }
   for (const k of [.75, .5]) await t(k * 100 + ' % resolution', async () => { g.post.scale(k); const c = await cost(); g.post.scale(1); return c })
-  await t('bare picture, no effects', () => run(() => r.render(scene, g.camera)))
+  /* an effect is left out by not drawing it again: its last picture stays in place */ const still = async (name, o) => { if (!o) return; if (o.isRTTNode) { await t('without ' + name, async () => { o.autoUpdate = false; const c = await cost(); o.autoUpdate = true; return c }) } else { const f = o.updateBefore; await t('without ' + name, async () => { o.updateBefore = () => {}; const c = await cost(); delete o.updateBefore; if (o.updateBefore !== f) o.updateBefore = f; return c }) } }
+  await still('glow', g.post.bloom); if (g.post.lit?.isRTTNode) await still('edge smoothing', g.post.lit); await still('motion blur and smoothing', g.post.B); await still('speed of every pixel', g.post.V)
   r.setAnimationLoop(was); return [['everything', pct(base, .5)], ['of that the processor', cpu], ...out]
 }
