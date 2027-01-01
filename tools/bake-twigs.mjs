@@ -40,7 +40,7 @@ await sharp(full, { raw: { width: W, height: H, channels: 4 } }).flip().webp({ q
 
 
 // ---- far away: every tree from two sides, 128 pixels wide
-const S = 6, FW = 512, FH = 384, far = Buffer.alloc(FW * FH * 4), bark = [58, 46, 36]
+const S = 6, FW = 512, FH = 384, far = Buffer.alloc(FW * FH * 4), bark = [82, 76, 66]
 for (const [k, [tx, ty, tw, th]] of Object.entries({ firA: [0, 0, 128, 256], firB: [256, 0, 128, 256], oakA: [0, 256, 128, 128], oakB: [256, 256, 128, 128] })) {
   const { cards, trunk } = KINDS[k](true); let hw = 0, top = 0; for (let i = 0; i < cards.P.length; i += 3) { hw = Math.max(hw, Math.abs(cards.P[i]), Math.abs(cards.P[i + 2])); top = Math.max(top, cards.P[i + 1]) }
   for (const v of [0, 1]) { const w = tw * S, h = th * S, Z = new Float32Array(w * h).fill(-1e9), px = new Float32Array(w * h * 3), on = new Uint8Array(w * h)
