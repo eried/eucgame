@@ -32,16 +32,20 @@ export async function bench({ S, start, meter, tier, el, seconds }) {
 /** what a picture costs without one of its parts: the same view drawn again and again, each time until the graphics chip says it is done. That also works where its own clock is wrong */
 async function probe(meter) {
   const g = window.game, r = meter.renderer, queue = r.backend.device?.queue, scene = (o => { while (o.parent) o = o.parent; return o })(g.me.w.root); if (!queue) return [['not possible with WebGL', 0]]
-  const was = r.getAnimationLoop?.() ?? null, sets = { grass: [], trees: [], ground: [], riders: [], rest: [] }; r.setAnimationLoop(null)
-  const riders = new Set(); for (const p of [g.me, g.foe]) for (const o of [p?.w?.root, p?.mesh?.group]) o?.traverse(q => riders.add(q))
-  scene.traverse(o => { if (!o.isMesh) return; const up = o.parent?.name; sets[riders.has(o) ? 'riders' : o.material?.name === 'grass' ? 'grass' : o.material?.isMeshLambertNodeMaterial ? 'trees' : up === 'land' || up === 'road' ? 'ground' : 'rest'].push(o) })
-  let own = []; const cost = async (n = 26) => { const l = []; own = []; for (let i = 0; i < n; i++) { if (i % 3 === 0) await new Promise(requestAnimationFrame); const t = performance.now(); g.draw(1 / 60); own.push(performance.now() - t); await queue.onSubmittedWorkDone(); if (i > 5) l.push(performance.now() - t) } return pct(l, .5) }
+  const was = r.getAnimationLoop?.() ?? null, sets = { grass: [], leaves: [], trunks: [], ground: [], clothes: [], wheels: [], cars: [], rest: [] }, small = [], woods = new Set(); for (const h of g.flora?.herds || []) for (const m of [...h.L || [], ...h.N || []]) woods.add(m); r.setAnimationLoop(null)
+  const riders = new Set(); const wheels = new Set(), cars = new Set(); for (const p of [g.me, g.foe]) { p?.mesh?.group?.traverse(q => riders.add(q)); p?.w?.root?.traverse(q => wheels.add(q)) } for (const c of g.traffic?.cars || []) c.o?.traverse(q => cars.add(q))
+  scene.traverse(o => { if (o.isLight && o.shadow?.autoUpdate) small.push(o.shadow); if (!o.isMesh) return; const up = o.parent?.name; sets[wheels.has(o) ? 'wheels' : riders.has(o) ? 'clothes' : cars.has(o) ? 'cars' : o.material?.name === 'grass' ? 'grass' : woods.has(o) ? (o.material?.isMeshLambertNodeMaterial ? 'leaves' : 'trunks') : up === 'land' || up === 'road' ? 'ground' : 'rest'].push(o) })
+  /* four pictures in a row, then the wait: so the time the browser takes to say it is done counts only a quarter. Every one is a new picture to three.js, or it leaves out the shadows and the passes it has drawn already */
+  const fresh = () => r._nodes?.nodeFrame?.update(), K = 4, run = async (f, n = 9) => { const l = []; own = []; for (let i = 0; i < n; i++) { await new Promise(requestAnimationFrame); const t = performance.now(); for (let k = 0; k < K; k++) { fresh(); f() } own.push((performance.now() - t) / K); await queue.onSubmittedWorkDone(); if (i > 1) l.push((performance.now() - t) / K) } return pct(l, .5) }
+  let own = []; const cost = n => run(() => g.draw(1 / 60), n)
   const without = async list => { const old = list.map(o => o.layers.mask); list.forEach(o => { o.layers.mask = 0 }); const c = await cost(); list.forEach((o, i) => { o.layers.mask = old[i] }); return c }
-  await cost(40); const out = [], all = Object.values(sets).flat(), base = [await cost()], cpu = pct(own, .5)
+  await cost(14); const out = [], all = Object.values(sets).flat(), base = [await cost()], cpu = pct(own, .5)
   const t = async (name, f) => { const c = await f(); base.push(await cost()); out.push([name, c]) }
-  for (const k in sets) await t('without ' + k, () => without(sets[k]))
+  for (const k in sets) if (sets[k].length) await t('without ' + k, () => without(sets[k]))
+  await t('without small shadow', async () => { small.forEach(s => { s.autoUpdate = false }); const c = await cost(); small.forEach(s => { s.autoUpdate = true }); return c })
   await t('only sky and effects', () => without(all))
+  { const q = g.post.pass.renderTarget, n = q.samples; if (n > 1) { await t('without smooth edges', async () => { q.samples = 0; q.dispose(); await cost(3); return cost() }); q.samples = n; q.dispose(); await cost(3) } }
   for (const k of [.75, .5]) await t(k * 100 + ' % resolution', async () => { g.post.scale(k); const c = await cost(); g.post.scale(1); return c })
-  await t('bare picture, no effects', async () => { const l = []; for (let i = 0; i < 26; i++) { if (i % 3 === 0) await new Promise(requestAnimationFrame); const t0 = performance.now(); r.render(scene, g.camera); await queue.onSubmittedWorkDone(); if (i > 5) l.push(performance.now() - t0) } return pct(l, .5) })
+  await t('bare picture, no effects', () => run(() => r.render(scene, g.camera)))
   r.setAnimationLoop(was); return [['everything', pct(base, .5)], ['of that the processor', cpu], ...out]
 }
