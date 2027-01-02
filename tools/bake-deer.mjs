@@ -1,4 +1,4 @@
-// A reindeer out of an elk: node tools/bake-deer.mjs <folder with scene.gltf>. "Realistic Animated Elk 3D Model" by WildMesh 3D, CC BY 4.0 (see README).
+// A reindeer out of an elk: node tools/bake-deer.mjs <folder with scene.gltf>. "Realistic Animated Elk 3D Model" by WildMesh 3D, CC BY 4.0 (see docs/credits.md).
 // Shorter legs, a deeper body, a thick pale neck, a broad muzzle, and antlers of its own. The movements are kept, but on the new bones. Writes public/assets/deer.bin and deer.webp.
 import fs from 'node:fs'
 import * as THREE from 'three'

@@ -1,4 +1,4 @@
-// Cars: who made the models and under which licence is in the README; tools/bake-cars.mjs packs them. One material for all of them. The drivers keep their lane, slow down for bends, warn you with lights and horn, and brake.
+// Cars: who made the models and under which licence is in docs/credits.md; tools/bake-cars.mjs packs them. One material for all of them. The drivers keep their lane, slow down for bends, warn you with lights and horn, and brake.
 import * as THREE from 'three/webgpu'
 import { positionGeometry as pg, normalGeometry as ng, normalViewGeometry, normalView, normalMap, positionViewDirection, positionWorld, cameraPosition, attribute, texture, uniform, uv, vec2, vec3, float, int, mix, smoothstep, step, dot, length, luminance, saturate, varying, mx_noise_float } from 'three/tsl'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'

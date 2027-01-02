@@ -1,4 +1,4 @@
-// Packs the traffic cars, one small set of files for each: node tools/bake-cars.mjs <folder with name/name.glb> [name ...] -> public/assets/car/<name>.bin and its pictures. node tools/bake-cars.mjs --list writes src/carkinds.js from all of them. Recipes: tools/cars-new.mjs. All cars get about the same number of triangles, see BUDGET. Authors and licences: README. Badges are left out.
+// Packs the traffic cars, one small set of files for each: node tools/bake-cars.mjs <folder with name/name.glb> [name ...] -> public/assets/car/<name>.bin and its pictures. node tools/bake-cars.mjs --list writes src/carkinds.js from all of them. Recipes: tools/cars-new.mjs. All cars get about the same number of triangles, see BUDGET. Authors and licences: docs/credits.md. Badges are left out.
 import fs from 'node:fs'
 import sharp from 'sharp'
 import { MeshoptSimplifier as S, MeshoptEncoder as E } from 'meshoptimizer'

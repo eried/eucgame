@@ -1,4 +1,4 @@
-// The music app on the phone at work. The first eleven were made for this game, who plays them is made up; "Danse Nå" is the song of a friend of the game, the others are real recordings that are free to use (README, Credits). A song shows up as soon as its file is in public/assets/songs (vite.config.js looks which ones are there, and how long they are)
+// The music app on the phone at work. The first eleven were made for this game, who plays them is made up; "Danse Nå" is the song of a friend of the game, the others are real recordings that are free to use (docs/credits.md). A song shows up as soon as its file is in public/assets/songs (vite.config.js looks which ones are there, and how long they are)
 import { clamp } from './util.js'
 const THERE = typeof __SONGS__ === 'undefined' ? {} : __SONGS__
 export const SONGS = [
