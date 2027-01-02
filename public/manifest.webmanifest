@@ -11,14 +11,16 @@
   "theme_color": "#07090d",
   "icons": [
     {
-      "src": "assets/planet.svg",
-      "sizes": "any",
-      "type": "image/svg+xml"
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
     },
     {
       "src": "icon-512.png",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
