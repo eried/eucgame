@@ -31,7 +31,7 @@ function strung(r, blocked) { const poles = [], o = {}, RU = R.PLACE.kind === 'r
   }
   // where the line would run through a hill or hang too low, one more pole stands on the highest spot between the two
   if (R.DESERT) for (let i = 0, more = 0; i < poles.length - 1; i++) { const a = poles[i], b = poles[i + 1], d = Math.hypot(b.x - a.x, b.z - a.z); if (d < 16 || d > POLE * 4 || more > 60) continue
-    let top = -.0, at = null; for (let k = 5; k < 24; k++) { const t = k / 28, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t, y = R.height(x, z), e = y - (a.y + (b.y - a.y) * t + TOP - 2.7 - .75 * (d / POLE) ** 2 * 4 * t * (1 - t)); if (e > top && y > R.WATER + .4 && Math.abs(R.project(x, z).lat) > 8.4) { top = e; at = { x, y, z, s: a.s + (b.s - a.s) * t } } }
+    let top = -.0, at = null; for (let k = 5; k < 24; k++) { const t = k / 28, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t, y = R.height(x, z), e9 = y - (a.y + (b.y - a.y) * t + TOP - 2.7 - .75 * (d / POLE) ** 2 * 4 * t * (1 - t)), e = e9 > 0 ? Math.max(.01, e9 - Math.max(0, Math.hypot(R.height(x + .8, z) - R.height(x - .8, z), R.height(x, z + .8) - R.height(x, z - .8)) - .6) * 3) /* rather on the top than half way up a wall of rock */ : e9; if (e > top && y > R.WATER + .4 && Math.abs(R.project(x, z).lat) > 8.4) { top = e; at = { x, y, z, s: a.s + (b.s - a.s) * t } } }
     if (at) { poles.splice(i + 1, 0, { ...at, r: (a.r + b.r) / 2 + (Math.abs(a.r - b.r) > 3 ? Math.PI : 0), rx: (r() - .5) * .05, rz: (r() - .5) * .05 }); more++; i-- } }
   return poles }
 /** the line over the dry hills: known before the trees are planted, as nobody lets a tree grow into it */
