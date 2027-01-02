@@ -32,7 +32,7 @@ import { Board, clock } from './board.js'
 import { Fx, Rush, Debris, Track } from './fx.js'
 import { Countdown } from './countdown.js'
 import { SNOW, later } from './season.js'
-import { meet, shove, FALL } from './clash.js'
+import { dodge, meet, shove, FALL } from './clash.js'
 import { Careful } from './careful.js'
 import { AutoLens } from './autolens.js'
 import { Studio } from './studio.js'
@@ -480,17 +480,19 @@ const AIR = { tick: null, tr: {}, dr: {}, puff: -9, n: 0 }, STAGE = { soft: 0, f
 {
   const RIDE = ['x', 'y', 'z', 'heading', 's', 'lat', 'v', 'roll', 'foot', 'airborne', 'vy'], F0 = new THREE.Vector3(), q0 = new THREE.Quaternion(), copy = p => ({ p: p.p.map(v => v.clone()), q: p.q.map(v => v.clone()) }), put = (to, from) => { from.p.forEach((v, i) => to.p[i].copy(v)); from.q.forEach((v, i) => to.q[i].copy(v)) }, some = o => Object.fromEntries(RIDE.map(k => [k, o[k]]))
   const turn = t => { const [j] = tape.find(t), [a, i] = tape.row(j); F0.set(0, 0, -1).applyQuaternion(q0.fromArray(a, i + 95)); return Math.atan2(F0.x, -F0.z) }
+  /** the banks of snow that the plough leaves beside the streets of the town: about as high as they can get */
+  const bank = (x, z) => { if (!R.TOWN || SNOW.value < .25) return 0; const p = R.project(x, z), e = Math.abs(p.lat) - p.f.half; return p.f.level || e < -.4 || e > 3.4 ? 0 : .85 * SNOW.value * smooth(-.4, .5, e) * (1 - smooth(1.6, 3.4, e)) }
   /** a wall, a trunk or the ground between two points, or the first one inside something */
   const hidden = (a, b) => {
     const mx = (a[0] + b[0]) / 2, mz = (a[2] + b[2]) / 2, L = new Set([...flora.near(a[0], a[2], a[1]), ...flora.near(mx, mz, b[1]), ...walls(mx, mz, 8), ...walls(a[0], a[2], 3)]), dx9 = b[0] - a[0], dz9 = b[2] - a[2], l9 = dx9 * dx9 + dz9 * dz9 || 1
     for (const q of L) if (!q.gone && !q.box) { const u = clamp(((q.x - a[0]) * dx9 + (q.z - a[2]) * dz9) / l9, 0, .94); if (Math.hypot(a[0] + dx9 * u - q.x, a[2] + dz9 * u - q.z) < (q.r || .2) + (u * u * l9 < .5 ? .45 : .08)) return true }
     if (!R.TOWN) { const p = R.project(a[0], a[2]), sd = Math.sign(p.lat) || 1; if (R.railAt(p.s, sd)) { const w = Math.abs(R.railLat(p.s, p.lat)), d = Math.abs(p.lat) - w, h = a[1] - R.height(p.f.x - p.f.tz * sd * w, p.f.z + p.f.tx * sd * w); if (d > -.45 && h < 1.05 + Math.max(0, d) * .35) return true /* into the rail, or through it */ } }
-    for (let i = 0; i <= 14; i++) { const u = i / 14 * .94, x = lerp(a[0], b[0], u), y = lerp(a[1], b[1], u), z = lerp(a[2], b[2], u); if (y < R.height(x, z) + .1) return true; for (const q of L) { if (q.gone || !q.box) continue; const dx = x - q.x, dz = z - q.z, k = q.box, s = k.s ?? 0, c = k.c ?? 1; if (Math.abs(dx * c - dz * s) < k.hw + .25 && Math.abs(dx * s + dz * c) < k.hd + .25) return true } } return false }
+    for (let i = 0; i <= 14; i++) { const u = i / 14 * .94, x = lerp(a[0], b[0], u), y = lerp(a[1], b[1], u), z = lerp(a[2], b[2], u); if (y < R.height(x, z) + .1 + (u < .75 ? bank(x, z) : 0)) return true; for (const q of L) { if (q.gone || !q.box) continue; const dx = x - q.x, dz = z - q.z, k = q.box, s = k.s ?? 0, c = k.c ?? 1; if (Math.abs(dx * c - dz * s) < k.hw + .25 && Math.abs(dx * s + dz * c) < k.hd + .25) return true } } return false }
   /** something that moves stands before him then, or the camera in it: cars, the other rider, his own wheel */
   const blocked = (t, a, b) => {
     const near = (p, r, own) => { const d = [0, 1, 2].map(i => b[i] - a[i]), l = d[0] ** 2 + d[1] ** 2 + d[2] ** 2, u = clamp(((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1] + (p[2] - a[2]) * d[2]) / l, 0, 1); return u < .84 && Math.hypot(a[0] + d[0] * u - p[0], (a[1] + d[1] * u - p[1]) * (own ? 1 : .6), a[2] + d[2] * u - p[2]) < r }
     for (const [o, x, y, z, h] of tape.beside(t, true)) { if (!o.o) { if (near([x, y + .8, z], .8)) return true; continue } const s = Math.sin(h), c = Math.cos(h), hw = (o.hw || 1) + .5, hl = (o.hl || 2.3) + 1, top = y + 2 * (o.hh || .8) + .3; for (let i = 0; i <= 12; i++) { const u = i / 12 * .95, dx = lerp(a[0], b[0], u) - x, dz = lerp(a[2], b[2], u) - z; if (lerp(a[1], b[1], u) < top && Math.abs(dx * c + dz * s) < hw && Math.abs(dx * s - dz * c) < hl) return true } }
-    const m = !S.solo && tape.mate9(t); if (m && near(m, .75)) return true; return tape.down && t > .15 && near(at9(t, 92), .38, true)
+    const m = !S.solo && tape.mate9(t); if (m && near(m, .75)) return true; return tape.down && t > .15 && near(at9(t, 92), .7, true)
   }
   const sway = { t: null }
   const STEP = 1 / 60, LONGEST = 150, at9 = (u, k) => [tape.num(u, k), tape.num(u, k + 1), tape.num(u, k + 2)]
@@ -502,7 +504,7 @@ const AIR = { tick: null, tr: {}, dr: {}, puff: -9, n: 0 }, STAGE = { soft: 0, f
   }
   const air = t => { const T = Math.floor(t / STEP + 1e-6); if (AIR.tick === null || T < AIR.tick || T - AIR.tick > 60) { fx.hush(); Object.assign(AIR, { tick: Math.max(T - LONGEST, Math.ceil(tape.first / STEP) + 1), tr: {}, dr: {}, puff: -9, n: 0 }) } while (AIR.tick < T) { AIR.tick++; fx.seed(AIR.tick); fx.step(STEP, false); puffs(AIR.tick * STEP) } fx.seed(); fx.step(0, true, t - T * STEP) }
   const G = {
-    canvas, tape, base: './', turn, hidden, blocked, sun: () => R.PLACE.snow || S.night > .6 ? null : SUN.toArray(), get name() { return HERE.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') }, floor: (x, z) => R.height(x, z), pace: t => pace(tape, t),
+    canvas, tape, base: './', turn, hidden, blocked, sun: () => R.PLACE.snow || S.night > .6 ? null : SUN.toArray(), get name() { return HERE.name.toLowerCase().replace(/ø/g, 'o').replace(/æ/g, 'ae').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'track' }, floor: (x, z) => R.height(x, z) + bank(x, z), /* does high grass grow there? */ meadow: (x, z) => { if (R.CITY || R.PLACE.snow || R.TOWN && SNOW.value > .2) return false; const p = R.project(x, z); return Math.abs(p.lat) > p.f.half + 1.6 }, pace: t => pace(tape, t),
     enter() {
       if (S.replay !== null) live9(); if (!tape.down) tape.stamp(); voice.hush(); speech.hush(); sound.c?.suspend(); clearInterval(lens9.t); const fxs = [bits, shards].filter(o => o?.o).map(o => [o.o, o.o.visible]); for (const [o] of fxs) o.visible = false
       STAGE.was = { me: some(me.ride), foe: some(foe.ride), pose: copy(me.poser.pose), mate: copy(foe.poser.pose), root: [me.w.root, foe.w.root].map(o => [o, o.position.clone(), o.quaternion.clone()]), seen: [foe.mesh.group, foe.w.root, held3?.root].filter(Boolean).map(o => [o, o.visible]), cars: traffic.cars.map(q => [q.x, q.z, q.h, q.y, q.o.visible, q.vx, q.vz, q.o.rotation.clone(), q.wheels?.map(w => w.rotation.x)]), fxs, slow: S.slow, cam: [camera.position.clone(), camera.quaternion.clone(), camera.fov, camera.near], foul: [me.w.on.fouled.value, me.mesh.fouled.value], focus: post.focus.value.clone(), end: $('end').hidden, paused: $('pause').hidden }
@@ -579,6 +581,12 @@ const BEEPS = [1.35, 2, 2.65, 3.3]
 let count = null, jets = null
 function lights(n) { LAMPS.value = n; if (!n) count?.hide(); else if (n < 4) count?.show(4 - n, me.ride) }
 /** the rival gives way softly when you come close. Who rides into him all the same touches him: a bump at first, and a fall for both when they come together hard */
+/** the other rider steers round the one who lies on the road: he rode over him as if nobody was there */
+function round9(r, f) {
+  const P = foe.pilot; P.own9 ??= P.lane; const p = !S.solo && r.crash && me.doll?.b[1].p; if (!p) { P.lane = P.own9; return } const q = R.project(p.x, p.z, r.s); let d = q.s - f.s; if (d > R.N / 2) d -= R.N; else if (d < -R.N / 2) d += R.N; const k = R.HALF / q.f.half; P.lane = dodge(P.own9, q.lat * k, d, f.v, R.HALF, k)
+  if (f.v > 3 && me.doll.t > .5 && Math.hypot(p.x - f.x, p.z - f.z) < .75) f.fall('rider', { dv: V(Math.cos(f.heading) * .6, 0, Math.sin(f.heading) * .6) })      // and when even that is too late he goes down over him
+  return d > 0 && d < 3 + f.v * f.v / 9 && f.v > 3 && Math.abs(q.lat - f.lat) < .95      // too close to get round at this speed: he brakes
+}
 function apart(r, f, dt) {
   let ds = r.s - f.s; if (ds > R.N / 2) ds -= R.N; if (ds < -R.N / 2) ds += R.N; if (Math.abs(ds) > 3.2) return
   const q = R.frame(f.s), dl = r.lat - f.lat, sg = S.apartSide = Math.abs(dl) > .15 || !S.apartSide ? Math.sign(dl) || 1 : S.apartSide, k = smooth(3.2, 1.1, Math.abs(ds)) * smooth(1.45, .75, Math.abs(dl)), e = Math.hypot(dl / .92, ds / 1.45), hard = e < 1 ? .92 * Math.sqrt(1 - Math.min(1, ds / 1.45) ** 2) - Math.abs(dl) : 0
@@ -617,7 +625,7 @@ function tick(dt) {
       }
       if (!f.crash && !S.job && !R.TOWN) f.step(h, foeIn)
     }
-    const lead = f.dist - r.dist; foe.pilot.mate = S.solo || r.crash ? null : r; if (!R.TOWN) foeIn = foe.pilot.drive(f, dt, traffic.cars); duel(foe.pilot, r.spec, r, lead, S.level, S.easy)
+    const lead = f.dist - r.dist; foe.pilot.mate = S.solo || r.crash ? null : r; if (!R.TOWN) { const late = round9(r, f); foeIn = foe.pilot.drive(f, dt, traffic.cars); if (late) { foeIn.punch = 0; foeIn.brake = .8 } } duel(foe.pilot, r.spec, r, lead, S.level, S.easy)
     if (f.crash) { if (!foe.down && !S.solo && f.crash.why !== 'rider' && Math.abs(lead) < 40) talk('ouch', true); foe.down = (foe.down || 0) + dt; if (!foe.doll && Math.hypot(f.x - r.x, f.z - r.z) < 70) { foe.doll = new Ragdoll(f.spec, null); if (!f.wheelQ) foe.poser.update(f, dt); foe.doll.start(foe.poser, f, f.crash) } if (foe.down > 2.6 && !me.doll && (!foe.doll || foe.down > 6 || lead < -6 || lead > 70)) { foe.doll = null; const d = f.dist, soc = f.soc; const at = clearing(f.s, R.LANE * .5); f.reset(at.s, at.lat, 5); f.dist = d - at.back; f.soc = soc; foe.down = 0 } }
     if (!f.crash && !r.crash && riding && !S.solo) apart(r, f, dt)
     if (S.mode === 'ride' && !S.solo && !r.crash) chat(lead, r, f)

@@ -19,3 +19,5 @@ export function shove(q, dv, into) {
   const s = Math.sin(q.heading), k = -Math.cos(q.heading), on = dv.x * s + dv.z * k, aside = -dv.x * k + dv.z * s; q.v = Math.max(0, q.v + on)
   if (q.v > 1.5) q.heading += clamp(Math.atan2(aside, q.v), -.12, .12); q.rollV += clamp(aside * .9, -1.4, 1.4); q.wobble = clamp(q.wobble + into * .16, 0, .85)
 }
+/** the lane that leads past somebody who lies at lat, d metres ahead: the side with more room, in his own half of the road */
+export function dodge(lane, lat, d, v, half, k = 1) { const by = 1.45 + .45 * k; if (d < -2 || d > 12 + v * 3.5 || Math.abs(lat - lane) > by) return lane; const a = Math.sign(lane), most = half - .6, l = a * lat, within = Math.max(.15, l - by), out = Math.min(most, l + by); return a * (Math.abs(out - l) >= Math.min(1.5, Math.abs(within - l)) ? out : within) }
