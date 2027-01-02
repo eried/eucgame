@@ -6,7 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as R from './road.js'
 import { VERGE } from './terrain.js'
 import { rng, clamp, lerp, smooth, noise, tries, get } from './util.js'
-import { contactMaterial, contactGeometry } from './contact.js'
+import { contactMaterial, contactGeometry, Contacts } from './contact.js'
 import { STATIC, NEAR, sunDir } from './sky.js'
 import { LeafMaterial, SUNNY, cutOut, EDGE } from './leaf.js'
 export { LeafMaterial }
@@ -192,7 +192,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     const g = new THREE.BufferGeometry(); for (const [k, a, n] of [['position', P, 3], ['normal', N, 3], ['uv', U, 2], ['color', C, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); g.setIndex(I); return g }
   const farMat = (tint, thr) => { const m = leafMat({ d: farT, whole: true }, tint, thr, 0, .34, 1.12); m.receivedShadowPositionNode = positionWorld.add(sunDir.mul(3)); return m }, fF = farMat(fir.mul(vec3(.94, .90, .80)), vec3(.62, .68, .24)) /* measured against the real tree at the same place */, fO = farMat(oak.mul(vec3(1.02, .92, .86)), vec3(.98, .98, .36))
   if (R.PLACE.snow) { const top = g => { g.computeBoundingBox(); return g.boundingBox.max.y }; ['oakA', 'oakB'].forEach((k, i) => { const H = top(K[k][0].geo), wood = bareBark(i < 1); const T9 = d => bareTree(41 + i * 7, H, i ? .75 : .35, d); all.push(...cells(scene, L[k], 80, [{ geo: T9(4), mat: wood, reach: small ? 22 : 45 }, { geo: T9(3), mat: wood, from: small ? 22 : 45, reach: 520 }], {})) }) }
-  const under = contactMaterial(); const herds = (R.PLACE.snow ? ['firA', 'firB'] : ['firA', 'firB', 'oakA', 'oakB']).map((k, i) => { const [c, t, c2, t2] = K[k], M1 = MIDS[k], near = small ? 30 : 20, mid = small ? 95 : 66, last = small ? 400 : 260 /* phones take the picture at 175 m: it is as fine as what they can show of the tree there */, soft = .16   // the picture stands in the middle of the crown, light is taken nearer the sun side
+  const under = contactMaterial(), contacts = new Contacts(scene, under, (x, z) => { const p = R.project(x, z, contacts.hint); contacts.hint = p.s; return drawn(x, z, p) }, 90) /* the dark under riders and cars: with a low sun or none they stood on the ground as if pasted there */; const herds = (R.PLACE.snow ? ['firA', 'firB'] : ['firA', 'firB', 'oakA', 'oakB']).map((k, i) => { const [c, t, c2, t2] = K[k], M1 = MIDS[k], near = small ? 30 : 20, mid = small ? 95 : 66, last = small ? 400 : 260 /* phones take the picture at 175 m: it is as fine as what they can show of the tree there */, soft = .16   // the picture stands in the middle of the crown, light is taken nearer the sun side
     return herd(scene, L[k], [{ geo: c.geo, mat: c.mat, to: near, soft }, { geo: t.geo, mat: t.mat, to: near * 1.16 }, { geo: M1.cards1, mat: c.mat, from: near, to: mid, soft }, { geo: M1.trunk1, mat: t.mat, from: near * 1.16, to: mid }, { geo: c2.geo, mat: c.mat, from: mid, to: last, soft }, { geo: t2.geo, mat: t.mat, from: mid, to: last }, { geo: crossed(c.geo, TILE[k]), mat: i < 2 ? fF : fO, from: last, to: 1e9, soft }], [[M1.cards1, c.mat, c2.geo], [M1.trunk1, t.mat, t2.geo]], small) })
   const under2 = contactMaterial(); under2.transparent = false /* drawn right after the land and before the leaves: laid over them it made the lower half of every bush black */; for (const [k, w] of [['bushA', .62], ['bushB', .80], ['bushC', .34]]) { const b = K[k], soft = .22, to = small ? 46 : 32; herds.push(herd(scene, L[k], [{ geo: b[0].geo, mat: b[0].mat, to, soft }, { geo: b[1].geo, mat: b[1].mat, to }, { geo: b[2].geo, mat: b[0].mat, from: to, to: small ? 250 : 225, soft }], [[b[2].geo, b[0].mat]], false, .8)) /* each changes by itself: whole patches of 120 metres turned into other bushes at once */
     /* no light gets under a bush: a soft dark patch on the ground, or it seems to float */ const W = w * 1.95, c = [], p = []; for (const [a, b] of [[-W, -W], [W, -W], [W, W], [-W, W]]) { p.push(a, 0, b); c.push(a, b, w * .55, w * .55) } const g = contactGeometry(new Float32Array(p), new Float32Array(c), new Float32Array([1, 1, 1, 1].flatMap(() => [w * 1.15, R.DESERT ? .44 : .60])))
@@ -315,6 +315,7 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
     /** while loading: one of everything is drawn, near or not, so no picture has to be unpacked in the middle of a ride */
     whole: false,
     /** a post breaks off; mend: all stand again */
+    contacts,
     snap(q) { const { im, i } = q.mark, m = new THREE.Matrix4(); im.getMatrixAt(i, m); broken.push([q, m]); q.gone = true; im.setMatrixAt(i, none); im.instanceMatrix.needsUpdate = true },
     mend() { for (const [q, m] of broken.splice(0)) { q.gone = false; q.mark.im.setMatrixAt(q.mark.i, m); q.mark.im.instanceMatrix.needsUpdate = true } },
     /** fill the tree lists again when the view has moved: about 13 times a second at speed */
@@ -324,6 +325,6 @@ export async function makeFlora(scene, T, load, { grass = 1, trees = 1, reach = 
       for (const h of herds) h.fill(cam.position, FR.planes, { t, right: sun.right, up: sun.up, sun: sun.dir, HW: sun.HW, HH: sun.HH }, reach < .7 ? .67 : 1, this.whole ? 1 : 0)
     }, counts: Object.fromEntries(Object.entries(L).map(([k, v]) => [k, v.length]).concat([['grass', G[0].length + G[1].length]])),
     /** hide cells out of reach */
-    cull(eye, scale = 1, face = 0) { fly(performance.now() * .001, eye, face); const one = this.whole && new Set(); for (const m of all) { const b = m.boundingSphere || m.geometry.boundingSphere; const d = cen.copy(b.center).distanceTo(eye) - b.radius; m.visible = d < m.userData.reach * scale && !(m.userData.from && d < m.userData.from * scale); if (one && !one.has(m.material)) { one.add(m.material); m.visible = true } } }
+    cull(eye, scale = 1, face = 0) { contacts.show(this.whole); fly(performance.now() * .001, eye, face); const one = this.whole && new Set(); for (const m of all) { const b = m.boundingSphere || m.geometry.boundingSphere; const d = cen.copy(b.center).distanceTo(eye) - b.radius; m.visible = d < m.userData.reach * scale && !(m.userData.from && d < m.userData.from * scale); if (one && !one.has(m.material)) { one.add(m.material); m.visible = true } } }
   }
 }
