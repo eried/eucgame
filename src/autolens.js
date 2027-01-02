@@ -5,21 +5,26 @@ import { AUTO_LENS as A } from './settings.js'
 const far = (s, d) => R.along ? R.along(s, d) : s + d, rank = (v, l) => l.reduce((n, m, i) => v >= m ? i + 1 : n, 0), soon = (t, l) => l.reduce((n, m, i) => t <= m ? i + 1 : n, 0)
 export class AutoLens {
   constructor() { this.f = {}; this.reset() }
-  reset() { this.at = this.want = 1; this.wait = this.calm = this.held = 0 }
+  reset() { this.at = this.want = 1; this.wait = this.calm = this.held = 0; this.left = 99 }
   /** the place in HEIGHTS that suits what lies ahead. cars: the traffic, things: what stands near by (x, z, r), other: the second rider or null; plain: eyes on something else, stay normal */
   step(r, dt, cars, things, other, plain = false) {
     if (plain) { this.want = 1; this.calm = 0 } else if ((this.wait -= dt) <= 0) { this.wait = .1; this.want = this.look(r, cars, things, other) }
-    this.held += dt; if (this.want > this.at) { this.at = this.want; this.calm = this.held = 0 } else if (this.want === this.at) this.calm = 0
-    else if ((this.calm += dt) > (this.at > 1 ? A.down : A.low)) { this.at--; this.calm = this.held = 0 } return this.at      // up at once, down one place at a time and only when it has been quiet for a while
+    this.held += dt; this.left += dt; if (this.want > this.at) { if (!this.at) this.left = 0; this.at = this.want; this.calm = this.held = 0 } else if (this.want === this.at) this.calm = 0
+    else if ((this.calm += dt) > (this.at > 1 ? A.down : this.left < 9 ? 4 /* it has just come up from there: no up and down while two ride side by side */ : A.low)) { this.at--; this.calm = this.held = 0 } return this.at      // up at once, down one place at a time and only when it has been quiet for a while
   }
   look(r, cars, things, other) {
     const f = this.f, v = r.v, own = R.frame(r.s, f), way = Math.cos(r.heading - Math.atan2(own.tx, -own.tz)) < 0 ? -1 : 1; if (v < A.slow || r.airborne || r.wobble > .15 || Math.abs(r.lat) > own.half + .4) return 1
     // bends: how hard they push to the side at this speed, and how many seconds away they are
-    let bend = 0; const end = Math.min(190, v * A.bendIn[0] * 1.5) /* to go low the road must be free for half as long again as what lifts it */; for (let d = 0; d < end; d += 5) { const c = Math.abs(R.frame(far(r.s, d * way), f).curv), g = v * v * c, t = d / v; bend = Math.max(bend, Math.min(rank(g, A.bend), soon(this.at ? t / 1.5 : t, A.bendIn.slice(0, 1)) + soon(t, A.bendIn.slice(1)))) }
+    let bend = 0; const wait9 = this.at ? A.free : 1, end = Math.min(230, v * A.bendIn[0] * wait9) /* to go low the road must be free for much longer than what lifts it: it sank, and rose again a moment later */; for (let d = 0; d < end; d += 6) { const c = Math.abs(R.frame(far(r.s, d * way), f).curv), g = v * v * c, t = d / v; bend = Math.max(bend, Math.min(rank(g, A.bend), soon(t / wait9, A.bendIn.slice(0, 1)) + soon(t, A.bendIn.slice(1)))) }
     // what is in his way, or comes past close to it
-    const s = Math.sin(r.heading), k = -Math.cos(r.heading); let block = 0; const see = (x, z, wide, long, along, beside) => { const dx = x - r.x, dz = z - r.z, a = dx * s + dz * k - long, b = Math.abs(-dx * k + dz * s), close = v - along; if (a < -long * 2 || close < .8) return; const t = Math.max(0, a) / close; if (t > A.carIn[0]) return; const q = wide + .8 + a * .02; block = Math.max(block, b < q ? soon(t, A.carIn) : beside && b < q + 2.6 && t < 3 ? 1 : 0) }
-    for (const c of cars) if (c.lat === undefined || R.TOWN) see(c.x, c.z, c.hw, c.hl, c.vx * s + c.vz * k, false); else { /* on a loop measured along the road: across a bend every car on the other side seemed to come straight at him */ const d = ((c.s - r.s) * way % R.LENGTH + R.LENGTH * 1.5) % R.LENGTH - R.LENGTH / 2 - c.hl, close = v - c.v * c.dir * way, t = Math.max(0, d) / close; if (d > -c.hl * 2 && close > .8 && t < A.carIn[0]) block = Math.max(block, Math.abs(c.lat - r.lat) < c.hw + .7 ? soon(t, A.carIn) : 1) } for (const q of things) if (!q.gone) see(q.x, q.z, q.r, q.r, 0, false); if (other && !other.crash) see(other.x, other.z, .5, .5, other.v * Math.cos(other.heading - r.heading), true)
+    const s = Math.sin(r.heading), k = -Math.cos(r.heading); let block = 0; const seen9 = this.at ? A.clear : 1, see = (x, z, wide, long, along, beside) => { const dx = x - r.x, dz = z - r.z, a = dx * s + dz * k - long, b = Math.abs(-dx * k + dz * s), close = v - along; if (a < -long * 2 || close < .8) return; const t = Math.max(0, a) / close; if (t > A.carIn[0] * seen9) return; const q = wide + .8 + a * .02; block = Math.max(block, b < q ? Math.max(1, soon(t, A.carIn)) : beside && b < q + 2.6 && t < 3 ? 1 : 0) }
+    /* on a loop everything is measured along the road: across a bend every car on the other side seemed to come straight at him, and every tree beside the road to stand in his way */
+    const on = (s9, lat, wide, long, along) => { const d = ((s9 - r.s) * way % R.LENGTH + R.LENGTH * 1.5) % R.LENGTH - R.LENGTH / 2 - long, close = v - along, t = Math.max(0, d) / close; if (d > -long * 2 && close > .8 && t < A.carIn[0] * seen9) block = Math.max(block, Math.abs(lat - r.lat) < wide + .7 ? Math.max(1, soon(t, A.carIn)) : 1) }
+    for (const c of cars) if (c.lat === undefined || R.TOWN) see(c.x, c.z, c.hw, c.hl, c.vx * s + c.vz * k, false); else on(c.s, c.lat, c.hw, c.hl, c.v * c.dir * way)
+    for (const q of things) { if (q.gone) continue; const p = R.project(q.x, q.z, r.s); if (Math.abs(p.lat) - q.r > p.f.half + .2) continue; if (R.TOWN) see(q.x, q.z, q.r, q.r, 0, false); else if (Math.abs(p.lat - r.lat) < q.r + 1.2) on(p.s, p.lat, q.r, q.r, 0) }
+    if (other && !other.crash) { const o = other.v * Math.cos(other.heading - r.heading); if (R.TOWN) see(other.x, other.z, .5, .5, o, true); else on(other.s, other.lat, .35, .5, o) }
     if (R.TOWN && Math.abs(far(r.s, way * v * 3) - r.s) < v * 3 - .5) block = Math.max(block, 1)      // the street ends ahead
+    if (v < (R.TOWN ? A.town : A.fast)) block = Math.max(block, 1)      // low is for speed: between parked cars and corners one wants to see
     return Math.min(3, bend > 1 && block > 1 ? 3 : Math.max(bend, block))
   }
 }
