@@ -40,7 +40,7 @@ export const WAY = id => { const m = MAPS[id], k = Math.min(300 / m.w, 340 / m.h
 /** the way into the career with a wheel: the street, and a round track in place of a real one. Without a wheel it loads like the start of the game (main.js, travel): nothing of the room at home is seen before the camera goes there */
 export const JOB = { name: 'Career', where: 'Somebody is hungry. Take an order.', face: 'assets/tracks/career-street.jpg', way: [...Array(72)].map((_, i) => { const a = i / 36 * Math.PI; return [+(W / 2 + 4 + Math.sin(a) * 112).toFixed(1), +(300 - Math.cos(a) * 112).toFixed(1)] }) }
 const AIR = id => `assets/tracks/air-${id}.jpg`
-const LIST = { y: 244, h: 610, row: 78 }, SHOP = { y: 162, h: 694, row: 132 }, BOOK = { y: 300, h: 556, row: 64 }, TAPE = { y: 148, h: 506, row: 74 }   // where the wheels are listed: from y, h high, one every row units
+const LIST = { y: 244, h: 610, row: 78 }, SHOP = { y: 162, h: 694, row: 132 }, BOOK = { y: 300, h: 556, row: 64 }, TAPE = { y: 112, h: 542, row: 74 }, PAGE = { y: 106, h: 748 }   // where the wheels are listed: from y, h high, one every row units
 /** what a flat is full of. icon, name, what it says when you try to ride it, signal */
 const THINGS = [
   ['tv', 'Living room TV', 'Upstairs says: please change it back.', -48], ['brush', 'Toothbrush Pro 3', 'Top speed 0 km/h. Very clean, though.', -55],
@@ -74,7 +74,9 @@ export class App {
   /** change screen, keep the wheel */
   go2(screen) { const s = this.sel; this.go(screen); this.sel = s }
   /** move the list of wheels; v: it glides on at this speed */
-  drag(dy, v = 0) { const L = this.screen === 'scan' ? LIST : this.screen === 'bank' ? BOOK : this.screen === 'songs' ? TAPE : this.screen === 'shop' && SHOP; if (!L || this.sel) return; this.scroll = clamp(this.scroll + dy, 0, Math.max(0, (L === SHOP ? this.wares : L === TAPE ? SONGS : L === BOOK ? this.get().courier.log : this.ids).length * L.row - L.h)); this.glide = v; this.dirty = true }
+  drag(dy, v = 0) { if (/^(help|walls)$/.test(this.screen)) { this.scroll = clamp(this.scroll + dy, 0, Math.max(0, (this.long || 0) - PAGE.h)); this.glide = v; this.dirty = true; return } const L = this.screen === 'scan' ? LIST : this.screen === 'bank' ? BOOK : this.screen === 'songs' ? TAPE : this.screen === 'shop' && SHOP; if (!L || this.sel) return; this.scroll = clamp(this.scroll + dy, 0, Math.max(0, (L === SHOP ? this.wares : L === TAPE ? SONGS : L === BOOK ? this.get().courier.log : this.ids).length * L.row - L.h)); this.glide = v; this.dirty = true }
+  /** a page that may be longer than the phone. draw: gets the height where it begins, and says where it ends */
+  roll(draw) { const g = this.g, n = this.hits.length; g.save(); g.beginPath(); g.rect(0, PAGE.y, W, PAGE.h); g.clip(); this.long = draw(PAGE.y - this.scroll) - PAGE.y + this.scroll + 10; for (const h of this.hits.slice(n)) { const a = Math.max(h.y, PAGE.y), b = Math.min(h.y + h.h, PAGE.y + PAGE.h); h.out = b - a < 20; h.y = a; h.h = Math.max(0, b - a) } const reach = this.long - PAGE.h; if (reach > 1) { const h = PAGE.h * PAGE.h / this.long; rect(g, 397, PAGE.y + (PAGE.h - h) * this.scroll / reach, 3, h, 1.5, '#ffffff', .4) } g.restore() }
   /** put the mark on a wheel and bring it into view */
   show(id) { const L = this.screen === 'shop' ? SHOP : LIST, i = (L === SHOP ? this.wares : this.ids).indexOf(id); if (i < 0) return; this.focus = i; this.drag(clamp(this.scroll, (i + 1) * L.row - L.h, i * L.row) - this.scroll) }
   /** which set of apps there is now: a career has its own, and so has a ride without one */
@@ -99,10 +101,10 @@ export class App {
   key(c) {
     if (this.screen === 'modes' && !this.busy && !this.teach) { const l = this.modeIds, i = l.indexOf(this.fold?.at); if (/^Arrow/.test(c)) this.open(l[clamp(i + (/Left|Up/.test(c) ? -1 : 1), 0, l.length - 1)]); else if (c === 'Space' && i >= 0 && l[i] !== 'career') this.run(this.hits.find(h => h.id === 'practice')); else if (/Enter|Space/.test(c)) this.run(this.hits.find(h => h.id === 'go')); else if (c === 'Escape') this.back(); this.over = null; this.dirty = true; return }
     if (this.busy) return; if (this.teach && !this.anim) return /^(Enter|Space|ArrowRight|Escape)$/.test(c) ? this.next() : 0
-    if (this.screen === 'help' && /Enter|Space|Escape/.test(c)) return this.back(); if (this.screen === 'orders' && c === 'Escape' && this.o) return this.choose(null)
+    if (this.screen === 'help' && /Enter|Space|Escape/.test(c)) return this.back(); if (this.screen === 'help' && /ArrowUp|ArrowDown/.test(c)) return this.drag(c === 'ArrowUp' ? -57 : 57); if (this.screen === 'orders' && c === 'Escape' && this.o) return this.choose(null)
     if (c === 'Home' && !/^(bought|stage|link|desk)$/.test(this.screen) && !this.sel) return this.go('desk')
     if (this.screen === 'bank' && /ArrowUp|ArrowDown/.test(c)) return this.drag(c === 'ArrowUp' ? -BOOK.row : BOOK.row)
-    if (/^(orders|live|trip|dash|desk|wheels|garage|register|bank|search|exit|songs|walls|lens|away)$/.test(this.screen)) { if (this.sel) return; const l = this.hits.filter(h => h.id !== 'back' && !h.nav); if (/^Arrow/.test(c) && l.length) { this.focus = (this.focus + (/Left|Up/.test(c) ? l.length - 1 : 1)) % l.length; this.over = null; this.dirty = true } if (c === 'Enter' || c === 'Space') this.run(l[this.focus]); if (c === 'Escape') this.back(); return }
+    if (/^(orders|live|trip|dash|desk|wheels|garage|register|bank|search|exit|songs|walls|lens|away)$/.test(this.screen)) { if (this.sel) return; const l = this.hits.filter(h => h.id !== 'back' && !h.nav); if (/^Arrow/.test(c) && l.length) { this.focus = (this.focus + (/Left|Up/.test(c) ? l.length - 1 : 1)) % l.length; this.over = null; this.dirty = true; if (this.screen === 'walls') { const y = (this.focus / 3 | 0) * 186; this.drag(clamp(this.scroll, y + 200 - PAGE.h, y) - this.scroll) } } if (c === 'Enter' || c === 'Space') this.run(l[this.focus]); if (c === 'Escape') this.back(); return }
     if (this.screen === 'shop') { if (/^Arrow/.test(c)) { this.focus = clamp(this.focus + (/Left|Up/.test(c) ? -1 : 1), 0, this.wares.length - 1); this.show(this.wares[this.focus]); this.over = null; this.dirty = true } if (c === 'Enter' || c === 'Space') this.trade(this.wares[this.focus]); if (c === 'Escape') this.back(); return }
     if (this.screen === 'bought') return
     if (this.screen === 'home') { if (c === 'Enter' || c === 'Space') this.on.play(); return }
@@ -233,7 +235,7 @@ export class App {
   shop() {
     const g = this.g, q = this.get(), c = q.courier, { y: top, h: high, row } = SHOP, ink = '#16181c', dim = '#454a52', sheet = this.pic('assets/shop.webp'), names = Object.keys(this.specs); g.fillStyle = '#f1f2f4'; g.fillRect(0, 0, W, H); g.fillStyle = '#ffd21f'; g.fillRect(0, 0, W, 108); this.clock(ink)
     icon(g, 'arrow_back', 28, 78, 24, ink); this.hits.push({ id: 'back', label: 'Back', x: 4, y: 54, w: 50, h: 48, f: () => this.back() }); wheelBag(g, 72, 77, 36, ink); text(g, 'Hjultema', 100, 79, 26, ink, { w: 700 }); const shut = !q.job; /* outside the career: look at everything, buy nothing */ if (!shut) text(g, cash(c.money), 385, 79, 21, ink, { w: 700, a: 'right' })
-    text(g, 'Wheels', 16, 137, 23, ink, { w: 700 }); if (shut) text(g, q.town ? 'Closed today, we are counting' : 'No delivery to where you are', 388, 138, 15, '#a3271f', { w: 500, a: 'right' })
+    text(g, 'Wheels', 16, 137, 23, ink, { w: 700 }); if (shut) text(g, 'No delivery in this area', 388, 138, 15, '#a3271f', { w: 500, a: 'right' })
     g.save(); g.beginPath(); g.rect(0, top, W, high); g.clip()
     this.wares.forEach((id, i) => {
       const s = this.specs[id], y = top + 4 + i * row - this.scroll, own = !shut && c.own.includes(id), mine = c.wheel === id, can = !shut && (own ? !mine && c.own.length > 1 : c.money >= PRICE[id]), sure = this.sale === id, on = this.over === id || this.focused === id || (!this.over && this.focus === i), out = y > top + high - 40 || y < top - 90; if (can) this.hits.push({ id, label: (own ? sure ? 'Really sell ' : 'Sell ' : 'Buy ') + s.name, ...own ? { x: 134, y: Math.max(y + 66, top), w: 150, h: 50, out: out || y + 100 < top } : { x: 16, y: Math.max(y, top), w: 373, h: y < top ? y + 120 - top : 120, out }, f: () => this.trade(id) }); if (y > top + high || y < top - row) return
@@ -279,11 +281,11 @@ export class App {
   }
   /** a new picture behind the apps, at once */
   walls() {
-    const g = this.g, w = 117, h = 160; this.bar('Wallpapers'); WALLS.forEach(({ id, name }, i) => {
-      const x = 16 + i % 3 * 128, y = 112 + (i / 3 | 0) * 186, mine = id === (this.paper || WALLS[0].id), on = this.over === id || this.press === id || this.focused === id; g.save(); g.beginPath(); g.roundRect(x, y, w, h, 13); g.clip(); wall(g, id, u => this.pic(u), x, y, w, h); g.restore()
+    const g = this.g, w = 117, h = 160; this.bar('Wallpapers'); this.roll(top => { WALLS.forEach(({ id, name }, i) => {
+      const x = 16 + i % 3 * 128, y = top + 6 + (i / 3 | 0) * 186, mine = id === (this.paper || WALLS[0].id), on = this.over === id || this.press === id || this.focused === id; g.save(); g.beginPath(); g.roundRect(x, y, w, h, 13); g.clip(); wall(g, id, u => this.pic(u), x, y, w, h); g.restore()
       if (mine || on) { g.strokeStyle = mine ? C.teal : '#ffffffb0'; g.lineWidth = 3; g.beginPath(); g.roundRect(x - 1, y - 1, w + 2, h + 2, 14); g.stroke() } if (mine) { g.fillStyle = '#0D0D0D'; g.beginPath(); g.arc(x + w - 18, y + h - 18, 11, 0, 7); g.fill(); icon(g, 'check_circle', x + w - 18, y + h - 18, 27, C.teal) }
       text(g, name, x + w / 2, y + h + 13, 13.5, mine ? C.teal : C.text, { w: 500, a: 'center' }); this.hits.push({ id, label: `${name}${mine ? ', in use' : ''}`, x: x - 5, y: y - 5, w: w + 10, h: h + 28, f: () => { this.paper = id; this.on.wall(id) } })
-    })
+    }); return top + 6 + Math.ceil(WALLS.length / 3) * 186 })
   }
   /** a wide button. off: it cannot be pressed */
   wide(id, y, label, f, { color = C.teal, ink = '#04181b', off, h = 56, ic, say } = {}) {
@@ -309,7 +311,7 @@ export class App {
   /** music for the road: it plays on when the phone is back in the pocket */
   songs() {
     const g = this.g, p = this.radio, now = p?.song, mm = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`; const f = g.createLinearGradient(0, 0, 0, 420); f.addColorStop(0, '#0f5d4c'); f.addColorStop(1, '#0b1213'); g.fillStyle = f; g.fillRect(0, 0, W, H); this.clock('#fff')
-    icon(g, 'arrow_back', 28, 78, 24, '#fff'); this.hits.push({ id: 'back', label: 'Back', x: 4, y: 54, w: 50, h: 48, f: () => this.back() }); peak(g, 74, 78, 40); text(g, TUNES, 102, 79, 26, '#fff', { w: 700 }); text(g, 'They play on while you ride.', 16, 126, 14, '#ffffffb0')
+    icon(g, 'arrow_back', 28, 78, 24, '#fff'); this.hits.push({ id: 'back', label: 'Back', x: 4, y: 54, w: 50, h: 48, f: () => this.back() }); peak(g, 74, 78, 40); text(g, TUNES, 102, 79, 26, '#fff', { w: 700 }); 
     const art = (s, x, y, d) => { const q = g.createLinearGradient(x, y, x + d, y + d); q.addColorStop(0, s.c[0]); q.addColorStop(1, s.c[1]); g.fillStyle = q; g.beginPath(); g.roundRect(x, y, d, d, d * .16); g.fill(); g.save(); g.beginPath(); g.roundRect(x, y, d, d, d * .16); g.clip(); g.strokeStyle = '#ffffff48'; g.lineWidth = d * .05; for (const k of [.24, .42, .6]) { g.beginPath(); g.arc(x + d * .72, y + d * .78, d * k, 0, 7); g.stroke() } g.fillStyle = '#ffffffd0'; g.beginPath(); g.arc(x + d * .72, y + d * .78, d * .09, 0, 7); g.fill(); g.restore() }
     g.save(); g.beginPath(); g.rect(0, TAPE.y, W, TAPE.h); g.clip(); SONGS.forEach((s, i) => {
       const id = 's' + i, y = TAPE.y + 4 + i * TAPE.row - this.scroll, out = y < TAPE.y - 40 || y > TAPE.y + TAPE.h - 34; if (y < TAPE.y - TAPE.row || y > TAPE.y + TAPE.h) return; const on = now === s, hot = this.over === id || this.press === id || this.focused === id; if (on || hot) rect(g, 10, y, 385, 68, 12, '#fff', on ? .12 : .07); art(s, 18, y + 8, 52); if (on && p.on) { rect(g, 18, y + 8, 52, 52, 8, '#000', .45); for (let k = 0; k < 4; k++) { const h = 9 + 9 * (1 + Math.sin(this.t * (7 + k * 2.3) + k * 2)); rect(g, 29 + k * 8, y + 48 - h, 5, h, 1.5, '#fff') } }
@@ -320,7 +322,7 @@ export class App {
   }
   /** an app that has nothing for you here, outside the career. big: its own sign; off: the button that cannot be pressed */
   sorry(title, big, head, lines, off) { const g = this.g; this.bar(title); big(); text(g, head, W / 2, 372, 27, C.text, { w: 700, a: 'center' }); lines.forEach((l, i) => text(g, l, W / 2, 416 + i * 25, 17, C.dim, { a: 'center' })); this.wide('off', 500, off[0], () => 0, { off: true, ic: off[1] }) }
-  nowork() { const g = this.g, home = this.get().town; this.sorry(COMPANY.name, () => { rect(g, W / 2 - 66, 170, 132, 132, 32, COMPANY.color); wingFork(g, W / 2, 238, 92, COMPANY.ink) }, home ? 'You are off today' : 'No restaurants near you', home ? ['Somebody else brings the food.', 'Enjoy the ride.'] : ['We only deliver in Tromsø.', 'It is a long way to carry a pizza.'], ['Find an order', 'moped']) }
+  nowork() { const g = this.g; this.sorry(COMPANY.name, () => { rect(g, W / 2 - 66, 170, 132, 132, 32, COMPANY.color); wingFork(g, W / 2, 238, 92, COMPANY.ink) }, 'No delivery in this area', [], ['Find an order', 'moped']) }
   nobank() { const g = this.g; this.sorry(BANK.name, () => { rect(g, W / 2 - 66, 170, 132, 132, 32, BANK.color); piggy(g, W / 2, 236, 104, '#fff') }, 'No account yet', ['We open one for you', 'when somebody pays you.'], ['Log in']) }
   /** the bank: what came in and what went out, the newest first */
   bank() {
@@ -463,7 +465,7 @@ export class App {
     const g = this.g; this.bar('How to ride'); const { phone: ph, steer, foot } = this.get()
     const L = ph ? [['Roll', 'Touch and hold anywhere'], ['Punch', 'Slide up'], ['Brake', 'Slide down'], ['Carve', steer === 'tilt' ? 'Tilt the phone' : 'Slide sideways']] : [['Punch', 'Up or W'], ['Brake', 'Down, S or Space'], ['Carve', 'Left and Right'], ['Camera', 'C'], ['Restart', 'R']]; if (ph) L.push(['Camera', 'Second finger up or down']); L.push(['Foot down', foot + ', tap to change'])
     const M = [['Beeps', 'PWM over 85%. Ease off.'], ['Tiltback', 'Over 94%. The wheel pushes back.'], ['Cutout', '100%. No torque left. You fall.'], ['Wobble', 'Fast and straight builds it. Carve or brake.'], ['Bends', 'The white mark is the safe speed. Brake first.'], ['Cars', 'A close pass shakes the wheel.']]
-    let y = 130; for (const [h, l] of [['Controls', L], ['Limits', M]]) { text(g, h, 16, y, 21, C.dim, { w: 700 }); y += 24; for (const [a, b] of l) { const f = a === 'Foot down'; rect(g, 16, y, 373, 50, 12, C.tile); if (f) { if (this.over === 'foot' || this.focused === 'foot') rect(g, 16, y, 373, 50, 12, '#fff', .08); this.hits.push({ id: 'foot', label: `Foot down when you stop: ${foot}. Change`, x: 16, y, w: 373, h: 50, f: () => this.on.foot() }) } text(g, a, 32, y + 26, 16, C.text, { w: 500 }); text(g, b, 374, y + 26, 13, f ? C.teal : C.dim, { a: 'right' }); y += 57 } y += 22 }
+    this.roll(top => { let y = top + 24; for (const [h, l] of [['Controls', L], ['Limits', M]]) { text(g, h, 16, y, 21, C.dim, { w: 700 }); y += 24; for (const [a, b] of l) { const f = a === 'Foot down'; rect(g, 16, y, 373, 50, 12, C.tile); if (f) { if (this.over === 'foot' || this.focused === 'foot') rect(g, 16, y, 373, 50, 12, '#fff', .08); this.hits.push({ id: 'foot', label: `Foot down when you stop: ${foot}. Change`, x: 16, y, w: 373, h: 50, f: () => this.on.foot() }) } text(g, a, 32, y + 26, 16, C.text, { w: 500 }); text(g, b, 374, y + 26, 13, f ? C.teal : C.dim, { a: 'right' }); y += 57 } y += 22 } return y - 22 })
   }
 }
 
