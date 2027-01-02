@@ -21,7 +21,8 @@ export class LeafMaterial extends THREE.MeshLambertNodeMaterial {
 }
 /** ground under grass: where on = 1 the light is that of standing blades, not of flat soil */
 class Sward extends THREE.PhysicalLightingModel {
-  constructor(on) { super(); this.on = on }
+  constructor(on, dull) { super(); this.on = on; this.dull = dull }
+  /* dull = 1: a meadow does not mirror the sky at a flat angle, as a board painted green would. Behind the last blades lay a pale sheen */ indirectSpecular(b) { super.indirectSpecular(b); if (this.dull) b.context.reflectedLight.indirectSpecular.mulAssign(this.dull.mul(-.85).add(1)) }
   direct(o, b) { super.direct(o, b); const { lightDirection: L, lightColor, reflectedLight } = o; reflectedLight.directDiffuse.addAssign(lightColor.mul(diffuseColor.rgb).mul(1 / Math.PI).mul(stand(L, vec3(...SUNNY)).sub(saturate(dot(normalView, L)))).mul(this.on)) }
 }
-export class LandMaterial extends THREE.MeshStandardNodeMaterial { setupLightingModel() { return new Sward(this.sward) } }
+export class LandMaterial extends THREE.MeshStandardNodeMaterial { setupLightingModel() { return new Sward(this.sward, this.dull) } }
