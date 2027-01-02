@@ -4,26 +4,26 @@ import * as R from './road.js'
 import { clamp, lerp, wrapAngle } from './util.js'
 import { drawBody } from './hurt.js'
 
-const HZ = 30, BEFORE = 6 * HZ, END = 5, AFTER = END * HZ, F = 106, BODY = 13, TWO = 99, NEAR = 30
-/** where the numbers of a moment stand: its time (0 = the fall begins), 13 parts of the body, the wheel, then speed, PWM, asked grip / grip there is, road metre, metres beside the middle, lean, the grip of the ground */
-const WHEEL = 92, V = 99, LOAD = 100, GRIP = 101, S0 = 102, LAT = 103, ROLL = 104, HOLD = 105
+const HZ = 30, CARD = 6, BEFORE = 20 * HZ /* the film studio has all of it, the card after a fall the last six */, END = 5, AFTER = END * HZ, F = 108, BODY = 13, TWO = 99, NEAR = 30, FAR = 160
+/** where the numbers of a moment stand: its time (0 = the fall begins), 13 parts of the body, the wheel, then speed, PWM, asked grip / grip there is, road metre, metres beside the middle, lean, the grip of the ground, metres the wheel has rolled, how long its line on the road is */
+const WHEEL = 92, V = 99, LOAD = 100, GRIP = 101, S0 = 102, LAT = 103, ROLL = 104, HOLD = 105, SPIN = 106, MARK = 107
 /** what a thing beside him remembers of itself: place, turn, and for an animal its step */
 const KEEP = 9, note9 = (o, w) => o.o ? w.push(o, o.o.position.x, o.o.position.y, o.o.position.z, o.h, o.o.rotation.x, o.o.rotation.z, 0, 0) : w.push(o, o.x, o.y, o.z, o.a, o.slope || 0, o.sink || 0, o.f, o.clip)
 const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), va = new THREE.Vector3()
 
 export class Tape {
-  constructor() { this.ride = new Float32Array(BEFORE * F); this.fall = new Float32Array(AFTER * F); this.two = new Float32Array((BEFORE + AFTER) * TWO); this.by = Array.from({ length: BEFORE + AFTER }, () => []); this.part = new Set(); this.clear() }
+  constructor() { this.when = new Float64Array(BEFORE); this.now9 = 0; this.ride = new Float32Array(BEFORE * F); this.fall = new Float32Array(AFTER * F); this.two = new Float32Array((BEFORE + AFTER) * TWO); this.by = Array.from({ length: BEFORE + AFTER }, () => []); this.part = new Set(); this.clear() }
   clear() { this.n = this.k = this.m = 0; this.wait = 0; this.hits = []; this.down = false; this.last = -1; this.part.clear() }
   /** while riding and while falling, every tick. t: seconds since the fall began, things: cars and animals, of which the near ones are kept */
-  put(dt, pose, root, r, t, things) {
-    this.last = -1
+  put(dt, pose, root, r, t, things, spin = r.spin, mark = 0) {
+    this.last = -1; this.now9 += dt
     if (this.down && r.crash === null) this.clear()
     this.wait += dt; if (this.wait < 1 / HZ) return; this.wait = Math.min(this.wait - 1 / HZ, 1 / HZ); if (this.down && (this.m >= AFTER || t > END)) return
-    const a = this.down ? this.fall : this.ride; let i = this.down ? this.m++ * F : this.k * F; const at = this.last = this.down ? BEFORE + this.m - 1 : this.k; if (!this.down) { this.k = (this.k + 1) % BEFORE; this.n = Math.min(BEFORE, this.n + 1) }
+    const a = this.down ? this.fall : this.ride; let i = this.down ? this.m++ * F : this.k * F; const at = this.last = this.down ? BEFORE + this.m - 1 : this.k; if (!this.down) { this.when[this.k] = this.now9; this.k = (this.k + 1) % BEFORE; this.n = Math.min(BEFORE, this.n + 1) }
     a[i++] = t; for (let b = 0; b < BODY; b++) { const p = pose.p[b], q = pose.q[b]; a[i++] = p.x; a[i++] = p.y; a[i++] = p.z; a[i++] = q.x; a[i++] = q.y; a[i++] = q.z; a[i++] = q.w }
     const p = root.position, q = root.quaternion; a[i++] = p.x; a[i++] = p.y; a[i++] = p.z; a[i++] = q.x; a[i++] = q.y; a[i++] = q.z; a[i++] = q.w
-    a[i++] = r.v; a[i++] = r.load; a[i++] = r.grip; a[i++] = r.s; a[i++] = r.lat; a[i++] = r.roll; a[i++] = r.have
-    this.two[at * TWO] = 0; const w = this.by[at]; w.length = 0; for (const l of things) for (const o of l) if (Math.abs(o.x - p.x) < NEAR && Math.abs(o.z - p.z) < NEAR && (!o.o || o.o.visible) && (!this.down || this.part.has(o))) note9(o, w)
+    a[i++] = r.v; a[i++] = r.load; a[i++] = r.grip; a[i++] = r.s; a[i++] = r.lat; a[i++] = r.roll; a[i++] = r.have; a[i++] = spin; a[i++] = mark
+    this.two[at * TWO] = 0; const w = this.by[at]; w.length = 0; for (const l of things) for (const o of l) { const d = o.o ? FAR : NEAR * 2; if (Math.abs(o.x - p.x) < d && Math.abs(o.z - p.z) < d && (!o.o || o.o.visible)) note9(o, w) }
   }
   /** the second rider in the same moment, when he is close */
   mate(pose, root) {
@@ -36,13 +36,19 @@ export class Tape {
     const [j, f] = this.find(t), a = this.two, i = this.spot(j) * TWO, l = this.spot(Math.min(j + 1, this.count - 1)) * TWO; if (!a[i]) return false; const g = a[l] ? f : 0
     for (let b = 0; b <= BODY; b++) { const k = 1 + b * 7, p = b < BODY ? pose.p[b] : root.position, q = b < BODY ? pose.q[b] : root.quaternion; p.set(lerp(a[i + k], a[l + k], g), lerp(a[i + k + 1], a[l + k + 1], g), lerp(a[i + k + 2], a[l + k + 2], g)); qa.fromArray(a, i + k + 3); qb.fromArray(a, l + k + 3); q.copy(qa).slerp(qb, g) } return true
   }
+  /** the middle of the second rider then, or null */
+  mate9(t) { const [j] = this.find(t), a = this.two, i = this.spot(j) * TWO; return a[i] ? [a[i + 1], a[i + 2], a[i + 3]] : null }
   /** the cars and animals that belong to this fall, where they were: [thing, x, y, z, heading, two tilts, step, movement] */
-  beside(t) {
-    const out = []; if (!this.part.size) return out; const [j, f] = this.find(t), a = this.by[this.spot(j)], b = this.by[this.spot(Math.min(j + 1, this.count - 1))]
-    for (let i = 0; i < a.length; i += KEEP) { if (!this.part.has(a[i])) continue; const l = b.indexOf(a[i]), v = a.slice(i, i + KEEP); if (l >= 0 && Math.abs(b[l + 1] - v[1]) + Math.abs(b[l + 3] - v[3]) < 6) for (let k = 1; k < 7; k++) v[k] = k === 4 ? v[4] + wrapAngle(b[l + 4] - v[4]) * f : lerp(v[k], b[l + k], f); out.push(v) } return out
+  beside(t, all = false) {
+    const out = []; if (!all && !this.part.size) return out; const [j, f] = this.find(t), a = this.by[this.spot(j)], b = this.by[this.spot(Math.min(j + 1, this.count - 1))]
+    for (let i = 0; i < a.length; i += KEEP) { if (!all && (!this.part.has(a[i]) || Math.hypot(a[i + 1] - va.fromArray(...this.hub(j)).x, a[i + 3] - va.z) > NEAR)) continue; const l = b.indexOf(a[i]), v = a.slice(i, i + KEEP); if (l >= 0 && Math.abs(b[l + 1] - v[1]) + Math.abs(b[l + 3] - v[3]) < 6) for (let k = 1; k < 7; k++) v[k] = k === 4 ? v[4] + wrapAngle(b[l + 4] - v[4]) * f : lerp(v[k], b[l + k], f); out.push(v) } return out
   }
   /** he falls: from here on the other half fills */
-  crash(info) { this.down = true; this.m = 0; this.wait = 1; this.hits = []; this.info = info; for (let j = 0; j < this.n; j++) { const i = this.at(j); this.ride[i] = (j - this.n) / HZ } }
+  crash(info) { this.down = true; this.m = 0; this.wait = 1; this.hits = []; this.info = info; this.stamp() }
+  /** every moment of the ride gets its time, counted back from now */
+  stamp() { for (let j = 0; j < this.n; j++) { const i = this.at(j); this.ride[i] = Math.min(-.001 * (this.n - j), this.when[i / F] - this.now9) } }
+  /** where the numbers of his hip at moment j stand, for Vector3.fromArray */
+  hub(j) { const [a, i] = this.row(j); return [a, i + 1] }
   at(j) { return ((this.k - this.n + j + BEFORE * 2) % BEFORE) * F }
   /** a part meets the ground or a car. n: the side of the part that was hit, in its own axes; z is his back */
   hit(part, t, v, n) { this.hits.push({ part, t, v, n, back: n ? clamp(.5 + n.z * .8) : .5 }) }
@@ -50,7 +56,8 @@ export class Tape {
   /** [array, where] of moment j */
   row(j) { return j < this.n ? [this.ride, this.at(j)] : [this.fall, (j - this.n) * F] }
   time(j) { const [a, i] = this.row(j); return a[i] }
-  get from() { return this.count ? this.time(0) : 0 }
+  get first() { return this.count ? this.time(0) : 0 }
+  get from() { return Math.max(this.first, -CARD) }
   get to() { return this.count ? this.time(this.count - 1) : 0 }
   /** where the line of time ends: always the same place. It ended at the newest moment, and while he still lay there breathing the whole line shrank under the finger */
   get end() { return Math.max(END, this.to) }
@@ -61,6 +68,10 @@ export class Tape {
   /** where the body and the wheel lie now, and back to it after looking at the fall */
   keep(doll) { this.now = [...doll.b, doll.wheel].map(o => [o.p.clone(), o.q.clone(), o.v.clone(), o.w.clone()]) }
   give(doll) { if (this.now) [...doll.b, doll.wheel].forEach((o, i) => { const [p, q, v, w] = this.now[i]; o.p.copy(p); o.q.copy(q); o.v.copy(v); o.w.copy(w) }); this.now = null }
+  /** a picture of that moment: the body into pose, the wheel into root */
+  pose(t, pose, root) {
+    const [j, f] = this.find(t), [a, i] = this.row(j), [b, l] = this.row(Math.min(j + 1, this.count - 1)); for (let k = 0; k <= BODY; k++) { const o = 1 + k * 7, p = k < BODY ? pose.p[k] : root.position, q = k < BODY ? pose.q[k] : root.quaternion; p.set(lerp(a[i + o], b[l + o], f), lerp(a[i + o + 1], b[l + o + 1], f), lerp(a[i + o + 2], b[l + o + 2], f)); qa.fromArray(a, i + o + 3); qb.fromArray(b, l + o + 3); q.copy(qa).slerp(qb, f) }
+  }
   /** puts the ragdoll back to where everything was at that time */
   show(t, doll) {
     const [j, f] = this.find(t), [a, i] = this.row(j), [b, l] = this.row(Math.min(j + 1, this.count - 1)), set = (o, k, off) => { qa.fromArray(a, i + k + 3); qb.fromArray(b, l + k + 3); o.q.copy(qa).slerp(qb, f); va.copy(off).applyQuaternion(o.q); o.p.set(lerp(a[i + k], b[l + k], f), lerp(a[i + k + 1], b[l + k + 1], f), lerp(a[i + k + 2], b[l + k + 2], f)).sub(va); o.v.set(0, 0, 0); o.w.set(0, 0, 0) }
@@ -90,6 +101,7 @@ function strip(g, x0, y0, w, h, tape, t, thin, grip) {
 const speedOf = (tape, j) => { const l = Math.min(j + 2, tape.count - 1), k = Math.max(tape.n, j - 2); if (l <= k) return 0; const [a, i] = tape.row(k), [b, q] = tape.row(l), dt = b[q] - a[i]; return dt > 0 ? Math.hypot(b[q + 1] - a[i + 1], b[q + 2] - a[i + 2], b[q + 3] - a[i + 3]) / dt : 0 }
 /** for the glow on the rider himself while you look back: call(part, side, how strong) */
 export const marks = (tape, t, call) => { for (const q of Object.values(worst(tape, t))) if (q.v > 1.2) call(q.part, q.n, clamp(q.v / 8.5) * (.55 + .8 * Math.exp((q.t - t) / .4))) }
+export const pace = (tape, t) => at(tape, t)
 const at = (tape, t) => t > 0 ? speedOf(tape, tape.find(t)[0]) : tape.num(t, V)
 /** how the track lies in its strip: turned so that he rides from left to right. Whoever lies still moves no further, so at its right end time runs on along a dotted tail */
 const REST = 1.2, HEAD = 30, FOOT = 24

@@ -12,7 +12,7 @@ const KITCHENS = [
 ], ZABKA = { name: 'Żabka', food: ['hotdogs'] }, CAFE = { name: 'Orlen Stop Cafe', food: ['hotdogs', 'coffee'] }
 /** one name a street, from corner to corner */
 const STREETS = ['Marszałkowska', 'Hoża', 'Krucza', 'Wilcza', 'Puławska', 'Żurawia', 'Mokotowska', 'Nowogrodzka', 'Piękna', 'Chmielna', 'Solec', 'Dobra', 'Tamka', 'Złota', 'Browarna', 'Wspólna', 'Koszykowa', 'Polna', 'Lwowska', 'Bracka', 'Górskiego', 'Foksal']
-export const street = s => { let i = 0; for (const b of BENDS) if (s > (b.a + b.e) / 2) i++; return STREETS[(i % BENDS.length) % STREETS.length] }
+export const street = s => { let i = 0; for (const b of BENDS) if (s > (b.a + b.e) / 2) i++; return STREETS[(i % (BENDS.length || 1)) % STREETS.length] }
 /** the ring on the pavement where you stop, metres from the middle of the road */
 export const KERB = R.HALF + 1.9
 

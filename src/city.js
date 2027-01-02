@@ -11,10 +11,10 @@ import SIGNS from './signs.json' with { type: 'json' }
 // ---- where everything stands. B(kind, metre, side, metres off the road, width, depth), E(kind, x, z, turn, w, d)
 /** how much further from the road the houses stand, m: some streets are tight, others have a lawn with trees in front. One entry a street, from corner to corner: left, right */
 const BACK = [[0, 9], [13, 13], [0, 0], [6, 17], [10, 0]]
-export const setback = (s, side) => { s = (s + R.N) % R.N; if (old(s)) return 0; let i = 0; for (const b of BENDS) if (s > (b.a + b.e) / 2) i++; return BACK[(i % BENDS.length) % BACK.length][side > 0 ? 1 : 0] }
+export const setback = (s, side) => { s = (s + R.N) % R.N; if (old(s)) return 0; let i = 0; for (const b of BENDS) if (s > (b.a + b.e) / 2) i++; return BACK[(i % (BENDS.length || 1)) % BACK.length][side > 0 ? 1 : 0] }
 export function planCity(B0, E) {
   planOld(E); const B = (k, s, ...a) => !old((s + R.N) % R.N) && B0(k, s, ...a)       // the Old Town keeps its own stretch
-  const q = rng(21), n = R.N, big = (k, s, side, off, w, d) => { for (const t of [0, 8, -8, 16, -16, 24, -24, 34, -34, 46, -46]) if (B(k, s + t, side, off, w, d)) return true }
+  const q = rng(21), n = R.N, big = (k, s0, side, off, w, d) => { const s = R.scaled(s0, 4367); for (const t of [0, 8, -8, 16, -16, 24, -24, 34, -34, 46, -46]) if (B(k, s + t, side, off, w, d)) return true }
   big('bied', 300, 1, 3.4, 40, 40); big('orlen', 455, 1, 3.4, 40, 30); big('orlen', 3330, 1, 3.4, 40, 30); big('bied', 2660, 1, 3.4, 40, 40); big('bied', 1560, 1, 3.4, 40, 40)
   // glass towers of the centre, over the roofs
   let t = 0; for (const [x, z] of [[190, 110], [-60, 190], [-40, 60], [180, -30], [-110, 110], [235, 250], [-20, 270], [110, 235], [-380, -60], [-250, 250], [240, -230]]) if (Math.hypot(x - 60, z - 118) > 72 && Math.hypot(x + 260, z - 108) > 270 && t < 5 && [0, 12, -12].some(d => E('sky' + t % 3, x + d, z - d, t * .5, 34, 34, 14))) t++

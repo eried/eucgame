@@ -1,0 +1,17 @@
+// Pictures into an mp4 file: the browser packs them (H.264), this only writes the boxes round them.
+const u32 = v => [v >>> 24 & 255, v >>> 16 & 255, v >>> 8 & 255, v & 255], u16 = v => [v >> 8 & 255, v & 255], str = s => [...s].map(c => c.charCodeAt(0)), zero = n => Array(n).fill(0)
+const join = l => { const o = new Uint8Array(l.reduce((n, a) => n + a.length, 0)); let i = 0; for (const a of l) { o.set(a, i); i += a.length } return o }, box = (name, ...parts) => { const b = join(parts.map(p => p instanceof Uint8Array ? p : Uint8Array.from(p))); return join([Uint8Array.from([...u32(b.length + 8), ...str(name)]), b]) }
+const MATRIX = [1, 0, 0, 0, 1, 0, 0, 0, 0x4000].flatMap((v, i) => u32(i === 8 ? 0x40000000 : v ? 0x10000 : 0))
+/** tracks: [{ kind: 'video', w, h, scale, config, samples: [{ data, dur, key }] }, { kind: 'sound', rate, channels, scale, config, samples }] */
+export function mp4(tracks) {
+  const S = 1000, long = t => t.samples.reduce((n, s) => n + s.dur, 0), secs = Math.max(...tracks.map(t => long(t) / t.scale)), head = box('ftyp', str('isom'), u32(512), str('isomiso2avc1mp41'))
+  const moov = offs => box('moov', box('mvhd', zero(12), u32(S), u32(Math.round(secs * S)), u32(0x10000), u16(0x100), zero(10), MATRIX, zero(24), u32(tracks.length + 1)), ...tracks.map((t, n) => {
+    const film = t.kind === 'video', runs = []; for (const s of t.samples) runs.length && runs.at(-1)[1] === s.dur ? runs.at(-1)[0]++ : runs.push([1, s.dur])
+    const esds = () => { const c = [...t.config], d = [0x05, c.length, ...c], f = [0x04, 13 + d.length, 0x40, 0x15, 0, 0, 0, ...u32(192000), ...u32(192000), ...d], e = [0x03, 3 + f.length + 3, 0, 1, 0, ...f, 0x06, 1, 2]; return box('esds', u32(0), e) }
+    const entry = film ? box('avc1', zero(6), u16(1), zero(16), u16(t.w), u16(t.h), u32(0x480000), u32(0x480000), u32(0), u16(1), zero(32), u16(24), [255, 255], box('avcC', t.config), box('colr', str('nclx'), u16(1), u16(1), u16(1), [0])) : box('mp4a', zero(6), u16(1), zero(8), u16(t.channels), u16(16), zero(4), u32(t.rate * 65536), esds())
+    return box('trak', box('tkhd', u32(3), zero(8), u32(n + 1), zero(4), u32(Math.round(long(t) / t.scale * S)), zero(8), zero(4), u16(film ? 0 : 0x100), zero(2), MATRIX, u32(film ? t.w * 65536 : 0), u32(film ? t.h * 65536 : 0)), box('mdia', box('mdhd', zero(12), u32(t.scale), u32(long(t)), u16(0x55c4), u16(0)), box('hdlr', zero(8), str(film ? 'vide' : 'soun'), zero(12), str('EUC Game'), [0]),
+      box('minf', film ? box('vmhd', u32(1), zero(8)) : box('smhd', zero(8)), box('dinf', box('dref', u32(0), u32(1), box('url ', u32(1)))), box('stbl', box('stsd', u32(0), u32(1), entry), box('stts', u32(0), u32(runs.length), runs.flatMap(r => [...u32(r[0]), ...u32(r[1])])), ...film ? [(k => box('stss', u32(0), u32(k.length), k.flatMap(u32)))(t.samples.flatMap((s, i) => s.key ? [i + 1] : []))] : [],
+        box('stsc', u32(0), u32(1), u32(1), u32(t.samples.length), u32(1)), box('stsz', u32(0), u32(0), u32(t.samples.length), t.samples.flatMap(s => u32(s.data.length))), box('stco', u32(0), u32(1), u32(offs[n])))))) }))
+  const at = base => { let o = base; return tracks.map(t => { const a = o; for (const s of t.samples) o += s.data.length; return a }) }, size = moov(tracks.map(() => 0)).length, base = head.length + size + 8, all = tracks.reduce((n, t) => n + t.samples.reduce((m, s) => m + s.data.length, 0), 0)
+  return new Blob([head, moov(at(base)), Uint8Array.from([...u32(all + 8), ...str('mdat')]), ...tracks.flatMap(t => t.samples.map(s => s.data))], { type: 'video/mp4' })
+}

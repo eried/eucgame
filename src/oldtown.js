@@ -7,11 +7,11 @@ import { rng } from './util.js'
 import SIGNS from './signs.json' with { type: 'json' }
 
 /** where along the road it lies, m */
-export const OLD = [3488, 4094], old = s => s > OLD[0] && s < OLD[1]
-const STOREY = 3.2, GROUND = 4, BAY = 2.5, DEPTH = 11, WALK = R.CITY ? R.HALF + 4.2 : 0, DEEP = 66, SIDE = 1.5
+export const OLD = [3488, 4094], old = s => !!R.PLACE.square && s > OLD[0] && s < OLD[1]
+const STOREY = 3.2, GROUND = 4, BAY = 2.5, DEPTH = 11, WALK = R.PLACE.square ? R.HALF + 4.2 : 0, DEEP = 66, SIDE = 1.5
 /** the straight middles of its three streets: along (m from there) and to the right of it */
 const axis = s => { const f = R.frame(s, {}); return { ...f, at: (a, l) => ({ x: f.x + f.tx * a - f.tz * l, z: f.z + f.tz * a + f.tx * l }) } }
-const [A, C, D] = R.CITY ? [axis(3602), axis(3787), axis(3976)] : []
+const [A, C, D] = R.PLACE.square ? [axis(3602), axis(3787), axis(3976)] : []
 const LIMEN = [0xcdc79c, 0xb3a593, 0xcf9c4a, 0xdabda5, 0xc79a85, 0xb06a4c, 0x84382f, 0xe2d6bc, 0xc3c6ae, 0xceae74, 0xdcc8b2, 0x9f5c47], TILES = [0x93492f, 0x9c5236, 0x7f3f2d, 0xa4623f]
 
 const houses = [], CAFES = () => [[A, -1, -70, 0], [A, -1, 30, 1], [D, 1, 20, 0], [D, -1, -46, 2]]      // where tables stand under parasols: street, side, metre, colour. No awning hangs over them
@@ -19,6 +19,7 @@ const houses = [], CAFES = () => [[A, -1, -70, 0], [A, -1, 30, 1], [D, 1, 20, 0]
 export const onSquare = (x, z, m = 0) => { if (!C) return false; const dx = x - C.x, dz = z - C.z, a = dx * C.tx + dz * C.tz, l = dz * C.tx - dx * C.tz; return l > -26 - m && l < DEEP + m && Math.abs(l) > 4 && Math.abs(a) < 75 + m && Math.abs(R.project(x, z).lat) > R.HALF }
 
 export function planOld(E) {
+  if (!C) return
   const q = rng(1611); let last = -1
   const tone = () => { let t; do t = q() * LIMEN.length | 0; while (t === last || (last >= 0 && Math.abs(t - last) === 1 && q() < .5)); last = t; return LIMEN[t] }
   const place = (kind, F, a, l, side, w, d, o) => { const p = F.at(a, l); if (E(kind, p.x, p.z, Math.atan2(F.tz * side, -F.tx * side), w, d, 3.6, o)) { houses.push(o.me = { kind, ...p, r: Math.atan2(F.tz * side, -F.tx * side), w, d, ...o }); return true } }
@@ -189,6 +190,7 @@ const draw9 = n => { const s = (Math.imul(n, 747796405) + 2891336453) >>> 0, w =
 /** which room lies behind the arches of a house, as in looks(), and the names in signs.json that fit it */
 const ROOM9 = [1, 3, 4, 5, 8, 9, 6, 3, 1, 4, 10, 2], NAMES9 = {}; SIGNS.kinds.forEach((k, n) => (NAMES9[k] ||= []).push(n))
 export function makeOld({ put, plan, solid, r, ground, shops, signs, std }) {
+  if (!C) return []
   const look = looks(shops), parts = [0, 1, 2].map(() => ({ W: new Mesh4(true), T: new Mesh4(), S: new Mesh4() })), post = (x, z, q) => solid.push({ x, z, r: q, kind: 'tree' }), O = { x: C.x, z: C.z }
   for (const h of houses) { const p = plan.find(q => Math.abs(q.x - h.x) < .01 && Math.abs(q.z - h.z) < .01); h.y = (p ? p.y : R.height(h.x, h.z)) - .12; ({ old: house, oldcastle: castle, oldchurch: church, oldbell: bell })[h.kind](parts[h.part], h) }
   { // a painted board over the arches says whose shop it is. No name twice within sight

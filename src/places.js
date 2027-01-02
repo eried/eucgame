@@ -3,6 +3,8 @@
 // rise: height along the road, u = 0 to 2 pi. base, hills, peaks: land far away, how hilly near, how high the mountains. woods: forest. green: 0 dry gold, 1 green. mow: how high the grass is. rails: guard rail [from, to, 0 left 1 right]
 // lake: middle and radius, wild: how crooked the shore, deep and shore: where the bank ends and begins, as parts of the radius. paint: us (yellow middle), eu (white dashes), race (kerbs, no middle line). cars: how many are on the road. wet: rain has just stopped, the road mirrors the street. winter: the same with a grey sky and fog. wide: for tracks that change along the way, how far a part of the lap is a gravel path (0 to 1) and half its width. signs: us, eu, or none
 import ROUND from './nordschleife.json' with { type: 'json' }
+import { MINE, placeOf } from './mytrack.js'
+import { current } from './mytracks.js'
 const RING = ROUND.line, { sin, cos, PI } = Math, round = (n, f) => Array.from({ length: n }, (_, i) => f(i / n * 2 * PI))
 /** straights joined by round corners: [x, z, radius]. The first point only says where on the first straight the lap begins */
 const corners = ([start, ...P]) => {
@@ -23,7 +25,7 @@ export const PLACES = {
   9: { kind: 'circuit', half: 5.4, lane: 1.6, base: 60, hills: .16, peaks: .3, alps: 1, pad: [RING[0][0] + 4, RING[0][0] + 358, RING[9][1] - 32, RING[9][1] - 6.6], woods: .8, /* the Nürburgring Nordschleife at about a quarter of its size, with its climbs (tools/bake-nordschleife.mjs). It was number 3 with a shape of its own */ green: .9, mow: .32, paint: 'race', signs: '', cars: 0, rails: [[10, 350, 0], [397, 560, 0], [0, 560, 1]] /* open on the left where the pit lane leaves and comes back */, parts: ROUND.parts,
     rise: u => { const n = RING.length, q = u / 2 / PI * n, i = Math.floor(q) % n, t = q - Math.floor(q); return RING[i][2] * (1 - t) + RING[(i + 1) % n][2] * t },
     line: RING.map(([x, z]) => [x, z]) },
-  6: { kind: 'poland', half: 4.2, lane: 1.95, base: 38, hills: .02, peaks: 0, woods: .4, green: .8, mow: .3, paint: 'eu', signs: 'eu', cars: 9, modern: true, wet: true,      // a city after rain, the low sun back out: short streets, corners of about 90 degrees, a thin film of water. It was number 4 with an older, gentler road
+  6: { kind: 'poland', half: 4.2, lane: 1.95, base: 38, hills: .02, peaks: 0, woods: .4, green: .8, mow: .3, paint: 'eu', signs: 'eu', cars: 9, modern: true, wet: true, square: true /* the Old Town, oldtown.js */,      // a city after rain, the low sun back out: short streets, corners of about 90 degrees, a thin film of water. It was number 4 with an older, gentler road
     rise: u => 38 + 1.1 * sin(u + .5) + .7 * sin(3 * u),
     line: corners([[-330, 334], [304, 326, 13], [298, 206, 12.5], [424, 212, 12], [418, 20, 12.5], [300, 24, 12], [306, -132, 13], [422, -126, 12.5], [418, -322, 14], [184, -318, 12.5], [176, -98, 12], [42, -104, 12.5], [46, -302, 12], [-158, -298, 13], [-164, -92, 12.5], [-304, -88, 12], [-298, -240, 12.5], [-452, -244, 14], [-446, 42, 12], [-212, 36, 12.5], [-206, 182, 12], [-448, 176, 12.5], [-454, 334, 14]]) },
   10: { kind: 'lake', half: 4.6, lane: 1.9, base: 34, hills: .55, peaks: .8, woods: 1, green: .9, lake: { x: 0, z: 0, r: 372, wild: 46, deep: .84, shore: 1.12 }, paint: 'eu', signs: '', cars: 0,      // road, then a gravel path that winds through the trees, then road again. It was number 5 with road all the way, and 7 without its hills
@@ -34,3 +36,5 @@ export const PLACES = {
     line: corners([[-300, 300], [330, 310, 46], [360, 110, 38], [180, 60, 34], [200, -90, 40], [400, -150, 36], [380, -340, 50], [120, -330, 44], [70, -170, 36], [-70, -160, 40], [-110, -330, 42], [-380, -310, 54], [-400, -70, 60], [-230, 20, 34], [-250, 150, 36], [-430, 180, 40], [-420, 310, 44]]) },
   8: { kind: 'town', half: 3.4, lane: 1.6, base: 0, hills: 0, peaks: 0, woods: 0, green: .5, paint: 'eu', signs: '', cars: 12, modern: true, winter: true, line: round(8, a => [90 * sin(a), 90 * cos(a)]) }      // Tromsø, all its streets: streets.js. The line is only there so that loop.js has something to chew on
 }
+/** the track that the player drew or was sent (mytrack.js) */
+{ const own = current(); if (own) PLACES[MINE] = placeOf(own) }

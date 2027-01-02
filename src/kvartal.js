@@ -13,7 +13,8 @@ const W5 = 62, D5 = 12.4, H5 = 14.6, W9 = 49.6, H9 = 26
 /** where the heating pipe runs: from, to, on which side of the road. At the end of a run it climbs over the road */
 /** where people have trodden a path: nothing may stand on it */
 export const TROD = []
-export const PIPE = [[330, 520, -1], [1180, 1400, 1], [2050, 2270, -1], [2700, 2860, 1]]
+const at9 = s => R.scaled(s, 3401)
+export const PIPE = [[330, 520, -1], [1180, 1400, 1], [2050, 2270, -1], [2700, 2860, 1]].map(([a, b, k]) => [Math.round(at9(a)), Math.round(at9(b)), k])
 /** would a crown so wide touch the pipe or the gate where it steps over the road? p from R.project */
 export const nearPipe = (p, w) => { const l = Math.abs(p.lat), k = Math.sign(p.lat); return PIPE.some(([a, b, side]) => (k === side && p.s > a - w && p.s < b + w && l > R.HALF + 6 - w && l < R.HALF + 7.9 + w) || (Math.abs(p.s - b) < w + 1 && l < R.HALF + 8 + w)) }
 const piped = (s, side) => PIPE.some(([a, b, k]) => k === side && s > a - 8 && s < b + 8)
@@ -26,11 +27,11 @@ export const fenced = (p, m) => WALLS.some(([a, b, k]) => k === Math.sign(p.lat)
 /** what stands where. B(kind, metre, side, metres off the road, width, depth), E(kind, x, z, turn, width, depth) */
 export function planKvartal(B, E) {
   const sheds = [], behind = (s, side, w) => sheds.some(([a, k]) => k === side && Math.abs(a - s) < w / 2 + 15) ? 9.5 : 0 /* a house keeps its distance from the garages before it: they stood in front of its doors */
-  const r = rng(31), n = R.N, try9 = (k, s, side, off, w, d) => [0, 9, -9, 20, -20, 34, -34].some(t => B(k, s + t, side, off, w, d))
+  const r = rng(31), n = R.N, try9 = (k, s0, side, off, w, d, s = at9(s0)) => [0, 9, -9, 20, -20, 34, -34].some(t => B(k, s + t, side, off, w, d))
   for (const [k, s, side] of [['shop', 95, -1], ['shop', 640, 1], ['shop', 1090, -1], ['shop', 1460, -1], ['shop', 1900, 1], ['shop', 2330, -1], ['shop', 2620, 1], ['shop', 3180, 1]]) try9(k, s, side, 11, 20, 10)
   for (const [s, side] of [[70, 1], [585, -1], [1030, 1], [1700, -1], [2580, -1], [3130, -1]]) try9('kiosk', s, side, 5.2, 4.4, 2.6)
   for (const [s, side] of [[120, 1], [700, -1], [1140, 1], [1960, -1], [2650, -1]]) try9('stop', s, side, 3.4, 5.4, 2.2)
-  for (const s of [300, 960, 1300, 1800, 2200, 2480, 2930, 3300]) for (const side of [1, -1]) if (r() < .72) { const s9 = s + r() * 30, off = 10 + r() * 3, t = [0, 9, -9, 20, -20, 34, -34].find(t => B('garage', s9 + t, side, off, 26.4, 6)); if (t !== undefined) sheds.push([s9 + t, side]) }
+  for (const s of [300, 960, 1300, 1800, 2200, 2480, 2930, 3300].map(at9)) for (const side of [1, -1]) if (r() < .72) { const s9 = s + r() * 30, off = 10 + r() * 3, t = [0, 9, -9, 20, -20, 34, -34].find(t => B('garage', s9 + t, side, off, 26.4, 6)); if (t !== undefined) sheds.push([s9 + t, side]) }
   // the first row: some houses stand along the road, some with their end to it, as they were put up everywhere
   for (const side of [1, -1]) for (let s = 10 + r() * 20; s < n - 20;) { const end = r() < .34, nine = r() < .3, k = nine ? 'pan9' : r() < .28 ? 'brick' : 'pan5', w = nine ? W9 : W5; if (end) { const f = R.frame(s + 8), l = side * (R.HALF + 15 + behind(s + 8, side, D5) + w / 2); s += E(k, f.x - f.tz * l, f.z + f.tx * l, Math.atan2(f.tx, f.tz) + (side > 0 ? Math.PI : 0), w, D5, 12) ? 34 + r() * 14 : 9 } else s += B(k, s + w / 2, side, (d => behind(s + w / 2, side, w) ? 24.5 + d * .5 : 15 + d)(r() * 8), w, D5) ? w + 12 + r() * 16 : 9 }
   // and on behind them, row after row, into the haze
