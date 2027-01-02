@@ -1,19 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="12 12 84 84">
   <defs>
     <radialGradient id="glow" cx="54" cy="54" r="46" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#7C4DFF" stop-opacity="0.5"/>
-      <stop offset="1" stop-color="#5527B8"/>
+      <stop offset="0" stop-color="#8C96A3" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#565F6B"/>
     </radialGradient>
     <radialGradient id="ring" cx="54" cy="54" r="38" gradientUnits="userSpaceOnUse">
-      <stop offset="0.55" stop-color="#34108A"/>
-      <stop offset="0.75" stop-color="#8B4DFF"/>
-      <stop offset="1.0" stop-color="#C0A0FF"/>
+      <stop offset="0.55" stop-color="#3A414B"/>
+      <stop offset="0.75" stop-color="#A3ADB9"/>
+      <stop offset="1.0" stop-color="#E6EAF0"/>
     </radialGradient>
     <radialGradient id="core" cx="50" cy="48" r="22" gradientUnits="userSpaceOnUse">
-      <stop offset="0.0" stop-color="#F6F0FF"/>
-      <stop offset="0.3" stop-color="#D6C2FF"/>
-      <stop offset="0.6" stop-color="#8B4DFF"/>
-      <stop offset="1.0" stop-color="#34108A"/>
+      <stop offset="0.0" stop-color="#FFFFFF"/>
+      <stop offset="0.3" stop-color="#E2E7ED"/>
+      <stop offset="0.6" stop-color="#A3ADB9"/>
+      <stop offset="1.0" stop-color="#3A414B"/>
     </radialGradient>
   </defs>
   <path d="M54,12 A42,42 0,1,1 53.99,12 Z M54,20 A34,34 0,1,0 54.01,20 Z" fill="url(#glow)" fill-rule="evenodd"/>

@@ -25,7 +25,7 @@
 { let trip = null; try { trip = JSON.parse(sessionStorage.getItem('euc-stage')); sessionStorage.removeItem('euc-stage'); if (trip && trip.id != new URLSearchParams(location.search).get('track')) trip = null; window.trip = trip } catch { /* the plain start */ }
   const at = (V, K, D, N, t) => { const u = Math.min(1, t / D) ** .5 * (N - 1), i = Math.min(N - 2, u | 0), a = K[i] * D; return V[i] + (V[i + 1] - V[i]) * Math.min(1, (t - a) / (K[i + 1] * D - a)) }
   let paint = null, ring = [...Array(72)].map((_, i) => { const a = i / 36 * Math.PI; return [100 + Math.sin(a) * 92, 100 - Math.cos(a) * 92] }), way = ring, c = document.querySelector('#bar canvas'), k = Math.max(2, devicePixelRatio || 1)
-  const ink = '#9a66ff'
+  const ink = '#c3ccd7'
   if (trip?.career) { // into the career without a wheel: like the start of the game, and not a word about what comes
     const load = document.getElementById('load'); load.className = 'career'; load.setAttribute('aria-label', 'Loading career'); load.querySelector('h1').textContent = 'Career'; document.getElementById('goal').textContent = 'Own the city.'; trip = null }
   if (trip) { // from one track to another: the last picture stays, with the phone in it. at: the corners of the phone's screen
