@@ -4,7 +4,16 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="icon" type="image/png" sizes="48x48" href="/favicon.png"><link rel="apple-touch-icon" href="/icon-180.png"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><meta name="theme-color" content="#07090d">
 <link rel="preload" href="/assets/font/title-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="./src/style.css"></head>
+<link rel="manifest" href="/manifest.webmanifest">
+<script>
+/* Every track is a page of its own, and a browser leaves the full screen with every new page. So where the game is played in full screen it runs in a frame: that one changes, and the page round it with its full screen stays. The address bar shows the address of the track inside (main.js) */
+{ const u = new URL(location.href), q = u.searchParams; let wide = null; try { wide = JSON.parse(localStorage.getItem('%STORE%') || '{}').wide } catch { /* as the device is */ }
+  if (self === top && document.fullscreenEnabled && (wide ?? matchMedia('(pointer: coarse)').matches) && !['manual', 'bench', 'tour', 'bare'].some(k => q.has(k))) {
+    q.set('in', ''); document.write('<style>:root { --safe-top: env(safe-area-inset-top); --safe-right: env(safe-area-inset-right); --safe-bottom: env(safe-area-inset-bottom); --safe-left: env(safe-area-inset-left) } html, body { margin: 0; height: 100%; overflow: hidden; background: #07090d } iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0 }</style></he' + 'ad><bo' + 'dy><iframe id="frame" title="EUC Game" allow="fullscreen; autoplay; accelerometer; gyroscope; magnetometer; screen-wake-lock; web-share; clipboard-read; clipboard-write; gamepad"></iframe><plaintext hidden>')
+    const f = document.getElementById('frame'), look = () => f.contentWindow?.focus(); f.onload = look; addEventListener('focus', look); f.src = u.href
+  } }
+</script>
+<link rel="stylesheet" href="./src/style.css"></head>
 <body class="menu">
 <canvas id="c" tabindex="0" aria-label="EUC Game. On the phone: Enter plays, arrows choose a wheel, Enter connects."></canvas>
 <div id="hud">

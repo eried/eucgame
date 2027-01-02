@@ -12,8 +12,14 @@ const KEEP = 9, note9 = (o, w) => o.o ? w.push(o, o.o.position.x, o.o.position.y
 const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), va = new THREE.Vector3()
 
 export class Tape {
-  constructor() { this.when = new Float64Array(BEFORE); this.now9 = 0; this.ride = new Float32Array(BEFORE * F); this.fall = new Float32Array(AFTER * F); this.two = new Float32Array((BEFORE + AFTER) * TWO); this.by = Array.from({ length: BEFORE + AFTER }, () => []); this.part = new Set(); this.clear() }
-  clear() { this.n = this.k = this.m = 0; this.wait = 0; this.hits = []; this.down = false; this.last = -1; this.part.clear() }
+  constructor() { this.when = new Float64Array(BEFORE); this.now9 = 0; this.ride = new Float32Array(BEFORE * F); this.fall = new Float32Array(AFTER * F); this.two = new Float32Array((BEFORE + AFTER) * TWO); this.by = Array.from({ length: BEFORE + AFTER }, () => []); this.part = new Set(); this.noise = null; this.now9 = this.zero = 0; this.clear() }
+  /** sound: the one he hears (audio.js). What it does is kept too */
+  listen(sound) { this.ear = sound; sound.tell = (k, a) => { if (this.down && this.now9 - this.zero > END) return; const l = this.heard; while (l.length && l[0].at < this.now9 - BEFORE / HZ - END) l.shift(); l.push({ at: this.now9, k, a }) } }
+  /** the knocks and beeps between two times */
+  loud(a, b) { return this.heard.filter(e => e.at - this.zero > a && e.at - this.zero <= b) }
+  /** everything else one heard at a time, put into another one like it */
+  play(t, sound, rate, fx, env) { const [j, f] = this.find(t), n = sound.all.length; sound.again(this.noise, this.spot(j) * n, this.spot(Math.min(j + 1, this.count - 1)) * n, f, rate, this.down && t > 0, fx, env) }
+  clear() { this.heard = []; this.n = this.k = this.m = 0; this.wait = 0; this.hits = []; this.down = false; this.last = -1; this.part.clear() }
   /** while riding and while falling, every tick. t: seconds since the fall began, things: cars and animals, of which the near ones are kept */
   put(dt, pose, root, r, t, things, spin = r.spin, mark = 0) {
     this.last = -1; this.now9 += dt
@@ -22,7 +28,7 @@ export class Tape {
     const a = this.down ? this.fall : this.ride; let i = this.down ? this.m++ * F : this.k * F; const at = this.last = this.down ? BEFORE + this.m - 1 : this.k; if (!this.down) { this.when[this.k] = this.now9; this.k = (this.k + 1) % BEFORE; this.n = Math.min(BEFORE, this.n + 1) }
     a[i++] = t; for (let b = 0; b < BODY; b++) { const p = pose.p[b], q = pose.q[b]; a[i++] = p.x; a[i++] = p.y; a[i++] = p.z; a[i++] = q.x; a[i++] = q.y; a[i++] = q.z; a[i++] = q.w }
     const p = root.position, q = root.quaternion; a[i++] = p.x; a[i++] = p.y; a[i++] = p.z; a[i++] = q.x; a[i++] = q.y; a[i++] = q.z; a[i++] = q.w
-    a[i++] = r.v; a[i++] = r.load; a[i++] = r.grip; a[i++] = r.s; a[i++] = r.lat; a[i++] = r.roll; a[i++] = r.have; a[i++] = spin; a[i++] = mark
+    a[i++] = r.v; a[i++] = r.load; a[i++] = r.grip; a[i++] = r.s; a[i++] = r.lat; a[i++] = r.roll; a[i++] = r.have; a[i++] = spin; a[i++] = mark; if (this.ear?.all) { const n = this.ear.all.length; this.noise ||= new Float32Array((BEFORE + AFTER) * n); this.ear.save(this.noise, at * n) }
     this.two[at * TWO] = 0; const w = this.by[at]; w.length = 0; for (const l of things) for (const o of l) { const d = o.o ? FAR : NEAR * 2; if (Math.abs(o.x - p.x) < d && Math.abs(o.z - p.z) < d && (!o.o || o.o.visible)) note9(o, w) }
   }
   /** the second rider in the same moment, when he is close */
@@ -46,7 +52,7 @@ export class Tape {
   /** he falls: from here on the other half fills */
   crash(info) { this.down = true; this.m = 0; this.wait = 1; this.hits = []; this.info = info; this.stamp() }
   /** every moment of the ride gets its time, counted back from now */
-  stamp() { for (let j = 0; j < this.n; j++) { const i = this.at(j); this.ride[i] = Math.min(-.001 * (this.n - j), this.when[i / F] - this.now9) } }
+  stamp() { this.zero = this.now9; for (let j = 0; j < this.n; j++) { const i = this.at(j); this.ride[i] = Math.min(-.001 * (this.n - j), this.when[i / F] - this.now9) } }
   /** where the numbers of his hip at moment j stand, for Vector3.fromArray */
   hub(j) { const [a, i] = this.row(j); return [a, i + 1] }
   at(j) { return ((this.k - this.n + j + BEFORE * 2) % BEFORE) * F }

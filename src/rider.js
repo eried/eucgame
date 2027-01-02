@@ -8,6 +8,7 @@ import { glasses, selfieStick } from './gear.js'
 import { badge } from './badge.js'
 import { noise3 } from './noise3.js'
 import { EDGE } from './leaf.js'
+import { TOES } from './shoes.js'
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), A = 40 * Math.PI / 180
 export const sa = Math.sin(A), ca = Math.cos(A), SH = .196, HU = .020 // shoulder half width, extra neck
@@ -103,12 +104,13 @@ function motocross(k = {}) {
   return out
 }
 
-export function riderMaterials(T, look) {
+/** shoes: a pair from shoes.js */
+export function riderMaterials(T, look, shoes = null) {
   const gloss = look.gloss ?? 0, shine = (a, b) => a + (b - a) * gloss
   // road dirt: one vec4 per body part, xyz = the side of that part that touched the road, w = how much. Every rest rotation is identity, so the resting normal is already in the part's own axes
-  const soil = PARTS.map(() => new THREE.Vector4(0, 0, 0, 0)); soil.push(soil[3], soil[3], soil[5], soil[5], soil[4], soil[6]); const soilU = uniformArray(soil, 'vec4')
+  const soil = PARTS.map(() => new THREE.Vector4(0, 0, 0, 0)); soil.push(soil[3], soil[3], soil[5], soil[5], soil[4], soil[6], soil[9], soil[12]); const soilU = uniformArray(soil, 'vec4')
   const hitBy = varying(Fn(() => { const I = attribute('skinIndex', 'uvec4'), W = attribute('skinWeight', 'vec4'), n = normalGeometry, one = (i, w) => { const s = soilU.element(i); return smoothstep(-.15, .65, dot(n, s.xyz)).mul(s.w).mul(w) }; return one(I.x, W.x).add(one(I.y, W.y)).add(one(I.z, W.z)).add(one(I.w, W.w)).mul(fouled) })())
-  const hurt = PARTS.map(() => new THREE.Vector4(0, 0, 0, 0)); hurt.push(hurt[3], hurt[3], hurt[5], hurt[5], hurt[4], hurt[6]); const hurtU = uniformArray(hurt, 'vec4')
+  const hurt = PARTS.map(() => new THREE.Vector4(0, 0, 0, 0)); hurt.push(hurt[3], hurt[3], hurt[5], hurt[5], hurt[4], hurt[6], hurt[9], hurt[12]); const hurtU = uniformArray(hurt, 'vec4')
   /* where it hurt, only while you look back at a fall: that side of the part glows from within */ const ache = varying(Fn(() => { const I = attribute('skinIndex', 'uvec4'), W = attribute('skinWeight', 'vec4'), n = normalGeometry, one = (i, w) => { const s = hurtU.element(i); const d = saturate(dot(n, s.xyz)); return d.mul(d).mul(smoothstep(.0, .55, d)).mul(s.w).mul(w) }; return one(I.x, W.x).add(one(I.y, W.y)).add(one(I.z, W.z)).add(one(I.w, W.w)) })()), sore = mix(vec3(.75, .02, .012), vec3(1.5, .42, .05), smoothstep(.25, 1, ache)).mul(ache.mul(ache).mul(1.25).add(ache.mul(.18)))
   const elbow = uniform(1), dusty = uniform(.15), snowy = uniform(0), frost = uniform(0), fouled = uniform(1)                                                               // 0 clean .. 1 a day on gravel
   const grime = (c, road, at = pg) => { const a = noise3(at.mul(21)).mul(.5).add(.5), f = noise3(at.mul(140)).mul(.5).add(.5), d = max(road.mul(mix(.35, 1.25, a)), hitBy.mul(mix(.2, 1.6, a))).mul(mix(.55, 1.12, f)).clamp(0, .55); const caked = smoothstep(.34, .68, hitBy.mul(1.75).add(a.sub(.5).mul(.75)).add(f.sub(.5).mul(.55))).mul(snowy) /* snow hangs in the cloth in crumbs and patches, thick where he lay on it */; return mix(mix(mix(c, vec3(.25, .21, .165), d), vec3(.68, .73, .80).mul(f.mul(.25).add(.80)), caked), mix(vec3(.40, .335, .25), vec3(.62, .67, .74), frost), max(dusty, frost.mul(.8)).mul(smoothstep(.62, .02, at.y)).mul(mix(.12, .80, a)).mul(mix(.6, 1.1, f)).clamp(0, .6)) }
@@ -185,8 +187,8 @@ export function riderMaterials(T, look) {
   const S = new THREE.MeshPhysicalNodeMaterial({ roughness: .55, sheen: .3 }); { const fl = C(look.skin ?? SKIN), stub = smoothstep(1.52, 1.60, pg.y.sub(pg.z.mul(.5))).mul(step(pg.z, .05)); S.colorNode = mix(mix(fl, fl.mul(vec3(1.0, .76, .70)), noise3(pg.mul(38)).mul(.5).add(.15).clamp(0, 1)).mul(mix(vec3(1), vec3(.72, .74, .78), stub.mul(noise3(pg.mul(1500)).mul(.35).add(.65)))).mul(noise3(pg.mul(300)).mul(.06).add(1)), vec3(.022), smoothstep(1.495, 1.505, pg.y)); S.roughnessNode = mix(float(.55), float(.9), smoothstep(1.495, 1.505, pg.y)) }   // above the collar a black neck tube
   if (look.mx?.glasses) { S.alphaTestNode = float(.5); S.opacityNode = float(1).sub(step(1.60, pg.y).mul(step(pg.z, -.02))) }      // room for a face
   const plates = metal(band(pg.y, 1.262, 1.300).mul(step(pg.z, 0)).add(band(ax, 0, .008).mul(step(0, pg.z)))), bracers = metal(band(along, .455, .485)), K = metal(band(pg.y, .572, .60), look.guard)
-  const all9 = { jacket: J, pants: P, base: U, boots: B, gloves: G, helmet: look.mx ? null : H, visor: look.mx ? null : VI, guards: K, neck: S, plates: look.soft ? null : plates, bracers: look.soft ? null : bracers }; for (const m of new Set(Object.values(all9))) if (m) m.emissiveNode = m.emissiveNode ? m.emissiveNode.add(sore) : sore
-  return { hurt, elbow, stick: look.stick && selfieStick(), mx: look.mx && motocross(look.mx), air: { wind, blow, gust, mid }, dusty, snowy, frost, fouled, soil, noLeft, ...all9 }
+  const toe = uniform(new THREE.Vector2()), all9 = { jacket: J, pants: P, base: U, boots: shoes ? shoes.material({ grime, dusty, frost, toe }) : B, gloves: G, helmet: look.mx ? null : H, visor: look.mx ? null : VI, guards: K, neck: S, plates: look.soft ? null : plates, bracers: look.soft ? null : bracers }; for (const m of new Set(Object.values(all9))) if (m) m.emissiveNode = m.emissiveNode ? m.emissiveNode.add(sore) : sore
+  return { shoes, toe, hurt, elbow, stick: look.stick && selfieStick(), mx: look.mx && motocross(look.mx), air: { wind, blow, gust, mid }, dusty, snowy, frost, fouled, soil, noLeft, ...all9 }
 }
 
 /** the right hand closed round something as thick as a handle: the fingers bend once more at the knuckles */
@@ -200,9 +202,9 @@ export class RiderMesh {
   constructor(scene, mats, build = {}) {
     this.build = build; this.group = new THREE.Group(); scene.add(this.group)
     this.bones = PARTS.map(p => { const b = new THREE.Bone(); b.position.set(...p.a); this.group.add(b); return b })
-    for (const i of [...TWIST, ...WRIST]) { const b = new THREE.Bone(); this.group.add(b); this.bones.push(b) }
-    const inv = [...PARTS, ...TWIST.map(e => PARTS[e[0]]), ...WRIST.map(a => ({ a }))].map(p => new THREE.Matrix4().makeTranslation(-p.a[0], -p.a[1], -p.a[2])), sk = new THREE.Skeleton(this.bones, inv), G = GEO
-    this.noLeft = mats.noLeft; this.elbow = mats.elbow; this.air = mats.air; this.soil = mats.soil; this.dusty = mats.dusty; this.snowy = mats.snowy; this.frost = mats.frost; this.fouled = mats.fouled; this.sore = mats.hurt; this.at = new THREE.Vector3(NaN, 0, 0); this.meshes = Object.keys(G).filter(k => mats[k]).map(k => { const m = new THREE.SkinnedMesh(k === 'gloves' && mats.stick ? fist(G[k]) : own(G[k]), mats[k]); m.name = k; steady(m, sk); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; this.group.add(m); return m }); if (mats.mx) this.bones[2].add(...mats.mx)
+    for (const i of [...TWIST, ...WRIST, ...TOES]) { const b = new THREE.Bone(); this.group.add(b); this.bones.push(b) }
+    const inv = [...PARTS, ...TWIST.map(e => PARTS[e[0]]), ...[...WRIST, ...TOES].map(a => ({ a }))].map(p => new THREE.Matrix4().makeTranslation(-p.a[0], -p.a[1], -p.a[2])), sk = new THREE.Skeleton(this.bones, inv), G = GEO
+    this.toe = mats.toe; this.noLeft = mats.noLeft; this.elbow = mats.elbow; this.air = mats.air; this.soil = mats.soil; this.dusty = mats.dusty; this.snowy = mats.snowy; this.frost = mats.frost; this.fouled = mats.fouled; this.sore = mats.hurt; this.at = new THREE.Vector3(NaN, 0, 0); this.meshes = Object.keys(G).filter(k => mats[k]).map(k => { const m = new THREE.SkinnedMesh(k === 'gloves' && mats.stick ? fist(G[k]) : k === 'boots' && mats.shoes ? levels(mats.shoes.geo, mats.shoes.l) : own(G[k]), mats[k]); m.name = k; steady(m, sk); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; this.group.add(m); return m }); if (mats.mx) this.bones[2].add(...mats.mx)
     for (const m of [...this.meshes, ...mats.mx || []]) if (/^(visor|plates|guards|neck|mxlens|mxstrap|mxframe)$/.test(m.name)) m.castShadow = false      // they lie inside the shadow of the suit and the helmet
     this.lvl = 0; this.lods = [...this.meshes, ...mats.mx || []].filter(m => m.geometry.levels?.length > 1); for (const m of this.lods) { m.onBeforeShadow = () => draw(m.geometry, 1); m.onAfterShadow = () => draw(m.geometry, this.lvl) }      // a shadow needs no more
     if (mats.stick) { const o = mats.stick, palm = V(sa, -ca, 0), across = V(ca, sa, 0); o.position.copy(palm).multiplyScalar(.083).addScaledVector(across, -.031).add(V(0, 0, -.006)); o.quaternion.setFromUnitVectors(V(0, 1, 0), V(0, 0, -.94).addScaledVector(palm, .34).normalize()); this.bones[17].add(o) }        // through the right fist, out at the thumb
@@ -219,9 +221,12 @@ export class RiderMesh {
   /** the places that hurt glow. call(tape, t) once per picture; without anything it is over */
   hurt(each) { for (let i = 0; i < N13; i++) this.sore[i].w = 0; each?.((part, n, w) => { const i = PARTS.findIndex(p => p.n === part); if (i >= 0) this.sore[i].set(n?.x || 0, n?.y || 0, n?.z || 0, Math.min(1.3, w)) }) }
   wash(k = 0) { for (let i = 0; i < N13; i++) this.soil[i].w *= k; this.fouled.value = 1; this.hurt(); if (!k) this.snowy.value = 0 }
+  /** toes stay flat on the ground when the heel comes up: on foot, pushing off, in a fall. RiderMesh.ground(x, z): how high it is there */
+  step(pose, dt) { this.bent ||= [.03, .03]; for (let k = 0; k < 2; k++) { const i = k ? 12 : 9, q = pose.q[i], w = TOES[k], e = PARTS[i].a; t1.set(w[0] - e[0], -e[1], w[2] - e[2]).applyQuaternion(q).add(pose.p[i]); const gap = RiderMesh.ground ? t1.y - RiderMesh.ground(t1.x, t1.z) : 9, down = -t1.set(0, 0, -1).applyQuaternion(q).y, to = gap < .15 && t1.set(0, 1, 0).applyQuaternion(q).y > 0 ? clamp(Math.asin(clamp(down, -1, 1)), .03, .80) * smooth(.15, .06, gap) : .03; this.bent[k] = dt > 0 ? damp(this.bent[k], to, 22, dt) : to } this.toe?.value.set(...this.bent) }
   /** pose: arrays of joint positions and rotations in world space */
   apply(pose, dt = 1 / 60) {
-    this.bones.forEach((b, i) => { if (i < N13) { b.position.copy(pose.p[i]); b.quaternion.copy(pose.q[i]) } else if (i < 17) { b.position.copy(pose.p[TWIST[i - N13][0]]); twistBone(i - N13, pose.q, b.quaternion) } else { const k = i - 17, j = k ? 6 : 4, w = WRIST[k], e = PARTS[j].a; b.quaternion.copy(pose.q[j]); b.position.set(w[0] - e[0], w[1] - e[1], w[2] - e[2]).applyQuaternion(b.quaternion).add(pose.p[j]); b.quaternion.multiply(pose.w[k]) } })
+    this.step(pose, dt)
+    this.bones.forEach((b, i) => { if (i < N13) { b.position.copy(pose.p[i]); b.quaternion.copy(pose.q[i]) } else if (i < 17) { b.position.copy(pose.p[TWIST[i - N13][0]]); twistBone(i - N13, pose.q, b.quaternion) } else if (i > 18) { const k = i - 19, j = k ? 12 : 9, w = TOES[k], e = PARTS[j].a; b.quaternion.copy(pose.q[j]); b.position.set(w[0] - e[0], w[1] - e[1], w[2] - e[2]).applyQuaternion(b.quaternion).add(pose.p[j]); b.quaternion.multiply(qr.set(Math.sin(this.bent[k] / 2), 0, 0, Math.cos(this.bent[k] / 2))) } else { const k = i - 17, j = k ? 6 : 4, w = WRIST[k], e = PARTS[j].a; b.quaternion.copy(pose.q[j]); b.position.set(w[0] - e[0], w[1] - e[1], w[2] - e[2]).applyQuaternion(b.quaternion).add(pose.p[j]); b.quaternion.multiply(pose.w[k]) } })
     const { tall = 1, wide = 1 } = this.build; if (tall !== 1 || wide !== 1) { t1.addVectors(pose.p[9], pose.p[12]).multiplyScalar(.5); this.bones.forEach((b, i) => { b.position.sub(t1).multiplyScalar(tall).add(t1); const k = i === 2 ? tall : tall * wide; b.scale.set(k, tall, k) }) }      // from the feet up; the head keeps its helmet
     // the air he feels: his own speed turned round, plus a light breeze
     const { wind, blow, gust, mid } = this.air, p = pose.p[1]; if (dt > 0) { t1.copy(this.at).sub(p).divideScalar(dt); if (t1.lengthSq() < 4900) { t1.x += .8; t1.z += 1.6; wind.value.lerp(t1, 1 - Math.exp(-9 * dt)) } } this.at.copy(p); mid.value.copy(p); blow.value = (blow.value + Math.min(.62, dt * (1.5 + Math.min(wind.value.length(), 36) * 1.75))) % 4096; gust.value = 1 + .4 * Math.sin(blow.value * .13) * Math.sin(blow.value * .051 + 1)   // cloth snaps many times a second; more than .62 a picture would look slower again, like a wagon wheel
@@ -303,7 +308,7 @@ export class Poser {
       reach(a, an, LEN.th, LEN.sh, L(sd * (.24 + s.sit * .18 + clamp(into, 0, 1) * .30 + u * LN.knee[into > 0 ? 0 : 1]), .1, -1), knee)
       P.p[i + 1].copy(knee); P.p[i + 2].copy(an)
       const fwd = L(sd * .15, 0, -1).applyQuaternion(qp); aim(P.q[i], i, L(0, 0, 0).subVectors(knee, a).normalize(), fwd); aim(P.q[i + 1], i + 1, L(0, 0, 0).subVectors(an, knee).normalize(), fwd)
-      P.q[i + 2].copy(wl).multiply(Q(new THREE.Quaternion(), 0, -sd * .10, 0)); if (down && sd === side) P.q[i + 2].slerp(Q(new THREE.Quaternion(), -(arc + (r.lift || 0)) * .28, -(r.footA || 0) - sd * .24, 0), down)
+      P.q[i + 2].copy(wl).multiply(Q(new THREE.Quaternion(), 0, -sd * .10, 0)); if (down && sd === side) P.q[i + 2].slerp(Q(new THREE.Quaternion(), -(arc * .55 + (r.lift || 0) * .28) /* he pushes off with the toes */, -(r.footA || 0) - sd * .24, 0), down)
     }
     // arms: joint angles mixed from a few shapes; every joint hangs on its own spring, the far ones slower, so the swing runs out to the hand
     const c = smooth(.10, .50, Math.abs(s.roll)), hard = smooth(.5, .9, acc) * (1 - c * .7), body = Q(new THREE.Quaternion(), -tor * .35, -twist, -broll * lerp(.5, LN.chest, u))

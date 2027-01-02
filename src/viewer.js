@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu'
 import { makeSky, makeSun, SUN } from './sky.js'
 import { loadSpecs, makeWheel } from './wheel.js'
+import { loadShoes } from './shoes.js'
 import { PARTS, RiderMesh, loadRider, loadHelmet, LOOKS, FORMS, riderMaterials, Poser } from './rider.js'
 const q = Object.fromEntries(new URLSearchParams(location.search)), n = (k, d) => +(q[k] ?? d)
 const renderer = new THREE.WebGPURenderer({ canvas: document.getElementById('c'), antialias: true }); renderer.setSize(innerWidth, innerHeight, false); renderer.shadowMap.enabled = true; renderer.toneMapping = THREE.ACESFilmicToneMapping; await renderer.init()
@@ -10,7 +11,7 @@ const load = (u, s) => tl.loadAsync(u).then(t => { if (s) t.colorSpace = THREE.S
 await makeSky(scene, renderer, load); const sun = makeSun(scene, { near: 2048, far: 1024 })
 const T = { leatherN: await load('assets/tex/leather_n.avif'), linenN: await load('assets/tex/linen_n.avif'), denimN: await load('assets/tex/denim_n.avif'), denimD: await load('assets/tex/denim_d.avif', true) }; for (const k in T) T[k].wrapS = T[k].wrapT = THREE.RepeatWrapping
 const fl = new THREE.Mesh(new THREE.CircleGeometry(30, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardNodeMaterial({ color: 0x55524e, roughness: .9 })); fl.receiveShadow = true; scene.add(fl)
-await loadRider(); await loadHelmet(); const specs = await loadSpecs(), t0 = performance.now(), mats = riderMaterials(T, LOOKS[q.look || 'black']), wheels = {}, rm = new RiderMesh(scene, mats)
+await loadRider(); await loadHelmet(); const specs = await loadSpecs(), t0 = performance.now(), mats = riderMaterials(T, LOOKS[q.look || 'black'], await loadShoes(q.look, load, !!q.low, n('used', 0))), wheels = {}, rm = new RiderMesh(scene, mats)
 for (const k in specs) { wheels[k] = makeWheel(k, { ...specs[k], livery: k === 'p6' && q.look === 'gio' && 'gio' }); scene.add(wheels[k].root) }
 for (const [k, o] of Object.entries(JSON.parse(q.more || '{}'))) { wheels[k] = makeWheel(o.id, { ...specs[o.id], ...o }); wheels[k].spec ||= specs[o.id]; scene.add(wheels[k].root) }   // the same wheel in other paint
 console.log('build', performance.now() - t0 | 0, 'tris', rm.meshes.map(m => m.geometry.index.count / 3 | 0).join())
