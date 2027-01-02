@@ -194,9 +194,12 @@ addEventListener('pageshow', e => { if (e.persisted && S.going) { S.going = fals
 /** what the page before wanted here */
 let sent = null; try { const o = fromLink(location.hash); if (o) sent = keepTrack(o) } catch { /* a broken link: the plain start */ } if (location.hash) history.replaceState(history.state, '', location.pathname + location.search)
 let maker = null; const same9 = o => !!OWN && o && JSON.stringify({ ...o, id: 0 }) === JSON.stringify({ ...OWN, id: 0 })
+/** a song to try, '' for silence again: the game's own music waits meanwhile */
+let trial = null, paused9 = false
+function tryOut(id) { const r = app.radio; if (!id && !trial) return; trial?.pause(); if (!id) { trial = null; sound.mute(S.mute); if (paused9) r.el?.play().catch(() => {}); paused9 = false; return } if (!trial && r?.on) { paused9 = true; r.el?.pause() } sound.mute(true); trial = new Audio(`assets/songs/${id}.mp3`); trial.volume = .7; trial.play().catch(() => {}) }
 /** the editor. Its page lies over the game, which rests meanwhile */
 function making(id, bring) {
-  maker ||= new Maker({ units: () => units, take: s => keepTrack(fromLink(s) || readTrack(s)), ride: id => { maker.on = false; maker.o.hidden = true; document.body.classList.remove('making'); rideMine(id) }, close: () => { app.dirty = true; canvas.focus({ preventScroll: true }); if (history.state?.maker) history.back() }, laps: (box, q) => new OwnLaps(box, onTrack('x' + stamp(q), saved, keep), { name: k => short(specs[k]?.name || k), chime: () => sound.chime() }, { track: q, wheels: Object.keys(specs), units: () => units }).show() })
+  maker ||= new Maker({ units: () => units, hear: tryOut, take: s => keepTrack(fromLink(s) || readTrack(s)), ride: id => { maker.on = false; maker.o.hidden = true; document.body.classList.remove('making'); rideMine(id) }, close: () => { app.dirty = true; canvas.focus({ preventScroll: true }); if (history.state?.maker) history.back() }, laps: (box, q) => new OwnLaps(box, onTrack('x' + stamp(q), saved, keep), { name: k => short(specs[k]?.name || k), chime: () => sound.chime() }, { track: q, wheels: Object.keys(specs), units: () => units }).show() })
   if (!history.state?.maker) history.pushState({ maker: 1 }, ''); bring ? maker.bring() : maker.open(id)
 }
 function rideMine(id) { const o = allMine().find(t => t.id === id); if (!o || sound9(o).why.length) return; S.practice = S.career = false; chooseMine(id); if (!same9(o)) return travel(MINE, o); app.quick = true; app.go('scan'); if (saved('wheel')) app.show(saved('wheel')) }
