@@ -62,7 +62,9 @@ export const PHONE_BRAKE = .3
 /** You look at the phone while riding and touch nothing else: he rides on by himself, in his lane, and stops before whatever is in the way. speed: what he slows down to, m/s (4.2 = 15 km/h), slow: how gently, m/s every second. false: he only rolls out and stops, as hard as PHONE_BRAKE */
 export const PHONE_RIDE = { speed: 4.2, slow: 1.8 }
 
-/** How high the camera rides, lowest first. up, back: metres added to the usual place, aim: how much lower it looks. The player changes it on the phone (Camera), with a second finger (slide up or down) or with C */
+/** The automatic camera (Auto, the one a new player starts with). It goes up at once and comes down one place at a time. bend: how hard a bend pushes to the side, m/s², for normal, raised and high; bendIn: from how many seconds before it. carIn: the same for what is in the way. slow: under this speed it stays normal, m/s. low, down: seconds of quiet before it goes low, or one place down */
+export const AUTO_LENS = { bend: [3, 10, 15], bendIn: [3, 1.9, 1.3], carIn: [3.5, 2, 1], slow: 6, low: 1.2, down: 3 }
+/** How high the camera rides, lowest first. up, back: metres added to the usual place, aim: how much lower it looks. The player changes it on the phone (Camera), with a second finger (slide up or down, to the side for Auto) or with C */
 export const HEIGHTS = [{ name: 'Low', up: -.30, back: .05, aim: .02 }, { name: 'Normal', up: 0, back: 0, aim: 0 }, { name: 'Raised', up: .75, back: .55, aim: -.16 }, { name: 'High', up: 2.2, back: 1.7, aim: -.45 }]
 
 /** The foot that goes down when you stop: 'right' or 'left'. This is the start value; players change it on the phone, under How to ride */

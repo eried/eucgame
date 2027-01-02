@@ -27,12 +27,12 @@ export class Input {
       this.swipe(e, n, from); this.touch(e); if (end) for (const t of e.changedTouches) { this.off.delete(t.identifier); from.delete(t.identifier) }
     }, { passive: false })
   }
-  /** a second finger slides up or down beside the one that rides: lift(1) or lift(-1), once per slide. Both put down together only mean the camera, so the riding finger keeps what it asked for */
+  /** a second finger slides up or down beside the one that rides: lift(1) or lift(-1), once per slide; to either side: aside(). Both put down together only mean the camera, so the riding finger keeps what it asked for */
   swipe(e, n, from) {
     const all = [...e.targetTouches].filter(p => !this.off.has(p.identifier)), t = this.finger; if (!t || all.length !== 2) { this.two = null; return } const p = all.find(p => p.identifier !== t.id), a = p && from.get(p.identifier), b = from.get(t.id), q = all.find(p => p.identifier === t.id); if (!a || !q) return
-    const s = this.two?.id === p.identifier ? this.two : this.two = { id: p.identifier, both: !!b && Math.abs(a.t - b.t) < 160, y: q.clientY, done: false }
-    if (s.both && e.timeStamp - a.t < 700) { t.y0 += q.clientY - s.y } s.y = q.clientY
-    const dx = p.clientX - a.x, dy = a.y - p.clientY; if (!s.done && e.timeStamp - a.t < 700 && Math.abs(dy) > 46 && Math.abs(dy) > Math.abs(dx) * 1.6) { s.done = true; this.on.lift?.(Math.sign(dy)) }
+    const s = this.two?.id === p.identifier ? this.two : this.two = { id: p.identifier, both: !!b && Math.abs(a.t - b.t) < 160, y: q.clientY, x: q.clientX, done: false }
+    if (s.both && e.timeStamp - a.t < 700) { t.y0 += q.clientY - s.y; t.x0 += q.clientX - s.x } s.y = q.clientY; s.x = q.clientX
+    const dx = p.clientX - a.x, dy = a.y - p.clientY; if (!s.done && e.timeStamp - a.t < 700 && Math.abs(dy) > 46 && Math.abs(dy) > Math.abs(dx) * 1.6) { s.done = true; this.on.lift?.(Math.sign(dy)) } else if (!s.done && e.timeStamp - a.t < 700 && Math.abs(dx) > 46 && Math.abs(dx) > Math.abs(dy) * 1.6) { s.done = true; this.on.aside?.() }
   }
   touch(e) {
     const T = TRAVEL, all = [...e.targetTouches].filter(p => !this.off.has(p.identifier)); let t = this.finger, p = all.find(p => p.identifier === t?.id)     // off: fingers on something else than the road (claim)
