@@ -1,4 +1,4 @@
-# Two games on one site: main is what everybody plays, the working branch is eucgame.ried.no/nightly/. A release is: bring main up to the working branch.
+# Two games on one site: main is what everybody plays, the working branch is eucgame.ried.no/nightly/. A release is: bring main up to the working branch. Always with a new commit, pushed to both at once: Pages skips a commit that it has already put online, and main would keep the old game.
 name: Pages
 
 on:
