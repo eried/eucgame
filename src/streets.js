@@ -107,10 +107,12 @@ function gather(x, z, up, ring = 1) {
   return F
 }
 /** how high the rider is, so that a question without a street finds the right one of two that cross */
-let here = 0
+let here = 0, still = false
+/** for who builds the town and rides nowhere: a question without a street is asked from the ground at that place. It was asked from sea level, and above 5 m a path 20 m off was nearer than the street one stood on: fences and garages stood in the road */
+export const onLand = () => { still = true }
 /** the nearest point of the streets: s, how far to the right of it, lat, and its frame f. hint: the s of a moment ago */
 export function project(x, z, hint) {
-  const from = hint === undefined ? -1 : clamp(Math.round(hint), 0, N - 1), mine = from < 0 ? -1 : ROAD[from], y = from < 0 ? here : here = Y[from]; let b = -1, best = 1e9
+  const from = hint === undefined ? -1 : clamp(Math.round(hint), 0, N - 1), mine = from < 0 ? -1 : ROAD[from], y = from < 0 ? still ? land(x, z) : here : here = Y[from]; let b = -1, best = 1e9
   gather(x, z); for (let k = 0; k < F.n; k++) { const i = F.i[k], up = Math.abs(Y[i] - y); if (from >= 0 && ROAD[i] !== mine && up > (LEVEL[i] === LEVEL[from] ? 3.5 : 1.2)) continue; const v = Math.sqrt(F.d[k]) - WIDE[i] + (up > 5 ? 30 : 0) - (ROAD[i] === mine && Math.abs(i - from) < 40 ? 1.2 : 0); if (v < best) { best = v; b = i } }
   if (b < 0 && from >= 0) { const r = ROADS[mine]; b = clamp(from, r.a, r.b); let bd = 1e18; for (let i = Math.max(r.a, b - 20); i <= Math.min(r.b, b + 20); i++) { const d = (X[i] - x) ** 2 + (Z[i] - z) ** 2; if (d < bd) { bd = d; b = i } } }
   for (let ring = 3; b < 0 && ring < 80; ring *= 3) { gather(x, z, undefined, ring); for (let k = 0; k < F.n; k++) if (F.d[k] < best || b < 0) { best = F.d[k]; b = F.i[k] } } if (b < 0) b = ROADS[0].a

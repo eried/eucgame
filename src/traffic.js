@@ -142,6 +142,16 @@ export class Traffic {
   }
   /** first car that touches the ride */
   hit(r) { for (const c of this.cars) { const dx = r.x - c.x, dz = r.z - c.z; if (dx * dx + dz * dz > 16) continue; const s = Math.sin(c.h), k = Math.cos(c.h), lx = dx * k + dz * s, lz = -dx * s + dz * k; if (Math.abs(lx) < c.hw + .26 && lz < c.hl + .28 && -lz < c.hl + .28 + (c.K.nose || 0)) return c } return null }
+  /** the same for a town: n of them, always at the nearest houses. yards(x, z, far) tells where */
+  home(scene, n, yards) {
+    if (!GEO) return; this.park(scene, Array.from({ length: n }, () => ({ x: 1e7, y: 0, z: 1e7, r: 0 }))); const all = this.parked, show = this.near, PAINT = [0x8c9196, 0x1b1d20, 0xd8d8d4, 0x5c0c0c, 0x16233f, 0x3d5a60, 0x6b6f72].map(c => new THREE.Color(c)); let ox = 1e9, oz = 1e9, late = 0
+    this.near = (x, z) => {
+      if (Math.hypot(x - ox, z - oz) > 5 || late++ > 90) { late = 0; ox = x; oz = z; const l = yards(x, z, 165).slice(0, n), key = s => s[0] + ',' + s[1], want = new Map(l.map(s => [key(s), s])), free = []; for (const c of all) want.has(c.at) ? want.delete(c.at) : free.push(c)
+        for (const c of free) { const s = want.values().next().value; if (!s) { c.at = null; c.x = c.z = 1e7; continue } const k = key(s); want.delete(k); c.at = k; c.kind = PICK[Math.floor(s[3] * 9973) % PICK.length]; const K = KINDS[c.kind]; c.G = GEO[c.kind]; c.n = -1; c.x = s[0]; c.z = s[1]
+          const fx = Math.sin(s[2]), fz = Math.cos(s[2]), h = (a, b) => R.height(c.x + fx * a + fz * b, c.z + fz * a - fx * b), u = K.hl * .6, w = K.hw * .8, up = (h(u, w) + h(u, -w) - h(-u, w) - h(-u, -w)) / 4 / u, side = (h(u, w) + h(-u, w) - h(u, -w) - h(-u, -w)) / 4 / w; c.o.position.set(c.x, (h(u, w) + h(u, -w) + h(-u, w) + h(-u, -w)) / 4 + .01, c.z); c.o.rotation.set(-Math.atan(up), s[2], Math.atan(side), 'YXZ')
+          const k9 = c.body.userData; k9.color.copy(PAINT[Math.floor(s[3] * 7919) % PAINT.length]); k9.inner = K.inner; k9.belt = K.belt; c.o.children[0].scale.set(K.hw * 2 + .34, 1, K.hl * 2 + .2); c.o.updateMatrixWorld(true) } }
+      show(x, z) }
+  }
   /** cars that only stand there: no drivers' tricks, one mesh for all four wheels, drawn only when you are close */
   park(scene, spots) {
     if (!GEO || !spots.length) return; const { m, g, u, flat } = skins(), PAINT = [0x8c9196, 0x1b1d20, 0xd8d8d4, 0x5c0c0c, 0x16233f, 0x3d5a60, 0x6b6f72], tyres = {}
